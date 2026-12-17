@@ -1,0 +1,18 @@
+{
+  "name": "ringosec-scan",
+  "private": true,
+  "type": "module",
+  "license": "FSL-1.1-ALv2",
+  "scripts": {
+    "build": "esbuild src/index.mjs --bundle --platform=node --target=node20 --format=esm --outfile=dist/index.mjs --banner:js=\"import{createRequire as __cr}from'module';const require=__cr(import.meta.url);\"",
+    "test": "node test/run.mjs"
+  },
+  "devDependencies": {
+    "@typescript-eslint/parser": "^8.75.0",
+    "esbuild": "^0.25.0",
+    "eslint": "^10.16.0",
+    "eslint-plugin-mcp-sdk-security": "^2.3.0",
+    "eslint-plugin-node-security": "^6.4.2",
+    "eslint-plugin-secure-coding": "^6.5.15"
+  }
+}

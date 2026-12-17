@@ -1,0 +1,51 @@
+// Lint a local git repo, TS included, with the family's published security plugins.
+import { execFileSync } from 'node:child_process';
+import { ESLint } from 'eslint';
+import tsParser from '@typescript-eslint/parser';
+import mcp from 'eslint-plugin-mcp-sdk-security';
+import node from 'eslint-plugin-node-security';
+import secure from 'eslint-plugin-secure-coding';
+
+const CODE = /\.(c|m)?(j|t)sx?$/;
+// ponytail: fixtures and build output are not the repo's own runtime code; counted as skipped, not linted.
+const SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
+
+export const config = [
+  { files: ['**/*.{js,mjs,cjs,jsx}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ['**/*.{ts,mts,cts,tsx}'], languageOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' } },
+  { linterOptions: { reportUnusedDisableDirectives: 'off' } },
+  mcp.configs.recommended, node.configs.recommended, secure.configs.recommended,
+];
+
+export const listFiles = (dir) => {
+  const all = execFileSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => CODE.test(f));
+  const files = all.filter((f) => !SKIP.test(f));
+  return { files, skipped: all.length - files.length };
+};
+
+export async function scan(dir, files = listFiles(dir).files) {
+  const eslint = new ESLint({ cwd: dir, overrideConfigFile: true, overrideConfig: config, errorOnUnmatchedPattern: false });
+  const t0 = performance.now();
+  const results = [], crashes = [];
+  // ponytail: batches of 200, per-file retry only when a batch throws (a rule crash aborts the batch).
+  for (let i = 0; i < files.length; i += 200) {
+    const batch = files.slice(i, i + 200);
+    try { results.push(...(await eslint.lintFiles(batch))); }
+    catch {
+      for (const f of batch) {
+        try { results.push(...(await eslint.lintFiles([f]))); }
+        catch (e) { crashes.push({ file: f, error: String(e.message).split('\n')[0] }); }
+      }
+    }
+  }
+  // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
+  const own = (m) => !/^Definition for rule /.test(m.message);
+  const findings = results.flatMap((r) => r.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const parseErrors = results.reduce((n, r) => n + r.messages.filter((m) => m.fatal && own(m)).length, 0);
+  const byRule = {};
+  for (const f of findings) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
+  const linted = results.length;
+  // Guard: a scan that linted nothing is broken, not clean.
+  if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
+  return { linted, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, byRule, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+}

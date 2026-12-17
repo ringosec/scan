@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync, readFileSync } = __require("node:fs");
+    var { existsSync, readFileSync: readFileSync2 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102765,7 +102765,7 @@ var require_rule_tester = __commonJS({
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
           if (existsSync(sourceFile)) {
-            let content = readFileSync(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
+            let content = readFileSync2(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
               (l) => l.trim().replace(/\s*\/\/.*$(?<!,)/u, "")
@@ -339313,7 +339313,7 @@ var require_fs = __commonJS({
     })();
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.fileExistsSync = fileExistsSync;
-    exports.readFileSync = readFileSync;
+    exports.readFileSync = readFileSync2;
     exports.readJsonFileSync = readJsonFileSync;
     exports.statSync = statSync;
     exports.mkdirSync = mkdirSync;
@@ -339324,7 +339324,7 @@ var require_fs = __commonJS({
     function fileExistsSync(filePath) {
       return fs.existsSync(filePath);
     }
-    function readFileSync(filePath, encoding = "utf-8") {
+    function readFileSync2(filePath, encoding = "utf-8") {
       try {
         return fs.readFileSync(filePath, encoding);
       } catch {
@@ -339332,7 +339332,7 @@ var require_fs = __commonJS({
       }
     }
     function readJsonFileSync(filePath) {
-      const content = readFileSync(filePath);
+      const content = readFileSync2(filePath);
       if (content === null) {
         return null;
       }
@@ -370965,7 +370965,7 @@ var require_src5 = __commonJS({
 });
 
 // src/index.mjs
-import { appendFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 
 // src/engine.mjs
@@ -371026,6 +371026,14 @@ var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 var esc = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 var escProp = (s) => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+var ghEvent = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")) : {};
+var org = process.env.GITHUB_REPOSITORY_OWNER;
+if (ghEvent.repository?.private && org) {
+  const api = process.env.RINGOSEC_API || "https://ringosec.com";
+  const plan = await fetch(`${api}/api/entitlement?org=${encodeURIComponent(org)}`, { signal: AbortSignal.timeout(5e3) }).then((r2) => r2.ok ? r2.json() : null).catch(() => null);
+  if (plan && !plan.active) console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. Private repos need one: https://ringosec.com/#pricing`)}`);
+  else if (!plan) console.log("ringosec: could not check the Team plan; scanning anyway");
+}
 var { files } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));

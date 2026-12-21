@@ -371031,7 +371031,7 @@ var org = process.env.GITHUB_REPOSITORY_OWNER;
 if (ghEvent.repository?.private && org) {
   const api = process.env.RINGOSEC_API || "https://ringosec.com";
   const plan = await fetch(`${api}/api/entitlement?org=${encodeURIComponent(org)}`, { signal: AbortSignal.timeout(5e3) }).then((r2) => r2.ok ? r2.json() : null).catch(() => null);
-  if (plan && !plan.active) console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. Private repos need one: https://ringosec.com/#pricing`)}`);
+  if (plan && !plan.active) console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
   else if (!plan) console.log("ringosec: could not check the Team plan; scanning anyway");
 }
 var { files } = listFiles(dir);

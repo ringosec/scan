@@ -37,11 +37,13 @@ const planWarnings = async (owner, priv) => {
   const ev = join(tmp, `${owner}-${priv}.json`);
   writeFileSync(ev, JSON.stringify({ repository: { private: priv } }));
   const { stdout } = await promisify(execFile)('node', ['dist/index.mjs'], { env: { ...process.env, GITHUB_EVENT_PATH: ev, GITHUB_REPOSITORY_OWNER: owner, RINGOSEC_API: `http://127.0.0.1:${server.address().port}`, 'INPUT_PATH': 'example', GITHUB_OUTPUT: join(tmp, 'out') } });
-  return stdout.split('\n').filter((l) => l.startsWith('::warning title=ringosec::')).length;
+  return stdout.split('\n').filter((l) => l.startsWith('::warning title=ringosec::'));
 };
 try {
-  assert.equal(await planWarnings('unpaid', true), 1, 'unsubscribed private repo warns');
-  assert.equal(await planWarnings('paid', true), 0, 'subscribed private repo is quiet');
-  assert.equal(await planWarnings('unpaid', false), 0, 'public repo is free');
+  const unpaid = await planWarnings('unpaid', true);
+  assert.equal(unpaid.length, 1, 'unsubscribed private repo warns');
+  assert.match(unpaid[0], /Team plan is not on sale yet/, 'the warning must not ask anyone to buy it');
+  assert.equal((await planWarnings('paid', true)).length, 0, 'subscribed private repo is quiet');
+  assert.equal((await planWarnings('unpaid', false)).length, 0, 'public repo is free');
 } finally { server.close(); }
 console.log('ok: 1 annotation, deterministic, fail-on works, Team plan check');

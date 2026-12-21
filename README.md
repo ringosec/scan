@@ -28,6 +28,29 @@ On a private repo it makes one call, sending only the org name, to check the Tea
 
 That step needs `security-events: write`.
 
+## Command line
+
+The same code rules, plus known advisories for the packages in your lockfile, from a checkout of this
+repo (Node 20.19 or later):
+
+```sh
+npm ci
+node src/cli.mjs scan /path/to/your/repo          # add --json for machines
+```
+
+Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
+
+**What leaves your machine:** your source code never does. The package names and versions in your
+`package-lock.json`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+No signup, no telemetry.
+
+It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
+or 3; other lockfiles are not read yet. Workspace links and git or file dependencies are skipped and
+counted. It never runs your code or install scripts.
+
+Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for
+example, OSV could not be reached).
+
 ## Price
 
 Free for public repos. $15 per private repo per month, plus tax: subscribe at [ringosec.com](https://ringosec.com/#pricing).

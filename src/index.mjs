@@ -3,6 +3,7 @@
 import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { listFiles, scan } from './engine.mjs';
+import { entitlement } from './entitlement.mjs';
 
 const input = (name, dflt) => process.env[`INPUT_${name.toUpperCase()}`]?.trim() || dflt;
 const root = process.env.GITHUB_WORKSPACE || process.cwd();
@@ -18,13 +19,9 @@ const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 // ponytail: honor system (the Action runs on the customer's runner); enforce server-side when fixes ship from us.
 const ghEvent = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
 const org = process.env.GITHUB_REPOSITORY_OWNER;
-if (ghEvent.repository?.private && org) {
-  const api = process.env.RINGOSEC_API || 'https://ringosec.com';
-  const plan = await fetch(`${api}/api/entitlement?org=${encodeURIComponent(org)}`, { signal: AbortSignal.timeout(5000) })
-    .then((r) => (r.ok ? r.json() : null)).catch(() => null);
-  if (plan && !plan.active) console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
-  else if (!plan) console.log('ringosec: could not check the Team plan; scanning anyway');
-}
+const plan = await entitlement({ isPrivate: ghEvent.repository?.private, org, api: process.env.RINGOSEC_API || undefined });
+if (plan === 'inactive') console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
+else if (plan === 'unknown') console.log('ringosec: could not check the Team plan; scanning anyway');
 
 const { files } = listFiles(dir);
 const r = await scan(dir, files);

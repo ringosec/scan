@@ -371018,6 +371018,14 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }
 
+// src/entitlement.mjs
+async function entitlement({ isPrivate, org: org2, api = "https://ringosec.com", fetch = globalThis.fetch }) {
+  if (!isPrivate || !org2) return "skipped";
+  const plan2 = await fetch(`${api}/api/entitlement?org=${encodeURIComponent(org2)}`, { signal: AbortSignal.timeout(5e3) }).then((r2) => r2.ok ? r2.json() : null).catch(() => null);
+  if (!plan2) return "unknown";
+  return plan2.active ? "active" : "inactive";
+}
+
 // src/index.mjs
 var input = (name, dflt) => process.env[`INPUT_${name.toUpperCase()}`]?.trim() || dflt;
 var root = process.env.GITHUB_WORKSPACE || process.cwd();
@@ -371028,12 +371036,9 @@ var esc = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\
 var escProp = (s) => esc(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 var ghEvent = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, "utf8")) : {};
 var org = process.env.GITHUB_REPOSITORY_OWNER;
-if (ghEvent.repository?.private && org) {
-  const api = process.env.RINGOSEC_API || "https://ringosec.com";
-  const plan = await fetch(`${api}/api/entitlement?org=${encodeURIComponent(org)}`, { signal: AbortSignal.timeout(5e3) }).then((r2) => r2.ok ? r2.json() : null).catch(() => null);
-  if (plan && !plan.active) console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
-  else if (!plan) console.log("ringosec: could not check the Team plan; scanning anyway");
-}
+var plan = await entitlement({ isPrivate: ghEvent.repository?.private, org, api: process.env.RINGOSEC_API || void 0 });
+if (plan === "inactive") console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
+else if (plan === "unknown") console.log("ringosec: could not check the Team plan; scanning anyway");
 var { files } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));

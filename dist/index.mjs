@@ -370979,6 +370979,7 @@ var CODE = /\.(c|m)?(j|t)sx?$/;
 var SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
 var config = [
   { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
   { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
   { linterOptions: { reportUnusedDisableDirectives: "off" } },
   import_eslint_plugin_mcp_sdk_security.default.configs.recommended,
@@ -370990,9 +370991,10 @@ var listFiles = (dir2) => {
   const files2 = all.filter((f) => !SKIP.test(f));
   return { files: files2, skipped: all.length - files2.length };
 };
-async function scan(dir2, files2 = listFiles(dir2).files) {
-  const eslint = new import_eslint.ESLint({ cwd: dir2, overrideConfigFile: true, overrideConfig: config, errorOnUnmatchedPattern: false });
-  const t0 = performance.now();
+var asCommonjs = [...config, { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } }];
+var unparsed = (r2) => r2.messages.some((m) => m.fatal);
+async function lint(cwd, overrideConfig, files2) {
+  const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
   for (let i = 0; i < files2.length; i += 200) {
     const batch = files2.slice(i, i + 200);
@@ -371008,6 +371010,15 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
       }
     }
   }
+  return { results, crashes };
+}
+async function scan(dir2, files2 = listFiles(dir2).files) {
+  const t0 = performance.now();
+  const first = await lint(dir2, config, files2);
+  const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
+  const again = await lint(dir2, asCommonjs, first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
+  const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
+  const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
   const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
   const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);

@@ -9,7 +9,8 @@ import { lookupAdvisories } from '../advisories.mjs';
 
 const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
-const LOCKS = ['npm-shrinkwrap.json', 'package-lock.json'];
+const LOCK = 'package-lock.json';
+const SHRINKWRAP = 'npm-shrinkwrap.json';
 const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -63,28 +64,29 @@ function readProject(repo, path) {
   const top = realpathSync(repo);
   const wanted = resolve(top, path);
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path}" is outside the repo`);
-  const lockIn = (dir) => LOCKS.find((f) => existsSync(join(dir, f)));
+  const has = (dir, file) => existsSync(join(dir, file));
   let dir = wanted;
-  if (!lockIn(dir) && existsSync(join(top, 'package.json')) && json(readInside(top, 'package.json'), 'package.json').workspaces) dir = top;
-  const lockName = lockIn(dir);
-  if (!lockName) throw new Error(`no lockfile (package-lock.json or npm-shrinkwrap.json) at "${path}"`);
+  if (!has(dir, LOCK) && !has(dir, SHRINKWRAP) && has(top, 'package.json') && json(readInside(top, 'package.json'), 'package.json').workspaces) dir = top;
+  // npm prefers a shrinkwrap over package-lock.json, and the fix PR may only write package-lock.json.
+  if (has(dir, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path}")`);
+  if (!has(dir, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path}"`);
   const prefix = relative(top, dir);
   const read = (file) => readInside(top, join(prefix, file));
 
-  const files = { [lockName]: read(lockName), 'package.json': read('package.json') };
-  const lock = json(files[lockName], lockName);
+  const files = { [LOCK]: read(LOCK), 'package.json': read('package.json') };
+  const lock = json(files[LOCK], LOCK);
   if (![2, 3].includes(lock.lockfileVersion) || !lock.packages) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; only 2 and 3`);
   const workspaces = Object.keys(lock.packages).filter((k) => k && !k.split('/').includes('node_modules'));
   for (const key of workspaces) {
     if (key.split('/').includes('..') || key.startsWith('/')) throw new Error(`git or file dependency outside the project: "${key}"`);
     files[`${key}/package.json`] = read(`${key}/package.json`);
   }
-  const manifests = Object.keys(files).filter((f) => f !== lockName);
+  const manifests = Object.keys(files).filter((f) => f !== LOCK);
   if (manifests.some((f) => specs(json(files[f], f)).some(([, spec]) => isGitOrFile(spec))) || outsideRegistry(lock.packages)) {
     throw new Error('the repo has a git or file dependency; only registry dependencies are supported');
   }
   const npmrc = existsSync(join(dir, '.npmrc')) ? read('.npmrc').split('\n').filter((l) => NPMRC.test(l)) : [];
-  return { dir, prefix, lockName, manifests, files, npmrc };
+  return { dir, prefix, manifests, files, npmrc };
 }
 
 /**
@@ -94,7 +96,7 @@ function readProject(repo, path) {
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date() }) {
   const project = readProject(repo, path);
-  const { lockName, manifests } = project;
+  const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
   try {
     // Same folder name as the source: npm writes it into the lockfile when package.json has no "name".
@@ -107,7 +109,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     };
     const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync(join(work, f), 'utf8')]));
     const manifestOf = (file) => json(readFileSync(join(work, file), 'utf8'), file);
-    const packagesNow = () => manifestOf(lockName).packages;
+    const packagesNow = () => manifestOf(LOCK).packages;
 
     const ages = project.npmrc.map((l) => /^\s*min-release-age\s*=\s*(\d+)/.exec(l)?.[1]).filter(Boolean).map(Number);
     const days = Math.max(MIN_AGE_DAYS, ...ages);

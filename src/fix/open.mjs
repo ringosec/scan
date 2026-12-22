@@ -3,13 +3,13 @@
 // before the first API call.
 import { createHash } from 'node:crypto';
 
-const BRANCH = 'ringosec/fix';
+export const BRANCH = 'ringosec/fix';
 const REF = `refs/heads/${BRANCH}`;
 const HEADLINE = 'fix(deps): ringosec weekly upgrade';
 const BOT = { login: 'github-actions[bot]', id: 41898282 };
 const ZERO = '0'.repeat(40);
 const MIN_DAYS = 6;
-const FILES = ['package.json', 'package-lock.json', 'npm-shrinkwrap.json'];
+const FILES = ['package.json', 'package-lock.json'];
 const SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" '
   + '(repository Settings > Actions > General > Workflow permissions).';
 
@@ -42,7 +42,7 @@ function choose({ planText, planSha256, index, repo, baseSha }) {
   if (!['string', 'number'].includes(typeof index) || !/^(0|[1-9]\d*)$/.test(index) || Number(index) >= sets.length) {
     refuse(`index is not a whole number from 0 to ${sets.length - 1}`);
   }
-  if (!/^[\w-][\w.-]*\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(baseSha)) refuse('bad repository or base sha');
+  if (!/^[\w-][\w.-]*\/(?!\.\.?$)[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(baseSha)) refuse('bad repository or base sha');
   return sets[Number(index)];
 }
 
@@ -87,8 +87,9 @@ function github({ repo, token, api, fetch }) {
 
 // A commit is ours when GitHub itself signed it for the Actions bot, with our headline and one parent.
 // A pushed commit can name the bot as author, but it cannot carry that signature.
-const isOurs = (c) => c.commit?.verification?.verified === true
-  && c.author?.id === BOT.id && c.author?.login === BOT.login && c.committer?.login === 'web-flow'
+export const isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
+export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author)
+  && c.committer?.login === 'web-flow'
   && c.commit.message.split('\n')[0] === HEADLINE && c.parents?.length === 1;
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');

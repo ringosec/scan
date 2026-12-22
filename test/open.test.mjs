@@ -117,10 +117,15 @@ test('a bad index is refused with no API call', async () => {
 test('a bad path is refused with no API call, in any file set', async () => {
   const bad = ['../package.json', 'a/../package.json', '/package.json', 'a\\package.json', '.git/package.json',
     'a/.GIT/package.json', 'node_modules/x/package.json', './package.json', 'a//package.json', 'package.json/', 'index.js',
-    'evil-package.json', '.github/workflows/x.yml', 'package.json\n', '__proto__', ''];
+    'evil-package.json', '.github/workflows/x.yml', 'package.json\n', '__proto__', '',
+    'npm-shrinkwrap.json', 'a/npm-shrinkwrap.json'];
   for (const path of bad) await refused(planWith(Object.fromEntries([[path, 'x']])), /path/);
   const planText = JSON.stringify({ group: GROUP, leaveOneOut: [{ files: { '../package.json': 'x' } }] });
   await refused({ planText, planSha256: sha256(planText) }, /path/);
+});
+
+test('a repository name that would change the API path is refused with no API call', async () => {
+  for (const repo of ['o/..', 'o/.', 'o', '../r', 'o/r/x', 'o/r?x']) await refused({ repo }, /repository/);
 });
 
 test('a plan that is not the expected shape is refused', async () => {

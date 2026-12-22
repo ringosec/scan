@@ -215,6 +215,14 @@ test('a separate lockfile at path: file names are relative to the repo', async (
   await assert.rejects(resolve(dir, []), /lockfile/);
 });
 
+test('a repo with a shrinkwrap is refused, also beside a package-lock.json and at a workspace root', async () => {
+  publish('wrapped', '1.0.0');
+  const dir = await repo({ 'package.json': { name: 'root', version: '1.0.0', workspaces: ['pkg'], dependencies: { wrapped: '^1.0.0' } },
+    'pkg/package.json': { name: 'pkg', version: '1.0.0' } });
+  write(dir, { 'npm-shrinkwrap.json': readFileSync(join(dir, 'package-lock.json'), 'utf8') });
+  for (const path of ['.', 'pkg']) await assert.rejects(resolve(dir, [], { path }), /npm-shrinkwrap\.json is not supported/);
+});
+
 test('git dependencies are refused, in the repo and behind an upgrade', async () => {
   publish('wraps-git', '1.0.0');
   const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: { 'wraps-git': '^1.0.0' } } });

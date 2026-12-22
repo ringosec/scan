@@ -17,5 +17,5 @@ outputs:
   findings:
     description: Number of findings.
 runs:
-  using: node20
+  using: node24
   main: dist/index.mjs

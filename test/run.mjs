@@ -17,6 +17,9 @@ const run = () => {
   return { notes: stdout.split('\n').filter((l) => l.startsWith('::warning ')), sarif };
 };
 
+// GitHub runners no longer carry Node 20.
+assert.match(readFileSync('action.yml', 'utf8'), /^\s*using: node24$/m, 'the Action runs on Node 24');
+
 const a = run(), b = run();
 assert.equal(a.notes.length, 1, `want 1 annotation, got:\n${a.notes.join('\n')}`);
 assert.match(a.notes[0], /^::warning file=example\/finding\.js,line=1,title=/);

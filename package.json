@@ -4,7 +4,7 @@
   "type": "module",
   "license": "FSL-1.1-ALv2",
   "scripts": {
-    "build": "esbuild src/index.mjs --bundle --platform=node --target=node20 --format=esm --external:jiti --outfile=dist/index.mjs --banner:js=\"import{createRequire as __cr}from'module';import{fileURLToPath as __fu}from'url';const require=__cr(import.meta.url);const __filename=__fu(import.meta.url);const __dirname=__fu(new URL('.',import.meta.url));\"",
+    "build": "esbuild src/index.mjs --bundle --platform=node --target=node24 --format=esm --external:jiti --outfile=dist/index.mjs --banner:js=\"import{createRequire as __cr}from'module';import{fileURLToPath as __fu}from'url';const require=__cr(import.meta.url);const __filename=__fu(import.meta.url);const __dirname=__fu(new URL('.',import.meta.url));\"",
     "test": "node test/run.mjs"
   },
   "devDependencies": {

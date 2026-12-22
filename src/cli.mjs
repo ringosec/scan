@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
+// ringosec init [path]: write the workflow that runs the scan on GitHub (init.mjs).
 import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lookupAdvisories, readLockfile } from './advisories.mjs';
+import { init } from './init.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json]
+       ringosec init [path]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
 its package-lock.json (lockfileVersion 2 or 3) for advisories in OSV (https://osv.dev).
@@ -15,7 +18,10 @@ private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
   --json      machine-readable output (schema/scan-v1.json)
   -h, --help  this text
 
-exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish`;
+exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish
+
+init writes .github/workflows/ringosec.yml, which scans your code on every pull request. It commits
+nothing, never overwrites a file and needs no token.`;
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Names, messages and summaries come from the scanned repo and from OSV: no control characters.
@@ -85,17 +91,23 @@ function nextStep(c, d) {
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again.';
-  if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again.';
-  if (d.advisories.length) return 'no fixed version is published yet; run `ringosec scan` again later.';
-  return 'keep it that way: run `ringosec scan` again after you change code or dependencies.';
+  if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
+  if (d.advisories.length) return 'no fixed version is published yet; run `ringosec scan` again later. `ringosec init` adds a code scan to every pull request.';
+  return 'keep it that way: run `ringosec init` to scan the code on every pull request.';
 }
 
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   const [command, path = '.', ...rest] = positionals;
-  if (command !== 'scan' || rest.length) throw new Error('expected: scan [path]');
+  if ((command !== 'scan' && command !== 'init') || rest.length) throw new Error('expected: scan [path] or init [path]');
   const dir = resolve(path);
+  if (command === 'init') {
+    const { out, code: status } = init(dir);
+    process.exitCode = status;
+    // A diff shows the repo's own file: no control characters.
+    return console.log(out.split('\n').map(safe).join('\n'));
+  }
   const [c, d] = [await code(dir), await dependencies(dir)];
   const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);

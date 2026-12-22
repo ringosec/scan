@@ -1,0 +1,110 @@
+// `ringosec init` writes the scan workflow (flows.md C, task G2). Real git repos in tmp. No network.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const CLI = resolve('src/cli.mjs');
+const SCAN = '.github/workflows/ringosec.yml';
+const made = [];
+after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
+
+const git = (dir, ...args) => execFileSync('git', args, { cwd: dir, encoding: 'utf8' });
+function repo(files = {}, remote = 'git@github.com:acme/app.git') {
+  const dir = mkdtempSync(join(tmpdir(), 'init-'));
+  made.push(dir);
+  git(dir, 'init', '-q');
+  git(dir, '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'base');
+  if (remote) git(dir, 'remote', 'add', 'origin', remote);
+  for (const [name, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), body);
+  }
+  return dir;
+}
+const run = (...args) => spawnSync('node', [CLI, ...args], { encoding: 'utf8' });
+const read = (dir, file) => readFileSync(join(dir, file), 'utf8');
+// Ruby ships a YAML parser on macOS and GitHub's runners, so the package needs none. YAML 1.1 reads `on` as true.
+const yaml = (text) => JSON.parse(execFileSync('ruby', ['-ryaml', '-rjson', '-e', 'puts JSON.dump(YAML.safe_load(STDIN.read))'], { input: text, encoding: 'utf8' }));
+const pinned = (text) => {
+  const uses = [...text.matchAll(/uses:\s*(\S+)/g)].map((m) => m[1]);
+  assert.ok(uses.length, text);
+  for (const ref of uses) assert.match(ref, /^[\w./-]+@[0-9a-f]{40}$/);
+  return uses;
+};
+const nothingCommitted = (dir) => {
+  assert.equal(git(dir, 'rev-list', '--count', '--all').trim(), '1');
+  assert.equal(git(dir, 'diff', '--cached', '--name-only'), '');
+};
+
+test('init writes a valid, pinned scan workflow with least permissions, shows it, commits nothing', () => {
+  const dir = repo();
+  const r = run('init', dir);
+  assert.equal(r.status, 0, r.stderr);
+  const text = read(dir, SCAN);
+  assert.ok(r.stdout.includes(text), 'the file is shown');
+  assert.match(r.stdout, /Nothing was committed/);
+  const doc = yaml(text);
+  assert.ok('pull_request' in doc.true);
+  assert.deepEqual(doc.permissions, { contents: 'read' });
+  assert.deepEqual(Object.keys(doc.jobs), ['scan']);
+  assert.deepEqual(doc.jobs.scan.permissions, { actions: 'read', contents: 'read', 'security-events': 'write' });
+  // The released v1.0.0 of this Action.
+  assert.ok(pinned(text).includes('ringosec/scan@b11a1c96768976b8916f7c2b9995bd6fdb3bd552'));
+  const [, action, upload] = doc.jobs.scan.steps;
+  assert.equal(action.with['fail-on'], 'none');
+  assert.equal(upload['continue-on-error'], true, 'no code scanning must not fail the job');
+  nothingCommitted(dir);
+});
+
+test('init from a subfolder writes at the repository root', () => {
+  const dir = repo({ 'pkg/a.js': '' });
+  assert.equal(run('init', join(dir, 'pkg')).status, 0);
+  assert.ok(existsSync(join(dir, SCAN)));
+  assert.ok(!existsSync(join(dir, 'pkg', SCAN)));
+});
+
+test('init never overwrites: it prints the difference and stops', () => {
+  const dir = repo({ [SCAN]: 'name: mine\n' });
+  const r = run('init', dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.equal(read(dir, SCAN), 'name: mine\n');
+  assert.match(r.stdout, /already exists/);
+  assert.match(r.stdout, /^-name: mine$/m);
+  assert.match(r.stdout, /^\+name: ringosec$/m);
+  nothingCommitted(dir);
+});
+
+test('init a second time changes nothing and says so', () => {
+  const dir = repo();
+  run('init', dir);
+  const r = run('init', dir);
+  assert.equal(r.status, 0, r.stdout);
+  assert.match(r.stdout, /already set up/);
+});
+
+test('a repo that is not on GitHub gets a CI recipe and no file', () => {
+  const dir = repo({}, 'git@gitlab.com:acme/app.git');
+  const r = run('init', dir);
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /ringosec scan/);
+  assert.ok(!existsSync(join(dir, '.github')));
+});
+
+test('no remote yet, or an SSH alias in a repo that has .github, still gets the workflow', () => {
+  for (const dir of [repo({}, null), repo({ '.github/x': '' }, 'git@work:acme/app.git'), repo({}, 'https://github.com/acme/app')]) {
+    assert.equal(run('init', dir).status, 0);
+    assert.ok(existsSync(join(dir, SCAN)));
+  }
+});
+
+test('outside a git repository: one sentence, no file', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'init-'));
+  made.push(dir);
+  const r = run('init', dir);
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /not in a git repository/);
+  assert.ok(!existsSync(join(dir, '.github')));
+});

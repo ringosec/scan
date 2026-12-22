@@ -49,7 +49,7 @@ Why: \`your code references parse\`
 See [\`src/app.ts:3\`](https://github.com/acme/shop/blob/${SHA}/src/app.ts#L3).
 Why: \`used through example-server\`
 Chain: \`example-server > example-merge\`
-We did not find a call path, and did not rule one out.
+We have not shown whether your code reaches this.
 - [GHSA-xxxx-0002](https://osv.dev/vulnerability/GHSA-xxxx-0002), MODERATE, \`1.3.0\` fixed in \`1.3.2\`: \`Merge writes to the prototype\`
 
 ## Test run
@@ -102,13 +102,13 @@ const NASTY = 'x` @octocat #12 [a](http://evil.example) ![i](http://evil.example
 
 test('golden body and title', async () => {
   const out = await render(SELECTION);
-  assert.equal(out.title, 'fix(deps): upgrade 2 packages with advisories your code may reach');
+  assert.equal(out.title, 'fix(deps): upgrade 2 packages with known advisories');
   assert.equal(out.body, GOLDEN);
 });
 
 test('one package: singular title', async () => {
   const out = await render({ upgrades: [SELECTION.upgrades[0]], listed: [], warnings: [] });
-  assert.equal(out.title, 'fix(deps): upgrade 1 package with advisories your code may reach');
+  assert.equal(out.title, 'fix(deps): upgrade 1 package with known advisories');
 });
 
 test('same input gives the same bytes and is not changed', async () => {

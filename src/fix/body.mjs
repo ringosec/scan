@@ -76,7 +76,7 @@ function evidence(p, run, max) {
     at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
     `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
-    !sure && 'We did not find a call path, and did not rule one out.',
+    !sure && 'We have not shown whether your code reaches this.',
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
@@ -162,5 +162,5 @@ export function prBody(selection, run = {}) {
     body = render(selection, run, advisories, others);
     if (body.length <= LIMIT) break;
   }
-  return { title: `fix(deps): upgrade ${n} ${n === 1 ? 'package' : 'packages'} with advisories your code may reach`, body };
+  return { title: `fix(deps): upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories`, body };
 }

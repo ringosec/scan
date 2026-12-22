@@ -110,11 +110,21 @@ export const isMalware = (record) => !record.withdrawn && (
   [record.id, ...(record.aliases ?? [])].some((id) => String(id).startsWith('MAL-'))
   || (record.database_specific?.cwe_ids ?? []).includes('CWE-506'));
 
+// Waits before the second and third try. Only 429, 5xx and a timeout are tried again.
+const WAITS = [1000, 3000];
+
 async function call(url, body) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
-    .catch((e) => { throw new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`); });
-  if (!res.ok) throw new Error(`OSV answered HTTP ${res.status}`);
-  return res.json().catch(() => { throw new Error('OSV sent a response that is not JSON'); });
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+        .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === 'TimeoutError' }); });
+      if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
+      return await res.json().catch((e) => { throw Object.assign(new Error('OSV sent a response that is not JSON'), { again: e.name === 'TimeoutError' }); });
+    } catch (e) {
+      if (!e.again || i === WAITS.length) throw e;
+      await new Promise((done) => setTimeout(done, WAITS[i]));
+    }
+  }
 }
 
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];

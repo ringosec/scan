@@ -71,6 +71,25 @@ function report(c, d) {
   return out.map(safe).join('\n');
 }
 
+// One next step per result (flows.md B). Name only commands that exist in this build.
+function nextStep(c, d) {
+  if (!c.ran) {
+    if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
+    if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
+    return 'check that the files in this folder can be read, then run `ringosec scan` again.';
+  }
+  if (!d.ran) {
+    if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
+    if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
+    return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
+  }
+  if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
+  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again.';
+  if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again.';
+  if (d.advisories.length) return 'no fixed version is published yet; run `ringosec scan` again later.';
+  return 'keep it that way: run `ringosec scan` again after you change code or dependencies.';
+}
+
 async function main() {
   const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
@@ -82,7 +101,7 @@ async function main() {
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
-  else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}`);
+  else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}\n\nNext: ${safe(nextStep(c, d))}`);
 }
 
 main().catch((e) => {

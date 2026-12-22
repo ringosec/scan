@@ -79,7 +79,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
-    npm ci && bash -c "$command"
+    npm ci && : >"$work/installed" && bash -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
@@ -93,7 +93,8 @@ attempt() {
 
 attempt base
 base=$rc
-[ "$base" = 0 ] || finish none '' "no PR: npm ci or the tests fail on the base commit (exit $base)" "$base" ''
+[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). Private packages are not reachable: the test job gets no secrets" "$base" ''
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
 rc=
 for n in $sets; do
   attempt "$n" "$n"

@@ -4,6 +4,14 @@ import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { listFiles, scan } from './engine.mjs';
 import { entitlement } from './entitlement.mjs';
+import { runFix } from './fix/action.mjs';
+
+// The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
+if (process.env.RINGOSEC_MODE) {
+  await runFix();
+  await new Promise((done) => process.stdout.write('', done));
+  process.exit();
+}
 
 const input = (name, dflt) => process.env[`INPUT_${name.toUpperCase()}`]?.trim() || dflt;
 const root = process.env.GITHUB_WORKSPACE || process.cwd();

@@ -93,7 +93,7 @@ attempt() {
 
 attempt base
 base=$rc
-[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). Private packages are not reachable: the test job gets no secrets" "$base" ''
+[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
 rc=
 for n in $sets; do

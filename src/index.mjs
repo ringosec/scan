@@ -1,9 +1,8 @@
 // ringosec/scan: lint the checked-out repo, report findings as annotations and SARIF.
-// One network call, private repos only: is this org on the Team plan? Code never leaves the runner.
-import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+// The scan makes no network request. Code never leaves the runner.
+import { appendFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { listFiles, scan } from './engine.mjs';
-import { entitlement } from './entitlement.mjs';
 import { runFix } from './fix/action.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
@@ -22,14 +21,6 @@ if (!['none', 'finding'].includes(failOn)) throw new Error(`fail-on must be none
 // Workflow-command escaping, per GitHub's runner (toCommandValue / toCommandProperties).
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
-
-// Public repos are free. A private repo needs the org on the Team plan; without it we warn, never fail.
-// ponytail: honor system (the Action runs on the customer's runner); enforce server-side when fixes ship from us.
-const ghEvent = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8')) : {};
-const org = process.env.GITHUB_REPOSITORY_OWNER;
-const plan = await entitlement({ isPrivate: ghEvent.repository?.private, org, api: process.env.RINGOSEC_API || undefined });
-if (plan === 'inactive') console.log(`::warning title=ringosec::${esc(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
-else if (plan === 'unknown') console.log('ringosec: could not check the Team plan; scanning anyway');
 
 const { files } = listFiles(dir);
 const r = await scan(dir, files);

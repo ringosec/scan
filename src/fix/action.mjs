@@ -3,7 +3,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { entitlement } from '../entitlement.mjs';
 import { prBody } from './body.mjs';
 import { BRANCH, openFixPr } from './open.mjs';
 import { planFix, selectionFor } from './plan.mjs';
@@ -56,14 +55,6 @@ async function plan(env) {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
-
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
-  // A scheduled run's event may not describe the repository.
-  const isPrivate = event.repository?.private ?? (await get(env, '')).private;
-  const org = env.GITHUB_REPOSITORY_OWNER;
-  const team = await entitlement({ isPrivate, org, api: env.RINGOSEC_API || undefined });
-  if (team === 'inactive') return nothing('this is a private repo without the Team plan, and the Team plan is not on sale yet');
-  if (team === 'unknown') console.log('ringosec: could not check the Team plan; going on');
 
   const out = await planFix({
     repo: env.GITHUB_WORKSPACE || process.cwd(),

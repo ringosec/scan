@@ -2,9 +2,7 @@
 
 Finds security bugs in your JavaScript and TypeScript (injection, eval, unsafe MCP tool handlers)
 and shows them as annotations on the pull request. It runs on your runner and your code never leaves it.
-When scanning a public repo the Action makes no network request. On a private repo it makes one,
-to `https://ringosec.com/api/entitlement`, sending the repo owner's name (org or user) to check the
-Team plan. If that request fails, the scan runs anyway.
+The scan makes no network request.
 
 ```yaml
 - uses: actions/checkout@v4
@@ -64,9 +62,7 @@ jobs:
   PR. Use one per repo for now.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
-- Package names and versions go to `api.osv.dev` and the npm registry. On a private repo the owner name
-  also goes to `ringosec.com`: the Team plan is not on sale, so a private repo gets no PR, unless that
-  request fails.
+- Package names and versions go to `api.osv.dev` and the npm registry.
 
 ## Command line
 
@@ -97,8 +93,6 @@ example, OSV could not be reached).
 
 ## Price
 
-Free for public repos. The Team plan for private repos, $15 per private repo per month plus tax, is
-not on sale yet: there is nothing to buy today. On a private repo without it the scan still runs and
-adds one warning. Details: [ringosec.com](https://ringosec.com/#pricing).
+Free for public and private repos. Nothing is on sale.
 
 Licensed [FSL-1.1-ALv2](LICENSE.md).

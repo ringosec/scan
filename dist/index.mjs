@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync: existsSync4, readFileSync: readFileSync6 } = __require("node:fs");
+    var { existsSync: existsSync4, readFileSync: readFileSync5 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102765,7 +102765,7 @@ var require_rule_tester = __commonJS({
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
           if (existsSync4(sourceFile)) {
-            let content = readFileSync6(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
+            let content = readFileSync5(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
               (l) => l.trim().replace(/\s*\/\/.*$(?<!,)/u, "")
@@ -339313,7 +339313,7 @@ var require_fs = __commonJS({
     })();
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.fileExistsSync = fileExistsSync;
-    exports.readFileSync = readFileSync6;
+    exports.readFileSync = readFileSync5;
     exports.readJsonFileSync = readJsonFileSync;
     exports.statSync = statSync;
     exports.mkdirSync = mkdirSync3;
@@ -339324,7 +339324,7 @@ var require_fs = __commonJS({
     function fileExistsSync(filePath) {
       return fs.existsSync(filePath);
     }
-    function readFileSync6(filePath, encoding = "utf-8") {
+    function readFileSync5(filePath, encoding = "utf-8") {
       try {
         return fs.readFileSync(filePath, encoding);
       } catch {
@@ -339332,7 +339332,7 @@ var require_fs = __commonJS({
       }
     }
     function readJsonFileSync(filePath) {
-      const content = readFileSync6(filePath);
+      const content = readFileSync5(filePath);
       if (content === null) {
         return null;
       }
@@ -370965,7 +370965,7 @@ var require_src5 = __commonJS({
 });
 
 // src/index.mjs
-import { appendFileSync as appendFileSync2, readFileSync as readFileSync5, writeFileSync as writeFileSync3 } from "node:fs";
+import { appendFileSync as appendFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join4, relative as relative2, resolve as resolve3 } from "node:path";
 
 // src/engine.mjs
@@ -371016,14 +371016,6 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
   return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
-}
-
-// src/entitlement.mjs
-async function entitlement({ isPrivate, org: org2, api = "https://ringosec.com", fetch: fetch2 = globalThis.fetch }) {
-  if (!isPrivate || !org2) return "skipped";
-  const plan3 = await fetch2(`${api}/api/entitlement?org=${encodeURIComponent(org2)}`, { signal: AbortSignal.timeout(5e3) }).then((r2) => r2.ok ? r2.json() : null).catch(() => null);
-  if (!plan3) return "unknown";
-  return plan3.active ? "active" : "inactive";
 }
 
 // src/fix/action.mjs
@@ -371806,9 +371798,9 @@ async function planFix({
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
-  const plan3 = { group: out.group, leaveOneOut, upgrades: kept, listed, warnings };
-  const text = JSON.stringify(plan3);
-  return { plan: plan3, text, sha256: createHash2("sha256").update(text).digest("hex") };
+  const plan2 = { group: out.group, leaveOneOut, upgrades: kept, listed, warnings };
+  const text = JSON.stringify(plan2);
+  return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
 function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
   const n = Number(index);
@@ -371860,12 +371852,6 @@ async function plan(env) {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync4(env.GITHUB_EVENT_PATH, "utf8")) : {};
-  const isPrivate = event.repository?.private ?? (await get(env, "")).private;
-  const org2 = env.GITHUB_REPOSITORY_OWNER;
-  const team = await entitlement({ isPrivate, org: org2, api: env.RINGOSEC_API || void 0 });
-  if (team === "inactive") return nothing("this is a private repo without the Team plan, and the Team plan is not on sale yet");
-  if (team === "unknown") console.log("ringosec: could not check the Team plan; going on");
   const out = await planFix({
     repo: env.GITHUB_WORKSPACE || process.cwd(),
     path: env.INPUT_PATH?.trim() || ".",
@@ -371956,11 +371942,6 @@ var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
-var ghEvent = process.env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(process.env.GITHUB_EVENT_PATH, "utf8")) : {};
-var org = process.env.GITHUB_REPOSITORY_OWNER;
-var plan2 = await entitlement({ isPrivate: ghEvent.repository?.private, org, api: process.env.RINGOSEC_API || void 0 });
-if (plan2 === "inactive") console.log(`::warning title=ringosec::${esc2(`${org} has no Team plan. The Team plan is not on sale yet, so there is nothing to buy today, and the scan runs as usual. https://ringosec.com/#pricing`)}`);
-else if (plan2 === "unknown") console.log("ringosec: could not check the Team plan; scanning anyway");
 var { files } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative2(root, join4(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));

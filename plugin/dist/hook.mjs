@@ -5,8 +5,8 @@ var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrink
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-function readLock(dir) {
-  const path = join(dir, "package-lock.json");
+function readLock(dir, file) {
+  const path = join(dir, file);
   if (!existsSync(path)) {
     const other = OTHER.find((f) => existsSync(join(dir, f)));
     throw new Error(other ? `${other} is not supported; ${ONLY}` : `no package-lock.json in ${dir}; ${ONLY}`);
@@ -40,8 +40,8 @@ function directKeys(packages) {
   }
   return direct;
 }
-function readLockfile(dir) {
-  const packages = readLock(dir);
+function readLockfile(dir, file = "package-lock.json") {
+  const packages = readLock(dir, file);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
@@ -517,11 +517,11 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
       const some = malware.length ? ` It has a malware report for some versions (${idsOf(malware).join(", ")}).` : "";
       return note(`${name}: this version range is not resolved, so no version was checked.${some}`);
     }
+    if (malware.length) return block.push([name, malwareLine(label, malware)]);
     if (failed2 && !version) {
       if (hits.length) note(`${name} has reports for some versions (${idsOf(hits).join(", ")}).`);
       return;
     }
-    if (malware.length) return block.push([name, malwareLine(label, malware)]);
     if (hits.length) note(`${label} has known advisories: ${idsOf(hits).join(", ")}.`);
     if (!doc) return;
     if (doc.versions[version]?.hasInstallScript === true) note(`${label} runs an install script.`);
@@ -535,23 +535,23 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   }
   async function checkLock({ tool, dir }) {
     const skip = (text2) => warn.push(["", `not checked: ${text2}`]);
-    if (tool !== "npm") return skip(`the ${tool} lockfile (only package-lock.json is read)`);
+    if (tool !== "npm") return skip(`the ${tool} lockfile (only npm lockfiles are read)`);
     if (dir === null) return skip("the lockfile (the folder is not written out in the command)");
-    if (existsSync3(join3(dir, "npm-shrinkwrap.json"))) return skip("npm-shrinkwrap.json (only package-lock.json is read)");
+    const file = existsSync3(join3(dir, "npm-shrinkwrap.json")) ? "npm-shrinkwrap.json" : "package-lock.json";
     let all;
     try {
-      all = readLockfile(dir).packages;
+      all = readLockfile(dir, file).packages;
     } catch {
-      return skip("the lockfile (no readable package-lock.json with lockfileVersion 2 or 3)");
+      return skip(`the lockfile (no readable ${file} with lockfileVersion 2 or 3)`);
     }
     const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
     const invalid = all.length - packages.length;
-    if (invalid) skip(`${invalid} package-lock.json ${invalid === 1 ? "entry" : "entries"} without a valid name and version`);
+    if (invalid) skip(`${invalid} ${file} ${invalid === 1 ? "entry" : "entries"} without a valid name and version`);
     if (!packages.length) return;
     const hits = await ask(packages);
-    if (!hits) return skip("package-lock.json packages (OSV did not answer)");
+    if (!hits) return skip(`${file} packages (OSV did not answer)`);
     const missing = unloaded(hits);
-    if (missing.length) warn.push(["", `not fully checked: package-lock.json packages (OSV details of ${missing.join(", ")} did not load)`]);
+    if (missing.length) warn.push(["", `not fully checked: ${file} packages (OSV details of ${missing.join(", ")} did not load)`]);
     const bad = /* @__PURE__ */ new Map();
     for (const h of hits.filter((h2) => h2.severity === "MALWARE")) {
       const label = `${h.package}@${h.version}`;

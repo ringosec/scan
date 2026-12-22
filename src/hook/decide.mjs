@@ -65,12 +65,12 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
       const some = malware.length ? ` It has a malware report for some versions (${idsOf(malware).join(', ')}).` : '';
       return note(`${name}: this version range is not resolved, so no version was checked.${some}`);
     }
-    // Without the registry the version is unknown, so a record for some version cannot block.
+    // Without the registry the version is unknown, so any malware record blocks (design section 4).
+    if (malware.length) return block.push([name, malwareLine(label, malware)]);
     if (failed && !version) {
       if (hits.length) note(`${name} has reports for some versions (${idsOf(hits).join(', ')}).`);
       return;
     }
-    if (malware.length) return block.push([name, malwareLine(label, malware)]);
     if (hits.length) note(`${label} has known advisories: ${idsOf(hits).join(', ')}.`);
     if (!doc) return;
     if (doc.versions[version]?.hasInstallScript === true) note(`${label} runs an install script.`);
@@ -86,20 +86,21 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
   // A lockfile is checked for malware only.
   async function checkLock({ tool, dir }) {
     const skip = (text) => warn.push(['', `not checked: ${text}`]);
-    if (tool !== 'npm') return skip(`the ${tool} lockfile (only package-lock.json is read)`);
+    if (tool !== 'npm') return skip(`the ${tool} lockfile (only npm lockfiles are read)`);
     if (dir === null) return skip('the lockfile (the folder is not written out in the command)');
-    if (existsSync(join(dir, 'npm-shrinkwrap.json'))) return skip('npm-shrinkwrap.json (only package-lock.json is read)');
+    // As in npm, a shrinkwrap wins over package-lock.json.
+    const file = existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : 'package-lock.json';
     let all;
-    try { all = readLockfile(dir).packages; }
-    catch { return skip('the lockfile (no readable package-lock.json with lockfileVersion 2 or 3)'); }
+    try { all = readLockfile(dir, file).packages; }
+    catch { return skip(`the lockfile (no readable ${file} with lockfileVersion 2 or 3)`); }
     const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
     const invalid = all.length - packages.length;
-    if (invalid) skip(`${invalid} package-lock.json ${invalid === 1 ? 'entry' : 'entries'} without a valid name and version`);
+    if (invalid) skip(`${invalid} ${file} ${invalid === 1 ? 'entry' : 'entries'} without a valid name and version`);
     if (!packages.length) return;
     const hits = await ask(packages);
-    if (!hits) return skip('package-lock.json packages (OSV did not answer)');
+    if (!hits) return skip(`${file} packages (OSV did not answer)`);
     const missing = unloaded(hits);
-    if (missing.length) warn.push(['', `not fully checked: package-lock.json packages (OSV details of ${missing.join(', ')} did not load)`]);
+    if (missing.length) warn.push(['', `not fully checked: ${file} packages (OSV details of ${missing.join(', ')} did not load)`]);
     const bad = new Map();
     for (const h of hits.filter((h) => h.severity === 'MALWARE')) {
       const label = `${h.package}@${h.version}`;

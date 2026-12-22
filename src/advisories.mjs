@@ -9,8 +9,8 @@ const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is rea
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function readLock(dir) {
-  const path = join(dir, 'package-lock.json');
+function readLock(dir, file) {
+  const path = join(dir, file);
   if (!existsSync(path)) {
     const other = OTHER.find((f) => existsSync(join(dir, f)));
     throw new Error(other ? `${other} is not supported; ${ONLY}` : `no package-lock.json in ${dir}; ${ONLY}`);
@@ -42,8 +42,8 @@ function directKeys(packages) {
   return direct;
 }
 
-export function readLockfile(dir) {
-  const packages = readLock(dir);
+export function readLockfile(dir, file = 'package-lock.json') {
+  const packages = readLock(dir, file);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);

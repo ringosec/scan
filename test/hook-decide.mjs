@@ -163,6 +163,15 @@ test('a malware hit already in hand blocks even when other requests fail', async
   denied(await run([PLANTED, 'zod'], { lookup: slow, signal: AbortSignal.timeout(500) }));
 });
 
+test('registry down and no exact version: a package with a malware record still blocks', async (t) => {
+  const broken = await startStub({ packages: PACKAGES, vulns: VULNS, fail: { registry: 500 } });
+  t.after(() => broken.close()); // an open stub keeps node alive after a failed assert
+  for (const spec of [PLANTED, `${PLANTED}@^1.0.0`, `${PLANTED}@latest`]) {
+    assert.match(denied(await run([spec], { url: broken.url })), new RegExp(`${PLANTED} is reported as malicious \\(MAL-0000-0`), spec);
+  }
+  assert.match(warned(await run(['advised'], { url: broken.url })), /advised has reports for some versions \(GHSA-aaaa/);
+});
+
 test('the full document failing leaves the publish date unchecked', async () => {
   const broken = await startStub({ packages: PACKAGES, vulns: VULNS, fail: { full: 500 } });
   assert.match(warned(await run(['fresh'], { url: broken.url })), /not checked: the publish date of fresh@1\.0\.0 \(registry did not answer\)/);
@@ -190,12 +199,21 @@ test('a pinned malware version in package-lock.json blocks; other signals are no
   assert.equal(await run(bare(project({ 'package-lock.json': lockfile({ advised: '1.0.0', scripted: '1.0.0' }, 2) }))), null);
 });
 
+test('npm-shrinkwrap.json is read, and wins over package-lock.json as in npm', async () => {
+  const planted = lockfile({ [PLANTED]: '1.0.0' });
+  denied(await run(bare(project({ 'npm-shrinkwrap.json': planted }))));
+  denied(await run(bare(project({ 'npm-shrinkwrap.json': planted, 'package-lock.json': lockfile({}) }))));
+  assert.equal(await run(bare(project({ 'npm-shrinkwrap.json': lockfile({}), 'package-lock.json': planted }))), null);
+  const down = await run(bare(project({ 'npm-shrinkwrap.json': planted })), { osv: 'http://127.0.0.1:1' });
+  assert.match(warned(down), /not checked: npm-shrinkwrap\.json packages \(OSV did not answer\)/);
+});
+
 test('lockfiles that are not read give one warning', async () => {
   const cases = [
     bare(project({})),
     bare(project({ 'package-lock.json': '{' })),
     bare(project({ 'package-lock.json': lockfile({}, 1) })),
-    bare(project({ 'package-lock.json': lockfile({}), 'npm-shrinkwrap.json': lockfile({}) })),
+    bare(project({ 'package-lock.json': lockfile({}), 'npm-shrinkwrap.json': lockfile({}, 1) })),
     bare(project({}), 'pnpm'),
     bare(project({}), 'yarn'),
     bare(project({}), 'bun'),

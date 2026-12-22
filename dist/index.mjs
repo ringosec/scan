@@ -371912,6 +371912,9 @@ ${body}`;
 ::stop-commands::${stop}
 ${printed}
 ::${stop}::`);
+    summary(env, `ringosec: dry run, nothing is opened
+
+${printed}`);
     return;
   }
   const out = await openFixPr({

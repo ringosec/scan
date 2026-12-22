@@ -103,6 +103,7 @@ async function open(env) {
     const stop = `ringosec_${randomBytes(16).toString('hex')}`;
     const printed = env.GITHUB_TOKEN ? `${title}\n\n${body}`.replaceAll(env.GITHUB_TOKEN, '***') : `${title}\n\n${body}`;
     console.log(`ringosec: dry run, nothing is opened\n::stop-commands::${stop}\n${printed}\n::${stop}::`);
+    summary(env, `ringosec: dry run, nothing is opened\n\n${printed}`);
     return;
   }
   const out = await openFixPr({

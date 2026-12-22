@@ -5,7 +5,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { resolveUpgrades } from './resolve.mjs';
-import { select } from './select.mjs';
+import { blocked, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
 
@@ -45,13 +45,13 @@ export async function planFix({
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   const out = await resolveSets({
-    repo, path, registry, cache, osv, now,
+    repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
     upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct })),
   });
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, remaining: done.remaining });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.

@@ -9,6 +9,7 @@ import { lookupAdvisories } from '../advisories.mjs';
 
 const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
+const MAX_HOPS = 5; // fixed versions tried past a target that has its own advisory
 const LOCK = 'package-lock.json';
 const SHRINKWRAP = 'npm-shrinkwrap.json';
 const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
@@ -90,11 +91,13 @@ function readProject(repo, path) {
 }
 
 /**
- * @param upgrades [{ name, target, direct }] in the order to try them
+ * @param upgrades [{ name, target, direct }] in the order to try them; a target with its own advisory
+ *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
+ * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
  *            leaveOneOut: [{without, includes, files}], dropped: [{name,target,reason}] }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date() }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -135,9 +138,19 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const valid = upgrades.filter((u) => (NAME.test(u.name) && VERSION.test(u.target)) || drop(u, 'not a valid package name and exact version') === 0);
     const advisories = valid.length ? await lookupAdvisories(valid.map((u) => ({ name: u.name, version: u.target })), osv) : [];
     const candidates = [];
-    for (const u of valid) {
-      const hit = advisories.find((a) => a.package === u.name && a.version === u.target);
-      if (hit) { drop(u, `the target has its own advisory, ${hit.id}`); continue; }
+    for (let u of valid) {
+      const asked = u;
+      let hits = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
+        // The lowest version past every advisory on this one; one with no fix ends the search.
+        const next = hits.every((a) => VERSION.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0)
+          && hits.map((a) => a.fixed).sort(compare).at(-1);
+        if (!next) break;
+        u = { ...u, target: next };
+        hits = await lookupAdvisories([{ name: u.name, version: next }], osv);
+      }
+      if (hits.length) { drop(asked, `the target has its own advisory, ${hits[0].id}`); continue; }
+      if (u !== asked && skip.has(`${u.name}@${u.target}`)) { drop(u, 'closed'); continue; }
       let times;
       try { times = json((await npm(['view', u.name, 'time', '--json'])).stdout, 'npm view'); }
       catch (e) {

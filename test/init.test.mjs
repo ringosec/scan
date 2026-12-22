@@ -108,3 +108,60 @@ test('outside a git repository: one sentence, no file', () => {
   assert.match(r.stderr, /not in a git repository/);
   assert.ok(!existsSync(join(dir, '.github')));
 });
+
+// `ringosec init --fix` writes the weekly workflow (flows.md D, task G3).
+const FIX = '.github/workflows/ringosec-fix.yml';
+
+test('init --fix writes the weekly workflow: dry run on, least permissions, and prints the setting', () => {
+  const dir = repo();
+  const r = run('init', '--fix', dir);
+  assert.equal(r.status, 0, r.stderr);
+  const text = read(dir, FIX);
+  assert.ok(r.stdout.includes(text), 'the file is shown');
+  assert.match(r.stdout, /Settings > Actions > General/);
+  assert.match(r.stdout, /Allow GitHub Actions to create and approve pull requests/);
+  assert.match(r.stdout, /organization/);
+  assert.match(r.stdout, /Nothing was committed/);
+  const doc = yaml(text);
+  assert.ok('schedule' in doc.true && 'workflow_dispatch' in doc.true);
+  assert.deepEqual(doc.permissions, {});
+  assert.deepEqual(Object.keys(doc.jobs), ['fix']);
+  // What the called workflow's jobs ask for, and nothing else.
+  assert.deepEqual(doc.jobs.fix.permissions, { contents: 'write', 'pull-requests': 'write' });
+  // A literal: a scheduled run has no inputs, and must not open a PR either.
+  assert.deepEqual(doc.jobs.fix.with, { 'dry-run': true });
+  const [ref] = pinned(text);
+  assert.ok(!existsSync(join(dir, SCAN)), 'only the weekly workflow');
+  nothingCommitted(dir);
+
+  // The pinned commit holds the workflow, and that workflow takes dry-run.
+  const [, file, sha] = ref.match(/^ringosec\/scan\/(.+)@(.+)$/);
+  const called = spawnSync('git', ['show', `${sha}:${file}`], { encoding: 'utf8' });
+  // A shallow CI checkout may not have the commit.
+  if (called.status === 0) assert.match(called.stdout, /workflow_call:[\s\S]*\bdry-run:/);
+});
+
+test('init --fix never overwrites, and keeps a second run quiet', () => {
+  const dir = repo({ [FIX]: 'name: mine\n' });
+  const r = run('init', '--fix', dir);
+  assert.equal(r.status, 2, r.stdout);
+  assert.equal(read(dir, FIX), 'name: mine\n');
+  assert.match(r.stdout, /^-name: mine$/m);
+  const fresh = repo();
+  run('init', '--fix', fresh);
+  assert.match(run('init', '--fix', fresh).stdout, /already set up/);
+});
+
+test('init --fix off GitHub writes nothing and says why', () => {
+  const dir = repo({}, 'git@gitlab.com:acme/app.git');
+  const r = run('init', '--fix', dir);
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /github\.com only/);
+  assert.ok(!existsSync(join(dir, '.github')));
+});
+
+test('--fix belongs to init', () => {
+  const r = run('scan', '--fix', repo());
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /--fix/);
+});

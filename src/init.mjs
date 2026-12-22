@@ -1,4 +1,4 @@
-// `ringosec init`: write the workflow that runs the scan. No commit, no push, no overwrite, no network.
+// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. No commit, no push, no overwrite, no network.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -41,6 +41,37 @@ jobs:
   next: 'Nothing was committed. Commit the file and push it; the next pull request gets a scan.',
 };
 
+// The weekly fix is not in a release yet: this is the tip of feat/weekly-fix. Re-pin to the release.
+const FIX = {
+  file: '.github/workflows/ringosec-fix.yml',
+  text: `# Written by \`ringosec init --fix\`. Every Monday: upgrade dependencies that have advisories, run your
+# tests, and open one pull request if they pass. With dry-run: true it opens nothing and prints the
+# pull request in the run's log. Package names and versions go to api.osv.dev and the npm registry.
+# Tests need a secret or a database? Add \`test-command:\` under \`with:\` with a command that passes without.
+name: ringosec fix
+on:
+  schedule: [{ cron: '17 6 * * 1' }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  fix:
+    permissions:
+      contents: write # only the job that opens the pull request writes, and it runs none of your code
+      pull-requests: write
+    uses: ringosec/scan/.github/workflows/fix.yml@9f5bb7287feda3e8637b3e4a273ba00bbb4a40b8
+    with:
+      dry-run: true
+`,
+  next: `Nothing was committed.
+
+Change one setting: repository Settings > Actions > General > turn on
+"Allow GitHub Actions to create and approve pull requests". An organization can lock it; then an
+organization owner has to turn it on.
+
+Then commit the file to your default branch, start the workflow by hand (Actions > ringosec fix >
+Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.`,
+};
+
 const RECIPE = `This repository's origin is not on GitHub, so no file was written. Run these in your CI instead:
 
   npm install -g github:ringosec/scan
@@ -49,17 +80,18 @@ const RECIPE = `This repository's origin is not on GitHub, so no file was writte
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
 /** Returns what to print and the exit status. */
-export function init(dir) {
+export function init(dir, { fix = false } = {}) {
   const top = git(dir, ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) throw new Error(`${dir} is not in a git repository; run \`ringosec init\` inside one`);
   const root = top.stdout.replace(/\n$/, '');
   const remote = git(root, ['remote', 'get-url', 'origin']);
   // An SSH host alias hides github.com, so a .github folder counts too.
   if (remote.status === 0 && !/(^|[@/.])github\.com[:/]/.test(remote.stdout) && !existsSync(join(root, '.github'))) {
+    if (fix) return { out: "The weekly fix runs on github.com only, and this repository's origin is elsewhere. No file was written.", code: 2 };
     return { out: RECIPE, code: 0 };
   }
 
-  const { file, text, next } = SCAN;
+  const { file, text, next } = fix ? FIX : SCAN;
   const path = join(root, file);
   mkdirSync(dirname(path), { recursive: true });
   try {

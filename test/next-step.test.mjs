@@ -55,17 +55,17 @@ async function check(files, exit, step, options = {}) {
   assert.equal(steps.length, 1, r.stdout);
   assert.match(steps[0], step);
   assert.ok(r.stdout.trimEnd().endsWith(steps[0]), 'the next step is the last line');
-  // Not a command in this build.
+  // `ringosec fix` is not a command in this build.
   assert.doesNotMatch(r.stdout, /ringosec fix/);
 }
 
 test('clean', () => check({ 'a.js': OK, 'package-lock.json': lock('clean') }, 0, /keep it that way: run `ringosec init`/));
 
-test('advisories with a fix', () => check({ 'a.js': BAD, 'package-lock.json': lock('fix', 'nofix') }, 1, /upgrade .* "fixed in"/));
+test('advisories with a fix', () => check({ 'a.js': BAD, 'package-lock.json': lock('fix', 'nofix') }, 1, /upgrade .* "fixed in".*`ringosec init --fix`/));
 
 test('code findings, no advisory with a fix', () => check({ 'a.js': BAD, 'package-lock.json': lock('nofix') }, 1, /lines listed under Code.*`ringosec init`/));
 
-test('advisories with no fix only', () => check({ 'a.js': OK, 'package-lock.json': lock('nofix') }, 1, /no fixed version .* later.*`ringosec init`/));
+test('advisories with no fix only', () => check({ 'a.js': OK, 'package-lock.json': lock('nofix') }, 1, /no fixed version .*`ringosec init --fix`/));
 
 test('pnpm', () => check({ 'a.js': OK, 'pnpm-lock.yaml': '' }, 2, /not supported yet.*Code results above/));
 

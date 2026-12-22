@@ -84,6 +84,10 @@ Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `
 `package-lock.json`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
+The `--json` output starts with `schemaVersion` and is described by [schema/scan-v1.json](schema/scan-v1.json)
+(JSON Schema draft-07). New fields may be added within a version; removing a field or changing its type
+needs a new version, so ignore fields you do not know.
+
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3; other lockfiles are not read yet. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.

@@ -1,0 +1,106 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "ringosec scan --json, version 1",
+  "description": "New fields may be added within a version; removing a field or changing its type needs a new version, so ignore fields you do not know.",
+  "type": "object",
+  "required": ["schemaVersion", "code", "dependencies"],
+  "properties": {
+    "schemaVersion": { "type": "integer", "const": 1, "description": "The version of this output format." },
+    "code": {
+      "type": "object",
+      "description": "The check of the repository's JavaScript and TypeScript files.",
+      "oneOf": [
+        {
+          "required": ["ran", "files", "skipped", "parseErrors", "crashes", "findings"],
+          "properties": {
+            "ran": { "type": "boolean", "const": true, "description": "True when the code check ran." },
+            "files": { "type": "integer", "description": "The number of files that were linted." },
+            "skipped": { "type": "integer", "description": "The number of build output or fixture files that were not linted." },
+            "parseErrors": { "type": "integer", "description": "The number of parse errors; a file that could not be parsed was not checked." },
+            "crashes": {
+              "type": "array",
+              "description": "Files that were not checked because linting them failed.",
+              "items": {
+                "type": "object",
+                "required": ["file", "error"],
+                "properties": {
+                  "file": { "type": "string", "description": "The path of the file, relative to the scanned folder." },
+                  "error": { "type": "string", "description": "The first line of the error." }
+                }
+              }
+            },
+            "findings": {
+              "type": "array",
+              "description": "Security findings, sorted by file, line, rule and message.",
+              "items": {
+                "type": "object",
+                "required": ["file", "line", "rule", "message"],
+                "properties": {
+                  "file": { "type": "string", "description": "The path of the file, relative to the scanned folder, with forward slashes." },
+                  "line": { "type": "integer", "description": "The line of the finding, starting at 1." },
+                  "rule": { "type": "string", "description": "The id of the ESLint rule that reported it." },
+                  "message": { "type": "string", "description": "What the rule says is wrong." }
+                }
+              }
+            }
+          }
+        },
+        {
+          "required": ["ran", "error"],
+          "properties": {
+            "ran": { "type": "boolean", "const": false, "description": "False when the code check did not run." },
+            "error": { "type": "string", "description": "Why the code check did not run." }
+          }
+        }
+      ]
+    },
+    "dependencies": {
+      "type": "object",
+      "description": "The check of the packages in package-lock.json against OSV advisories.",
+      "oneOf": [
+        {
+          "required": ["ran", "checked", "skipped", "advisories"],
+          "properties": {
+            "ran": { "type": "boolean", "const": true, "description": "True when the advisory check ran." },
+            "checked": { "type": "integer", "description": "The number of distinct package versions that were looked up." },
+            "skipped": {
+              "type": "object",
+              "description": "Counts of lockfile entries that were not looked up.",
+              "required": ["workspace", "git", "file", "noVersion"],
+              "properties": {
+                "workspace": { "type": "integer", "description": "The number of workspace links." },
+                "git": { "type": "integer", "description": "The number of git dependencies." },
+                "file": { "type": "integer", "description": "The number of file: dependencies." },
+                "noVersion": { "type": "integer", "description": "The number of entries without a version." }
+              }
+            },
+            "advisories": {
+              "type": "array",
+              "description": "One entry per advisory and affected package version, most severe first.",
+              "items": {
+                "type": "object",
+                "required": ["package", "version", "id", "severity", "fixed", "relation", "summary"],
+                "properties": {
+                  "package": { "type": "string", "description": "The name of the package." },
+                  "version": { "type": "string", "description": "The installed version." },
+                  "id": { "type": "string", "description": "The OSV id of the advisory." },
+                  "severity": { "type": "string", "description": "Usually MALWARE, CRITICAL, HIGH, MODERATE, LOW or UNKNOWN, but any value OSV sends is passed on in upper case." },
+                  "fixed": { "type": ["string", "null"], "description": "The version that fixes the affected range of the installed version, or null when OSV lists none." },
+                  "relation": { "type": "string", "description": "Either direct (declared by the root or a workspace) or transitive." },
+                  "summary": { "type": "string", "description": "The advisory's one-line summary, empty when OSV has none." }
+                }
+              }
+            }
+          }
+        },
+        {
+          "required": ["ran", "error"],
+          "properties": {
+            "ran": { "type": "boolean", "const": false, "description": "False when the advisory check did not run." },
+            "error": { "type": "string", "description": "Why the advisory check did not run." }
+          }
+        }
+      ]
+    }
+  }
+}

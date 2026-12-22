@@ -12,7 +12,7 @@ its package-lock.json (lockfileVersion 2 or 3) for advisories in OSV (https://os
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 
-  --json      machine-readable output
+  --json      machine-readable output (schema/scan-v1.json)
   -h, --help  this text
 
 exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish`;
@@ -81,7 +81,7 @@ async function main() {
   const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;
-  if (values.json) console.log(JSON.stringify({ code: c, dependencies: d }, null, 2));
+  if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
   else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}`);
 }
 

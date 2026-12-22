@@ -110,8 +110,8 @@ export const isMalware = (record) => !record.withdrawn && (
   [record.id, ...(record.aliases ?? [])].some((id) => String(id).startsWith('MAL-'))
   || (record.database_specific?.cwe_ids ?? []).includes('CWE-506'));
 
-async function call(url, body) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+async function call(url, body, ms = 20_000) {
+  const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
     .catch((e) => { throw new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`); });
   if (!res.ok) throw new Error(`OSV answered HTTP ${res.status}`);
   return res.json().catch(() => { throw new Error('OSV sent a response that is not JSON'); });
@@ -119,7 +119,9 @@ async function call(url, body) {
 
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev') {
+// By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
+// returned, marked `unchecked`, and a MAL- id still counts as malware.
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000 } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -141,7 +143,14 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   const out = [];
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const vuln = await call(`${api}/v1/vulns/${encodeURIComponent(id)}`);
+      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined);
+      const vuln = await (partial ? details.catch(() => null) : details);
+      if (vuln === null && partial) {
+        for (const p of hits.get(id)) {
+          out.push({ package: p.name, version: p.version, id, severity: id.startsWith('MAL-') ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true });
+        }
+        return;
+      }
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {

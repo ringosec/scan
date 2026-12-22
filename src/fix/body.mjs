@@ -1,0 +1,166 @@
+// The weekly fix PR's title and body. Pure: no network, no files, no clock.
+// Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
+// span or a fence, where GitHub makes no links, mentions, issue references or HTML.
+const LIMIT = 60_000; // characters
+const VERDICTS = ['reachable', 'unsure'];
+const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
+const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+const REASONS = {
+  'no-fix': 'no fixed version is published.',
+  major: 'a major version (or 0.x minor) change.',
+  closed: 'an earlier pull request with this upgrade was closed without merging.',
+  cap: 'over the limit of packages for one pull request.',
+  'malware-no-fix': 'a malware advisory, and no fixed version is published.',
+};
+
+// No terminal colours, control, bidi or invisible characters, and no text that could open a comment.
+const clean = (value) => String(value ?? '')
+  .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
+  .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ')
+  .replaceAll('<!--', '<!\u200b--');
+const cut = (text, max) => (text.length > max ? `${text.slice(0, max)}…` : text);
+const ticks = (text) => Math.max(0, ...(text.match(/`+/g) ?? []).map((run) => run.length));
+
+function code(value, max = 200) {
+  const text = cut(clean(value).trim(), max) || '(none)';
+  const mark = '`'.repeat(ticks(text) + 1);
+  const pad = text.startsWith('`') || text.endsWith('`') ? ' ' : '';
+  return `${mark}${pad}${text}${pad}${mark}`;
+}
+
+function fence(text, info = '') {
+  const mark = '`'.repeat(Math.max(3, ticks(text) + 1));
+  return `${mark}${info}\n${text}\n${mark}`;
+}
+
+// A pipe ends a table cell even inside a code span, and a backslash before it confuses the escape.
+const cell = (value) => code(String(value).replaceAll('|', '¦'), 100);
+
+const some = (list, max, format, join) => [
+  ...list.slice(0, max).map(format),
+  ...(list.length > max ? [`+${list.length - max} more`] : []),
+].join(join);
+
+const verdictOf = (v) => (VERDICTS.includes(v) ? v : 'unsure');
+const severityOf = (v) => (/^[A-Z]+$/.test(v) ? v : code(v, 30));
+const advisoryLink = (id) => (/^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80));
+
+// `file:line`, linked to the base commit when the repo, sha, path and line are all well formed.
+function place({ file, line }, { repo, baseSha }) {
+  if (!file) return null;
+  const at = Number.isInteger(line) && line > 0 ? line : null;
+  const label = code(at ? `${file}:${at}` : file);
+  const parts = String(file).split('/');
+  if (!at || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes('..') || file.length > 300) return label;
+  const path = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
+  return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path}#L${at})`;
+}
+
+function advisoryLine(a, p, run) {
+  const own = verdictOf(a.verdict) !== verdictOf(p.verdict) || a.why !== p.why;
+  const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
+  return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}`
+    + (own ? ` ${verdictOf(a.verdict) === 'unsure' ? 'Unsure' : 'Reachable'}: ${code(a.why, 200)}` : '')
+    + (elsewhere ? ` At ${place(a, run)}.` : '');
+}
+
+function evidence(p, run, max) {
+  const first = p.advisories[0];
+  const at = place(first, run);
+  const sure = verdictOf(p.verdict) === 'reachable';
+  const symbols = [first.evidence?.symbols ?? []].flat();
+  const chain = [first.evidence?.chain ?? []].flat();
+  const names = symbols.length ? `${some(symbols, 5, (s) => code(s, 60), ', ')} of ` : '';
+  return [
+    `### ${code(p.name, 100)}: ${sure ? (at ? 'your code calls it' : 'reachable') : 'unsure'}`,
+    at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
+    `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
+    chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
+    !sure && 'We did not find a call path, and did not rule one out.',
+    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
+    ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
+    p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
+  ].filter(Boolean).join('\n');
+}
+
+// An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
+function skipped(p) {
+  const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
+  const to = p.to ?? p.target;
+  const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
+  const links = p.advisories?.length ? ` ${some(p.advisories, 3, (a) => advisoryLink(a.id), ' ')}` : '';
+  return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
+    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${links}${unsure}`;
+}
+
+function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log }) {
+  const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
+  const lines = String(log ?? '').split(/\r\n|\r|\n/);
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  const url = /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl) ? ` [Job log](${runUrl})` : '';
+  return [
+    '## Test run',
+    `${code(command)}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : 'No test output was captured.',
+    "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
+    'click **Approve workflows to run**.',
+  ].join('\n');
+}
+
+function check({ command = 'npm ci && npm test', baseSha }) {
+  const commands = [
+    'git fetch origin ringosec/fix && git checkout FETCH_HEAD',
+    String(command).split('\n').map(clean).join('\n'),
+    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
+  ].filter(Boolean).join('\n');
+  return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each file:line link above; open each advisory link for the fixed version.`;
+}
+
+function render({ upgrades, listed, warnings }, run, advisories, others) {
+  const table = upgrades.length && [
+    '## Upgrades',
+    '| Package | From → to | Verdict | Advisory |',
+    '|---|---|---|---|',
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.to)} | ${verdictOf(p.verdict)} | ${some(p.advisories, 3, (a) => advisoryLink(a.id), ' ')} |`),
+  ].join('\n');
+  const rest = [...warnings, ...listed];
+  const notHere = rest.length && [
+    '## Not in this PR',
+    ...rest.slice(0, others).map(skipped),
+    ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
+  ].join('\n');
+  // select.mjs reads this back from closed PRs. It is the only comment in the body and stays last.
+  const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
+  return `${[
+    table,
+    ...upgrades.map((p) => evidence(p, run, advisories)),
+    testRun(run),
+    check(run),
+    notHere,
+    marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
+  ].filter(Boolean).join('\n\n')}\n`;
+}
+
+/**
+ * @param {{upgrades: object[], listed: object[], warnings: object[]}} selection as returned by select()
+ * @param {object} [run] the test run; every field is optional
+ * @param {string} [run.command] default "npm ci && npm test"
+ * @param {string} [run.node] exact Node version
+ * @param {string} [run.repo] "owner/name"
+ * @param {string} [run.baseSha]
+ * @param {number} [run.baseExit] exit code on the base commit
+ * @param {number} [run.exit] exit code with these upgrades
+ * @param {string} [run.runUrl] https://github.com/… job log
+ * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
+ * @returns {{title: string, body: string}}
+ */
+export function prBody(selection, run = {}) {
+  const n = selection.upgrades.length;
+  let body;
+  // Show less until it fits: fewer advisories per package first, then fewer listed packages.
+  for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
+    body = render(selection, run, advisories, others);
+    if (body.length <= LIMIT) break;
+  }
+  return { title: `fix(deps): upgrade ${n} ${n === 1 ? 'package' : 'packages'} with advisories your code may reach`, body };
+}

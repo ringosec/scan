@@ -371477,6 +371477,7 @@ import { basename, dirname, join as join2, relative, resolve, sep } from "node:p
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var MIN_AGE_DAYS = 7;
+var MAX_HOPS = 5;
 var LOCK = "package-lock.json";
 var SHRINKWRAP = "npm-shrinkwrap.json";
 var SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
@@ -371542,7 +371543,7 @@ function readProject(repo, path2) {
   const npmrc = existsSync2(join2(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests, files: files2, npmrc };
 }
-async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date() }) {
+async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set() }) {
   const project = readProject(repo, path2);
   const { manifests } = project;
   const temp = mkdtempSync(join2(tmpdir(), "ringosec-fix-"));
@@ -371582,10 +371583,21 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const valid = upgrades.filter((u) => NAME2.test(u.name) && VERSION2.test(u.target) || drop(u, "not a valid package name and exact version") === 0);
     const advisories = valid.length ? await lookupAdvisories(valid.map((u) => ({ name: u.name, version: u.target })), osv) : [];
     const candidates = [];
-    for (const u of valid) {
-      const hit = advisories.find((a) => a.package === u.name && a.version === u.target);
-      if (hit) {
-        drop(u, `the target has its own advisory, ${hit.id}`);
+    for (let u of valid) {
+      const asked = u;
+      let hits = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
+        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare).at(-1);
+        if (!next) break;
+        u = { ...u, target: next };
+        hits = await lookupAdvisories([{ name: u.name, version: next }], osv);
+      }
+      if (hits.length) {
+        drop(asked, `the target has its own advisory, ${hits[0].id}`);
+        continue;
+      }
+      if (u !== asked && skip.has(`${u.name}@${u.target}`)) {
+        drop(u, "closed");
         continue;
       }
       let times;
@@ -371787,12 +371799,13 @@ async function planFix({
     cache,
     osv,
     now,
+    skip: blocked(closed ?? []),
     upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct }))
   });
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, remaining: done.remaining });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   const changes = (files2) => Object.keys(files2).length > 0;

@@ -32,7 +32,7 @@ const isMajor = (from, to) => {
 };
 
 // The `name@target` pairs of closed, unmerged PRs. Ours is the last marker of a body.
-const blocked = (bodies) => new Set(bodies.flatMap((body) =>
+export const blocked = (bodies) => new Set(bodies.flatMap((body) =>
   [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(' ') ?? []));
 
 /**

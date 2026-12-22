@@ -63,6 +63,17 @@ test('dropped by resolve moves to listed with its reason', async () => {
   assert.equal(plan.listed[1].to, '1.0.1');
 });
 
+test('the plan names the version resolve installed, and resolve gets the closed pairs', async () => {
+  const seen = [];
+  const { plan } = await make({ closed: ['<!-- ringosec alpha@1.0.2 -->'], resolveSets: async (input) => {
+    seen.push([...input.skip]);
+    const out = await resolveSets(input);
+    return { ...out, upgraded: out.upgraded.map((u) => ({ ...u, target: '1.0.2' })) };
+  } });
+  assert.deepEqual(seen, [['alpha@1.0.2']]);
+  assert.deepEqual(plan.upgrades.map((u) => u.to), ['1.0.2', '1.0.2']);
+});
+
 test('each index gives prBody only the upgrades its file set holds; empty sets are left out', async () => {
   const { selectionFor } = await load();
   const { plan } = await make();

@@ -18,6 +18,7 @@ const tmp = mkdtempSync(join(tmpdir(), 'resolve-test-'));
 let server, base;
 const registry = new Map(); // name -> { version: { time, ...manifest } }
 const advisories = new Map(); // "name@version" -> id
+const fixes = new Map(); // id -> { name, fixed }
 const requests = [];
 
 before(async () => {
@@ -32,7 +33,11 @@ before(async () => {
         return id ? { vulns: [{ id }] } : {};
       }) });
     }
-    if (req.url.startsWith('/v1/vulns/')) return send({ id: req.url.split('/').pop() });
+    if (req.url.startsWith('/v1/vulns/')) {
+      const id = req.url.split('/').pop();
+      const fix = fixes.get(id);
+      return send({ id, ...(fix && { affected: [{ package: { ecosystem: 'npm', name: fix.name }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: fix.fixed }] }] }] }) });
+    }
     const name = decodeURIComponent(req.url.slice(1).split('?')[0]);
     const versions = registry.get(name);
     if (!versions) return send({ error: 'Not found' }, 404);
@@ -158,6 +163,32 @@ test('too new and targets with their own advisory are skipped', async () => {
   assert.match(why['bad@1.0.1'], /GHSA-test-0001/);
   assert.match(why['host-of-fresh@1.0.1'], /7 days/);
   assert.match(why['good@9.9.9'], /not published/);
+});
+
+test('a target with its own advisory moves to the next fixed version on the same major, unless closed', async () => {
+  const names = ['chain', 'jump', 'loop', 'shut'];
+  for (const name of names) publish(name, '1.0.0');
+  const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: Object.fromEntries(names.map((n) => [n, '^1.0.0'])) } });
+  const own = (name, version, fixed) => { advisories.set(`${name}@${version}`, `GHSA-${name}-${version}`); fixes.set(`GHSA-${name}-${version}`, { name, fixed }); };
+  for (const name of names) publish(name, '1.0.1');
+  publish('chain', '1.0.2');
+  publish('chain', '1.0.3');
+  own('chain', '1.0.1', '1.0.2');
+  own('chain', '1.0.2', '1.0.3');
+  publish('jump', '2.0.0');
+  own('jump', '1.0.1', '2.0.0');
+  for (let i = 1; i < 9; i++) { publish('loop', `1.0.${i}`); own('loop', `1.0.${i}`, `1.0.${i + 1}`); }
+  publish('loop', '1.0.9');
+  publish('shut', '1.0.2');
+  own('shut', '1.0.1', '1.0.2');
+
+  const out = await resolve(dir, names.map((n) => direct(n, '1.0.1')), { skip: new Set(['shut@1.0.2']) });
+  assert.deepEqual(out.upgraded.map((u) => [u.name, u.target]), [['chain', '1.0.3']]);
+  assert.equal(version(out.group, 'node_modules/chain'), '1.0.3');
+  const why = Object.fromEntries(out.dropped.map((d) => [d.name, d.reason]));
+  assert.match(why.jump, /own advisory, GHSA-jump-1\.0\.1/);
+  assert.match(why.loop, /own advisory, GHSA-loop-/);
+  assert.equal(why.shut, 'closed');
 });
 
 test('peer conflict: added one at a time, the conflicting one is dropped', async () => {

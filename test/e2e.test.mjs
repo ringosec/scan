@@ -39,7 +39,6 @@ function answer(req, body) {
     if (path === '/git/refs') return {};
     return null;
   }
-  if (url.pathname === '/api/entitlement') return { active: false };
   if (url.pathname === '/v1/querybatch') {
     return { results: JSON.parse(body).queries.map(({ package: { name }, version }) => (
       version === '1.0.0' && FIXED[name] ? { vulns: [{ id: `GHSA-${name}` }] } : {})) };
@@ -126,7 +125,6 @@ async function action(dir, env = {}) {
         HOME: tmp,
         E2E_BASE: base,
         RINGOSEC_OSV_URL: base,
-        RINGOSEC_API: base,
         GITHUB_WORKSPACE: dir,
         GITHUB_OUTPUT: output,
         GITHUB_STEP_SUMMARY: summary,
@@ -226,16 +224,6 @@ test('nothing to fix: no output, and the summary says why', async () => {
   assert.deepEqual(writes(), []);
 });
 
-test('a private repo without the Team plan gets no plan', async () => {
-  const event = join(tmp, 'event.json');
-  writeFileSync(event, JSON.stringify({ repository: { private: true } }));
-  const out = await action(checkout('vuln'), { ...planEnv(join(tmp, 'private.json')), GITHUB_EVENT_PATH: event });
-  assert.equal(out.code, 0, out.stdout);
-  assert.equal(out.output, '');
-  assert.match(out.summary, /not on sale yet/);
-  assert.deepEqual(api, []);
-});
-
 test('a failure is one escaped error line', async () => {
   const out = await action(tmp, { ...planEnv(join(tmp, 'x.json')), INPUT_PATH: 'a\n::set-output name=x::y' });
   assert.equal(out.code, 1);
@@ -252,4 +240,9 @@ test('without RINGOSEC_MODE the Action still scans', async () => {
   assert.equal(out.code, 0, out.stdout + out.stderr);
   assert.match(out.stdout, /ringosec: \d+ finding\(s\) in 1 file\(s\)/);
   assert.match(out.output, /^sarif=.*ringosec\.sarif\nfindings=[1-9]/);
+});
+
+test('node24: the Action runtime and the bundle target', () => {
+  assert.match(readFileSync(join(dist, '..', '..', 'action.yml'), 'utf8'), /^\s+using: node24$/m);
+  assert.match(JSON.parse(readFileSync(join(dist, '..', '..', 'package.json'), 'utf8')).scripts.build, /--target=node24 /);
 });

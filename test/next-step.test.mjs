@@ -67,7 +67,9 @@ test('code findings, no advisory with a fix', () => check({ 'a.js': BAD, 'packag
 
 test('advisories with no fix only', () => check({ 'a.js': OK, 'package-lock.json': lock('nofix') }, 1, /no fixed version .* later/));
 
-test('pnpm', () => check({ 'a.js': OK, 'pnpm-lock.yaml': '' }, 2, /not supported yet.*Code results above/));
+test('an old pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }, 2, /not supported yet.*Code results above/));
+
+test('an empty pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': '' }, 2, /`pnpm install --lockfile-only`/));
 
 test('no lockfile', () => check({ 'a.js': OK }, 2, /`npm install --package-lock-only`/));
 

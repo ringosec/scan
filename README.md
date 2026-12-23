@@ -79,7 +79,7 @@ node src/cli.mjs scan /path/to/your/repo          # add --json for machines
 Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 
 **What leaves your machine:** your source code never does. The package names and versions in your
-`package-lock.json`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+`package-lock.json` or `pnpm-lock.yaml`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
 The `--json` output starts with `schemaVersion` and is described by [schema/scan-v1.json](schema/scan-v1.json)
@@ -87,7 +87,8 @@ The `--json` output starts with `schemaVersion` and is described by [schema/scan
 needs a new version, so ignore fields you do not know.
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
-or 3; other lockfiles are not read yet. Workspace links and git or file dependencies are skipped and
+or 3, or a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later); other lockfiles are not read
+yet. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for

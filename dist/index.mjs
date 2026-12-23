@@ -92887,8 +92887,8 @@ var require_dist3 = __commonJS({
       pruneTrackedKeys(protectedKey) {
         if (this._maxTrackedKeys === void 0 || this._trackedKeys.size <= this._maxTrackedKeys) return;
         const target = Math.max(1, Math.floor(this._maxTrackedKeys * 0.9));
-        const sorted = [...this._trackedKeys.entries()].sort((a, b) => this.totalOf(a[1]) - this.totalOf(b[1]));
-        for (const [key] of sorted) {
+        const sorted2 = [...this._trackedKeys.entries()].sort((a, b) => this.totalOf(a[1]) - this.totalOf(b[1]));
+        for (const [key] of sorted2) {
           if (this._trackedKeys.size <= target) break;
           if (key === protectedKey) continue;
           this._trackedKeys.delete(key);
@@ -107762,9 +107762,9 @@ Node ${formatSyntaxKind(node2.kind)} was unexpected.`,
               result.push([value, name]);
             }
           }
-          const sorted = toSorted(result, (x, y) => compareValues(x[0], y[0]));
-          enumMemberCache.set(enumObject, sorted);
-          return sorted;
+          const sorted2 = toSorted(result, (x, y) => compareValues(x[0], y[0]));
+          enumMemberCache.set(enumObject, sorted2);
+          return sorted2;
         }
         function formatSyntaxKind(kind) {
           return formatEnum(
@@ -298401,17 +298401,17 @@ ${options.prefix}` : "\n" : options.prefix
         if (!errors.length) {
           return rangeHasNoErrors;
         }
-        const sorted = errors.filter((d) => rangeOverlapsWithStartEnd(originalRange, d.start, d.start + d.length)).sort((e1, e2) => e1.start - e2.start);
-        if (!sorted.length) {
+        const sorted2 = errors.filter((d) => rangeOverlapsWithStartEnd(originalRange, d.start, d.start + d.length)).sort((e1, e2) => e1.start - e2.start);
+        if (!sorted2.length) {
           return rangeHasNoErrors;
         }
         let index = 0;
         return (r2) => {
           while (true) {
-            if (index >= sorted.length) {
+            if (index >= sorted2.length) {
               return false;
             }
-            const error2 = sorted[index];
+            const error2 = sorted2[index];
             if (r2.end <= error2.start) {
               return false;
             }
@@ -363584,9 +363584,9 @@ var require_char_set = __commonJS({
         return new _CharSet(maximum, lo > hi || lo > maximum ? [] : [lo, Math.min(hi, maximum)]);
       }
       static of(maximum, pairs) {
-        const sorted = pairs.filter(([lo, hi]) => lo <= hi && lo <= maximum).map(([lo, hi]) => [lo, Math.min(hi, maximum)]).sort((a, b) => a[0] - b[0]);
+        const sorted2 = pairs.filter(([lo, hi]) => lo <= hi && lo <= maximum).map(([lo, hi]) => [lo, Math.min(hi, maximum)]).sort((a, b) => a[0] - b[0]);
         const out = [];
-        for (const [lo, hi] of sorted) {
+        for (const [lo, hi] of sorted2) {
           const last = out.length - 1;
           if (last >= 0 && lo <= out[last] + 1) {
             if (hi > out[last]) out[last] = hi;
@@ -371332,13 +371332,14 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
+var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) and pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-function readLock(dir2) {
+function readLock(dir2, only) {
   const path2 = join(dir2, "package-lock.json");
   if (!existsSync(path2)) {
     const other = OTHER.find((f) => existsSync(join(dir2, f)));
-    throw new Error(other ? `${other} is not supported; ${ONLY}` : `no package-lock.json in ${dir2}; ${ONLY}`);
+    throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir2}; ${only}`);
   }
   let lock;
   try {
@@ -371347,7 +371348,7 @@ function readLock(dir2) {
     throw new Error(`package-lock.json is not valid JSON: ${e.message}`);
   }
   if (!isObject(lock)) throw new Error("malformed package-lock.json: not an object");
-  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${ONLY}`);
+  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
   if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
   return lock.packages;
 }
@@ -371369,8 +371370,71 @@ function directKeys(packages) {
   }
   return direct;
 }
-function readLockfile(dir2) {
-  const packages = readLock(dir2);
+var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+function readPnpm(dir2) {
+  const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
+  const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
+  const lines = readFileSync(join(dir2, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
+  const doc = lines.slice(lines.lastIndexOf("---") + 1);
+  const version = unquote(/^lockfileVersion: *(.*?) *$/m.exec(doc.join("\n"))?.[1] ?? "");
+  if (!version) throw bad("no lockfileVersion");
+  if (version !== "9.0") throw new Error(`pnpm-lock.yaml lockfileVersion ${version} is not supported; ${EITHER}`);
+  if (!doc.some((l) => l.startsWith("importers:"))) throw bad('"importers" is missing');
+  const direct = /* @__PURE__ */ new Set(), links = /* @__PURE__ */ new Set(), needed = [], entries = /* @__PURE__ */ new Map();
+  let section, group, name, entry;
+  for (const line2 of doc) {
+    if (!line2.trim()) continue;
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line2) ?? [];
+    if (!indent) {
+      if (key === void 0 && !/^ /.test(line2)) throw bad(`unexpected line "${line2.slice(0, 60)}"`);
+      if (key !== void 0) section = key;
+    }
+    if (section === "importers") {
+      if (indent?.length === 4) group = key;
+      else if (indent?.length === 6) name = unquote(key);
+      else if (indent?.length === 8 && key === "version" && /^(d|devD|optionalD)ependencies$/.test(group)) {
+        const to = unquote(value).replace(/\(.*$/, "");
+        if (to.startsWith("link:")) links.add(name);
+        else {
+          direct.add(to).add(`${name}@${to}`);
+          needed.push([to, `${name}@${to}`]);
+        }
+      }
+    } else if (section === "packages") {
+      if (indent?.length === 2) entries.set(unquote(key), entry = []);
+      else if (!/^ {3}/.test(line2) && indent !== "") throw bad(`unexpected line "${line2.trim().slice(0, 60)}"`);
+      else entry?.push(line2);
+    }
+  }
+  const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
+  if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
+  const skipped2 = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
+  const found = /* @__PURE__ */ new Map();
+  for (const [key, body] of entries) {
+    const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];
+    if (!pkg) throw bad(`bad entry "${key}"`);
+    const text = body.join("\n");
+    if (at.startsWith("file:")) {
+      skipped2.file++;
+      continue;
+    }
+    if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) {
+      skipped2.git++;
+      continue;
+    }
+    const version2 = /^\d/.test(at) ? at : unquote(/^ {4}version: *(.*)$/m.exec(text)?.[1] ?? "");
+    if (!version2) {
+      skipped2.noVersion++;
+      continue;
+    }
+    const id = `${pkg}@${version2}`;
+    found.set(id, { name: pkg, version: version2, direct: direct.has(key) || found.get(id)?.direct === true });
+  }
+  return { packages: sorted(found), skipped: skipped2 };
+}
+function readLockfile(dir2, { pnpm = false } = {}) {
+  if (pnpm && !existsSync(join(dir2, "package-lock.json")) && existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2);
+  const packages = readLock(dir2, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
@@ -371399,7 +371463,7 @@ function readLockfile(dir2) {
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
   }
-  return { packages: [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version)), skipped: skipped2 };
+  return { packages: sorted(found), skipped: skipped2 };
 }
 function compareVersions(a, b) {
   const split = (v) => {
@@ -371800,6 +371864,7 @@ function lockDir(repo, path2) {
   const lock = join3(dir2, LOCK2);
   if (!inside(dir2) || existsSync3(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync3(join3(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
+  if (!existsSync3(lock) && existsSync3(join3(dir2, "pnpm-lock.yaml"))) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a pnpm-lock.yaml`);
   return dir2;
 }
 async function planFix({

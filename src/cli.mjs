@@ -7,7 +7,8 @@ import { lookupAdvisories, readLockfile } from './advisories.mjs';
 const USAGE = `usage: ringosec scan [path] [--json]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
-its package-lock.json (lockfileVersion 2 or 3) for advisories in OSV (https://osv.dev).
+its package-lock.json (lockfileVersion 2 or 3) or pnpm-lock.yaml (lockfileVersion 9.0)
+for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
@@ -40,7 +41,7 @@ async function code(dir) {
 
 async function dependencies(dir) {
   try {
-    const { packages, skipped } = readLockfile(dir);
+    const { packages, skipped } = readLockfile(dir, { pnpm: true });
     const found = await lookupAdvisories(packages);
     return { ran: true, checked: packages.length, skipped, advisories: found };
   } catch (e) {
@@ -81,6 +82,7 @@ function nextStep(c, d) {
   if (!d.ran) {
     if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
+    if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
     return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';

@@ -151,7 +151,7 @@ const BAD = [
   ['bad version', { 'package-lock.json': { lockfileVersion: 3, packages: { 'node_modules/a': { version: 7 } } } }, /malformed.*node_modules\/a/],
   ['lockfile v1', { 'package-lock.json': { lockfileVersion: 1, dependencies: {} } }, /lockfileVersion 1 is not supported/],
   ['yarn', { 'yarn.lock': '' }, /yarn\.lock is not supported/],
-  ['pnpm', { 'pnpm-lock.yaml': '' }, /pnpm-lock\.yaml is not supported/],
+  ['pnpm 8', { 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }, /pnpm-lock\.yaml lockfileVersion 6\.0 is not supported/],
   ['no lockfile', {}, /no package-lock\.json/],
 ];
 for (const [name, files, message] of BAD) {

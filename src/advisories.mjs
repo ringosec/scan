@@ -1,4 +1,4 @@
-// Dependency advisories: package-lock.json against OSV. Only package names and versions are sent.
+// Dependency advisories: package-lock.json or pnpm-lock.yaml against OSV. Only package names and versions are sent.
 // Shared with the coding-agent plugin, so both read the same input the same way: keep ESLint and
 // engine.mjs out of this file.
 import { existsSync, readFileSync } from 'node:fs';
@@ -6,20 +6,21 @@ import { join } from 'node:path';
 
 const OTHER = ['yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
 const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read';
+const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) and pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) are read';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function readLock(dir) {
+function readLock(dir, only) {
   const path = join(dir, 'package-lock.json');
   if (!existsSync(path)) {
     const other = OTHER.find((f) => existsSync(join(dir, f)));
-    throw new Error(other ? `${other} is not supported; ${ONLY}` : `no package-lock.json in ${dir}; ${ONLY}`);
+    throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir}; ${only}`);
   }
   let lock;
   try { lock = JSON.parse(readFileSync(path, 'utf8')); }
   catch (e) { throw new Error(`package-lock.json is not valid JSON: ${e.message}`); }
   if (!isObject(lock)) throw new Error('malformed package-lock.json: not an object');
-  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${ONLY}`);
+  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
   if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
   return lock.packages;
 }
@@ -42,8 +43,70 @@ function directKeys(packages) {
   return direct;
 }
 
-export function readLockfile(dir) {
-  const packages = readLock(dir);
+const sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+
+// ponytail: reads the fixed layout pnpm writes, not any YAML. Anything else is an error, never a shorter list.
+function readPnpm(dir) {
+  const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
+  const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
+  // With "packageManager" set, pnpm lists its own packages in a first document; the project is the last one.
+  const lines = readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split(/\r?\n/);
+  const doc = lines.slice(lines.lastIndexOf('---') + 1);
+  const version = unquote(/^lockfileVersion: *(.*?) *$/m.exec(doc.join('\n'))?.[1] ?? '');
+  if (!version) throw bad('no lockfileVersion');
+  if (version !== '9.0') throw new Error(`pnpm-lock.yaml lockfileVersion ${version} is not supported; ${EITHER}`);
+  if (!doc.some((l) => l.startsWith('importers:'))) throw bad('"importers" is missing');
+
+  const direct = new Set(), links = new Set(), needed = [], entries = new Map(); // entries: package key -> its lines
+  let section, group, name, entry;
+  for (const line of doc) {
+    if (!line.trim()) continue;
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line) ?? [];
+    if (!indent) {
+      // A conflict marker or other foreign text starts at the margin.
+      if (key === undefined && !/^ /.test(line)) throw bad(`unexpected line "${line.slice(0, 60)}"`);
+      if (key !== undefined) section = key;
+    }
+    if (section === 'importers') {
+      if (indent?.length === 4) group = key;
+      else if (indent?.length === 6) name = unquote(key);
+      else if (indent?.length === 8 && key === 'version' && /^(d|devD|optionalD)ependencies$/.test(group)) {
+        const to = unquote(value).replace(/\(.*$/, '');
+        // An alias has the real name in `to`; everything else has only the version or URL.
+        if (to.startsWith('link:')) links.add(name);
+        else { direct.add(to).add(`${name}@${to}`); needed.push([to, `${name}@${to}`]); }
+      }
+    } else if (section === 'packages') {
+      if (indent?.length === 2) entries.set(unquote(key), entry = []);
+      else if (!/^ {3}/.test(line) && indent !== '') throw bad(`unexpected line "${line.trim().slice(0, 60)}"`);
+      else entry?.push(line);
+    }
+  }
+
+  // A cut-off file must not read as a project with fewer packages.
+  const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
+  if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
+
+  const skipped = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
+  const found = new Map();
+  for (const [key, body] of entries) {
+    const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];
+    if (!pkg) throw bad(`bad entry "${key}"`);
+    const text = body.join('\n');
+    if (at.startsWith('file:')) { skipped.file++; continue; }
+    if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) { skipped.git++; continue; }
+    const version = /^\d/.test(at) ? at : unquote(/^ {4}version: *(.*)$/m.exec(text)?.[1] ?? '');
+    if (!version) { skipped.noVersion++; continue; }
+    const id = `${pkg}@${version}`;
+    found.set(id, { name: pkg, version, direct: direct.has(key) || found.get(id)?.direct === true });
+  }
+  return { packages: sorted(found), skipped };
+}
+
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml when there is no package-lock.json. */
+export function readLockfile(dir, { pnpm = false } = {}) {
+  if (pnpm && !existsSync(join(dir, 'package-lock.json')) && existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
+  const packages = readLock(dir, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
@@ -63,7 +126,7 @@ export function readLockfile(dir) {
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
   }
-  return { packages: [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version)), skipped };
+  return { packages: sorted(found), skipped };
 }
 
 // Semver precedence: build metadata ignored, a prerelease sorts before its release.

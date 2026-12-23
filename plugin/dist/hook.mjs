@@ -108,14 +108,22 @@ function fixedIn(vuln, name, version) {
   return null;
 }
 var isMalware = (record) => !record.withdrawn && ([record.id, ...record.aliases ?? []].some((id) => String(id).startsWith("MAL-")) || (record.database_specific?.cwe_ids ?? []).includes("CWE-506"));
-async function call(url, body, ms = 2e4) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
-    throw new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`);
-  });
-  if (!res.ok) throw new Error(`OSV answered HTTP ${res.status}`);
-  return res.json().catch(() => {
-    throw new Error("OSV sent a response that is not JSON");
-  });
+var WAITS = [1e3, 3e3];
+async function call(url, body, ms = 2e4, waits = WAITS) {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
+        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === "TimeoutError" });
+      });
+      if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
+      return await res.json().catch((e) => {
+        throw Object.assign(new Error("OSV sent a response that is not JSON"), { again: e.name === "TimeoutError" });
+      });
+    } catch (e) {
+      if (!e.again || i === waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
+    }
+  }
 }
 var RANK = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
 async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3 } = {}) {
@@ -140,7 +148,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   const out = [];
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, void 0, partial ? detailMs : void 0);
+      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, void 0, partial ? detailMs : void 0, partial ? [] : void 0);
       const vuln = await (partial ? details.catch(() => null) : details);
       if (vuln === null && partial) {
         for (const p of hits.get(id)) {

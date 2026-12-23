@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Runs the tests on the base commit, then on the planned file sets, and reports the first green one.
+# The repo and its packages are untrusted, and every attempt runs in a fresh copy of the checkout.
+# This does not stop a hostile package from faking a pass; `open` only ever commits the hashed plan.
+#
+# cwd: the checkout. Env: PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND GITHUB_OUTPUT
+# GITHUB_STEP_SUMMARY RUNNER_TEMP
+set -euo pipefail
+
+work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ringosec-try.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+src=$PWD
+
+# Checks the hash and the paths, writes set n to $work/sets/n (0 is the group, n is leaveOneOut[n-1]),
+# and prints the numbers of the sets that change something.
+sets=$(node -e '
+const fs = require("fs"), path = require("path");
+const [file, sha, target, out] = process.argv.slice(1);
+const die = (why) => { console.error(`ringosec: ${why}`); process.exit(1); };
+const text = fs.readFileSync(file);
+if (require("crypto").createHash("sha256").update(text).digest("hex") !== sha) die("the plan does not match its sha256");
+if (path.relative(".", target).split(path.sep)[0] === ".." || path.isAbsolute(target)) die("the path input is outside the repo");
+const { group, leaveOneOut } = JSON.parse(text);
+[group, ...leaveOneOut.map((s) => s.files)].forEach((files, n) => {
+  const entries = Object.entries(files);
+  for (const [name, content] of entries) {
+    const parts = name.split("/");
+    if (!["package.json", "package-lock.json"].includes(parts.at(-1)) || parts.some((p) => ["", ".", "..", ".git", "node_modules"].includes(p))) die("unsafe path in the plan");
+    fs.mkdirSync(path.join(out, `${n}`, path.dirname(name)), { recursive: true });
+    fs.writeFileSync(path.join(out, `${n}`, name), content);
+  }
+  if (entries.length) console.log(n);
+});
+' "$PLAN_FILE" "$PLAN_SHA256" "$TARGET_PATH" "$work/sets")
+
+version=$(node --version)
+echo "ringosec: Node $version"
+codes=
+log=$work/log
+: >"$log"
+
+finish() { # result index reason base-exit exit
+  local end
+  end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  {
+    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nnode=%s\n' \
+      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "$version"
+    printf 'log<<%s\n' "$end"
+    tail -n 20 "$log" | cut -c 1-500
+    printf '\n%s\n' "$end"
+  } >>"$GITHUB_OUTPUT"
+  echo "ringosec: $3" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  exit 0
+}
+
+# The default command needs a real test script; a custom one is taken as it is.
+if [ "$TEST_COMMAND" = 'npm test' ] && ! node -e '
+const t = JSON.parse(require("fs").readFileSync(process.argv[1])).scripts?.test;
+process.exit(t && !t.includes("no test specified") ? 0 : 1);
+' "$TARGET_PATH/package.json"; then
+  finish none '' 'no PR: package.json has no test script' '' ''
+fi
+
+# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci, tests. Sets $rc.
+attempt() {
+  local copy=$work/repo home=$work/home stop pid
+  rm -rf "$copy" "$home"
+  mkdir "$home"
+  cp -a "$src" "$copy"
+  if [ -n "${2-}" ]; then cp -R "$work/sets/$2/." "$copy/"; fi
+  stop="stop_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+  echo "ringosec: attempt $1"
+  echo "::stop-commands::$stop"
+  set -m # its own process group, so nothing it starts outlives the attempt
+  (
+    cd "$copy/$TARGET_PATH"
+    command=$TEST_COMMAND
+    export HOME=$home GITHUB_WORKSPACE=$copy
+    unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
+      ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
+      PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
+    npm ci && : >"$work/installed" && bash -c "$command"
+  ) </dev/null >"$log" 2>&1 &
+  pid=$!
+  set +m
+  rc=0
+  wait "$pid" || rc=$?
+  kill -KILL -- "-$pid" 2>/dev/null || true
+  cat "$log"
+  printf '\n::%s::\n' "$stop"
+  codes+="\"$1\":$rc,"
+}
+
+attempt base
+base=$rc
+[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
+rc=
+for n in $sets; do
+  attempt "$n" "$n"
+  [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
+done
+if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
+finish none '' 'no PR: the tests fail with every candidate set of upgrades' 0 "$rc"

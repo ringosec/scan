@@ -110,17 +110,28 @@ export const isMalware = (record) => !record.withdrawn && (
   [record.id, ...(record.aliases ?? [])].some((id) => String(id).startsWith('MAL-'))
   || (record.database_specific?.cwe_ids ?? []).includes('CWE-506'));
 
-async function call(url, body, ms = 20_000) {
-  const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
-    .catch((e) => { throw new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`); });
-  if (!res.ok) throw new Error(`OSV answered HTTP ${res.status}`);
-  return res.json().catch(() => { throw new Error('OSV sent a response that is not JSON'); });
+// Waits before the second and third try. Only 429, 5xx and a timeout are tried again.
+const WAITS = [1000, 3000];
+
+async function call(url, body, ms = 20_000, waits = WAITS) {
+  for (let i = 0; ; i++) {
+    try {
+      const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+        .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === 'TimeoutError' }); });
+      if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
+      return await res.json().catch((e) => { throw Object.assign(new Error('OSV sent a response that is not JSON'), { again: e.name === 'TimeoutError' }); });
+    } catch (e) {
+      if (!e.again || i === waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
+    }
+  }
 }
 
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 
 // By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
-// returned, marked `unchecked`, and a MAL- id still counts as malware.
+// returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
+// retried: the waits would pass the hook's deadline and lose that hit.
 export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000 } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
@@ -143,7 +154,7 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   const out = [];
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined);
+      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
       const vuln = await (partial ? details.catch(() => null) : details);
       if (vuln === null && partial) {
         for (const p of hits.get(id)) {

@@ -60,6 +60,7 @@ const cases = [
   ['a lockfile with npm ci', 'npm ci', denied, {}, [[PLANTED, '1.0.0']]],
   ['CWE-506 and no MAL- id', 'npm i cwe506', { deny: 'cwe506' }],
   ['a MAL- hit whose details fail', `npm i ${PLANTED}`, denied, { vulns: [{ ...malware, fail: 500 }] }],
+  ['a MAL- hit whose details hang', `npm i ${PLANTED}`, denied, { vulns: [{ ...malware, fail: 'hang' }] }],
   ['a withdrawn record', 'npm i gone', null],
   ['a bad 1.0.0 while installing 1.0.1', `npm i ${PLANTED}@1.0.1`, null],
   ['an install script', 'npm i scripted', { warn: /runs an install script/ }, { packages: { scripted: release({ hasInstallScript: true }) } }],

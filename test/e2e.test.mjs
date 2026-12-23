@@ -1,4 +1,4 @@
-// The built Action (dist/index.mjs, so `npm run build` first) run as the runner runs it, against one
+// The built Action (dist/index.mjs, so `npm run bundle` first) run as the runner runs it, against one
 // local server that plays the npm registry, OSV and the GitHub API. A preloaded fetch stub sends
 // api.github.com there and refuses every other address.
 import { execFile, execFileSync } from 'node:child_process';
@@ -244,5 +244,5 @@ test('without RINGOSEC_MODE the Action still scans', async () => {
 
 test('node24: the Action runtime and the bundle target', () => {
   assert.match(readFileSync(join(dist, '..', '..', 'action.yml'), 'utf8'), /^\s+using: node24$/m);
-  assert.match(JSON.parse(readFileSync(join(dist, '..', '..', 'package.json'), 'utf8')).scripts.build, /--target=node24 /);
+  assert.match(JSON.parse(readFileSync(join(dist, '..', '..', 'package.json'), 'utf8')).scripts.bundle, /--target=node24 /);
 });

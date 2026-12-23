@@ -164,10 +164,18 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     async function addDirect({ name, target }) {
       const declared = [];
+      const packages = packagesNow();
+      const installed = (file, from) => {
+        const at = dirname(file) === '.' ? '' : `${dirname(file)}/`;
+        return (from[`${at}node_modules/${name}`] ?? from[`node_modules/${name}`])?.version;
+      };
       for (const file of manifests) {
         const manifest = manifestOf(file);
         const spec = specs(manifest).find(([n]) => n === name)?.[1];
-        if (spec !== undefined) declared.push({ file, spec });
+        if (spec === undefined) continue;
+        // A workspace on another major keeps it: installing the target there would move it across majors.
+        const now = installed(file, packages);
+        if (!now || line(now) === line(target)) declared.push({ file, spec });
       }
       if (!declared.length) return 'not a direct dependency of this project';
       const odd = declared.find((d) => !STYLE.test(d.spec));
@@ -177,11 +185,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }
-      const packages = packagesNow();
-      const got = declared.every(({ file }) => {
-        const from = dirname(file) === '.' ? '' : `${dirname(file)}/`;
-        return (packages[`${from}node_modules/${name}`] ?? packages[`node_modules/${name}`])?.version === target;
-      });
+      const updated = packagesNow();
+      const got = declared.every(({ file }) => installed(file, updated) === target);
       return got ? null : 'npm did not install the target version';
     }
 

@@ -236,6 +236,26 @@ test('workspaces: one root lockfile, the declaring manifest is changed', async (
   assert.equal(version(out.group, 'node_modules/ws-leaf'), '1.0.1');
 });
 
+test('workspaces on different majors: only the ones on the target major are changed', async () => {
+  publish('split', '3.0.4');
+  publish('split', '9.0.3');
+  const dir = await repo({
+    'package.json': { name: 'mono', version: '1.0.0', workspaces: ['packages/*'] },
+    'packages/a/package.json': { name: 'a', version: '1.0.0', dependencies: { split: '^3.0.4' } },
+    'packages/b/package.json': { name: 'b', version: '1.0.0', dependencies: { split: '^9.0.3' } },
+  });
+  const installed = (files) => Object.entries(JSON.parse(files['package-lock.json']).packages)
+    .filter(([key]) => key.endsWith('node_modules/split')).map(([, e]) => e.version).sort();
+  publish('split', '3.0.5');
+  publish('split', '9.0.4');
+  for (const [target, left] of [['3.0.5', '9.0.3'], ['9.0.4', '3.0.4']]) {
+    const out = await resolve(dir, [direct('split', target)]);
+    assert.deepEqual(out.dropped, []);
+    assert.deepEqual(installed(out.group), [target, left].sort());
+    assert.equal(Object.keys(out.group).filter((f) => f.startsWith('packages/')).length, 1);
+  }
+});
+
 test('a separate lockfile at path: file names are relative to the repo', async () => {
   publish('sub', '1.0.0');
   const dir = await repo({ 'app/package.json': { name: 'app', version: '1.0.0', dependencies: { sub: '^1.0.0' } } });

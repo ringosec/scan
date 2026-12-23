@@ -371043,6 +371043,7 @@ var REASONS = {
   "no-fix": "no fixed version is published.",
   major: "a major version (or 0.x minor) change.",
   closed: "an earlier pull request with this upgrade was closed without merging.",
+  "other-major": "another major version of this package is also installed, and this pull request targets that one.",
   cap: "over the limit of packages for one pull request.",
   "malware-no-fix": "a malware advisory, and no fixed version is published."
 };
@@ -371632,10 +371633,17 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     }
     async function addDirect({ name, target }) {
       const declared = [];
+      const packages = packagesNow();
+      const installed = (file, from) => {
+        const at = dirname(file) === "." ? "" : `${dirname(file)}/`;
+        return (from[`${at}node_modules/${name}`] ?? from[`node_modules/${name}`])?.version;
+      };
       for (const file of manifests) {
         const manifest = manifestOf(file);
         const spec = specs(manifest).find(([n]) => n === name)?.[1];
-        if (spec !== void 0) declared.push({ file, spec });
+        if (spec === void 0) continue;
+        const now2 = installed(file, packages);
+        if (!now2 || line(now2) === line(target)) declared.push({ file, spec });
       }
       if (!declared.length) return "not a direct dependency of this project";
       const odd = declared.find((d) => !STYLE.test(d.spec));
@@ -371645,11 +371653,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
-      const packages = packagesNow();
-      const got = declared.every(({ file }) => {
-        const from = dirname(file) === "." ? "" : `${dirname(file)}/`;
-        return (packages[`${from}node_modules/${name}`] ?? packages[`node_modules/${name}`])?.version === target;
-      });
+      const updated = packagesNow();
+      const got = declared.every(({ file }) => installed(file, updated) === target);
       return got ? null : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
@@ -371749,24 +371754,26 @@ function select({ advisories, verdicts, closed = [], cap = 5 }) {
   const judged = /* @__PURE__ */ new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
   for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
-  const byName = /* @__PURE__ */ new Map();
+  const byLine = /* @__PURE__ */ new Map();
   for (const a of advisories) {
     const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
     if (verdict === "unreachable") continue;
     const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
     const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
-    const entry = byName.get(a.package) ?? { direct: false, advisories: [] };
+    const [[major, minor]] = parse(a.version);
+    const group = key(a.package, major, major === 0 ? minor : null);
+    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
     entry.direct ||= a.relation === "direct";
     entry.advisories.push(taken);
-    byName.set(a.package, entry);
+    byLine.set(group, entry);
   }
-  const packages = [...byName].map(([name, { direct, advisories: taken }]) => {
+  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
     taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order2(a.id, b.id) || compare2(a.version, b.version));
     const from = [...new Set(taken.map((a) => a.version))].sort(compare2);
     const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare2).at(-1);
     const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
     return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
-  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name));
+  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare2(a.from[0], b.from[0]));
   const skip = blocked(closed);
   const out = { upgrades: [], listed: [], warnings: [] };
   for (const p of packages) {
@@ -371776,6 +371783,7 @@ function select({ advisories, verdicts, closed = [], cap = 5 }) {
       else list("no-fix");
     } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
     else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
     else if (out.upgrades.length >= cap) list("cap");
     else out.upgrades.push(p);
   }

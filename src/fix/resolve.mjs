@@ -6,8 +6,9 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { lookupAdvisories } from '../advisories.mjs';
+import { ageDays, pnpmTools, readPnpmProject } from './pnpm.mjs';
 
-const run = promisify(execFile);
+export const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
 const MAX_HOPS = 5; // fixed versions tried past a target that has its own advisory
 const LOCK = 'package-lock.json';
@@ -15,7 +16,7 @@ const SHRINKWRAP = 'npm-shrinkwrap.json';
 const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
-const STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+export const STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 // Everything else in a repo's .npmrc is left behind: it can name a git binary, a cache or a cutoff date.
 const NPMRC = /^\s*(registry|@[\w.~-]+:registry|\/\/[^=]+|legacy-peer-deps|strict-peer-deps|force|install-strategy|replace-registry-host|engine-strict|min-release-age)\s*=/;
 // npm error codes that mean "this upgrade does not resolve". Anything else (network, disk) is thrown.
@@ -31,15 +32,15 @@ const REASONS = {
   EBADENGINE: 'does not support this Node version (EBADENGINE)',
 };
 
-const json = (text, file) => {
+export const json = (text, file) => {
   try { return JSON.parse(text); }
   catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
 };
 
 // git, shorthand ("user/repo"), file and path specs. Registry ranges and tags have no "/" or ":".
-const isGitOrFile = (spec) => typeof spec === 'string' && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
+export const isGitOrFile = (spec) => typeof spec === 'string' && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 
-const specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
+export const specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 
 // The folder a plain relative file: spec names, seen from `base`. Absolute, home and encoded paths have none.
 const folderOf = (base, spec) => (/^file:(?![/~])[^%?#\\]+$/.test(spec) ? posix.join(base, spec.slice(5)).replace(/\/$/, '') : undefined);
@@ -53,16 +54,16 @@ function respec(text, name, spec) {
 }
 
 // x.y.z order; a prerelease sorts before its release.
-function compare(a, b) {
+export function compare(a, b) {
   const [ac, ap] = a.split('+')[0].split(/-(.*)/), [bc, bp] = b.split('+')[0].split(/-(.*)/);
   const num = (x, y) => x.localeCompare(y, 'en', { numeric: true });
   return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
 }
 
 // Same line as ^target: the same major, or the same minor for 0.x.
-const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
+export const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
 
-function readInside(root, file) {
+export function readInside(root, file) {
   const real = realpathSync(join(root, file));
   if (!real.startsWith(root + sep)) throw new Error(`${file} points outside the repo`);
   return readFileSync(real, 'utf8');
@@ -122,13 +123,15 @@ function readProject(repo, path) {
 /**
  * @param upgrades [{ name, target, direct }] in the order to try them; a target with its own advisory
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
+ * @param pnpm also plan a pnpm-lock.yaml project (see pnpm.mjs)
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @param wholeOnly skip the leaveOneOut sets, which only a test run needs
  * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false }) {
-  const project = readProject(repo, path);
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false, pnpm = false }) {
+  const pnpmProject = pnpm ? readPnpmProject(repo, path) : null;
+  const project = pnpmProject ?? readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
   try {
@@ -145,9 +148,9 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const packagesNow = () => manifestOf(LOCK).packages;
 
     const ages = project.npmrc.map((l) => /^\s*min-release-age\s*=\s*(\d+)/.exec(l)?.[1]).filter(Boolean).map(Number);
-    const days = Math.max(MIN_AGE_DAYS, ...ages);
+    const days = Math.max(MIN_AGE_DAYS, ...ages, ...ageDays(project.npmrc));
     const cutoff = new Date(now.getTime() - days * 86_400_000);
-    put({ ...project.files, '.npmrc': project.npmrc.filter((l) => !/^\s*min-release-age/.test(l)).join('\n') });
+    put({ ...project.files, '.npmrc': project.npmrc.filter((l) => !/^\s*min(imum)?-release-age/i.test(l)).join('\n') });
 
     // No secrets from our environment: a repo's .npmrc could send ${VARS} to its own registry.
     const env = { PATH: process.env.PATH, HOME: process.env.HOME };
@@ -160,6 +163,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     ];
     const npm = (args) => run('npm', [...args, ...common], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
+
+    const tools = pnpmProject && await pnpmTools({ project, work, temp, cutoff, registry });
 
     const dropped = [];
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
@@ -230,19 +235,20 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     async function updateTransitive({ name, target }) {
       const kept = manifests.map((f) => [f, readFileSync(join(work, f), 'utf8')]);
-      await npm(['update', name, ...resolving]);
+      await (tools ? tools.update(name) : npm(['update', name, ...resolving]));
       put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
       const same = copies(name).filter((v) => line(v) === line(target));
       return same.length && same.every((v) => compare(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
     }
 
-    const copies = (name) => Object.entries(packagesNow())
+    const copies = tools?.copies ?? ((name) => Object.entries(packagesNow())
       .filter(([key, e]) => (e.name ?? key.split('node_modules/').at(-1)) === name && key.includes('node_modules/') && e.version)
-      .map(([, e]) => e.version);
+      .map(([, e]) => e.version));
 
     // An explicit install of a version that breaks a peer range exits 0 with only a warning, and so
     // leaves a lockfile `npm ci` rejects. `npm ls` names those; each is compared by kind and folder.
     async function problems() {
+      if (tools) return tools.problems();
       if (project.npmrc.some((l) => /^\s*(legacy-peer-deps|force)\s*=\s*true/.test(l))) return []; // the repo opted out
       const { stdout } = await npm(['ls', '--all', '--json', '--package-lock-only']).catch((e) => {
         if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
@@ -261,12 +267,12 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const before = current();
         let reason;
         try {
-          reason = await (u.direct ? addDirect(u) : updateTransitive(u));
-          if (!reason && project.outsideRegistry(packagesNow()) !== undefined) reason = REASONS.EALLOWGIT;
+          reason = await (u.direct ? (tools?.addDirect ?? addDirect)(u) : updateTransitive(u));
+          if (!reason && (tools ? tools.outside() : project.outsideRegistry(packagesNow()) !== undefined)) reason = REASONS.EALLOWGIT;
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS.ERESOLVE;
         } catch (e) {
           // Older npm has no --allow-git: it fails trying to spawn the git that is not there.
-          const code = e.stderr?.includes(noGit) ? 'EALLOWGIT' : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
+          const code = tools ? tools.codeOf(e) : e.stderr?.includes(noGit) ? 'EALLOWGIT' : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
           if (!Object.hasOwn(REASONS, code)) throw e;
           reason = typeof REASONS[code] === 'function' ? REASONS[code](days) : REASONS[code];
         }

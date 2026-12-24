@@ -110,9 +110,11 @@ test('outside a git repository: one sentence, no file', () => {
 
 // `ringosec init --fix` writes the weekly workflow (flows.md D, task G3).
 const FIX = '.github/workflows/ringosec-fix.yml';
+// init --fix writes only where the weekly run can read a lockfile.
+const NPM = { 'package.json': '{"scripts":{"test":"node --test"}}', 'package-lock.json': '{"lockfileVersion":3,"packages":{"":{}}}' };
 
 test('init --fix writes the weekly workflow: dry run on, least permissions, and prints the setting', () => {
-  const dir = repo();
+  const dir = repo(NPM);
   const r = run('init', '--fix', dir);
   assert.equal(r.status, 0, r.stderr);
   const text = read(dir, FIX);
@@ -141,7 +143,7 @@ test('init --fix writes the weekly workflow: dry run on, least permissions, and 
 });
 
 test('both workflows pin the same commit of this Action, and it runs on Node 24', () => {
-  const dir = repo();
+  const dir = repo(NPM);
   for (const args of [['init', dir], ['init', '--fix', dir]]) assert.equal(run(...args).status, 0);
   const ours = [SCAN, FIX].flatMap((file) => pinned(read(dir, file))).filter((ref) => ref.startsWith('ringosec/scan'));
   const shas = new Set(ours.map((ref) => ref.split('@')[1]));
@@ -153,12 +155,12 @@ test('both workflows pin the same commit of this Action, and it runs on Node 24'
 });
 
 test('init --fix never overwrites, and keeps a second run quiet', () => {
-  const dir = repo({ [FIX]: 'name: mine\n' });
+  const dir = repo({ ...NPM, [FIX]: 'name: mine\n' });
   const r = run('init', '--fix', dir);
   assert.equal(r.status, 2, r.stdout);
   assert.equal(read(dir, FIX), 'name: mine\n');
   assert.match(r.stdout, /^-name: mine$/m);
-  const fresh = repo();
+  const fresh = repo(NPM);
   run('init', '--fix', fresh);
   assert.match(run('init', '--fix', fresh).stdout, /already set up/);
 });

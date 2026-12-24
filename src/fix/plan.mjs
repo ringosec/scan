@@ -21,6 +21,8 @@ function lockDir(repo, path) {
   const lock = join(dir, LOCK);
   if (!inside(dir) || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
+  const other = !existsSync(lock) && ['pnpm-lock.yaml', 'yarn.lock'].find((f) => existsSync(join(dir, f)));
+  if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
   return dir;
 }
 

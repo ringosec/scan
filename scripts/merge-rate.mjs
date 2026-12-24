@@ -16,6 +16,8 @@ import { BRANCH, isBot, isOurs } from '../src/fix/open.mjs';
 const API = 'https://api.github.com';
 const DAY = 86_400_000;
 const MIN_REPOS = 3;
+export const REPO = /^[\w-][\w.-]*\/[\w.-]+$/;
+
 async function getAll(path, { fetch, token }) {
   const items = [];
   for (let url = `${API}${path}`; url;) {
@@ -43,24 +45,32 @@ async function getAll(path, { fetch, token }) {
   return items;
 }
 
-async function measure(repo, { since, now, ...http }) {
-  const counts = { opened: 0, unedited: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0 };
-  for (const pr of await getAll(`/repos/${repo}/pulls?state=all&per_page=100`, http)) {
-    const ours = pr.head?.ref === BRANCH && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user);
+/** Our weekly fix PRs in `repo`, opened from `since` up to, not including, `until`. */
+export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
+  return (await getAll(`/repos/${repo}/pulls?state=all&per_page=100`, http)).filter((pr) => {
     const created = Date.parse(pr.created_at);
     if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
-    if (!ours || created < since) continue;
+    return pr.head?.ref === BRANCH && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
+      && created >= since && created < until;
+  });
+}
+
+/** What happened to one of them: 'unedited', 'edited', 'closed' or 'open'. */
+export async function outcomeOf(repo, pr, http) {
+  if (!pr.merged_at) return pr.state === 'open' ? 'open' : 'closed';
+  const commits = await getAll(`/repos/${repo}/pulls/${pr.number}/commits?per_page=100`, http);
+  return commits.length === 1 && isOurs(commits[0]) ? 'unedited' : 'edited';
+}
+
+async function measure(repo, { since, now, ...http }) {
+  const counts = { opened: 0, unedited: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0 };
+  for (const pr of await weeklyPrs(repo, { since, ...http })) {
     counts.opened += 1;
-    if (now - created < 7 * DAY) {
+    if (now - Date.parse(pr.created_at) < 7 * DAY) {
       counts.young += 1;
       continue;
     }
-    let outcome = pr.state === 'open' ? 'open' : 'closed';
-    if (pr.merged_at) {
-      const commits = await getAll(`/repos/${repo}/pulls/${pr.number}/commits?per_page=100`, http);
-      outcome = commits.length === 1 && isOurs(commits[0]) ? 'unedited' : 'edited';
-    }
-    counts[outcome] += 1;
+    counts[await outcomeOf(repo, pr, http)] += 1;
     counts.n += 1;
   }
   return counts;
@@ -77,7 +87,7 @@ function options(argv) {
   const whole = (v) => Number.isInteger(v) && v > 0;
   if (!values.repos) throw new Error('--repos <file.json> is required');
   const repos = JSON.parse(readFileSync(values.repos, 'utf8'));
-  if (!Array.isArray(repos) || !repos.every((r) => typeof r === 'string' && /^[\w-][\w.-]*\/[\w.-]+$/.test(r))) {
+  if (!Array.isArray(repos) || !repos.every((r) => typeof r === 'string' && REPO.test(r))) {
     throw new Error(`${values.repos} must be a list of "owner/name" strings`);
   }
   if (new Set(repos.map((r) => r.toLowerCase())).size !== repos.length) throw new Error(`${values.repos} names a repository twice`);

@@ -1,0 +1,65 @@
+# ringosec: check npm packages before a coding agent installs them
+
+A Claude Code hook. When the agent is about to run an install command in Bash, the hook looks the packages up first.
+
+Free, with no telemetry. We claim no detection rate, because none has been measured.
+
+## Install
+
+```sh
+claude plugin marketplace add ringosec/scan
+claude plugin install ringosec@ringosec
+```
+
+It needs `node` 18 or newer on your PATH. Auto-update is off by default for third-party marketplaces, so update it yourself.
+
+## What it does
+
+| What it finds | What happens |
+|---|---|
+| A malware report for the version being installed | **Blocked** |
+| Another known advisory for that version | Warning, with the advisory ids |
+| The package has an install script | Warning |
+| The version was published less than 72 hours ago | Warning |
+| The name is not on the public npm registry | Warning |
+
+Only malware blocks. The hook never approves a command for you: your usual permission prompt stays.
+
+## Which commands are checked
+
+- `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `isntall`, `it`, `install-test`, `cit`, `ic`, `install-clean`, `clean-install`
+- `npx`, `bunx` (a program already in `node_modules/.bin` is skipped)
+- `pnpm add`, `install`, `i`, `dlx`
+- `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`
+- `bun add`, `a`, `install`, `i`, `x`
+
+A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read, and a `yarn.lock` with workspaces needs Node 22 or later: you get a "not checked" warning.
+
+Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 - 2`) are not: the install is blocked only if every published version is reported as malware, and warned otherwise.
+
+## What it does not catch
+
+- Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `bash -c`, `xargs`, `$(…)` or backticks, or a package name held in a variable.
+- git, URL, tarball, folder and `workspace:` packages (you get one warning).
+- Dependencies of a newly added package. Only the named package is checked.
+- `update`, `upgrade`, `dedupe`, `npm create`, `npm init <x>`, `yarn workspace <name> add`.
+- An agent editing `package.json` by hand, installs you type yourself, and other ecosystems.
+- Private registries. Names are looked up on the public npm registry only.
+
+This is a seat belt for ordinary installs. It is not a sandbox against an agent that tries to get around it.
+
+## When it cannot check
+
+If OSV or the npm registry is down, slow (more than 8 seconds) or answers with an error, **the command still runs**, and you get a "not checked" warning. If the hook itself crashes or times out, the command also runs. So an offline install from the local cache can run unchecked.
+
+If only the details of an advisory fail to load, a `MAL-` report still blocks, and any other id gets a "not fully checked" warning.
+
+To get past a block you believe is wrong, run the install yourself or disable the plugin.
+
+## Privacy
+
+The names and versions of the packages being installed are sent to `api.osv.dev` and `registry.npmjs.org`. Nothing is sent to Ringo Security.
+
+## Licence
+
+FSL-1.1-ALv2.

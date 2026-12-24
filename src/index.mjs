@@ -4,6 +4,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { listFiles, scan } from './engine.mjs';
 import { runFix } from './fix/action.mjs';
+import { toSarif } from './sarif.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
 if (process.env.RINGOSEC_MODE) {
@@ -31,17 +32,7 @@ const findings = r.findings
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc(f.message)}`);
 
 const sarifPath = join(root, 'ringosec.sarif');
-writeFileSync(sarifPath, JSON.stringify({
-  version: '2.1.0',
-  $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
-  runs: [{
-    tool: { driver: { name: 'ringosec', informationUri: 'https://ringosec.com', rules: [...new Set(findings.map((f) => f.rule))].map((id) => ({ id })) } },
-    results: findings.map((f) => ({
-      ruleId: f.rule, level: 'warning', message: { text: f.message },
-      locations: [{ physicalLocation: { artifactLocation: { uri: f.file }, region: { startLine: f.line } } }],
-    })),
-  }],
-}, null, 2));
+writeFileSync(sarifPath, toSarif(findings));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
 
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);

@@ -66,6 +66,36 @@ jobs:
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
 
+## New packages in a pull request (optional)
+
+This writes the packages a pull request adds to the job summary: name, age and known advisories. It
+does not comment, and what it finds does not fail the job; a check that could not run does. Add it as
+`.github/workflows/new-packages.yml`:
+
+```yaml
+name: new packages
+on: pull_request
+permissions: { contents: read }
+jobs:
+  new:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - run: npm install -g "github:ringosec/scan#<full commit sha>"
+      - run: |
+          code=0
+          ringosec new --base "origin/$GITHUB_BASE_REF" > "$RUNNER_TEMP/new.txt" || code=$?
+          if [ "$code" -gt 1 ]; then exit 1; fi
+          if [ -s "$RUNNER_TEMP/new.txt" ]; then
+            { echo '```'; cat "$RUNNER_TEMP/new.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+```
+
+The names and versions of the added packages go to `api.osv.dev`, and the names to registry.npmjs.org.
+
 ## Command line
 
 The same code rules, plus known advisories for the packages in your lockfile, from a checkout of this
@@ -78,20 +108,36 @@ node src/cli.mjs scan /path/to/your/repo          # add --json for machines
 
 Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 
+`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It prints nothing when no package was added. The names of the added packages go to OSV, with their versions, and to registry.npmjs.org.
+
 **What leaves your machine:** your source code never does. The package names and versions in your
-`package-lock.json`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+`package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
+
+`--sarif <file>` also writes the code findings and the advisories as one SARIF file, which
+`github/codeql-action/upload-sarif` puts in GitHub's Security tab. The file is not written when a check
+did not run or did not finish.
 
 The `--json` output starts with `schemaVersion` and is described by [schema/scan-v1.json](schema/scan-v1.json)
 (JSON Schema draft-07). New fields may be added within a version; removing a field or changing its type
 needs a new version, so ignore fields you do not know.
 
+`ringosec init [path]` writes `.github/workflows/ringosec.yml`, which scans the code on every pull
+request, pinned to a full commit SHA. It commits nothing and never overwrites a file.
+`ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
+
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
-or 3; other lockfiles are not read yet. Workspace links and git or file dependencies are skipped and
+or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
+yet. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for
 example, OSV could not be reached).
+
+## Claude Code plugin
+
+Checks npm packages before a coding agent installs them, and blocks known malware. Free, no telemetry.
+How to install it and what it checks: [plugin/README.md](plugin/README.md).
 
 ## Price
 

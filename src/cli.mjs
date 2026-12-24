@@ -1,21 +1,38 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
-import { resolve } from 'node:path';
+// ringosec init [path] [--fix]: write the workflow that runs the scan, or the weekly fix, on GitHub (init.mjs).
+import { execFileSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { lookupAdvisories, readLockfile } from './advisories.mjs';
+import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
+import { init } from './init.mjs';
+import { newPackages } from './new-packages.mjs';
+import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 
-const USAGE = `usage: ringosec scan [path] [--json]
+const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
+       ringosec new [path] --base <ref>
+       ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
-its package-lock.json (lockfileVersion 2 or 3) for advisories in OSV (https://osv.dev).
+its package-lock.json (lockfileVersion 2 or 3), pnpm-lock.yaml (lockfileVersion 9.0) or yarn.lock
+for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 
-  --json      machine-readable output (schema/scan-v1.json)
-  -h, --help  this text
+\`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
+advisories, and prints nothing when there are none. It also asks registry.npmjs.org for their age.
 
-exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish`;
+  --json          machine-readable output (schema/scan-v1.json)
+  --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
+  -h, --help      this text
+
+exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish
+
+init writes .github/workflows/ringosec.yml, which scans your code on every pull request. It commits
+nothing, never overwrites a file and needs no token. With --fix it writes ringosec-fix.yml instead:
+a weekly pull request with dependency upgrades, dry run on.`;
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Names, messages and summaries come from the scanned repo and from OSV: no control characters.
@@ -40,7 +57,7 @@ async function code(dir) {
 
 async function dependencies(dir) {
   try {
-    const { packages, skipped } = readLockfile(dir);
+    const { packages, skipped } = readLockfile(dir, { pnpm: true });
     const found = await lookupAdvisories(packages);
     return { ran: true, checked: packages.length, skipped, advisories: found };
   } catch (e) {
@@ -81,22 +98,59 @@ function nextStep(c, d) {
   if (!d.ran) {
     if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
+    if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
+    if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
     return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
-  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again.';
-  if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again.';
-  if (d.advisories.length) return 'no fixed version is published yet; run `ringosec scan` again later.';
-  return 'keep it that way: run `ringosec scan` again after you change code or dependencies.';
+  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';
+  if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
+  if (d.advisories.length) return 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.';
+  return 'keep it that way: run `ringosec init` to scan the code on every pull request.';
+}
+
+function writeSarif(file, dir, c, d) {
+  // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
+  if (!c.ran || !d.ran || c.crashes.length) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
+  const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+  const lock = LOCKS.find((f) => existsSync(join(dir, f)));
+  const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
+  writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, lock, prefix)));
+}
+
+function newReport(added) {
+  const out = [plural(added.length, 'new package')];
+  for (const p of added) {
+    const age = p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
+    out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
+    for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.summary}`);
+  }
+  return out.map(safe).join('\n');
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   const [command, path = '.', ...rest] = positionals;
-  if (command !== 'scan' || rest.length) throw new Error('expected: scan [path]');
+  if (command === 'new' && !rest.length) {
+    if (!values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: new [path] --base <ref>');
+    const added = await newPackages(resolve(path), values.base);
+    if (added.length) console.log(newReport(added));
+    process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
+    return;
+  }
+  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path] or init [path]');
+  if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
+  if (command === 'init') {
+    const { out, code: status } = init(dir, { fix: values.fix });
+    process.exitCode = status;
+    // A diff shows the repo's own file: no control characters.
+    return console.log(out.split('\n').map(safe).join('\n'));
+  }
+  if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
   const [c, d] = [await code(dir), await dependencies(dir)];
+  if (values.sarif !== undefined) writeSarif(values.sarif, dir, c, d);
   const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;

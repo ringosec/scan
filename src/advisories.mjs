@@ -1,25 +1,26 @@
-// Dependency advisories: package-lock.json against OSV. Only package names and versions are sent.
+// Dependency advisories: package-lock.json, pnpm-lock.yaml or yarn.lock against OSV. Only package names and versions are sent.
 // Shared with the coding-agent plugin, so both read the same input the same way: keep ESLint and
 // engine.mjs out of this file.
-import { existsSync, readFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { join } from 'node:path';
 
 const OTHER = ['yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
 const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read';
+const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function readLock(dir) {
-  const path = join(dir, 'package-lock.json');
-  if (!existsSync(path)) {
-    const other = OTHER.find((f) => existsSync(join(dir, f)));
-    throw new Error(other ? `${other} is not supported; ${ONLY}` : `no package-lock.json in ${dir}; ${ONLY}`);
+function readLock(dir, file, only) {
+  const path = join(dir, file);
+  if (!fs.existsSync(path)) {
+    const other = OTHER.find((f) => fs.existsSync(join(dir, f)));
+    throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir}; ${only}`);
   }
   let lock;
-  try { lock = JSON.parse(readFileSync(path, 'utf8')); }
+  try { lock = JSON.parse(fs.readFileSync(path, 'utf8')); }
   catch (e) { throw new Error(`package-lock.json is not valid JSON: ${e.message}`); }
   if (!isObject(lock)) throw new Error('malformed package-lock.json: not an object');
-  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${ONLY}`);
+  if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
   if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
   return lock.packages;
 }
@@ -42,8 +43,162 @@ function directKeys(packages) {
   return direct;
 }
 
-export function readLockfile(dir) {
-  const packages = readLock(dir);
+const sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+
+// ponytail: reads the fixed layout pnpm writes, not any YAML. Anything else is an error, never a shorter list.
+function readPnpm(dir) {
+  const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
+  const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
+  // With "packageManager" set, pnpm lists its own packages in a first document; the project is the last one.
+  const lines = fs.readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split(/\r?\n/);
+  const doc = lines.slice(lines.lastIndexOf('---') + 1);
+  const version = unquote(/^lockfileVersion: *(.*?) *$/m.exec(doc.join('\n'))?.[1] ?? '');
+  if (!version) throw bad('no lockfileVersion');
+  if (version !== '9.0') throw new Error(`pnpm-lock.yaml lockfileVersion ${version} is not supported; ${EITHER}`);
+  if (!doc.some((l) => l.startsWith('importers:'))) throw bad('"importers" is missing');
+
+  const direct = new Set(), links = new Set(), needed = [], entries = new Map(); // entries: package key -> its lines
+  let section, group, name, entry;
+  for (const line of doc) {
+    if (!line.trim()) continue;
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line) ?? [];
+    if (!indent) {
+      // A conflict marker or other foreign text starts at the margin.
+      if (key === undefined && !/^ /.test(line)) throw bad(`unexpected line "${line.slice(0, 60)}"`);
+      if (key !== undefined) section = key;
+    }
+    if (section === 'importers') {
+      if (indent?.length === 4) group = key;
+      else if (indent?.length === 6) name = unquote(key);
+      else if (indent?.length === 8 && key === 'version' && /^(d|devD|optionalD)ependencies$/.test(group)) {
+        const to = unquote(value).replace(/\(.*$/, '');
+        // An alias has the real name in `to`; everything else has only the version or URL.
+        if (to.startsWith('link:')) links.add(name);
+        else { direct.add(to).add(`${name}@${to}`); needed.push([to, `${name}@${to}`]); }
+      }
+    } else if (section === 'packages') {
+      if (indent?.length === 2) entries.set(unquote(key), entry = []);
+      else if (!/^ {3}/.test(line) && indent !== '') throw bad(`unexpected line "${line.trim().slice(0, 60)}"`);
+      else entry?.push(line);
+    }
+  }
+
+  // A cut-off file must not read as a project with fewer packages.
+  const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
+  if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
+  // "snapshots" comes right after "packages", so without it the list may have been cut.
+  if (entries.size && !doc.includes('snapshots:')) throw bad('"snapshots" is missing');
+
+  const skipped = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
+  const found = new Map();
+  for (const [key, body] of entries) {
+    const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];
+    if (!pkg) throw bad(`bad entry "${key}"`);
+    const text = body.join('\n');
+    if (at.startsWith('file:')) { skipped.file++; continue; }
+    if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) { skipped.git++; continue; }
+    const version = /^\d/.test(at) ? at : unquote(/^ {4}version: *(.*)$/m.exec(text)?.[1] ?? '');
+    if (!version) { skipped.noVersion++; continue; }
+    const id = `${pkg}@${version}`;
+    found.set(id, { name: pkg, version, direct: direct.has(key) || found.get(id)?.direct === true });
+  }
+  return { packages: sorted(found), skipped };
+}
+
+// The package.json of the root and of each workspace.
+function manifests(dir) {
+  const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
+  const root = read(join(dir, 'package.json'));
+  const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
+  // Node 18 and 20, which the plugin supports, have no globSync: only a project with workspaces needs it.
+  const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, '').replace(/\/+$/, '')}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
+  const not = new Set(find(globs.filter((g) => g.startsWith('!'))));
+  return [root, ...new Set(find(globs.filter((g) => !g.startsWith('!'))))].filter((p) => !not.has(p)).map((p) => (p === root ? p : read(join(dir, p))));
+}
+
+const GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
+
+// ponytail: reads the fixed layout Yarn writes (1, and 2 and later), like readPnpm.
+function readYarn(dir) {
+  const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
+  const unquote = (s) => { try { return s.startsWith('"') ? JSON.parse(s) : s; } catch { throw bad(`unexpected text ${s.slice(0, 60)}`); } };
+  const text = fs.readFileSync(join(dir, 'yarn.lock'), 'utf8').replace(/\r\n/g, '\n').replace(/^\? (.+)\n:/gm, '$1:');
+  const berry = /^__metadata:$/m.test(text);
+  if (!berry && !/^# yarn lockfile v1$/m.test(text)) throw bad('not a file that Yarn wrote');
+
+  const entries = [], at = new Map(); // at: "name@range" -> its entry
+  let entry, section;
+  for (const line of text.split('\n')) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    if (line === '__metadata:') { entry = {}; continue; }
+    const [, indent, key, value] = /^( *)("(?:[^"\\]|\\.)*"|[^\s":]+):?(?: +("(?:[^"\\]|\\.)*"|[^\s"].*))?$/.exec(line) ?? [];
+    if (!line.startsWith(' ')) {
+      const keys = line.endsWith(':') ? line.slice(0, -1).match(/"(?:[^"\\]|\\.)*"|[^\s,"]+/g).map(unquote).flatMap((k) => (berry ? k.split(/, */) : k)) : [];
+      if (!keys.length || !keys.every((k) => /^@?[^@]+@/.test(k))) throw bad(`unexpected line "${line.slice(0, 60)}"`);
+      entries.push(entry = { key: keys[0], needs: [] });
+      for (const k of keys) at.set(k.replace(/::.*$/, ''), entry);
+      section = undefined;
+    } else if (!entry || key === undefined) throw bad(`unexpected line "${line.trim().slice(0, 60)}"`);
+    else if (indent.length === 2) {
+      section = key;
+      if (/^(version|resolved|resolution)$/.test(key) && value) entry[key] = unquote(value);
+    } else if (indent.length === 4 && /^(optionalD|d)ependencies$/.test(section) && entry.needs) entry.needs.push([unquote(key), unquote(value ?? '')]);
+  }
+
+  let mine;
+  try { mine = manifests(dir); } catch (e) { throw bad(`package.json next to it cannot be read: ${e.message}`); }
+  const own = entries.filter((e) => /@workspace:/.test(e.resolution));
+  if (berry && !own.some((e) => e.resolution.endsWith('@workspace:.'))) throw bad('the project itself is missing');
+  const names = new Set(mine.slice(1).map((m) => m.name));
+  const wanted = berry ? own.flatMap((e) => e.needs)
+    : mine.flatMap((m) => Object.entries({ ...m.dependencies, ...m.devDependencies, ...m.optionalDependencies }));
+  const forced = new Set(Object.keys(mine[0].resolutions ?? {}).map((k) => /(?:^|\/)((?:@[^/@]+\/)?[^/@]+)(?:@[^/]*(?:\/.*)?)?$/.exec(k)?.[1]));
+
+  // A cut-off file must not read as a project with fewer packages.
+  const find = ([name, range]) => {
+    const hit = at.get(`${name}@${range.replace(/::.*$/, '')}`) ?? at.get(`${name}@npm:${range}`);
+    if (hit) return [hit];
+    if (range.startsWith('link:') || range.startsWith('portal:') || (!berry && names.has(name))) return [];
+    // "resolutions" and catalogs lock another range than the one asked for, and Yarn 1 rewrites a local path to start at the root.
+    const others = forced.has(name) || /^(catalog:|file:|\.{1,2}\/)/.test(range) ? [...at].filter(([k]) => k.startsWith(`${name}@`)).map(([, e]) => e) : [];
+    if (!others.length) throw bad(`"${name}@${range}" is missing`);
+    return others;
+  };
+  for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
+  const direct = new Set(wanted.flatMap(find));
+
+  const skipped = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
+  const found = new Map();
+  for (const e of entries) {
+    if (own.includes(e)) continue;
+    let [, name, from] = /^(@?[^@]+)@(.*)$/s.exec((berry ? e.resolution : e.key) ?? '') ?? [];
+    if (!name || !/^\d/.test(e.version ?? '')) throw bad(`bad entry "${e.key}"`);
+    if (berry) {
+      // A patched package is still that package: patch:name@npm%3A1.2.3#file
+      while (from.startsWith('patch:')) [, name, from] = /^(@?[^@]+)@(.*)$/s.exec(decodeURIComponent(from.slice(6).split('#')[0])) ?? ['', name, ''];
+      if (!/^(npm:\d|https?:|git|ssh:|file:|link:|portal:|exec:)/.test(from)) throw bad(`bad entry "${e.key}"`);
+    } else {
+      name = /^npm:(@?[^@]+)/.exec(from)?.[1] ?? name;
+      from = e.resolved ?? (/^(file|link):/.test(from) ? from : '');
+    }
+    if (/^(file|link|portal|exec):/.test(from)) { skipped.file++; continue; }
+    if (GIT.test(from)) { skipped.git++; continue; }
+    const id = `${name}@${e.version}`;
+    found.set(id, { name, version: e.version, direct: direct.has(e) || found.get(id)?.direct === true });
+  }
+  return { packages: sorted(found), skipped };
+}
+
+/** The lockfiles `readLockfile` can read, in the order it picks them. */
+export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
+
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. */
+export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } = {}) {
+  if (file === 'pnpm-lock.yaml') return readPnpm(dir);
+  if (file === 'yarn.lock') return readYarn(dir);
+  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
+  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir);
+  const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
@@ -63,7 +218,7 @@ export function readLockfile(dir) {
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
   }
-  return { packages: [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version)), skipped };
+  return { packages: sorted(found), skipped };
 }
 
 // Semver precedence: build metadata ignored, a prerelease sorts before its release.
@@ -113,23 +268,26 @@ export const isMalware = (record) => !record.withdrawn && (
 // Waits before the second and third try. Only 429, 5xx and a timeout are tried again.
 const WAITS = [1000, 3000];
 
-async function call(url, body) {
+async function call(url, body, ms = 20_000, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+      const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
         .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === 'TimeoutError' }); });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => { throw Object.assign(new Error('OSV sent a response that is not JSON'), { again: e.name === 'TimeoutError' }); });
     } catch (e) {
-      if (!e.again || i === WAITS.length) throw e;
-      await new Promise((done) => setTimeout(done, WAITS[i]));
+      if (!e.again || i === waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
     }
   }
 }
 
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev') {
+// By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
+// returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
+// retried: the waits would pass the hook's deadline and lose that hit.
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000 } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -151,7 +309,14 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   const out = [];
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const vuln = await call(`${api}/v1/vulns/${encodeURIComponent(id)}`);
+      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
+      const vuln = await (partial ? details.catch(() => null) : details);
+      if (vuln === null && partial) {
+        for (const p of hits.get(id)) {
+          out.push({ package: p.name, version: p.version, id, severity: id.startsWith('MAL-') ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true });
+        }
+        return;
+      }
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {

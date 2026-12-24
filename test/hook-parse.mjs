@@ -1,0 +1,140 @@
+// The command parser behind the coding-agent hook. Pure input/output: nothing is executed.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parse } from '../src/hook/parse.mjs';
+
+const root = mkdtempSync(join(tmpdir(), 'parse-'));
+after(() => rmSync(root, { recursive: true, force: true }));
+mkdirSync(join(root, 'node_modules', '.bin'), { recursive: true });
+writeFileSync(join(root, 'node_modules', '.bin', 'tsc'), '');
+mkdirSync(join(root, 'sub'));
+
+const specs = (command, cwd = root) => parse(command, cwd).packages.map((p) => (p.spec ? `${p.name}@${p.spec}` : p.name));
+const locks = (command, cwd = root) => parse(command, cwd).locks.map((l) => `${l.tool}:${l.dir}`);
+const is = (command, expected) => assert.deepEqual(specs(command), expected, command);
+
+test('every install form names its packages', () => {
+  for (const c of ['npm i bad', 'npm install bad', 'npm add bad', 'pnpm add bad', 'pnpm install bad', 'yarn add bad', 'yarn global add bad',
+    'bun add bad', 'bun i bad', 'npx bad', 'bunx bad', 'bun x bad', 'pnpm dlx bad', 'yarn dlx bad', 'npm exec bad', 'npm x -- bad']) is(c, ['bad']);
+  is('npm i a b@1.0.0 @s/c@^2 d@beta', ['a', 'b@1.0.0', '@s/c@^2', 'd@beta']);
+  is('npm i -D JSONStream', ['JSONStream']);
+});
+
+test('chained commands, prefixes and pipes', () => {
+  is('cd sub && npm i bad', ['bad']);
+  is('npm i a; npm i b || npm i c | cat & npm i d\nnpm i e', ['a', 'b', 'c', 'd', 'e']);
+  is('(npm i a)', ['a']);
+  is('CI=1 FOO="a b" sudo -E env X=1 command time npm i bad', ['bad']);
+  is('sudo -u root /usr/local/bin/npm i bad', ['bad']);
+  is('npm i bad 2>&1 > out.log', ['bad']);
+  is('npm i bad &>/dev/null', ['bad']);
+  is('npm i \\\n  bad', ['bad']);
+});
+
+test('quoting', () => {
+  is('echo "npm i bad"', []);
+  is("echo 'x && npm i bad'", []);
+  is('git commit -m "fix; npm i bad"', []);
+  is('npm i "bad@>= 1.0 < 2"', ['bad@>= 1.0 < 2']);
+  is("npm i 'b'ad", ['bad']);
+  is('# npm i bad', []);
+  is('ls # ; npm i bad', []);
+  is('cat <<\'EOF\' > notes.md\nnpm i bad\nEOF\nnpm i good', ['good']);
+});
+
+test('malformed input never throws', () => {
+  for (const c of ['', '   ', 'npm i "bad', "npm i 'bad", 'npm i bad\\', '))((', 'npm i >', 'cat <<', 'cd', 'sudo', 'npx', 'npm', 'npm --prefix', 'npx -p']) {
+    assert.doesNotThrow(() => parse(c, root), c);
+  }
+  assert.doesNotThrow(() => parse(undefined, undefined));
+  is('npm i $PKG ${A} $(cat x) `cat y` a*', []);
+});
+
+test('flags and their values are not packages', () => {
+  is('npm --loglevel silent i --registry https://r.example -w web --tag next bad', ['bad']);
+  is('npm i --registry=https://r.example --save-exact bad', ['bad']);
+  is('pnpm --filter web add -w bad', ['bad']);
+  is('yarn add -W -D bad', ['bad']);
+});
+
+test('npx: only the package run and -p values', () => {
+  is('npx -y create-thing@1 my-app other', ['create-thing@1']);
+  is('npx -p a --package=b run-it arg', ['a', 'b']);
+  is('npx -c "bad" ', []);
+  is('npm exec --package=a -- run-it', ['a']);
+  is('pnpm dlx bad arg', ['bad']);
+});
+
+test('npx runs a local bin from node_modules/.bin: nothing to check', () => {
+  is('npx tsc --noEmit', []);
+  is('cd sub && npx tsc', []);
+  is('npm exec tsc', []);
+  is('npx tsc@5.0.0', ['tsc@5.0.0']);
+  is('pnpm dlx tsc', ['tsc']);
+  is('npx -p tsc tsc', ['tsc']);
+});
+
+test('aliases check the real name', () => {
+  is('npm i nice@npm:bad@1.0.0', ['bad@1.0.0']);
+  is('yarn add @s/nice@npm:@t/bad', ['@t/bad']);
+});
+
+test('git, URL, tarball, folder and workspace specs are counted, not looked up', () => {
+  const r = parse('npm i git+https://x.example/a.git github:o/r o/r#v1 https://x.example/a.tgz ./dir ../d /abs ~/d pkg.tgz a@file:../a b@workspace:* git@github.com:o/r.git .', root);
+  assert.deepEqual(r.packages, []);
+  assert.equal(r.other, 13);
+});
+
+test('bare installs name the lockfile folder', () => {
+  for (const [c, tool] of [['npm install', 'npm'], ['npm i', 'npm'], ['npm ci', 'npm'], ['pnpm install', 'pnpm'], ['pnpm i', 'pnpm'],
+    ['yarn', 'yarn'], ['yarn install --frozen-lockfile', 'yarn'], ['bun install', 'bun'], ['bun i', 'bun']]) {
+    assert.deepEqual(locks(c), [`${tool}:${root}`], c);
+  }
+  assert.deepEqual(locks('cd sub && npm ci'), [`npm:${join(root, 'sub')}`]);
+  assert.deepEqual(locks('npm ci --prefix sub'), [`npm:${join(root, 'sub')}`]);
+  assert.deepEqual(locks('npm --prefix=sub install'), [`npm:${join(root, 'sub')}`]);
+  assert.deepEqual(locks('(cd sub && true); npm ci'), [`npm:${root}`]);
+  assert.deepEqual(locks('cd "$DIR" && npm ci'), ['npm:null']);
+});
+
+test('not installs', () => {
+  for (const c of ['ls -la', 'npm run build', 'npm test', 'npm update', 'npm init vite', 'npm create vite', 'yarn build', 'yarn --version', 'yarn -v',
+    'command -v yarn', 'npm i -g', 'pnpm why x', 'bun test', 'bun run x', 'eval "npm i bad"', 'bash -c "npm i bad"']) {
+    assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
+  }
+});
+
+test('<< inside arithmetic is not a heredoc', () => {
+  is('echo $((1<<2))\nnpm i bad', ['bad']);
+  is('(( x = (1+1)<<2 ))\nnpm i bad', ['bad']);
+  is('((npm i a); npm i b)', ['a', 'b']);
+});
+
+test('npm and bun install aliases', () => {
+  for (const c of ['npm in bad', 'npm ins bad', 'npm inst bad', 'npm isntall bad', 'npm it bad', 'npm install-test bad', 'bun a bad']) is(c, ['bad']);
+  for (const c of ['npm cit', 'npm ic', 'npm install-clean', 'npm clean-install']) assert.deepEqual(locks(c), [`npm:${root}`], c);
+});
+
+test('shell keywords and wrappers before the install', () => {
+  for (const c of ['if npm i bad; then :; fi', 'while npm i bad; do :; done', 'until npm i bad; do :; done', 'nice npm i bad', 'nice -n 5 npm i bad',
+    'nohup npm i bad', 'exec npm i bad', 'timeout 60 npm i bad', 'timeout -s KILL 60 npm i bad', 'corepack pnpm add bad']) is(c, ['bad']);
+});
+
+test('each wrapper has its own value flags', () => {
+  for (const c of ['time -p npm i bad', 'command -p npm i bad', 'sudo --user root npm i bad', 'sudo -p pw npm i bad', 'env -u X npm i bad']) is(c, ['bad']);
+});
+
+test('npm -C and pnpm -F take a value', () => {
+  is('npm -C sub i bad', ['bad']);
+  is('pnpm -F x add bad', ['bad']);
+  assert.deepEqual(locks('npm -C sub ci'), [`npm:${join(root, 'sub')}`]);
+});
+
+test('values of npm flags are never looked up', () => {
+  is('npm i --otp 123456 bad', ['bad']);
+  is('npm --before 2026-01-01 i bad', ['bad']);
+  is('npm i --min-release-age 3 --install-strategy nested --location project bad', ['bad']);
+});

@@ -66,7 +66,7 @@ after(() => {
 });
 
 // A git repo with a planted finding and lockfile in `sub`, scanned with --sarif.
-async function run(files, sub = '.') {
+async function run(files, sub = '.', extra = {}) {
   const root = mkdtempSync(join(tmpdir(), 'sarif-'));
   made.push(root);
   const dir = join(root, sub);
@@ -75,7 +75,7 @@ async function run(files, sub = '.') {
   execFileSync('git', ['init', '-q'], { cwd: root });
   execFileSync('git', ['add', '-A'], { cwd: root });
   const file = join(root, 'out.sarif');
-  const env = { ...process.env, RINGOSEC_OSV_URL: `http://127.0.0.1:${server.address().port}` };
+  const env = { ...process.env, ...extra, RINGOSEC_OSV_URL: `http://127.0.0.1:${server.address().port}` };
   const r = await new Promise((done) => execFile('node', [resolve('src/cli.mjs'), 'scan', dir, '--sarif', file], { env, timeout: 60_000 },
     (err, stdout, stderr) => done({ code: err ? err.code : 0, stdout, stderr })));
   return { ...r, sarif: existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null };
@@ -140,6 +140,17 @@ test('no file is written when a check did not run', async () => {
   const { code, sarif, stderr } = await run({ ...CODE, 'package-lock.json': NPM });
   down = false;
   assert.equal(code, 2);
+  assert.equal(sarif, null);
+  assert.match(stderr, /not written/);
+});
+
+// The same for a file that a rule crashed on: its code alerts would close. No known input crashes a rule, so make one.
+test('no file is written when a file crashed a rule', async () => {
+  const boom = `const l = String.prototype.toLowerCase;
+String.prototype.toLowerCase = function () { if (String(this) === 'boomPassword') throw new Error('boom'); return l.call(this); };`;
+  const { code, sarif, stderr } = await run({ ...CODE, 'crash.js': 'const boomPassword = 1;\nexport default boomPassword;\n', 'package-lock.json': NPM }, '.',
+    { NODE_OPTIONS: `--import=data:text/javascript,${encodeURIComponent(boom)}` });
+  assert.equal(code, 2, stderr);
   assert.equal(sarif, null);
   assert.match(stderr, /not written/);
 });

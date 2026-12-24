@@ -371408,6 +371408,7 @@ function readPnpm(dir2) {
   }
   const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
   if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
+  if (entries.size && !doc.includes("snapshots:")) throw bad('"snapshots" is missing');
   const skipped2 = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
   for (const [key, body] of entries) {

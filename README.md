@@ -86,7 +86,7 @@ No signup, no telemetry.
 
 `--sarif <file>` also writes the code findings and the advisories as one SARIF file, which
 `github/codeql-action/upload-sarif` puts in GitHub's Security tab. The file is not written when a check
-did not run.
+did not run or did not finish.
 
 The `--json` output starts with `schemaVersion` and is described by [schema/scan-v1.json](schema/scan-v1.json)
 (JSON Schema draft-07). New fields may be added within a version; removing a field or changing its type

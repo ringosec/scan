@@ -86,6 +86,8 @@ function readPnpm(dir) {
   // A cut-off file must not read as a project with fewer packages.
   const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
   if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
+  // "snapshots" comes right after "packages", so without it the list may have been cut.
+  if (entries.size && !doc.includes('snapshots:')) throw bad('"snapshots" is missing');
 
   const skipped = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
   const found = new Map();

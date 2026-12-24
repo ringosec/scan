@@ -104,7 +104,7 @@ function nextStep(c, d) {
 
 function writeSarif(file, dir, c, d) {
   // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
-  if (!c.ran || !d.ran) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run`);
+  if (!c.ran || !d.ran || c.crashes.length) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
   const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
   const lock = LOCKS.find((f) => existsSync(join(dir, f)));
   const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));

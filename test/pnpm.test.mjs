@@ -186,6 +186,7 @@ for (const [name, text, error] of [
   ['no importers', "lockfileVersion: '9.0'\n", /malformed pnpm-lock\.yaml/],
   ['a merge conflict', PNPM.replace('  js-tokens@4.0.0:', '<<<<<<< HEAD\n  js-tokens@4.0.0:'), /malformed pnpm-lock\.yaml/],
   ['a cut-off file', PNPM.slice(0, PNPM.indexOf('\npackages:')), /malformed pnpm-lock\.yaml/],
+  ['a file cut off inside packages', PNPM.slice(0, PNPM.indexOf('\nsnapshots:')), /"snapshots" is missing/],
   ['a package without a version', PNPM.replace('  js-tokens@4.0.0:', '  js-tokens:'), /malformed pnpm-lock\.yaml/],
 ]) {
   test(`${name} exits 2 with a clear line`, async () => {

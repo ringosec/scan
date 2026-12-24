@@ -37,9 +37,19 @@ const { group, leaveOneOut } = JSON.parse(text);
 });
 ' "$PLAN_FILE" "$PLAN_SHA256" "$TARGET_PATH" "$work/sets")
 
+# One line per set with its upgrades, for the summary. Read before any package runs. The names are
+# untrusted: what is not a plain name or version character becomes `?`, so no line is markup or a command.
+labels=$(node -e '
+const { upgrades = [], leaveOneOut } = JSON.parse(require("fs").readFileSync(process.argv[1]));
+const label = (list) => list.map((u) => "`" + `${u.name}@${u.to}`.replace(/[^\w@/.~+-]/g, "?").slice(0, 100) + "`").join(", ") || "no upgrade named";
+console.log(label(upgrades));
+for (const { includes = [] } of leaveOneOut) console.log(label(upgrades.filter((u) => includes.includes(u.name))));
+' "$PLAN_FILE")
+
 version=$(node --version)
 echo "ringosec: Node $version"
 codes=
+tries= # what each failed set of upgrades ended with, as a list for the summary
 log=$work/log
 : >"$log"
 
@@ -54,6 +64,9 @@ finish() { # result index reason base-exit exit
     printf '\n%s\n' "$end"
   } >>"$GITHUB_OUTPUT"
   echo "ringosec: $3" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  if [ "$1" != green ] && [ -n "$tries" ]; then printf '\nTried:\n\n%s' "$tries" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
+  # On the run page too: the run stays green, so nobody opens the summary. Only our own words, no output.
+  if [ "$1" != green ] && [ -n "${sets:-}" ]; then echo "::warning title=ringosec::$3"; fi
   exit 0
 }
 
@@ -123,7 +136,9 @@ for n in $sets; do
   [ $((SECONDS - start)) -le "$longest" ] || longest=$((SECONDS - start))
   [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
   tried=$((tried + 1))
-  [ -e "$work/installed" ] || broken=$((broken + 1))
+  what='tests failed'
+  [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; }
+  tries+="- $(sed -n "$((n + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
 if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi

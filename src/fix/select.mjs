@@ -40,9 +40,10 @@ export const blocked = (bodies) => new Set(bodies.flatMap((body) =>
  * @param {object[]} input.advisories as returned by lookupAdvisories
  * @param {object[]} input.verdicts the reachability filter's verdicts, joined on pkg, version, rule
  * @param {string[]} [input.closed] bodies (or bare markers) of earlier closed, unmerged PRs
+ * @param {Map<string, string>} [input.stuck] `name@target` that did not resolve, to its reason: takes no slot
  * @returns {{upgrades: object[], listed: object[], warnings: object[]}}
  */
-export function select({ advisories, verdicts, closed = [], cap = 5 }) {
+export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
@@ -82,6 +83,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5 }) {
       else list('no-fix');
     } else if (p.from.some((v) => isMajor(v, p.to))) list('major');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     // ponytail: if npm refuses the major we picked, the other waits; try it in resolve.mjs if that shows up.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
     else if (out.upgrades.length >= cap) list('cap');

@@ -19,6 +19,7 @@ code.ran: boolean
 code.error: string
 code.files: integer
 code.skipped: integer
+code.mcpRules: boolean
 code.parseErrors: integer
 code.crashes: array
 code.crashes[].file: string

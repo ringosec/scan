@@ -8724,7 +8724,7 @@ var require_ast_utils = __commonJS({
 var require_globals = __commonJS({
   "node_modules/eslint/conf/globals.js"(exports, module) {
     "use strict";
-    var commonjs = {
+    var commonjs2 = {
       exports: true,
       global: false,
       module: false,
@@ -8845,7 +8845,7 @@ var require_globals = __commonJS({
       Temporal: false
     };
     module.exports = {
-      commonjs,
+      commonjs: commonjs2,
       es3,
       es5,
       es2015,
@@ -370974,24 +370974,28 @@ var import_parser = __toESM(require_dist17(), 1);
 var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
 var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 var CODE = /\.(c|m)?(j|t)sx?$/;
 var SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
-var config = [
+var configWithoutMcp = [
   { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
   { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
   { linterOptions: { reportUnusedDisableDirectives: "off" } },
-  import_eslint_plugin_mcp_sdk_security.default.configs.recommended,
   import_eslint_plugin_node_security.default.configs.recommended,
   import_eslint_plugin_secure_coding.default.configs.recommended
 ];
+var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
+var mentionsMcp = (dir2) => {
+  const r2 = spawnSync("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
+  return r2.status !== 1 || r2.stderr !== "";
+};
 var listFiles = (dir2) => {
   const all = execFileSync("git", ["ls-files", "-z"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
   const files2 = all.filter((f) => !SKIP.test(f));
   return { files: files2, skipped: all.length - files2.length };
 };
-var asCommonjs = [...config, { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } }];
+var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
@@ -371014,9 +371018,11 @@ async function lint(cwd, overrideConfig, files2) {
 }
 async function scan(dir2, files2 = listFiles(dir2).files) {
   const t0 = performance.now();
-  const first = await lint(dir2, config, files2);
+  const mcpRules = mentionsMcp(dir2);
+  const rules = mcpRules ? config : configWithoutMcp;
+  const first = await lint(dir2, rules, files2);
   const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
-  const again = await lint(dir2, asCommonjs, first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
+  const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
   const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
   const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
@@ -371026,7 +371032,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }
 
 // src/fix/action.mjs
@@ -372195,6 +372201,7 @@ writeFileSync3(sarifPath, toSarif(findings));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);
+if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);

@@ -10,14 +10,15 @@ import { fileURLToPath } from 'node:url';
 
 const script = fileURLToPath(new URL('../try/try.sh', import.meta.url));
 
-// The summary of a try.sh run where `npm ci` and the test command exit as given.
-function reason(ciExit, testCommand) {
+// The summary of a try.sh run where `npm ci` runs the given shell line. `$n` counts the installs from 1; each set is one upgrade to try.
+function reason(ci, testCommand, sets = 0) {
   const dir = mkdtempSync(join(tmpdir(), 'ringosec-reason-'));
   try {
-    const repo = join(dir, 'repo'), summary = join(dir, 'summary'), plan = JSON.stringify({ group: {}, leaveOneOut: [] });
+    const repo = join(dir, 'repo'), summary = join(dir, 'summary'), files = { 'package.json': '{"upgraded":true}' };
+    const plan = JSON.stringify({ group: sets ? files : {}, leaveOneOut: Array(Math.max(sets - 1, 0)).fill({ files }) });
     mkdirSync(repo);
     mkdirSync(join(dir, 'bin'));
-    writeFileSync(join(dir, 'bin', 'npm'), `#!/bin/sh\nexit ${ciExit}\n`);
+    writeFileSync(join(dir, 'bin', 'npm'), `#!/bin/sh\necho >>'${dir}/installs'\nn=$(($(wc -l <'${dir}/installs')))\n${ci}\n`);
     chmodSync(join(dir, 'bin', 'npm'), 0o755);
     writeFileSync(join(repo, 'package.json'), '{}');
     writeFileSync(join(dir, 'plan.json'), plan);
@@ -47,15 +48,31 @@ function reason(ciExit, testCommand) {
 }
 
 test('npm ci fails on the base commit: private packages and no secrets', () => {
-  const said = reason(1, 'true');
+  const said = reason('exit 1', 'true');
   assert.match(said, /npm ci fails on the base commit \(exit 1\)/);
   assert.match(said, /private packages are not reachable.*no secrets/i);
   assert.doesNotMatch(said, /test-command/);
 });
 
 test('the tests fail on the base commit: names test-command', () => {
-  const said = reason(0, 'exit 3');
+  const said = reason('exit 0', 'exit 3');
   assert.match(said, /tests fail on the base commit \(exit 3\)/);
   assert.match(said, /test-command/);
   assert.doesNotMatch(said, /private/);
+});
+
+test('one dropped download is retried and costs no PR', () => {
+  assert.match(reason('[ $n != 2 ]', 'true', 1), /tests pass with file set 0/);
+});
+
+test('no upgrade set installs: says so, and does not blame the tests', () => {
+  const said = reason('[ $n = 1 ]', 'true', 2);
+  assert.match(said, /npm ci fails with every candidate set of upgrades/);
+  assert.doesNotMatch(said, /tests fail/);
+});
+
+test('some sets do not install and the rest fail the tests: gives both', () => {
+  // Install 1 is the base, 2 is set 0, 3 and 4 are set 1 and its retry.
+  const said = reason('[ $n -le 2 ]', '! grep -q upgraded package.json', 2);
+  assert.match(said, /tests fail with every candidate set of upgrades that installed \(npm ci failed on 1 of 2\)/);
 });

@@ -7,7 +7,7 @@ import { lookupAdvisories, readLockfile } from './advisories.mjs';
 const USAGE = `usage: ringosec scan [path] [--json]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
-its package-lock.json (lockfileVersion 2 or 3) or pnpm-lock.yaml (lockfileVersion 9.0)
+its package-lock.json (lockfileVersion 2 or 3), pnpm-lock.yaml (lockfileVersion 9.0) or yarn.lock
 for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
@@ -82,6 +82,7 @@ function nextStep(c, d) {
   if (!d.ran) {
     if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
+    if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
     return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
   }

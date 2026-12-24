@@ -1,0 +1,8 @@
+{
+  "name": "ringosec",
+  "version": "0.1.0",
+  "description": "Checks npm packages before a coding agent installs them.",
+  "author": { "name": "Ringo Security", "url": "https://ringosec.com" },
+  "repository": "https://github.com/ringosec/scan",
+  "license": "FSL-1.1-ALv2"
+}

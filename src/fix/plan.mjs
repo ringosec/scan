@@ -8,6 +8,7 @@ import { resolveUpgrades } from './resolve.mjs';
 import { blocked, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
+const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
 
 // The folder with the lockfile for `path`, as resolve.mjs picks it: a workspace uses the root one.
 // Checked before the lockfile is read, so nothing from outside the repo is sent to OSV.
@@ -41,15 +42,27 @@ export async function planFix({
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
   const advisories = await lookup(readLockfile(lockDir(repo, path)).packages, osv);
-  const { upgrades, listed, warnings } = select({ advisories, verdicts: [], closed, cap });
+  const stuck = new Map();
+  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
   if (!advisories.length) return nothing('no known advisories in package-lock.json');
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
-  const out = await resolveSets({
+  const resolveAll = () => resolveSets({
     repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
     upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct })),
   });
+  let out = await resolveAll();
+  // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some((p) => p.reason === 'cap'); round++) {
+    for (const u of upgrades) {
+      const gone = out.dropped.find((d) => d.name === u.name);
+      if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
+    }
+    ({ upgrades, listed, warnings } = pick());
+    out = await resolveAll();
+  }
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);

@@ -1,0 +1,126 @@
+// Parsed installs in, hook output out. Only malware blocks; a source that fails is a warning, never a block.
+// Output carries names, versions, ids and dates only: advisory and registry text is untrusted.
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
+import { readLockfile } from '../advisories.mjs';
+import { isPackageName } from './parse.mjs';
+import { exactVersion, fetchPackage, resolveVersion } from './registry.mjs';
+
+const NEW_RELEASE_MS = 72 * 3_600_000;
+const DEADLINE_MS = 8000;
+
+// The lookup may not watch the signal itself, so the deadline is enforced here.
+const within = (signal, promise) => new Promise((done, fail) => {
+  const abort = () => fail(signal.reason);
+  if (signal.aborted) abort();
+  else signal.addEventListener('abort', abort, { once: true });
+  promise.then(done, fail);
+});
+
+const idsOf = (hits) => [...new Set(hits.map((h) => h.id).filter((id) => /^[\w.-]{1,64}$/.test(id)))].sort();
+const malwareLine = (label, hits) => {
+  const links = idsOf(hits).map((id) => `${id}, https://osv.dev/vulnerability/${id}`).join('; ');
+  return `${label} is reported as malicious${links && ` (${links})`}. Do not install it.`;
+};
+
+// lookup(packages, options) answers like lookupAdvisories() in ../advisories.mjs, and passes the options on.
+const unloaded = (hits) => idsOf(hits.filter((h) => h.unchecked && h.severity !== 'MALWARE'));
+
+export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeout(DEADLINE_MS), now = Date.now() }) {
+  const block = [], warn = [];
+  const ask = (packages) => within(signal, Promise.resolve().then(() => lookup(packages, { partial: true }))).catch(() => null);
+  const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl });
+
+  async function checkPackage({ name, spec }) {
+    if (!isPackageName(name)) return;
+    const note = (text) => warn.push([name, text]);
+    const exact = exactVersion(spec);
+    const early = exact && ask([{ name, version: exact }]);
+    let doc, failed = false;
+    try { doc = await document(name); }
+    catch { failed = true; }
+
+    const version = exact ?? (doc ? resolveVersion(doc, spec) : null);
+    const label = version ? `${name}@${version}` : name;
+    if (failed) {
+      note(`not checked: ${label} (registry did not answer)`);
+      // With no version and no time left there is nothing to ask OSV.
+      if (!version && signal.aborted) return;
+    }
+    const unresolved = Boolean(doc) && !version;
+    const published = unresolved ? Object.keys(doc.versions).filter((v) => exactVersion(v) === v) : [];
+    const found = await (early ?? ask(published.length ? published.map((v) => ({ name, version: v })) : [version ? { name, version } : { name }]));
+    if (doc === null) {
+      if (!found?.length) note(`${name} is not on the public npm registry.`);
+    }
+    if (!found) return note(`not checked: ${label} (OSV did not answer)`);
+    const missing = unloaded(found);
+    if (missing.length) note(`not fully checked: ${label} (OSV details of ${missing.join(', ')} did not load)`);
+    const hits = found.filter((h) => !h.unchecked || h.severity === 'MALWARE');
+
+    const malware = hits.filter((h) => h.severity === 'MALWARE');
+    if (unresolved) {
+      const bad = new Set(malware.map((h) => h.version));
+      if (published.length && published.every((v) => bad.has(v))) return block.push([name, malwareLine(`${name} (every published version)`, malware)]);
+      const some = malware.length ? ` It has a malware report for some versions (${idsOf(malware).join(', ')}).` : '';
+      return note(`${name}: this version range is not resolved, so no version was checked.${some}`);
+    }
+    // Without the registry the version is unknown, so any malware record blocks (design section 4).
+    if (malware.length) return block.push([name, malwareLine(label, malware)]);
+    if (failed && !version) {
+      if (hits.length) note(`${name} has reports for some versions (${idsOf(hits).join(', ')}).`);
+      return;
+    }
+    if (hits.length) note(`${label} has known advisories: ${idsOf(hits).join(', ')}.`);
+    if (!doc) return;
+    if (doc.versions[version]?.hasInstallScript === true) note(`${label} runs an install script.`);
+    if (!(now - Date.parse(doc.modified) < NEW_RELEASE_MS)) return;
+    try {
+      const time = Date.parse((await document(name, true))?.time?.[version]);
+      if (now - time < NEW_RELEASE_MS) note(`${label} was published less than 72 hours ago (${new Date(time).toISOString()}).`);
+    } catch {
+      note(`not checked: the publish date of ${label} (registry did not answer)`);
+    }
+  }
+
+  // A lockfile is checked for malware only.
+  async function checkLock({ tool, dir }) {
+    const skip = (text) => warn.push(['', `not checked: ${text}`]);
+    if (tool !== 'npm') return skip(`the ${tool} lockfile (only npm lockfiles are read)`);
+    if (dir === null) return skip('the lockfile (the folder is not written out in the command)');
+    // As in npm, a shrinkwrap wins over package-lock.json.
+    const file = existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : 'package-lock.json';
+    let all;
+    try { all = readLockfile(dir, { file }).packages; }
+    catch { return skip(`the lockfile (no readable ${file} with lockfileVersion 2 or 3)`); }
+    const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
+    const invalid = all.length - packages.length;
+    if (invalid) skip(`${invalid} ${file} ${invalid === 1 ? 'entry' : 'entries'} without a valid name and version`);
+    if (!packages.length) return;
+    const hits = await ask(packages);
+    if (!hits) return skip(`${file} packages (OSV did not answer)`);
+    const missing = unloaded(hits);
+    if (missing.length) warn.push(['', `not fully checked: ${file} packages (OSV details of ${missing.join(', ')} did not load)`]);
+    const bad = new Map();
+    for (const h of hits.filter((h) => h.severity === 'MALWARE')) {
+      const label = `${h.package}@${h.version}`;
+      bad.set(label, [...(bad.get(label) ?? []), h]);
+    }
+    for (const [label, found] of bad) block.push([label, malwareLine(label, found)]);
+  }
+
+  if (parsed.other) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);
+  await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
+
+  const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const text = (lines) => [...new Set(lines
+    .sort((a, b) => order(a[0], b[0]) || order(a[1], b[1]))
+    .map(([, line]) => `Ringo Security: ${line}`))].join('\n');
+
+  if (block.length) {
+    return { hookSpecificOutput: { hookEventName: 'PreToolUse', permissionDecision: 'deny', permissionDecisionReason: text(block) } };
+  }
+  if (!warn.length) return null;
+  const lines = text(warn);
+  return { systemMessage: lines, hookSpecificOutput: { hookEventName: 'PreToolUse', additionalContext: lines } };
+}

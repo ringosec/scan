@@ -10,8 +10,8 @@ const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnp
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
-function readLock(dir, only) {
-  const path = join(dir, 'package-lock.json');
+function readLock(dir, file, only) {
+  const path = join(dir, file);
   if (!fs.existsSync(path)) {
     const other = OTHER.find((f) => fs.existsSync(join(dir, f)));
     throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir}; ${only}`);
@@ -189,11 +189,11 @@ function readYarn(dir) {
 /** The lockfiles `readLockfile` can read, in the order it picks them. */
 export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
 
-/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. */
-export function readLockfile(dir, { pnpm = false } = {}) {
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` is another name for the package-lock.json. */
+export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } = {}) {
   if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
   if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir);
-  const packages = readLock(dir, pnpm ? EITHER : ONLY);
+  const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
@@ -263,23 +263,26 @@ export const isMalware = (record) => !record.withdrawn && (
 // Waits before the second and third try. Only 429, 5xx and a timeout are tried again.
 const WAITS = [1000, 3000];
 
-async function call(url, body) {
+async function call(url, body, ms = 20_000, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(20_000), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
+      const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
         .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === 'TimeoutError' }); });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => { throw Object.assign(new Error('OSV sent a response that is not JSON'), { again: e.name === 'TimeoutError' }); });
     } catch (e) {
-      if (!e.again || i === WAITS.length) throw e;
-      await new Promise((done) => setTimeout(done, WAITS[i]));
+      if (!e.again || i === waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
     }
   }
 }
 
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev') {
+// By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
+// returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
+// retried: the waits would pass the hook's deadline and lose that hit.
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000 } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -301,7 +304,14 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   const out = [];
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const vuln = await call(`${api}/v1/vulns/${encodeURIComponent(id)}`);
+      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
+      const vuln = await (partial ? details.catch(() => null) : details);
+      if (vuln === null && partial) {
+        for (const p of hits.get(id)) {
+          out.push({ package: p.name, version: p.version, id, severity: id.startsWith('MAL-') ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true });
+        }
+        return;
+      }
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {

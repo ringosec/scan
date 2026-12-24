@@ -371335,8 +371335,8 @@ var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read"
 var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-function readLock(dir2, only) {
-  const path2 = join(dir2, "package-lock.json");
+function readLock(dir2, file, only) {
+  const path2 = join(dir2, file);
   if (!fs.existsSync(path2)) {
     const other = OTHER.find((f) => fs.existsSync(join(dir2, f)));
     throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir2}; ${only}`);
@@ -371521,10 +371521,10 @@ function readYarn(dir2) {
   }
   return { packages: sorted(found), skipped: skipped2 };
 }
-function readLockfile(dir2, { pnpm = false } = {}) {
+function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
   if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2);
   if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2);
-  const packages = readLock(dir2, pnpm ? EITHER : ONLY);
+  const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
@@ -371592,10 +371592,10 @@ function fixedIn(vuln, name, version) {
 }
 var isMalware = (record) => !record.withdrawn && ([record.id, ...record.aliases ?? []].some((id) => String(id).startsWith("MAL-")) || (record.database_specific?.cwe_ids ?? []).includes("CWE-506"));
 var WAITS = [1e3, 3e3];
-async function call(url, body) {
+async function call(url, body, ms = 2e4, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
-      const res = await fetch(url, { signal: AbortSignal.timeout(2e4), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
+      const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
         throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === "TimeoutError" });
       });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
@@ -371603,13 +371603,13 @@ async function call(url, body) {
         throw Object.assign(new Error("OSV sent a response that is not JSON"), { again: e.name === "TimeoutError" });
       });
     } catch (e) {
-      if (!e.again || i === WAITS.length) throw e;
-      await new Promise((done) => setTimeout(done, WAITS[i]));
+      if (!e.again || i === waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
     }
   }
 }
 var RANK = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
-async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev") {
+async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3 } = {}) {
   const hits = /* @__PURE__ */ new Map();
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -371631,7 +371631,14 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   const out = [];
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
-      const vuln = await call(`${api}/v1/vulns/${encodeURIComponent(id)}`);
+      const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, void 0, partial ? detailMs : void 0, partial ? [] : void 0);
+      const vuln = await (partial ? details.catch(() => null) : details);
+      if (vuln === null && partial) {
+        for (const p of hits.get(id)) {
+          out.push({ package: p.name, version: p.version, id, severity: id.startsWith("MAL-") ? "MALWARE" : "UNKNOWN", fixed: null, relation: p.direct ? "direct" : "transitive", summary: "", unchecked: true });
+        }
+        return;
+      }
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? "MALWARE" : String(vuln.database_specific?.severity ?? "UNKNOWN").toUpperCase();
       for (const p of hits.get(id)) {
@@ -371903,7 +371910,7 @@ var isMajor = (from, to) => {
   return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
 };
 var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-function select({ advisories, verdicts, closed = [], cap = 5 }) {
+function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = /* @__PURE__ */ new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
@@ -371937,6 +371944,7 @@ function select({ advisories, verdicts, closed = [], cap = 5 }) {
       else list("no-fix");
     } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
     else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
     else if (out.upgrades.length >= cap) list("cap");
     else out.upgrades.push(p);
@@ -371946,6 +371954,7 @@ function select({ advisories, verdicts, closed = [], cap = 5 }) {
 
 // src/fix/plan.mjs
 var LOCK2 = "package-lock.json";
+var ROUNDS = 5;
 function lockDir(repo, path2) {
   const top = realpathSync2(repo);
   let dir2 = resolve2(top, path2);
@@ -371971,11 +371980,13 @@ async function planFix({
   resolveSets = resolveUpgrades
 }) {
   const advisories = await lookup(readLockfile(lockDir(repo, path2)).packages, osv);
-  const { upgrades, listed, warnings } = select({ advisories, verdicts: [], closed, cap });
+  const stuck = /* @__PURE__ */ new Map();
+  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
-  const out = await resolveSets({
+  const resolveAll = () => resolveSets({
     repo,
     path: path2,
     registry,
@@ -371985,6 +371996,15 @@ async function planFix({
     skip: blocked(closed ?? []),
     upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct }))
   });
+  let out = await resolveAll();
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some((p) => p.reason === "cap"); round++) {
+    for (const u of upgrades) {
+      const gone = out.dropped.find((d) => d.name === u.name);
+      if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
+    }
+    ({ upgrades, listed, warnings } = pick());
+    out = await resolveAll();
+  }
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);

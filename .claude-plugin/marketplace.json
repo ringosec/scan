@@ -1,0 +1,12 @@
+{
+  "name": "ringosec",
+  "description": "Ringo Security plugins for coding agents.",
+  "owner": { "name": "Ringo Security" },
+  "plugins": [
+    {
+      "name": "ringosec",
+      "source": "./plugin",
+      "description": "Checks npm packages before a coding agent installs them."
+    }
+  ]
+}

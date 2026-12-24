@@ -61,10 +61,10 @@ process.exit(t && !t.includes("no test specified") ? 0 : 1);
   finish none '' 'no PR: package.json has no test script' '' ''
 fi
 
-# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci, tests. Sets $rc.
+# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci (once more if it fails, a download can drop), tests. Sets $rc.
 attempt() {
   local copy=$work/repo home=$work/home stop pid
-  rm -rf "$copy" "$home"
+  rm -rf "$copy" "$home" "$work/installed"
   mkdir "$home"
   cp -a "$src" "$copy"
   if [ -n "${2-}" ]; then cp -R "$work/sets/$2/." "$copy/"; fi
@@ -79,7 +79,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
-    npm ci && : >"$work/installed" && bash -c "$command"
+    { npm ci || npm ci; } && : >"$work/installed" && bash -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
@@ -95,10 +95,14 @@ attempt base
 base=$rc
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
-rc=
+rc= tried=0 broken=0
 for n in $sets; do
   attempt "$n" "$n"
   [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
+  tried=$((tried + 1))
+  [ -e "$work/installed" ] || broken=$((broken + 1))
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
+if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi
+[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)" 0 "$rc"
 finish none '' 'no PR: the tests fail with every candidate set of upgrades' 0 "$rc"

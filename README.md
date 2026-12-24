@@ -126,6 +126,10 @@ needs a new version, so ignore fields you do not know.
 request, pinned to a full commit SHA. It commits nothing and never overwrites a file.
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
 
+`ringosec fix [path]` writes the same upgrades to `package.json` and `package-lock.json` on your machine,
+with no workflow. It installs nothing and runs no tests, so run `npm ci` and your tests after it. It stops
+if either file has uncommitted changes.
+
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. Workspace links and git or file dependencies are skipped and

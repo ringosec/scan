@@ -5,9 +5,11 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lookupAdvisories, readLockfile } from './advisories.mjs';
+import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
+       ringosec new [path] --base <ref>
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
 its package-lock.json (lockfileVersion 2 or 3) or pnpm-lock.yaml (lockfileVersion 9.0)
@@ -15,6 +17,9 @@ for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
+
+\`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
+advisories, and prints nothing when there are none. It also asks registry.npmjs.org for their age.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -105,11 +110,28 @@ function writeSarif(file, dir, c, d) {
   writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, lock, prefix)));
 }
 
+function newReport(added) {
+  const out = [plural(added.length, 'new package')];
+  for (const p of added) {
+    const age = p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
+    out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
+    for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.summary}`);
+  }
+  return out.map(safe).join('\n');
+}
+
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   const [command, path = '.', ...rest] = positionals;
-  if (command !== 'scan' || rest.length) throw new Error('expected: scan [path]');
+  if (command === 'new' && !rest.length) {
+    if (!values.base || values.json || values.sarif !== undefined) throw new Error('expected: new [path] --base <ref>');
+    const added = await newPackages(resolve(path), values.base);
+    if (added.length) console.log(newReport(added));
+    process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
+    return;
+  }
+  if (command !== 'scan' || rest.length || values.base) throw new Error('expected: scan [path]');
   const dir = resolve(path);
   const [c, d] = [await code(dir), await dependencies(dir)];
   if (values.sarif !== undefined) writeSarif(values.sarif, dir, c, d);

@@ -34,13 +34,13 @@ async function get(env, path) {
   return response.json();
 }
 
-// Bodies of our PRs that were closed without merging: their upgrades are not proposed again.
-async function closedBodies(env) {
+// Bodies of our unmerged PRs. Closed ones: their upgrades are not proposed again.
+async function prBodies(env, state) {
   const repo = need(env, 'GITHUB_REPOSITORY');
   const head = encodeURIComponent(`${repo.split('/')[0]}:${BRANCH}`);
   const bodies = [];
   for (let page = 1; ; page++) {
-    const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
+    const pulls = await get(env, `/pulls?state=${state}&head=${head}&per_page=100&page=${page}`);
     if (!Array.isArray(pulls)) throw new Error('GitHub pulls: not a list');
     bodies.push(...pulls
       .filter((p) => !p.merged_at && p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase())
@@ -56,10 +56,13 @@ async function plan(env) {
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
 
+  const urgent = env.RINGOSEC_URGENT === 'true';
   const out = await planFix({
     repo: env.GITHUB_WORKSPACE || process.cwd(),
     path: env.INPUT_PATH?.trim() || '.',
-    closed: await closedBodies(env),
+    closed: await prBodies(env, 'closed'),
+    urgent,
+    openBody: urgent ? (await prBodies(env, 'open'))[0] : undefined,
   });
   if (out.nothing) return nothing(out.nothing, notes(out.listed, out.warnings));
 
@@ -108,7 +111,7 @@ async function open(env) {
   }
   const out = await openFixPr({
     planText: text, planSha256: sha256, index, repo, base: need(env, 'GITHUB_REF_NAME'), baseSha, title, body,
-    token: need(env, 'GITHUB_TOKEN'),
+    token: need(env, 'GITHUB_TOKEN'), urgent: env.RINGOSEC_URGENT === 'true',
   });
   const line = `ringosec: ${out.result}: ${out.reason}${out.url ? ` ${out.url}` : ''}`;
   if (out.result === 'refused') throw new Error(line);

@@ -11,7 +11,7 @@ const parse = (v) => {
 };
 
 // Semver precedence, as in ../advisories.mjs.
-function compare(a, b) {
+export function compare(a, b) {
   const [ac, ap] = parse(a), [bc, bp] = parse(b);
   for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
   if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
@@ -35,15 +35,20 @@ const isMajor = (from, to) => {
 export const blocked = (bodies) => new Set(bodies.flatMap((body) =>
   [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(' ') ?? []));
 
+// The severities the daily urgent run acts on.
+export const isUrgent = (p) => ['MALWARE', 'CRITICAL'].includes(p.severity);
+
 /**
  * @param {object} input
  * @param {object[]} input.advisories as returned by lookupAdvisories
  * @param {object[]} input.verdicts the reachability filter's verdicts, joined on pkg, version, rule
  * @param {string[]} [input.closed] bodies (or bare markers) of earlier closed, unmerged PRs
  * @param {Map<string, string>} [input.stuck] `name@target` that did not resolve, to its reason: takes no slot
+ * @param {boolean} [input.urgent] take only malware and critical advisories, and the packages in `keep`
+ * @param {string[]} [input.keep] names in our open PR: they stay, on top of the cap
  * @returns {{upgrades: object[], listed: object[], warnings: object[]}}
  */
-export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new Map() }) {
+export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new Map(), urgent = false, keep = [] }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
@@ -81,12 +86,13 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     if (!p.to) {
       if (p.advisories.some((a) => !a.fixed && a.severity === 'MALWARE')) out.warnings.push({ ...p, reason: 'malware-no-fix' });
       else list('no-fix');
-    } else if (p.from.some((v) => isMajor(v, p.to))) list('major');
+    } else if (urgent && !isUrgent(p) && !keep.includes(p.name)) list('not-urgent');
+    else if (p.from.some((v) => isMajor(v, p.to))) list('major');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     // ponytail: if npm refuses the major we picked, the other waits; try it in resolve.mjs if that shows up.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
-    else if (out.upgrades.length >= cap) list('cap');
+    else if (out.upgrades.length >= cap + keep.length) list('cap');
     else out.upgrades.push(p);
   }
   return out;

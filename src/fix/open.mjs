@@ -2,6 +2,7 @@
 // write token: no checkout, no npm, no processes. The plan's hash, the index and every path are checked
 // before the first API call.
 import { createHash } from 'node:crypto';
+import { blocked } from './select.mjs';
 
 export const BRANCH = 'ringosec/fix';
 const REF = `refs/heads/${BRANCH}`;
@@ -94,7 +95,7 @@ export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
-async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now }) {
+async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now, urgent }) {
   const owner = repo.split('/')[0];
   const pulls = await rest('GET', `/pulls?state=open&head=${encodeURIComponent(`${owner}:${BRANCH}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error('GitHub pulls: not a list');
@@ -118,7 +119,15 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
       if (same) return { result: 'unchanged', reason: 'the open PR already has the same files', number: pr.number, url: pr.html_url };
       const age = now - Date.parse(pr.created_at);
       if (Number.isNaN(age)) throw new Error('GitHub pulls: no creation date');
-      if (age < MIN_DAYS * 86_400_000) {
+      if (urgent) {
+        // The urgent run does not wait, but it only adds: the PR may be under review.
+        const namesIn = (text) => [...blocked([String(text ?? '')])].map((pair) => pair.slice(0, pair.lastIndexOf('@')));
+        const before = namesIn(pr.body), after = namesIn(body);
+        if (!before.length || before.some((name) => !after.includes(name))) {
+          const reason = before.length ? 'the update would lose an upgrade the open PR has' : 'the open PR does not say which upgrades it has';
+          return { result: 'unchanged', reason, number: pr.number, url: pr.html_url };
+        }
+      } else if (age < MIN_DAYS * 86_400_000) {
         return { result: 'unchanged', reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url };
       }
     }
@@ -193,6 +202,7 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
  * @param {string} input.title
  * @param {string} input.body
  * @param {string} input.token
+ * @param {boolean} [input.urgent] update an open PR of any age, if it keeps every upgrade it has
  * @returns {Promise<{result: 'opened'|'updated'|'unchanged'|'refused', reason: string, number?: number, url?: string}>}
  * @throws when GitHub fails or answers something unexpected
  */

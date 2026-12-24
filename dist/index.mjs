@@ -371044,6 +371044,7 @@ var REASONS = {
   major: "a major version (or 0.x minor) change.",
   closed: "an earlier pull request with this upgrade was closed without merging.",
   "other-major": "another major version of this package is also installed, and this pull request targets that one.",
+  "not-urgent": "not malware or critical, so it waits for the weekly run.",
   cap: "over the limit of packages for one pull request.",
   "malware-no-fix": "a malware advisory, and no fixed version is published."
 };
@@ -371168,6 +371169,81 @@ function prBody(selection, run2 = {}) {
 
 // src/fix/open.mjs
 import { createHash } from "node:crypto";
+
+// src/fix/select.mjs
+var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
+var VERDICT = ["reachable", "unsure", "unreachable"];
+var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
+var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var rank = (list, v) => list.indexOf(v) + 1 || list.length;
+var parse = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split(".").map(Number), pre?.split(".")];
+};
+function compare(a, b) {
+  const [ac, ap] = parse(a), [bc, bp] = parse(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? nx ? -1 : 1 : order(x, y);
+  }
+  return 0;
+}
+var isMajor = (from, to) => {
+  const [a] = parse(from), [b] = parse(to);
+  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
+};
+var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
+var isUrgent = (p) => ["MALWARE", "CRITICAL"].includes(p.severity);
+function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map(), urgent = false, keep = [] }) {
+  const key = (name, version, id) => JSON.stringify([name, version, id]);
+  const judged = /* @__PURE__ */ new Map();
+  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
+  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
+  const byLine = /* @__PURE__ */ new Map();
+  for (const a of advisories) {
+    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
+    if (verdict === "unreachable") continue;
+    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
+    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
+    const [[major, minor]] = parse(a.version);
+    const group = key(a.package, major, major === 0 ? minor : null);
+    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
+    entry.direct ||= a.relation === "direct";
+    entry.advisories.push(taken);
+    byLine.set(group, entry);
+  }
+  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
+    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order(a.id, b.id) || compare(a.version, b.version));
+    const from = [...new Set(taken.map((a) => a.version))].sort(compare);
+    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
+    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
+    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
+  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
+  const skip = blocked(closed);
+  const out = { upgrades: [], listed: [], warnings: [] };
+  for (const p of packages) {
+    const list = (reason) => out.listed.push({ ...p, reason });
+    if (!p.to) {
+      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
+      else list("no-fix");
+    } else if (urgent && !isUrgent(p) && !keep.includes(p.name)) list("not-urgent");
+    else if (p.from.some((v) => isMajor(v, p.to))) list("major");
+    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
+    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
+    else if (out.upgrades.length >= cap + keep.length) list("cap");
+    else out.upgrades.push(p);
+  }
+  return out;
+}
+
+// src/fix/open.mjs
 var BRANCH = "ringosec/fix";
 var REF = `refs/heads/${BRANCH}`;
 var HEADLINE = "fix(deps): ringosec weekly upgrade";
@@ -371246,7 +371322,7 @@ function github({ repo, token, api, fetch: fetch2 }) {
 var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
 var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
 var blobSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
-async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
+async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now, urgent }) {
   const owner = repo.split("/")[0];
   const pulls = await rest("GET", `/pulls?state=open&head=${encodeURIComponent(`${owner}:${BRANCH}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
@@ -371267,7 +371343,14 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
       if (same) return { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url };
       const age = now - Date.parse(pr.created_at);
       if (Number.isNaN(age)) throw new Error("GitHub pulls: no creation date");
-      if (age < MIN_DAYS * 864e5) {
+      if (urgent) {
+        const namesIn = (text) => [...blocked([String(text ?? "")])].map((pair) => pair.slice(0, pair.lastIndexOf("@")));
+        const before = namesIn(pr.body), after = namesIn(body);
+        if (!before.length || before.some((name) => !after.includes(name))) {
+          const reason = before.length ? "the update would lose an upgrade the open PR has" : "the open PR does not say which upgrades it has";
+          return { result: "unchanged", reason, number: pr.number, url: pr.html_url };
+        }
+      } else if (age < MIN_DAYS * 864e5) {
         return { result: "unchanged", reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url };
       }
     }
@@ -371334,7 +371417,7 @@ var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrink
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
 var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir2, file, only) {
   const path2 = join(dir2, file);
   if (!fs.existsSync(path2)) {
@@ -371370,7 +371453,7 @@ function directKeys(packages) {
   }
   return direct;
 }
-var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+var sorted = (found) => [...found.values()].sort((a, b) => order2(a.name, b.name) || order2(a.version, b.version));
 function readPnpm(dir2) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -371572,7 +371655,7 @@ function compareVersions(a, b) {
     if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
     const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
     if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order(x, y);
+    return nx !== ny ? nx ? -1 : 1 : order2(x, y);
   }
   return 0;
 }
@@ -371650,7 +371733,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
     }));
   }
   const rank2 = (s) => RANK.indexOf(s) + 1 || RANK.length;
-  return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
+  return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order2(a.package, b.package) || compareVersions(a.version, b.version) || order2(a.id, b.id));
 }
 
 // src/fix/resolve.mjs
@@ -371690,7 +371773,7 @@ var json = (text, file) => {
 var isGitOrFile = (spec) => typeof spec === "string" && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 var specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 var outsideRegistry = (packages) => Object.values(packages).some((e) => /^(git|github:|file:)/.test(e.resolved ?? "") || specs(e).some(([, spec]) => isGitOrFile(spec)));
-function compare(a, b) {
+function compare2(a, b) {
   const [ac, ap] = a.split("+")[0].split(/-(.*)/), [bc, bp] = b.split("+")[0].split(/-(.*)/);
   const num = (x, y) => x.localeCompare(y, "en", { numeric: true });
   return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
@@ -371771,7 +371854,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const asked = u;
       let hits = advisories.filter((a) => a.package === u.name && a.version === u.target);
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
-        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare).at(-1);
+        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare2(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare2).at(-1);
         if (!next) break;
         u = { ...u, target: next };
         hits = await lookupAdvisories([{ name: u.name, version: next }], osv);
@@ -371826,7 +371909,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       await npm(["update", name, ...resolving]);
       put(Object.fromEntries(kept));
       const same = copies(name).filter((v) => line(v) === line(target));
-      return same.length && same.every((v) => compare(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
+      return same.length && same.every((v) => compare2(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
     }
     const copies = (name) => Object.entries(packagesNow()).filter(([key, e]) => (e.name ?? key.split("node_modules/").at(-1)) === name && key.includes("node_modules/") && e.version).map(([, e]) => e.version);
     async function problems() {
@@ -371871,7 +371954,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       target: u.target,
       direct: u.direct,
       // Older copies on the same major that this upgrade did not reach.
-      remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare(v, u.target) < 0))]
+      remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare2(v, u.target) < 0))]
     }));
     const leaveOneOut = [];
     for (const out of whole.applied.length > 1 ? whole.applied : []) {
@@ -371886,77 +371969,6 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-}
-
-// src/fix/select.mjs
-var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
-var VERDICT = ["reachable", "unsure", "unreachable"];
-var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
-var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-var rank = (list, v) => list.indexOf(v) + 1 || list.length;
-var parse = (v) => {
-  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-  return [core.split(".").map(Number), pre?.split(".")];
-};
-function compare2(a, b) {
-  const [ac, ap] = parse(a), [bc, bp] = parse(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order2(x, y);
-  }
-  return 0;
-}
-var isMajor = (from, to) => {
-  const [a] = parse(from), [b] = parse(to);
-  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
-};
-var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
-  const key = (name, version, id) => JSON.stringify([name, version, id]);
-  const judged = /* @__PURE__ */ new Map();
-  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
-  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
-  const byLine = /* @__PURE__ */ new Map();
-  for (const a of advisories) {
-    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
-    if (verdict === "unreachable") continue;
-    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
-    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
-    const [[major, minor]] = parse(a.version);
-    const group = key(a.package, major, major === 0 ? minor : null);
-    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
-    entry.direct ||= a.relation === "direct";
-    entry.advisories.push(taken);
-    byLine.set(group, entry);
-  }
-  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
-    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order2(a.id, b.id) || compare2(a.version, b.version));
-    const from = [...new Set(taken.map((a) => a.version))].sort(compare2);
-    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare2).at(-1);
-    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
-  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare2(a.from[0], b.from[0]));
-  const skip = blocked(closed);
-  const out = { upgrades: [], listed: [], warnings: [] };
-  for (const p of packages) {
-    const list = (reason) => out.listed.push({ ...p, reason });
-    if (!p.to) {
-      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
-      else list("no-fix");
-    } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
-    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
-    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
-    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
-    else if (out.upgrades.length >= cap) list("cap");
-    else out.upgrades.push(p);
-  }
-  return out;
 }
 
 // src/fix/plan.mjs
@@ -371979,6 +371991,8 @@ async function planFix({
   path: path2 = ".",
   closed,
   cap,
+  urgent = false,
+  openBody = "",
   registry,
   cache,
   osv,
@@ -371988,10 +372002,15 @@ async function planFix({
 }) {
   const advisories = await lookup(readLockfile(lockDir(repo, path2)).packages, osv);
   const stuck = /* @__PURE__ */ new Map();
-  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  const inPr = urgent ? [...blocked([openBody])].map((pair) => [pair.slice(0, pair.lastIndexOf("@")), pair.slice(pair.lastIndexOf("@") + 1)]) : [];
+  const keep = inPr.map(([name]) => name);
+  const idle = (list) => urgent && !list.some((u) => isUrgent(u) && !inPr.some(([name, at]) => name === u.name && compare(at, u.to) >= 0));
+  const IDLE = "nothing urgent: no new upgrade for a malware or critical advisory";
+  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck, urgent, keep });
   let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
+  if (idle(upgrades)) return nothing(IDLE);
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
   const resolveAll = () => resolveSets({
     repo,
@@ -372018,6 +372037,7 @@ async function planFix({
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
+  if (idle(kept)) return nothing(IDLE);
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
@@ -372059,12 +372079,12 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return response.json();
 }
-async function closedBodies(env) {
+async function prBodies(env, state) {
   const repo = need(env, "GITHUB_REPOSITORY");
   const head = encodeURIComponent(`${repo.split("/")[0]}:${BRANCH}`);
   const bodies = [];
   for (let page = 1; ; page++) {
-    const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
+    const pulls = await get(env, `/pulls?state=${state}&head=${head}&per_page=100&page=${page}`);
     if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
     bodies.push(...pulls.filter((p) => !p.merged_at && p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase()).map((p) => String(p.body ?? "")));
     if (pulls.length < 100) return bodies;
@@ -372076,10 +372096,13 @@ async function plan(env) {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
+  const urgent = env.RINGOSEC_URGENT === "true";
   const out = await planFix({
     repo: env.GITHUB_WORKSPACE || process.cwd(),
     path: env.INPUT_PATH?.trim() || ".",
-    closed: await closedBodies(env)
+    closed: await prBodies(env, "closed"),
+    urgent,
+    openBody: urgent ? (await prBodies(env, "open"))[0] : void 0
   });
   if (out.nothing) return nothing(out.nothing, notes(out.listed, out.warnings));
   mkdirSync2(dirname2(file), { recursive: true });
@@ -372137,7 +372160,8 @@ ${printed}`);
     baseSha,
     title,
     body,
-    token: need(env, "GITHUB_TOKEN")
+    token: need(env, "GITHUB_TOKEN"),
+    urgent: env.RINGOSEC_URGENT === "true"
   });
   const line2 = `ringosec: ${out.result}: ${out.reason}${out.url ? ` ${out.url}` : ""}`;
   if (out.result === "refused") throw new Error(line2);

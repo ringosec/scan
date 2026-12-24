@@ -60,6 +60,10 @@ jobs:
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
+- `urgent: true` takes only malware and critical advisories, and adds them to the open PR without
+  removing what it has. For a daily run, add `{ cron: '43 5 * * *' }` to `schedule` and
+  `urgent: ${{ github.event.schedule == '43 5 * * *' }}` under `with`. Versions under 7 days old
+  still wait, also for malware.
 - Calls with different `path` values share one queue where only one waits, and share one branch and
   PR. Use one per repo for now.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and

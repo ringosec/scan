@@ -31,7 +31,7 @@ That step needs `security-events: write`.
 ## Weekly fix PR
 
 One pull request with dependency upgrades that have advisories, opened only if your tests pass with
-them. **A dry run passed on our own repo. It has not opened a real PR yet.** Add this file as `.github/workflows/ringosec-fix.yml`:
+them. **It has opened a real PR on one of our own repos.** Add this file as `.github/workflows/ringosec-fix.yml`:
 
 ```yaml
 name: ringosec fix

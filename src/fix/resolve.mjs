@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, relative, resolve, sep } from 'node:path';
+import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { lookupAdvisories } from '../advisories.mjs';
 
@@ -41,8 +41,16 @@ const isGitOrFile = (spec) => typeof spec === 'string' && !/^(npm:|workspace:|ht
 
 const specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 
-const outsideRegistry = (packages) => Object.values(packages)
-  .some((e) => /^(git|github:|file:)/.test(e.resolved ?? '') || specs(e).some(([, spec]) => isGitOrFile(spec)));
+// The folder a plain relative file: spec names, seen from `base`. Absolute, home and encoded paths have none.
+const folderOf = (base, spec) => (/^file:(?![/~])[^%?#\\]+$/.test(spec) ? posix.join(base, spec.slice(5)).replace(/\/$/, '') : undefined);
+
+// package.json text with the first spec of `name` replaced, in the file's own indentation and line ends.
+function respec(text, name, spec) {
+  const manifest = JSON.parse(text);
+  manifest[SECTIONS.find((s) => manifest[s]?.[name] !== undefined)][name] = spec;
+  const out = JSON.stringify(manifest, null, /^[ \t]+/m.exec(text)?.[0] ?? 2) + (/\s*$/.exec(text)[0] && '\n');
+  return text.includes('\r\n') ? out.replaceAll('\n', '\r\n') : out;
+}
 
 // x.y.z order; a prerelease sorts before its release.
 function compare(a, b) {
@@ -77,17 +85,38 @@ function readProject(repo, path) {
   const files = { [LOCK]: read(LOCK), 'package.json': read('package.json') };
   const lock = json(files[LOCK], LOCK);
   if (![2, 3].includes(lock.lockfileVersion) || !lock.packages) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; only 2 and 3`);
-  const workspaces = Object.keys(lock.packages).filter((k) => k && !k.split('/').includes('node_modules'));
+  const own = (key) => !key.split('/').includes('node_modules');
+  // A file: dependency is allowed only on a real folder inside the project that the lockfile lists as a link.
+  const folders = new Set();
+  const allowed = (base, name, spec) => {
+    const key = folderOf(base, spec);
+    if (!key || !own(key) || !Object.hasOwn(lock.packages, key) || key.startsWith('..')) return false;
+    if (!Object.entries(lock.packages).some(([k, e]) => e.link === true && e.resolved === key && `/${k}`.endsWith(`/node_modules/${name}`))) return false;
+    if (!existsSync(join(dir, key)) || realpathSync(join(dir, key)) !== join(dir, key)) return false;
+    folders.add(key);
+    return true;
+  };
+  const refusedIn = (base, manifest) => specs(manifest).find(([name, spec]) => isGitOrFile(spec) && !(base !== null && allowed(base, name, spec)))?.[0];
+  // The first dependency that is not from the registry, or undefined. A registry package may not have a file: one.
+  const outsideRegistry = (packages) => {
+    for (const [key, e] of Object.entries(packages)) {
+      const name = /^(git|github:|file:)/.test(e.resolved ?? '') ? key.split('node_modules/').at(-1) : refusedIn(own(key) ? key : null, e);
+      if (name !== undefined) return name;
+    }
+  };
+  const refuse = (name) => {
+    if (name !== undefined) throw new Error(`the repo has a git or file dependency, ${JSON.stringify(name)}; only registry dependencies and linked folders inside the project are supported`);
+  };
+  refuse(outsideRegistry(lock.packages));
+  const workspaces = Object.keys(lock.packages).filter((k) => k && own(k));
   for (const key of workspaces) {
     if (key.split('/').includes('..') || key.startsWith('/')) throw new Error(`git or file dependency outside the project: "${key}"`);
     files[`${key}/package.json`] = read(`${key}/package.json`);
   }
   const manifests = Object.keys(files).filter((f) => f !== LOCK);
-  if (manifests.some((f) => specs(json(files[f], f)).some(([, spec]) => isGitOrFile(spec))) || outsideRegistry(lock.packages)) {
-    throw new Error('the repo has a git or file dependency; only registry dependencies are supported');
-  }
+  for (const f of manifests) refuse(refusedIn(posix.dirname(f), json(files[f], f)));
   const npmrc = existsSync(join(dir, '.npmrc')) ? read('.npmrc').split('\n').filter((l) => NPMRC.test(l)) : [];
-  return { dir, prefix, manifests, files, npmrc };
+  return { dir, prefix, manifests, files, npmrc, folders, outsideRegistry };
 }
 
 /**
@@ -182,6 +211,14 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       if (odd) return `cannot keep the version range style "${odd.spec}"`;
       for (const { file, spec } of declared) {
         const style = STYLE.exec(spec)[1];
+        if (project.folders.has(dirname(file))) {
+          // npm cannot save into a linked folder. The exact version comes first, so the range cannot pick a newer one.
+          for (const to of new Set([target, `${style ?? ''}${target}`])) {
+            put({ [file]: respec(readFileSync(join(work, file), 'utf8'), name, to) });
+            await npm(['install', ...resolving]);
+          }
+          continue;
+        }
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }
@@ -224,7 +261,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         let reason;
         try {
           reason = await (u.direct ? addDirect(u) : updateTransitive(u));
-          if (!reason && outsideRegistry(packagesNow())) reason = REASONS.EALLOWGIT;
+          if (!reason && project.outsideRegistry(packagesNow()) !== undefined) reason = REASONS.EALLOWGIT;
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS.ERESOLVE;
         } catch (e) {
           // Older npm has no --allow-git: it fails trying to spawn the git that is not there.

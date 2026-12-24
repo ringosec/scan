@@ -335614,9 +335614,9 @@ var require_parse2 = __commonJS({
                 const idx = prev.value.lastIndexOf("[");
                 const pre = prev.value.slice(0, idx);
                 const rest2 = prev.value.slice(idx + 2);
-                const posix = POSIX_REGEX_SOURCE[rest2];
-                if (posix) {
-                  prev.value = pre + posix;
+                const posix2 = POSIX_REGEX_SOURCE[rest2];
+                if (posix2) {
+                  prev.value = pre + posix2;
                   state.backtrack = true;
                   advance();
                   if (!bos.output && tokens.indexOf(prev) === 1) {
@@ -336133,7 +336133,7 @@ var require_picomatch = __commonJS({
         throw new TypeError("Expected pattern to be a non-empty string");
       }
       const opts = options || {};
-      const posix = opts.windows;
+      const posix2 = opts.windows;
       const regex = isState ? picomatch.compileRe(glob, options) : picomatch.makeRe(glob, options, false, true);
       const state = regex.state;
       delete regex.state;
@@ -336143,8 +336143,8 @@ var require_picomatch = __commonJS({
         isIgnored = picomatch(opts.ignore, ignoreOpts, returnState);
       }
       const matcher = (input2, returnObject = false) => {
-        const { isMatch, match, output } = picomatch.test(input2, regex, options, { glob, posix });
-        const result2 = { glob, state, regex, posix, input: input2, output, match, isMatch };
+        const { isMatch, match, output } = picomatch.test(input2, regex, options, { glob, posix: posix2 });
+        const result2 = { glob, state, regex, posix: posix2, input: input2, output, match, isMatch };
         if (typeof opts.onResult === "function") {
           opts.onResult(result2);
         }
@@ -336169,7 +336169,7 @@ var require_picomatch = __commonJS({
       }
       return matcher;
     };
-    picomatch.test = (input2, regex, options, { glob, posix } = {}) => {
+    picomatch.test = (input2, regex, options, { glob, posix: posix2 } = {}) => {
       if (typeof input2 !== "string") {
         throw new TypeError("Expected input to be a string");
       }
@@ -336177,7 +336177,7 @@ var require_picomatch = __commonJS({
         return { isMatch: false, output: "" };
       }
       const opts = options || {};
-      const format = opts.format || (posix ? utils.toPosixSlashes : null);
+      const format = opts.format || (posix2 ? utils.toPosixSlashes : null);
       let match = input2 === glob;
       let output = match && format ? format(input2) : input2;
       if (match === false) {
@@ -336186,16 +336186,16 @@ var require_picomatch = __commonJS({
       }
       if (match === false || opts.capture === true) {
         if (opts.matchBase === true || opts.basename === true) {
-          match = picomatch.matchBase(input2, regex, options, posix);
+          match = picomatch.matchBase(input2, regex, options, posix2);
         } else {
           match = regex.exec(output);
         }
       }
       return { isMatch: Boolean(match), match, output };
     };
-    picomatch.matchBase = (input2, glob, options, posix = options && options.windows) => {
+    picomatch.matchBase = (input2, glob, options, posix2 = options && options.windows) => {
       const regex = glob instanceof RegExp ? glob : picomatch.makeRe(glob, options);
-      return regex.test(utils.basename(input2, { windows: posix }));
+      return regex.test(utils.basename(input2, { windows: posix2 }));
     };
     picomatch.isMatch = (str, patterns, options) => picomatch(patterns, options)(str);
     picomatch.parse = (pattern, options) => {
@@ -371658,7 +371658,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
 import { execFile } from "node:child_process";
 import { existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync2, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join as join2, relative, resolve, sep } from "node:path";
+import { basename, dirname, join as join2, posix, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var MIN_AGE_DAYS = 7;
@@ -371690,7 +371690,13 @@ var json = (text, file) => {
 };
 var isGitOrFile = (spec) => typeof spec === "string" && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 var specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
-var outsideRegistry = (packages) => Object.values(packages).some((e) => /^(git|github:|file:)/.test(e.resolved ?? "") || specs(e).some(([, spec]) => isGitOrFile(spec)));
+var folderOf = (base, spec) => /^file:(?![/~])[^%?#\\]+$/.test(spec) ? posix.join(base, spec.slice(5)).replace(/\/$/, "") : void 0;
+function respec(text, name, spec) {
+  const manifest = JSON.parse(text);
+  manifest[SECTIONS.find((s) => manifest[s]?.[name] !== void 0)][name] = spec;
+  const out = JSON.stringify(manifest, null, /^[ \t]+/m.exec(text)?.[0] ?? 2) + (/\s*$/.exec(text)[0] && "\n");
+  return text.includes("\r\n") ? out.replaceAll("\n", "\r\n") : out;
+}
 function compare(a, b) {
   const [ac, ap] = a.split("+")[0].split(/-(.*)/), [bc, bp] = b.split("+")[0].split(/-(.*)/);
   const num = (x, y) => x.localeCompare(y, "en", { numeric: true });
@@ -371716,17 +371722,36 @@ function readProject(repo, path2) {
   const files2 = { [LOCK]: read(LOCK), "package.json": read("package.json") };
   const lock = json(files2[LOCK], LOCK);
   if (![2, 3].includes(lock.lockfileVersion) || !lock.packages) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; only 2 and 3`);
-  const workspaces = Object.keys(lock.packages).filter((k) => k && !k.split("/").includes("node_modules"));
+  const own = (key) => !key.split("/").includes("node_modules");
+  const folders = /* @__PURE__ */ new Set();
+  const allowed = (base, name, spec) => {
+    const key = folderOf(base, spec);
+    if (!key || !own(key) || !Object.hasOwn(lock.packages, key) || key.startsWith("..")) return false;
+    if (!Object.entries(lock.packages).some(([k, e]) => e.link === true && e.resolved === key && `/${k}`.endsWith(`/node_modules/${name}`))) return false;
+    if (!existsSync2(join2(dir2, key)) || realpathSync(join2(dir2, key)) !== join2(dir2, key)) return false;
+    folders.add(key);
+    return true;
+  };
+  const refusedIn = (base, manifest) => specs(manifest).find(([name, spec]) => isGitOrFile(spec) && !(base !== null && allowed(base, name, spec)))?.[0];
+  const outsideRegistry = (packages) => {
+    for (const [key, e] of Object.entries(packages)) {
+      const name = /^(git|github:|file:)/.test(e.resolved ?? "") ? key.split("node_modules/").at(-1) : refusedIn(own(key) ? key : null, e);
+      if (name !== void 0) return name;
+    }
+  };
+  const refuse2 = (name) => {
+    if (name !== void 0) throw new Error(`the repo has a git or file dependency, ${JSON.stringify(name)}; only registry dependencies and linked folders inside the project are supported`);
+  };
+  refuse2(outsideRegistry(lock.packages));
+  const workspaces = Object.keys(lock.packages).filter((k) => k && own(k));
   for (const key of workspaces) {
     if (key.split("/").includes("..") || key.startsWith("/")) throw new Error(`git or file dependency outside the project: "${key}"`);
     files2[`${key}/package.json`] = read(`${key}/package.json`);
   }
   const manifests2 = Object.keys(files2).filter((f) => f !== LOCK);
-  if (manifests2.some((f) => specs(json(files2[f], f)).some(([, spec]) => isGitOrFile(spec))) || outsideRegistry(lock.packages)) {
-    throw new Error("the repo has a git or file dependency; only registry dependencies are supported");
-  }
+  for (const f of manifests2) refuse2(refusedIn(posix.dirname(f), json(files2[f], f)));
   const npmrc = existsSync2(join2(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
-  return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
+  return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc, folders, outsideRegistry };
 }
 async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set() }) {
   const project = readProject(repo, path2);
@@ -371815,6 +371840,13 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (odd) return `cannot keep the version range style "${odd.spec}"`;
       for (const { file, spec } of declared) {
         const style = STYLE.exec(spec)[1];
+        if (project.folders.has(dirname(file))) {
+          for (const to of /* @__PURE__ */ new Set([target, `${style ?? ""}${target}`])) {
+            put({ [file]: respec(readFileSync2(join2(work, file), "utf8"), name, to) });
+            await npm(["install", ...resolving]);
+          }
+          continue;
+        }
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
@@ -371848,7 +371880,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         let reason;
         try {
           reason = await (u.direct ? addDirect(u) : updateTransitive(u));
-          if (!reason && outsideRegistry(packagesNow())) reason = REASONS2.EALLOWGIT;
+          if (!reason && project.outsideRegistry(packagesNow()) !== void 0) reason = REASONS2.EALLOWGIT;
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS2.ERESOLVE;
         } catch (e) {
           const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];

@@ -93,8 +93,10 @@ function skipped(p) {
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
+  const moved = !p.now ? '' : p.now.length
+    ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
+    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}${moved}`;
 }
 
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log }) {
@@ -125,7 +127,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     '## Upgrades',
     '| Package | From → to | Verdict | Advisory |',
     '|---|---|---|---|',
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.now ?? p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`),
   ].join('\n');
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [

@@ -12,7 +12,7 @@ const ROUNDS = 5; // most times the places of packages that do not resolve are f
 
 // The folder with the lockfile for `path`, as resolve.mjs picks it: a workspace uses the root one.
 // Checked before the lockfile is read, so nothing from outside the repo is sent to OSV.
-function lockDir(repo, path) {
+export function lockDir(repo, path) {
   const top = realpathSync(repo);
   let dir = resolve(top, path);
   const inside = (p) => p === top || p.startsWith(top + sep);

@@ -2,6 +2,8 @@
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { readLockfile } from './advisories.mjs';
+import { lockDir } from './fix/plan.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
 // RINGO is the commit the v1 tag points at.
@@ -78,6 +80,18 @@ const RECIPE = `This repository's origin is not on GitHub, so no file was writte
   npm install -g github:ringosec/scan
   ringosec scan || [ $? -eq 1 ]   # findings do not fail the job; a check that could not run does`;
 
+const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';
+
+// The same rule as try/try.sh.
+function hasTest(root) {
+  try {
+    const t = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.test;
+    return Boolean(t) && !t.includes('no test specified');
+  } catch {
+    return false;
+  }
+}
+
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
 /** Returns what to print and the exit status. */
@@ -92,6 +106,15 @@ export function init(dir, { fix = false } = {}) {
     return { out: RECIPE, code: 0 };
   }
 
+  // What the weekly run would refuse, said before there is a file to commit.
+  if (fix) {
+    try {
+      readLockfile(lockDir(root, '.'));
+    } catch (e) {
+      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.`, code: 2 };
+    }
+  }
+
   const { file, text, next } = fix ? FIX : SCAN;
   const path = join(root, file);
   mkdirSync(dirname(path), { recursive: true });
@@ -103,5 +126,6 @@ export function init(dir, { fix = false } = {}) {
     const diff = git(root, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', file, '-'], text).stdout;
     return { out: `${file} already exists, so nothing was written. Yours (-) against what init writes (+):\n\n${diff}`, code: 2 };
   }
-  return { out: `Wrote ${file}:\n\n${text}\n${next}`, code: 0 };
+  const warn = fix && !hasTest(root) ? `${NO_TEST}\n\n` : '';
+  return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

@@ -108217,7 +108217,7 @@ m2: ${this.mapper2.__debugToString().split("\n").join("\n    ")}`;
           })(Connection || (Connection = {}));
           const hasAntecedentFlags = 16 | 96 | 128 | 256 | 512 | 1024;
           const hasNodeFlags = 2 | 16 | 512 | 96 | 256;
-          const links = /* @__PURE__ */ Object.create(
+          const links2 = /* @__PURE__ */ Object.create(
             /*o*/
             null
           );
@@ -108264,7 +108264,7 @@ m2: ${this.mapper2.__debugToString().split("\n").join("\n    ")}`;
           }
           function buildGraphNode(flowNode2, seen) {
             const id = getDebugFlowNodeId(flowNode2);
-            let graphNode = links[id];
+            let graphNode = links2[id];
             if (graphNode && seen.has(flowNode2)) {
               graphNode.circular = true;
               graphNode = {
@@ -108282,7 +108282,7 @@ m2: ${this.mapper2.__debugToString().split("\n").join("\n    ")}`;
             }
             seen.add(flowNode2);
             if (!graphNode) {
-              links[id] = graphNode = { id, flowNode: flowNode2, edges: [], text: "", lane: -1, endLane: -1, level: -1, circular: false };
+              links2[id] = graphNode = { id, flowNode: flowNode2, edges: [], text: "", lane: -1, endLane: -1, level: -1, circular: false };
               nodes.push(graphNode);
               if (hasAntecedents(flowNode2)) {
                 for (const antecedent of flowNode2.antecedent) {
@@ -157708,8 +157708,8 @@ ${lanes.join("\n")}
       function getAllModulePathsWorker(info, importedFileName, host, compilerOptions, options) {
         var _a, _b;
         const cache = (_a = host.getModuleResolutionCache) == null ? void 0 : _a.call(host);
-        const links = (_b = host.getSymlinkCache) == null ? void 0 : _b.call(host);
-        if (cache && links && host.readFile && !pathContainsNodeModules(info.importingSourceFileName)) {
+        const links2 = (_b = host.getSymlinkCache) == null ? void 0 : _b.call(host);
+        if (cache && links2 && host.readFile && !pathContainsNodeModules(info.importingSourceFileName)) {
           Debug.type(host);
           const state = getTemporaryModuleResolutionState(cache.getPackageJsonInfoCache(), host, {});
           const packageJson = getPackageScopeForPath(getDirectoryPath(info.importingSourceFileName), state);
@@ -157726,7 +157726,7 @@ ${lanes.join("\n")}
                 void 0,
                 options.overrideImportMode
               );
-              links.setSymlinksFromResolution(resolved.resolvedModule);
+              links2.setSymlinksFromResolution(resolved.resolvedModule);
             }
           }
         }
@@ -161283,25 +161283,25 @@ ${lanes.join("\n")}
         }
         function resolveAlias(symbol) {
           Debug.assert((symbol.flags & 2097152) !== 0, "Should only get Alias here.");
-          const links = getSymbolLinks(symbol);
-          if (!links.aliasTarget) {
-            links.aliasTarget = resolvingSymbol;
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.aliasTarget) {
+            links2.aliasTarget = resolvingSymbol;
             const node2 = getDeclarationOfAliasSymbol(symbol);
             if (!node2) return Debug.fail();
             const target = getTargetOfAliasDeclaration(node2);
-            if (links.aliasTarget === resolvingSymbol) {
-              links.aliasTarget = target || unknownSymbol;
+            if (links2.aliasTarget === resolvingSymbol) {
+              links2.aliasTarget = target || unknownSymbol;
             } else {
               error2(node2, Diagnostics.Circular_definition_of_import_alias_0, symbolToString(symbol));
             }
-          } else if (links.aliasTarget === resolvingSymbol) {
-            links.aliasTarget = unknownSymbol;
+          } else if (links2.aliasTarget === resolvingSymbol) {
+            links2.aliasTarget = unknownSymbol;
           }
-          return links.aliasTarget;
+          return links2.aliasTarget;
         }
         function tryResolveAlias(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (links.aliasTarget !== resolvingSymbol) {
+          const links2 = getSymbolLinks(symbol);
+          if (links2.aliasTarget !== resolvingSymbol) {
             return resolveAlias(symbol);
           }
           return void 0;
@@ -161345,20 +161345,20 @@ ${lanes.join("\n")}
           if (!aliasDeclaration || isPropertyAccessExpression(aliasDeclaration)) return false;
           const sourceSymbol = getSymbolOfDeclaration(aliasDeclaration);
           if (isTypeOnlyImportOrExportDeclaration(aliasDeclaration)) {
-            const links2 = getSymbolLinks(sourceSymbol);
-            links2.typeOnlyDeclaration = aliasDeclaration;
+            const links22 = getSymbolLinks(sourceSymbol);
+            links22.typeOnlyDeclaration = aliasDeclaration;
             return true;
           }
           if (exportStarDeclaration) {
-            const links2 = getSymbolLinks(sourceSymbol);
-            links2.typeOnlyDeclaration = exportStarDeclaration;
+            const links22 = getSymbolLinks(sourceSymbol);
+            links22.typeOnlyDeclaration = exportStarDeclaration;
             if (sourceSymbol.escapedName !== exportStarName) {
-              links2.typeOnlyExportStarName = exportStarName;
+              links22.typeOnlyExportStarName = exportStarName;
             }
             return true;
           }
-          const links = getSymbolLinks(sourceSymbol);
-          return markSymbolOfAliasDeclarationIfTypeOnlyWorker(links, immediateTarget, overwriteEmpty) || markSymbolOfAliasDeclarationIfTypeOnlyWorker(links, finalTarget, overwriteEmpty);
+          const links2 = getSymbolLinks(sourceSymbol);
+          return markSymbolOfAliasDeclarationIfTypeOnlyWorker(links2, immediateTarget, overwriteEmpty) || markSymbolOfAliasDeclarationIfTypeOnlyWorker(links2, finalTarget, overwriteEmpty);
         }
         function markSymbolOfAliasDeclarationIfTypeOnlyWorker(aliasDeclarationLinks, target, overwriteEmpty) {
           var _a;
@@ -161377,9 +161377,9 @@ ${lanes.join("\n")}
           if (!(symbol.flags & 2097152)) {
             return void 0;
           }
-          const links = getSymbolLinks(symbol);
-          if (links.typeOnlyDeclaration === void 0) {
-            links.typeOnlyDeclaration = false;
+          const links2 = getSymbolLinks(symbol);
+          if (links2.typeOnlyDeclaration === void 0) {
+            links2.typeOnlyDeclaration = false;
             const resolved = resolveSymbol(symbol);
             markSymbolOfAliasDeclarationIfTypeOnly(
               (_a = symbol.declarations) == null ? void 0 : _a[0],
@@ -161390,11 +161390,11 @@ ${lanes.join("\n")}
             );
           }
           if (include === void 0) {
-            return links.typeOnlyDeclaration || void 0;
+            return links2.typeOnlyDeclaration || void 0;
           }
-          if (links.typeOnlyDeclaration) {
-            const resolved = links.typeOnlyDeclaration.kind === 279 ? resolveSymbol(getExportsOfModule(links.typeOnlyDeclaration.symbol.parent).get(links.typeOnlyExportStarName || symbol.escapedName)) : resolveAlias(links.typeOnlyDeclaration.symbol);
-            return getSymbolFlags(resolved) & include ? links.typeOnlyDeclaration : void 0;
+          if (links2.typeOnlyDeclaration) {
+            const resolved = links2.typeOnlyDeclaration.kind === 279 ? resolveSymbol(getExportsOfModule(links2.typeOnlyDeclaration.symbol.parent).get(links2.typeOnlyExportStarName || symbol.escapedName)) : resolveAlias(links2.typeOnlyDeclaration.symbol);
+            return getSymbolFlags(resolved) & include ? links2.typeOnlyDeclaration : void 0;
           }
           return void 0;
         }
@@ -161879,9 +161879,9 @@ ${lanes.join("\n")}
           if (!exported || exported === unknownSymbol || exported === moduleSymbol || moduleSymbol.exports.size === 1 || exported.flags & 2097152) {
             return exported;
           }
-          const links = getSymbolLinks(exported);
-          if (links.cjsExportMerged) {
-            return links.cjsExportMerged;
+          const links2 = getSymbolLinks(exported);
+          if (links2.cjsExportMerged) {
+            return links2.cjsExportMerged;
           }
           const merged = exported.flags & 33554432 ? exported : cloneSymbol(exported);
           merged.flags = merged.flags | 512;
@@ -161897,7 +161897,7 @@ ${lanes.join("\n")}
             getSymbolLinks(merged).resolvedMembers = void 0;
           }
           getSymbolLinks(merged).cjsExportMerged = merged;
-          return links.cjsExportMerged = merged;
+          return links2.cjsExportMerged = merged;
         }
         function resolveESModuleSymbol(moduleSymbol, referencingLocation, dontResolveAlias, suppressInteropError) {
           var _a;
@@ -162041,13 +162041,13 @@ ${lanes.join("\n")}
           ) : symbol.flags & 1536 ? getExportsOfModule(symbol) : symbol.exports || emptySymbols;
         }
         function getExportsOfModule(moduleSymbol) {
-          const links = getSymbolLinks(moduleSymbol);
-          if (!links.resolvedExports) {
+          const links2 = getSymbolLinks(moduleSymbol);
+          if (!links2.resolvedExports) {
             const { exports: exports2, typeOnlyExportStarMap } = getExportsOfModuleWorker(moduleSymbol);
-            links.resolvedExports = exports2;
-            links.typeOnlyExportStarMap = typeOnlyExportStarMap;
+            links2.resolvedExports = exports2;
+            links2.typeOnlyExportStarMap = typeOnlyExportStarMap;
           }
-          return links.resolvedExports;
+          return links2.resolvedExports;
         }
         function extendExportSymbols(target, source, lookupTable, exportNode) {
           if (!source) return;
@@ -162158,9 +162158,9 @@ ${lanes.join("\n")}
         function getAlternativeContainingModules(symbol, enclosingDeclaration) {
           const containingFile = getSourceFileOfNode(enclosingDeclaration);
           const id = getNodeId(containingFile);
-          const links = getSymbolLinks(symbol);
+          const links2 = getSymbolLinks(symbol);
           let results;
-          if (links.extendedContainersByFile && (results = links.extendedContainersByFile.get(id))) {
+          if (links2.extendedContainersByFile && (results = links2.extendedContainersByFile.get(id))) {
             return results;
           }
           if (containingFile && containingFile.imports) {
@@ -162178,12 +162178,12 @@ ${lanes.join("\n")}
               results = append(results, resolvedModule);
             }
             if (length(results)) {
-              (links.extendedContainersByFile || (links.extendedContainersByFile = /* @__PURE__ */ new Map())).set(id, results);
+              (links2.extendedContainersByFile || (links2.extendedContainersByFile = /* @__PURE__ */ new Map())).set(id, results);
               return results;
             }
           }
-          if (links.extendedContainers) {
-            return links.extendedContainers;
+          if (links2.extendedContainers) {
+            return links2.extendedContainers;
           }
           const otherFiles = host.getSourceFiles();
           for (const file of otherFiles) {
@@ -162193,7 +162193,7 @@ ${lanes.join("\n")}
             if (!ref) continue;
             results = append(results, sym);
           }
-          return links.extendedContainers = results || emptyArray;
+          return links2.extendedContainers = results || emptyArray;
         }
         function getContainersOfSymbol(symbol, enclosingDeclaration, meaning) {
           const container = getParentOfSymbol(symbol);
@@ -162510,8 +162510,8 @@ ${lanes.join("\n")}
           if (!(symbol && !isPropertyOrMethodDeclarationSymbol(symbol))) {
             return void 0;
           }
-          const links = getSymbolLinks(symbol);
-          const cache = links.accessibleChainCache || (links.accessibleChainCache = /* @__PURE__ */ new Map());
+          const links2 = getSymbolLinks(symbol);
+          const cache = links2.accessibleChainCache || (links2.accessibleChainCache = /* @__PURE__ */ new Map());
           const firstRelevantLocation = forEachSymbolTableInScope(enclosingDeclaration, (_, __, ___, node2) => node2);
           const key = `${useOnlyExternalAliasing ? 0 : 1}|${firstRelevantLocation ? getNodeId(firstRelevantLocation) : 0}|${meaning}`;
           if (cache.has(key)) {
@@ -164183,12 +164183,12 @@ ${lanes.join("\n")}
               if (id && !context.symbolDepth) {
                 context.symbolDepth = /* @__PURE__ */ new Map();
               }
-              const links = context.maxExpansionDepth >= 0 ? void 0 : context.enclosingDeclaration && getNodeLinks(context.enclosingDeclaration);
+              const links2 = context.maxExpansionDepth >= 0 ? void 0 : context.enclosingDeclaration && getNodeLinks(context.enclosingDeclaration);
               const key = `${getTypeId(type2)}|${context.flags}|${context.internalFlags}`;
-              if (links) {
-                links.serializedTypes || (links.serializedTypes = /* @__PURE__ */ new Map());
+              if (links2) {
+                links2.serializedTypes || (links2.serializedTypes = /* @__PURE__ */ new Map());
               }
-              const cachedResult = (_a2 = links == null ? void 0 : links.serializedTypes) == null ? void 0 : _a2.get(key);
+              const cachedResult = (_a2 = links2 == null ? void 0 : links2.serializedTypes) == null ? void 0 : _a2.get(key);
               if (cachedResult) {
                 (_b2 = cachedResult.trackedSymbols) == null ? void 0 : _b2.forEach(
                   ([symbol, enclosingDeclaration, meaning]) => context.tracker.trackSymbol(
@@ -164218,7 +164218,7 @@ ${lanes.join("\n")}
               const result2 = transform2(type2);
               const addedLength = context.approximateLength - startLength;
               if (!context.reportedDiagnostic && !context.encounteredError) {
-                (_c = links == null ? void 0 : links.serializedTypes) == null ? void 0 : _c.set(key, {
+                (_c = links2 == null ? void 0 : links2.serializedTypes) == null ? void 0 : _c.set(key, {
                   node: result2,
                   truncating: context.truncating,
                   addedLength,
@@ -165586,8 +165586,8 @@ ${lanes.join("\n")}
             const contextFile = context.enclosingFile;
             const resolutionMode = overrideImportMode || originalModuleSpecifier && host.getModeForUsageLocation(contextFile, originalModuleSpecifier) || contextFile && host.getDefaultResolutionModeForFile(contextFile);
             const cacheKey = createModeAwareCacheKey(contextFile.path, resolutionMode);
-            const links = getSymbolLinks(symbol);
-            let specifier = links.specifierCache && links.specifierCache.get(cacheKey);
+            const links2 = getSymbolLinks(symbol);
+            let specifier = links2.specifierCache && links2.specifierCache.get(cacheKey);
             if (!specifier) {
               const isBundle2 = !!compilerOptions.outFile;
               const { moduleResolverHost } = context.tracker;
@@ -165604,8 +165604,8 @@ ${lanes.join("\n")}
                 },
                 { overrideImportMode }
               ));
-              links.specifierCache ?? (links.specifierCache = /* @__PURE__ */ new Map());
-              links.specifierCache.set(cacheKey, specifier);
+              links2.specifierCache ?? (links2.specifierCache = /* @__PURE__ */ new Map());
+              links2.specifierCache.set(cacheKey, specifier);
             }
             return specifier;
           }
@@ -168308,11 +168308,11 @@ ${lanes.join("\n")}
         }
         function isDeclarationVisible(node2) {
           if (node2) {
-            const links = getNodeLinks(node2);
-            if (links.isVisible === void 0) {
-              links.isVisible = !!determineIfDeclarationIsVisible();
+            const links2 = getNodeLinks(node2);
+            if (links2.isVisible === void 0) {
+              links2.isVisible = !!determineIfDeclarationIsVisible();
             }
-            return links.isVisible;
+            return links2.isVisible;
           }
           return false;
           function determineIfDeclarationIsVisible() {
@@ -168909,10 +168909,10 @@ ${lanes.join("\n")}
         }
         function isConstructorDeclaredProperty(symbol) {
           if (symbol.valueDeclaration && isBinaryExpression(symbol.valueDeclaration)) {
-            const links = getSymbolLinks(symbol);
-            if (links.isConstructorDeclaredProperty === void 0) {
-              links.isConstructorDeclaredProperty = false;
-              links.isConstructorDeclaredProperty = !!getDeclaringConstructor(symbol) && every(symbol.declarations, (declaration) => isBinaryExpression(declaration) && isPossiblyAliasedThisProperty(declaration) && (declaration.left.kind !== 213 || isStringOrNumericLiteralLike(declaration.left.argumentExpression)) && !getAnnotatedTypeForAssignmentDeclaration(
+            const links2 = getSymbolLinks(symbol);
+            if (links2.isConstructorDeclaredProperty === void 0) {
+              links2.isConstructorDeclaredProperty = false;
+              links2.isConstructorDeclaredProperty = !!getDeclaringConstructor(symbol) && every(symbol.declarations, (declaration) => isBinaryExpression(declaration) && isPossiblyAliasedThisProperty(declaration) && (declaration.left.kind !== 213 || isStringOrNumericLiteralLike(declaration.left.argumentExpression)) && !getAnnotatedTypeForAssignmentDeclaration(
                 /*declaredType*/
                 void 0,
                 declaration,
@@ -168920,7 +168920,7 @@ ${lanes.join("\n")}
                 declaration
               ));
             }
-            return links.isConstructorDeclaredProperty;
+            return links2.isConstructorDeclaredProperty;
           }
           return false;
         }
@@ -169331,8 +169331,8 @@ ${lanes.join("\n")}
           ), declaration, reportErrors2);
         }
         function getTypeFromImportAttributes(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const symbol = createSymbol(
               4096,
               "__importAttributes"
@@ -169348,9 +169348,9 @@ ${lanes.join("\n")}
             });
             const type = createAnonymousType(symbol, members, emptyArray, emptyArray, emptyArray);
             type.objectFlags |= 128 | 262144;
-            links.resolvedType = type;
+            links2.resolvedType = type;
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function isGlobalSymbolConstructor(node2) {
           const symbol = getSymbolOfNode(node2);
@@ -169406,15 +169406,15 @@ ${lanes.join("\n")}
           return false;
         }
         function getTypeOfVariableOrParameterOrProperty(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.type) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.type) {
             const type = getTypeOfVariableOrParameterOrPropertyWorker(symbol);
-            if (!links.type && !isParameterOfContextSensitiveSignature(symbol)) {
-              links.type = type;
+            if (!links2.type && !isParameterOfContextSensitiveSignature(symbol)) {
+              links2.type = type;
             }
             return type;
           }
-          return links.type;
+          return links2.type;
         }
         function getTypeOfVariableOrParameterOrPropertyWorker(symbol) {
           if (symbol.flags & 4194304) {
@@ -169533,8 +169533,8 @@ ${lanes.join("\n")}
           return getThisTypeOfSignature(getSignatureFromDeclaration(declaration));
         }
         function getTypeOfAccessors(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.type) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.type) {
             if (!pushTypeResolution(
               symbol,
               0
@@ -169584,13 +169584,13 @@ ${lanes.join("\n")}
               }
               type = anyType;
             }
-            links.type ?? (links.type = type);
+            links2.type ?? (links2.type = type);
           }
-          return links.type;
+          return links2.type;
         }
         function getWriteTypeOfAccessors(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.writeType) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.writeType) {
             if (!pushTypeResolution(
               symbol,
               7
@@ -169614,18 +169614,18 @@ ${lanes.join("\n")}
               }
               writeType = anyType;
             }
-            links.writeType ?? (links.writeType = writeType || getTypeOfAccessors(symbol));
+            links2.writeType ?? (links2.writeType = writeType || getTypeOfAccessors(symbol));
           }
-          return links.writeType;
+          return links2.writeType;
         }
         function getBaseTypeVariableOfClass(symbol) {
           const baseConstructorType = getBaseConstructorTypeOfClass(getDeclaredTypeOfClassOrInterface(symbol));
           return baseConstructorType.flags & 34078720 ? baseConstructorType : baseConstructorType.flags & 268435456 ? find(baseConstructorType.types, (t) => !!(t.flags & 34078720)) : void 0;
         }
         function getTypeOfFuncClassEnumModule(symbol) {
-          let links = getSymbolLinks(symbol);
-          const originalLinks = links;
-          if (!links.type) {
+          let links2 = getSymbolLinks(symbol);
+          const originalLinks = links2;
+          if (!links2.type) {
             const expando = symbol.valueDeclaration && getSymbolOfExpando(
               symbol.valueDeclaration,
               /*allowDeclaration*/
@@ -169635,12 +169635,12 @@ ${lanes.join("\n")}
               const merged = mergeJSSymbols(symbol, expando);
               if (merged) {
                 symbol = merged;
-                links = merged.links;
+                links2 = merged.links;
               }
             }
-            originalLinks.type = links.type = getTypeOfFuncClassEnumModuleWorker(symbol);
+            originalLinks.type = links2.type = getTypeOfFuncClassEnumModuleWorker(symbol);
           }
-          return links.type;
+          return links2.type;
         }
         function getTypeOfFuncClassEnumModuleWorker(symbol) {
           const declaration = symbol.valueDeclaration;
@@ -169682,12 +169682,12 @@ ${lanes.join("\n")}
           }
         }
         function getTypeOfEnumMember(symbol) {
-          const links = getSymbolLinks(symbol);
-          return links.type || (links.type = getDeclaredTypeOfEnumMember(symbol));
+          const links2 = getSymbolLinks(symbol);
+          return links2.type || (links2.type = getDeclaredTypeOfEnumMember(symbol));
         }
         function getTypeOfAlias(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.type) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.type) {
             if (!pushTypeResolution(
               symbol,
               0
@@ -169702,21 +169702,21 @@ ${lanes.join("\n")}
               true
             );
             const declaredType = firstDefined(exportSymbol == null ? void 0 : exportSymbol.declarations, (d) => isExportAssignment(d) ? tryGetTypeFromEffectiveTypeNode(d) : void 0);
-            links.type ?? (links.type = (exportSymbol == null ? void 0 : exportSymbol.declarations) && isDuplicatedCommonJSExport(exportSymbol.declarations) && symbol.declarations.length ? getFlowTypeFromCommonJSExport(exportSymbol) : isDuplicatedCommonJSExport(symbol.declarations) ? autoType : declaredType ? declaredType : getSymbolFlags(targetSymbol) & 111551 ? getTypeOfSymbol(targetSymbol) : errorType);
+            links2.type ?? (links2.type = (exportSymbol == null ? void 0 : exportSymbol.declarations) && isDuplicatedCommonJSExport(exportSymbol.declarations) && symbol.declarations.length ? getFlowTypeFromCommonJSExport(exportSymbol) : isDuplicatedCommonJSExport(symbol.declarations) ? autoType : declaredType ? declaredType : getSymbolFlags(targetSymbol) & 111551 ? getTypeOfSymbol(targetSymbol) : errorType);
             if (!popTypeResolution()) {
               reportCircularityError(exportSymbol ?? symbol);
-              return links.type ?? (links.type = errorType);
+              return links2.type ?? (links2.type = errorType);
             }
           }
-          return links.type;
+          return links2.type;
         }
         function getTypeOfInstantiatedSymbol(symbol) {
-          const links = getSymbolLinks(symbol);
-          return links.type || (links.type = instantiateType(getTypeOfSymbol(links.target), links.mapper));
+          const links2 = getSymbolLinks(symbol);
+          return links2.type || (links2.type = instantiateType(getTypeOfSymbol(links2.target), links2.mapper));
         }
         function getWriteTypeOfInstantiatedSymbol(symbol) {
-          const links = getSymbolLinks(symbol);
-          return links.writeType || (links.writeType = instantiateType(getWriteTypeOfSymbol(links.target), links.mapper));
+          const links2 = getSymbolLinks(symbol);
+          return links2.writeType || (links2.writeType = instantiateType(getWriteTypeOfSymbol(links2.target), links2.mapper));
         }
         function reportCircularityError(symbol) {
           const declaration = symbol.valueDeclaration;
@@ -169737,22 +169737,22 @@ ${lanes.join("\n")}
           return anyType;
         }
         function getTypeOfSymbolWithDeferredType(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.type) {
-            Debug.assertIsDefined(links.deferralParent);
-            Debug.assertIsDefined(links.deferralConstituents);
-            links.type = links.deferralParent.flags & 134217728 ? getUnionType(links.deferralConstituents) : getIntersectionType(links.deferralConstituents);
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.type) {
+            Debug.assertIsDefined(links2.deferralParent);
+            Debug.assertIsDefined(links2.deferralConstituents);
+            links2.type = links2.deferralParent.flags & 134217728 ? getUnionType(links2.deferralConstituents) : getIntersectionType(links2.deferralConstituents);
           }
-          return links.type;
+          return links2.type;
         }
         function getWriteTypeOfSymbolWithDeferredType(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.writeType && links.deferralWriteConstituents) {
-            Debug.assertIsDefined(links.deferralParent);
-            Debug.assertIsDefined(links.deferralConstituents);
-            links.writeType = links.deferralParent.flags & 134217728 ? getUnionType(links.deferralWriteConstituents) : getIntersectionType(links.deferralWriteConstituents);
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.writeType && links2.deferralWriteConstituents) {
+            Debug.assertIsDefined(links2.deferralParent);
+            Debug.assertIsDefined(links2.deferralConstituents);
+            links2.writeType = links2.deferralParent.flags & 134217728 ? getUnionType(links2.deferralWriteConstituents) : getIntersectionType(links2.deferralWriteConstituents);
           }
-          return links.writeType;
+          return links2.writeType;
         }
         function getWriteTypeOfSymbol(symbol) {
           const checkFlags = getCheckFlags(symbol);
@@ -170231,16 +170231,16 @@ ${lanes.join("\n")}
           return true;
         }
         function getDeclaredTypeOfClassOrInterface(symbol) {
-          let links = getSymbolLinks(symbol);
-          const originalLinks = links;
-          if (!links.declaredType) {
+          let links2 = getSymbolLinks(symbol);
+          const originalLinks = links2;
+          if (!links2.declaredType) {
             const kind = symbol.flags & 32 ? 1 : 2;
             const merged = mergeJSSymbols(symbol, symbol.valueDeclaration && getAssignedClassSymbol(symbol.valueDeclaration));
             if (merged) {
               symbol = merged;
-              links = merged.links;
+              links2 = merged.links;
             }
-            const type = originalLinks.declaredType = links.declaredType = createObjectType(kind, symbol);
+            const type = originalLinks.declaredType = links2.declaredType = createObjectType(kind, symbol);
             const outerTypeParameters = getOuterTypeParametersOfClassOrInterface(symbol);
             const localTypeParameters = getLocalTypeParametersOfClassOrInterfaceOrTypeAlias(symbol);
             if (outerTypeParameters || localTypeParameters || kind === 1 || !isThislessInterface(symbol)) {
@@ -170257,12 +170257,12 @@ ${lanes.join("\n")}
               type.thisType.constraint = type;
             }
           }
-          return links.declaredType;
+          return links2.declaredType;
         }
         function getDeclaredTypeOfTypeAlias(symbol) {
           var _a;
-          const links = getSymbolLinks(symbol);
-          if (!links.declaredType) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.declaredType) {
             if (!pushTypeResolution(
               symbol,
               2
@@ -170276,9 +170276,9 @@ ${lanes.join("\n")}
             if (popTypeResolution()) {
               const typeParameters = getLocalTypeParametersOfClassOrInterfaceOrTypeAlias(symbol);
               if (typeParameters) {
-                links.typeParameters = typeParameters;
-                links.instantiations = /* @__PURE__ */ new Map();
-                links.instantiations.set(getTypeListId(typeParameters), type);
+                links2.typeParameters = typeParameters;
+                links2.instantiations = /* @__PURE__ */ new Map();
+                links2.instantiations.set(getTypeListId(typeParameters), type);
               }
               if (type === intrinsicMarkerType && symbol.escapedName === "BuiltinIteratorReturn") {
                 type = getBuiltinIteratorReturnType();
@@ -170291,16 +170291,16 @@ ${lanes.join("\n")}
                 error2(isNamedDeclaration(declaration) ? declaration.name || declaration : declaration, Diagnostics.Type_alias_0_circularly_references_itself, symbolToString(symbol));
               }
             }
-            links.declaredType ?? (links.declaredType = type);
+            links2.declaredType ?? (links2.declaredType = type);
           }
-          return links.declaredType;
+          return links2.declaredType;
         }
         function getBaseTypeOfEnumLikeType(type) {
           return type.flags & 98304 && type.symbol.flags & 8 ? getDeclaredTypeOfSymbol(getParentOfSymbol(type.symbol)) : type;
         }
         function getDeclaredTypeOfEnum(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.declaredType) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.declaredType) {
             const memberTypeList = [];
             if (symbol.declarations) {
               for (const declaration of symbol.declarations) {
@@ -170330,9 +170330,9 @@ ${lanes.join("\n")}
               enumType.flags |= 32768;
               enumType.symbol = symbol;
             }
-            links.declaredType = enumType;
+            links2.declaredType = enumType;
           }
-          return links.declaredType;
+          return links2.declaredType;
         }
         function createComputedEnumType(symbol) {
           const regularType = createTypeWithSymbol(65536, symbol);
@@ -170344,22 +170344,22 @@ ${lanes.join("\n")}
           return regularType;
         }
         function getDeclaredTypeOfEnumMember(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.declaredType) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.declaredType) {
             const enumType = getDeclaredTypeOfEnum(getParentOfSymbol(symbol));
-            if (!links.declaredType) {
-              links.declaredType = enumType;
+            if (!links2.declaredType) {
+              links2.declaredType = enumType;
             }
           }
-          return links.declaredType;
+          return links2.declaredType;
         }
         function getDeclaredTypeOfTypeParameter(symbol) {
-          const links = getSymbolLinks(symbol);
-          return links.declaredType || (links.declaredType = createTypeParameter(symbol));
+          const links2 = getSymbolLinks(symbol);
+          return links2.declaredType || (links2.declaredType = createTypeParameter(symbol));
         }
         function getDeclaredTypeOfAlias(symbol) {
-          const links = getSymbolLinks(symbol);
-          return links.declaredType || (links.declaredType = getDeclaredTypeOfSymbol(resolveAlias(symbol)));
+          const links2 = getSymbolLinks(symbol);
+          return links2.declaredType || (links2.declaredType = getDeclaredTypeOfSymbol(resolveAlias(symbol)));
         }
         function getDeclaredTypeOfSymbol(symbol) {
           return tryGetDeclaredTypeOfSymbol(symbol) || errorType;
@@ -170529,9 +170529,9 @@ ${lanes.join("\n")}
         }
         function lateBindMember(parent2, earlySymbols, lateSymbols, decl) {
           Debug.assert(!!decl.symbol, "The member is expected to have a symbol.");
-          const links = getNodeLinks(decl);
-          if (!links.resolvedSymbol) {
-            links.resolvedSymbol = decl.symbol;
+          const links2 = getNodeLinks(decl);
+          if (!links2.resolvedSymbol) {
+            links2.resolvedSymbol = decl.symbol;
             const declName = isBinaryExpression(decl) ? decl.left : decl.name;
             const type = isElementAccessExpression(declName) ? checkExpressionCached(declName.argumentExpression) : checkComputedPropertyName(declName);
             if (isTypeUsableAsPropertyName(type)) {
@@ -170564,10 +170564,10 @@ ${lanes.join("\n")}
               } else {
                 lateSymbol.parent = parent2;
               }
-              return links.resolvedSymbol = lateSymbol;
+              return links2.resolvedSymbol = lateSymbol;
             }
           }
-          return links.resolvedSymbol;
+          return links2.resolvedSymbol;
         }
         function lateBindIndexSignature(parent2, earlySymbols, lateSymbols, decl) {
           let indexSymbol = lateSymbols.get(
@@ -170599,11 +170599,11 @@ ${lanes.join("\n")}
           }
         }
         function getResolvedMembersOrExportsOfSymbol(symbol, resolutionKind) {
-          const links = getSymbolLinks(symbol);
-          if (!links[resolutionKind]) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2[resolutionKind]) {
             const isStatic2 = resolutionKind === "resolvedExports";
             const earlySymbols = !isStatic2 ? symbol.members : symbol.flags & 1536 ? getExportsOfModuleWorker(symbol).exports : symbol.exports;
-            links[resolutionKind] = earlySymbols || emptySymbols;
+            links2[resolutionKind] = earlySymbols || emptySymbols;
             const lateSymbols = createSymbolTable();
             for (const decl of symbol.declarations || emptyArray) {
               const members = getMembersOfDeclaration(decl);
@@ -170633,7 +170633,7 @@ ${lanes.join("\n")}
               }
             }
             let resolved = combineSymbolTables(earlySymbols, lateSymbols);
-            if (symbol.flags & 33554432 && links.cjsExportMerged && symbol.declarations) {
+            if (symbol.flags & 33554432 && links2.cjsExportMerged && symbol.declarations) {
               for (const decl of symbol.declarations) {
                 const original = getSymbolLinks(decl.symbol)[resolutionKind];
                 if (!resolved) {
@@ -170649,9 +170649,9 @@ ${lanes.join("\n")}
                 });
               }
             }
-            links[resolutionKind] = resolved || emptySymbols;
+            links2[resolutionKind] = resolved || emptySymbols;
           }
-          return links[resolutionKind];
+          return links2[resolutionKind];
         }
         function getMembersOfSymbol(symbol) {
           return symbol.flags & 6256 ? getResolvedMembersOrExportsOfSymbol(
@@ -170662,8 +170662,8 @@ ${lanes.join("\n")}
         }
         function getLateBoundSymbol(symbol) {
           if (symbol.flags & 106500 && symbol.escapedName === "__computed") {
-            const links = getSymbolLinks(symbol);
-            if (!links.lateSymbol && some2(symbol.declarations, hasLateBindableName)) {
+            const links2 = getSymbolLinks(symbol);
+            if (!links2.lateSymbol && some2(symbol.declarations, hasLateBindableName)) {
               const parent2 = getMergedSymbol(symbol.parent);
               if (some2(symbol.declarations, hasStaticModifier)) {
                 getExportsOfSymbol(parent2);
@@ -170671,7 +170671,7 @@ ${lanes.join("\n")}
                 getMembersOfSymbol(parent2);
               }
             }
-            return links.lateSymbol || (links.lateSymbol = symbol);
+            return links2.lateSymbol || (links2.lateSymbol = symbol);
           }
           return symbol;
         }
@@ -172164,11 +172164,11 @@ ${lanes.join("\n")}
           }
           if (!propSet && !(checkFlags & 16) && !indexTypes) {
             if (mergedInstantiations) {
-              const links = (_a = tryCast(singleProp, isTransientSymbol)) == null ? void 0 : _a.links;
-              const clone2 = createSymbolWithType(singleProp, links == null ? void 0 : links.type);
+              const links2 = (_a = tryCast(singleProp, isTransientSymbol)) == null ? void 0 : _a.links;
+              const clone2 = createSymbolWithType(singleProp, links2 == null ? void 0 : links2.type);
               clone2.parent = (_c = (_b = singleProp.valueDeclaration) == null ? void 0 : _b.symbol) == null ? void 0 : _c.parent;
               clone2.links.containingType = containingType;
-              clone2.links.mapper = links == null ? void 0 : links.mapper;
+              clone2.links.mapper = links2 == null ? void 0 : links2.mapper;
               clone2.links.writeType = getWriteTypeOfSymbol(singleProp);
               return clone2;
             } else {
@@ -172569,8 +172569,8 @@ ${lanes.join("\n")}
           return typeArguments && typeArguments.slice();
         }
         function getSignatureFromDeclaration(declaration) {
-          const links = getNodeLinks(declaration);
-          if (!links.resolvedSignature) {
+          const links2 = getNodeLinks(declaration);
+          if (!links2.resolvedSignature) {
             const parameters = [];
             let flags = 0;
             let minArgumentCount = 0;
@@ -172648,7 +172648,7 @@ ${lanes.join("\n")}
             )) {
               flags |= 4;
             }
-            links.resolvedSignature = createSignature(
+            links2.resolvedSignature = createSignature(
               declaration,
               typeParameters,
               thisParameter,
@@ -172661,7 +172661,7 @@ ${lanes.join("\n")}
               flags
             );
           }
-          return links.resolvedSignature;
+          return links2.resolvedSignature;
         }
         function maybeAddJsSyntheticRestParameter(declaration, parameters) {
           if (isJSDocSignature(declaration) || !containsArgumentsReference(declaration)) {
@@ -172706,15 +172706,15 @@ ${lanes.join("\n")}
           return signature && getReturnTypeOfSignature(signature);
         }
         function containsArgumentsReference(declaration) {
-          const links = getNodeLinks(declaration);
-          if (links.containsArgumentsReference === void 0) {
-            if (links.flags & 512) {
-              links.containsArgumentsReference = true;
+          const links2 = getNodeLinks(declaration);
+          if (links2.containsArgumentsReference === void 0) {
+            if (links2.flags & 512) {
+              links2.containsArgumentsReference = true;
             } else {
-              links.containsArgumentsReference = traverse(declaration.body);
+              links2.containsArgumentsReference = traverse(declaration.body);
             }
           }
-          return links.containsArgumentsReference;
+          return links2.containsArgumentsReference;
           function traverse(node2) {
             if (!node2) return false;
             switch (node2.kind) {
@@ -173318,12 +173318,12 @@ ${lanes.join("\n")}
               return typeKind === 4 ? getNoInferType(typeArguments[0]) : getStringMappingType(symbol, typeArguments[0]);
             }
           }
-          const links = getSymbolLinks(symbol);
-          const typeParameters = links.typeParameters;
+          const links2 = getSymbolLinks(symbol);
+          const typeParameters = links2.typeParameters;
           const id = getTypeListId(typeArguments) + getAliasId(aliasSymbol, aliasTypeArguments);
-          let instantiation = links.instantiations.get(id);
+          let instantiation = links2.instantiations.get(id);
           if (!instantiation) {
-            links.instantiations.set(id, instantiation = instantiateTypeWithAlias(type, createTypeMapper(typeParameters, fillMissingTypeArguments(typeArguments, typeParameters, getMinTypeArgumentCount(typeParameters), isInJSFile(symbol.valueDeclaration))), aliasSymbol, aliasTypeArguments));
+            links2.instantiations.set(id, instantiation = instantiateTypeWithAlias(type, createTypeMapper(typeParameters, fillMissingTypeArguments(typeArguments, typeParameters, getMinTypeArgumentCount(typeParameters), isInJSFile(symbol.valueDeclaration))), aliasSymbol, aliasTypeArguments));
           }
           return instantiation;
         }
@@ -173465,8 +173465,8 @@ ${lanes.join("\n")}
           return errorType;
         }
         function getTypeFromJSDocValueReference(node2, symbol) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedJSDocType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedJSDocType) {
             const valueType = getTypeOfSymbol(symbol);
             let typeType = valueType;
             if (symbol.valueDeclaration) {
@@ -173475,9 +173475,9 @@ ${lanes.join("\n")}
                 typeType = getTypeReferenceType(node2, valueType.symbol);
               }
             }
-            links.resolvedJSDocType = typeType;
+            links2.resolvedJSDocType = typeType;
           }
-          return links.resolvedJSDocType;
+          return links2.resolvedJSDocType;
         }
         function getNoInferType(type) {
           return isNoInferTargetType(type) ? getOrCreateSubstitutionType(type, unknownType) : type;
@@ -173623,11 +173623,11 @@ ${lanes.join("\n")}
           ) : type;
         }
         function getTypeFromTypeReference(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             if (isConstTypeReference(node2) && isAssertionExpression(node2.parent)) {
-              links.resolvedSymbol = unknownSymbol;
-              return links.resolvedType = checkExpressionCached(node2.parent.expression);
+              links2.resolvedSymbol = unknownSymbol;
+              return links2.resolvedType = checkExpressionCached(node2.parent.expression);
             }
             let symbol;
             let type;
@@ -173657,21 +173657,21 @@ ${lanes.join("\n")}
               symbol = resolveTypeReferenceName(node2, meaning);
               type = getTypeReferenceType(node2, symbol);
             }
-            links.resolvedSymbol = symbol;
-            links.resolvedType = type;
+            links2.resolvedSymbol = symbol;
+            links2.resolvedType = type;
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function typeArgumentsFromTypeReferenceNode(node2) {
           return map(node2.typeArguments, getTypeFromTypeNode);
         }
         function getTypeFromTypeQueryNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const type = checkExpressionWithTypeArguments(node2);
-            links.resolvedType = getRegularTypeOfLiteralType(getWidenedType(type));
+            links2.resolvedType = getRegularTypeOfLiteralType(getWidenedType(type));
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getTypeOfGlobalSymbol(symbol, arity) {
           function getTypeDeclaration(symbol2) {
@@ -174197,13 +174197,13 @@ ${lanes.join("\n")}
           return false;
         }
         function getTypeFromArrayOrTupleTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const target = getArrayOrTupleTargetType(node2);
             if (target === emptyGenericType) {
-              links.resolvedType = emptyObjectType;
+              links2.resolvedType = emptyObjectType;
             } else if (!(node2.kind === 190 && some2(node2.elements, (e) => !!(getTupleElementFlags(e) & 8))) && isDeferredTypeReferenceNode(node2)) {
-              links.resolvedType = node2.kind === 190 && node2.elements.length === 0 ? target : createDeferredTypeReference(
+              links2.resolvedType = node2.kind === 190 && node2.elements.length === 0 ? target : createDeferredTypeReference(
                 target,
                 node2,
                 /*mapper*/
@@ -174211,10 +174211,10 @@ ${lanes.join("\n")}
               );
             } else {
               const elementTypes = node2.kind === 189 ? [getTypeFromTypeNode(node2.elementType)] : map(node2.elements, getTypeFromTypeNode);
-              links.resolvedType = createNormalizedTypeReference(target, elementTypes);
+              links2.resolvedType = createNormalizedTypeReference(target, elementTypes);
             }
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function isReadonlyTypeOperator(node2) {
           return isTypeOperatorNode(node2) && node2.operator === 148;
@@ -174736,12 +174736,12 @@ ${lanes.join("\n")}
           return type;
         }
         function getTypeFromUnionTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const aliasSymbol = getAliasSymbolForTypeNode(node2);
-            links.resolvedType = getUnionType(map(node2.types, getTypeFromTypeNode), 1, aliasSymbol, getTypeArgumentsForAliasSymbol(aliasSymbol));
+            links2.resolvedType = getUnionType(map(node2.types, getTypeFromTypeNode), 1, aliasSymbol, getTypeArgumentsForAliasSymbol(aliasSymbol));
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function addTypeToIntersection(typeSet, includes, type) {
           const flags = type.flags;
@@ -175019,16 +175019,16 @@ ${lanes.join("\n")}
           return reduceLeft(types, (n, t) => n + getConstituentCount(t), 0);
         }
         function getTypeFromIntersectionTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const aliasSymbol = getAliasSymbolForTypeNode(node2);
             const types = map(node2.types, getTypeFromTypeNode);
             const emptyIndex = types.length === 2 ? types.indexOf(emptyTypeLiteralType) : -1;
             const t = emptyIndex >= 0 ? types[1 - emptyIndex] : unknownType;
             const noSupertypeReduction = !!(t.flags & (32 | 64 | 128) || t.flags & 4194304 && isPatternLiteralType(t));
-            links.resolvedType = getIntersectionType(types, noSupertypeReduction ? 1 : 0, aliasSymbol, getTypeArgumentsForAliasSymbol(aliasSymbol));
+            links2.resolvedType = getIntersectionType(types, noSupertypeReduction ? 1 : 0, aliasSymbol, getTypeArgumentsForAliasSymbol(aliasSymbol));
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function createIndexType(type, indexFlags) {
           const result2 = createType(
@@ -175161,33 +175161,33 @@ ${lanes.join("\n")}
           return indexType.flags & 262144 ? stringType : indexType;
         }
         function getTypeFromTypeOperatorNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             switch (node2.operator) {
               case 143:
-                links.resolvedType = getIndexType(getTypeFromTypeNode(node2.type));
+                links2.resolvedType = getIndexType(getTypeFromTypeNode(node2.type));
                 break;
               case 158:
-                links.resolvedType = node2.type.kind === 155 ? getESSymbolLikeTypeForNode(walkUpParenthesizedTypes(node2.parent)) : errorType;
+                links2.resolvedType = node2.type.kind === 155 ? getESSymbolLikeTypeForNode(walkUpParenthesizedTypes(node2.parent)) : errorType;
                 break;
               case 148:
-                links.resolvedType = getTypeFromTypeNode(node2.type);
+                links2.resolvedType = getTypeFromTypeNode(node2.type);
                 break;
               default:
                 Debug.assertNever(node2.operator);
             }
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getTypeFromTemplateTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
-            links.resolvedType = getTemplateLiteralType(
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
+            links2.resolvedType = getTemplateLiteralType(
               [node2.head.text, ...map(node2.templateSpans, (span) => span.literal.text)],
               map(node2.templateSpans, (span) => getTypeFromTypeNode(span.type))
             );
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getTemplateLiteralType(texts, types) {
           const unionIndex = findIndex(types, (t) => !!(t.flags & (262144 | 134217728)));
@@ -175776,26 +175776,26 @@ ${lanes.join("\n")}
           );
         }
         function getTypeFromIndexedAccessTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const objectType = getTypeFromTypeNode(node2.objectType);
             const indexType = getTypeFromTypeNode(node2.indexType);
             const potentialAlias = getAliasSymbolForTypeNode(node2);
-            links.resolvedType = getIndexedAccessType(objectType, indexType, 0, node2, potentialAlias, getTypeArgumentsForAliasSymbol(potentialAlias));
+            links2.resolvedType = getIndexedAccessType(objectType, indexType, 0, node2, potentialAlias, getTypeArgumentsForAliasSymbol(potentialAlias));
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getTypeFromMappedTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const type = createObjectType(32, node2.symbol);
             type.declaration = node2;
             type.aliasSymbol = getAliasSymbolForTypeNode(node2);
             type.aliasTypeArguments = getTypeArgumentsForAliasSymbol(type.aliasSymbol);
-            links.resolvedType = type;
+            links2.resolvedType = type;
             getConstraintTypeFromMappedType(type);
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getActualTypeVariable(type) {
           if (type.flags & 16777216) {
@@ -175947,8 +175947,8 @@ ${lanes.join("\n")}
           return root2.isDistributive && (isTypeParameterPossiblyReferenced(root2.checkType, root2.node.trueType) || isTypeParameterPossiblyReferenced(root2.checkType, root2.node.falseType));
         }
         function getTypeFromConditionalTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const checkType = getTypeFromTypeNode(node2.checkType);
             const aliasSymbol = getAliasSymbolForTypeNode(node2);
             const aliasTypeArguments = getTypeArgumentsForAliasSymbol(aliasSymbol);
@@ -175969,7 +175969,7 @@ ${lanes.join("\n")}
               aliasSymbol,
               aliasTypeArguments
             };
-            links.resolvedType = getConditionalType(
+            links2.resolvedType = getConditionalType(
               root2,
               /*mapper*/
               void 0,
@@ -175978,17 +175978,17 @@ ${lanes.join("\n")}
             );
             if (outerTypeParameters) {
               root2.instantiations = /* @__PURE__ */ new Map();
-              root2.instantiations.set(getTypeListId(outerTypeParameters), links.resolvedType);
+              root2.instantiations.set(getTypeListId(outerTypeParameters), links2.resolvedType);
             }
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getTypeFromInferTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
-            links.resolvedType = getDeclaredTypeOfTypeParameter(getSymbolOfDeclaration(node2.typeParameter));
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
+            links2.resolvedType = getDeclaredTypeOfTypeParameter(getSymbolOfDeclaration(node2.typeParameter));
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getIdentifierChain(node2) {
           if (isIdentifier(node2)) {
@@ -175999,18 +175999,18 @@ ${lanes.join("\n")}
         }
         function getTypeFromImportTypeNode(node2) {
           var _a;
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             if (!isLiteralImportTypeNode(node2)) {
               error2(node2.argument, Diagnostics.String_literal_expected);
-              links.resolvedSymbol = unknownSymbol;
-              return links.resolvedType = errorType;
+              links2.resolvedSymbol = unknownSymbol;
+              return links2.resolvedType = errorType;
             }
             const targetMeaning = node2.isTypeOf ? 111551 : node2.flags & 16777216 ? 111551 | 788968 : 788968;
             const innerModuleSymbol = resolveExternalModuleName(node2, node2.argument.literal);
             if (!innerModuleSymbol) {
-              links.resolvedSymbol = unknownSymbol;
-              return links.resolvedType = errorType;
+              links2.resolvedSymbol = unknownSymbol;
+              return links2.resolvedType = errorType;
             }
             const isExportEquals = !!((_a = innerModuleSymbol.exports) == null ? void 0 : _a.get(
               "export="
@@ -176040,29 +176040,29 @@ ${lanes.join("\n")}
                 const next = symbolFromModule ?? symbolFromVariable;
                 if (!next) {
                   error2(current, Diagnostics.Namespace_0_has_no_exported_member_1, getFullyQualifiedName(currentNamespace), declarationNameToString(current));
-                  return links.resolvedType = errorType;
+                  return links2.resolvedType = errorType;
                 }
                 getNodeLinks(current).resolvedSymbol = next;
                 getNodeLinks(current.parent).resolvedSymbol = next;
                 currentNamespace = next;
               }
-              links.resolvedType = resolveImportSymbolType(node2, links, currentNamespace, targetMeaning);
+              links2.resolvedType = resolveImportSymbolType(node2, links2, currentNamespace, targetMeaning);
             } else {
               if (moduleSymbol.flags & targetMeaning) {
-                links.resolvedType = resolveImportSymbolType(node2, links, moduleSymbol, targetMeaning);
+                links2.resolvedType = resolveImportSymbolType(node2, links2, moduleSymbol, targetMeaning);
               } else {
                 const errorMessage = targetMeaning === 111551 ? Diagnostics.Module_0_does_not_refer_to_a_value_but_is_used_as_a_value_here : Diagnostics.Module_0_does_not_refer_to_a_type_but_is_used_as_a_type_here_Did_you_mean_typeof_import_0;
                 error2(node2, errorMessage, node2.argument.literal.text);
-                links.resolvedSymbol = unknownSymbol;
-                links.resolvedType = errorType;
+                links2.resolvedSymbol = unknownSymbol;
+                links2.resolvedType = errorType;
               }
             }
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
-        function resolveImportSymbolType(node2, links, symbol, meaning) {
+        function resolveImportSymbolType(node2, links2, symbol, meaning) {
           const resolvedSymbol = resolveSymbol(symbol);
-          links.resolvedSymbol = resolvedSymbol;
+          links2.resolvedSymbol = resolvedSymbol;
           if (meaning === 111551) {
             return getInstantiationExpressionType(getTypeOfSymbol(symbol), node2);
           } else {
@@ -176070,11 +176070,11 @@ ${lanes.join("\n")}
           }
         }
         function getTypeFromTypeLiteralOrFunctionOrConstructorTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const aliasSymbol = getAliasSymbolForTypeNode(node2);
             if (!node2.symbol || getMembersOfSymbol(node2.symbol).size === 0 && !aliasSymbol) {
-              links.resolvedType = emptyTypeLiteralType;
+              links2.resolvedType = emptyTypeLiteralType;
             } else {
               let type = createObjectType(16, node2.symbol);
               type.aliasSymbol = aliasSymbol;
@@ -176082,10 +176082,10 @@ ${lanes.join("\n")}
               if (isJSDocTypeLiteral(node2) && node2.isArrayType) {
                 type = createArrayType(type);
               }
-              links.resolvedType = type;
+              links2.resolvedType = type;
             }
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getAliasSymbolForTypeNode(node2) {
           let host2 = node2.parent;
@@ -176289,11 +176289,11 @@ ${lanes.join("\n")}
           if (node2.literal.kind === 106) {
             return nullType;
           }
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
-            links.resolvedType = getRegularTypeOfLiteralType(checkExpression(node2.literal));
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
+            links2.resolvedType = getRegularTypeOfLiteralType(checkExpression(node2.literal));
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function createUniqueESSymbolType(symbol) {
           const type = createTypeWithSymbol(16384, symbol);
@@ -176310,8 +176310,8 @@ ${lanes.join("\n")}
           if (isValidESSymbolDeclaration(node2)) {
             const symbol = isCommonJsExportPropertyAssignment(node2) ? getSymbolOfNode(node2.left) : getSymbolOfNode(node2);
             if (symbol) {
-              const links = getSymbolLinks(symbol);
-              return links.uniqueESSymbolType || (links.uniqueESSymbolType = createUniqueESSymbolType(symbol));
+              const links2 = getSymbolLinks(symbol);
+              return links2.uniqueESSymbolType || (links2.uniqueESSymbolType = createUniqueESSymbolType(symbol));
             }
           }
           return esSymbolType;
@@ -176344,11 +176344,11 @@ ${lanes.join("\n")}
           return errorType;
         }
         function getTypeFromThisTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
-            links.resolvedType = getThisType(node2);
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
+            links2.resolvedType = getThisType(node2);
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function getTypeFromRestTypeNode(node2) {
           return getTypeFromTypeNode(getArrayElementTypeNode(node2.type) || node2.type);
@@ -176371,8 +176371,8 @@ ${lanes.join("\n")}
           return void 0;
         }
         function getTypeFromNamedTupleTypeNode(node2) {
-          const links = getNodeLinks(node2);
-          return links.resolvedType || (links.resolvedType = node2.dotDotDotToken ? getTypeFromRestTypeNode(node2) : addOptionality(
+          const links2 = getNodeLinks(node2);
+          return links2.resolvedType || (links2.resolvedType = node2.dotDotDotToken ? getTypeFromRestTypeNode(node2) : addOptionality(
             getTypeFromTypeNode(node2.type),
             /*isProperty*/
             true,
@@ -176621,18 +176621,18 @@ ${lanes.join("\n")}
           return result2;
         }
         function instantiateSymbol(symbol, mapper) {
-          const links = getSymbolLinks(symbol);
-          if (links.type && !couldContainTypeVariables(links.type)) {
+          const links2 = getSymbolLinks(symbol);
+          if (links2.type && !couldContainTypeVariables(links2.type)) {
             if (!(symbol.flags & 65536)) {
               return symbol;
             }
-            if (links.writeType && !couldContainTypeVariables(links.writeType)) {
+            if (links2.writeType && !couldContainTypeVariables(links2.writeType)) {
               return symbol;
             }
           }
           if (getCheckFlags(symbol) & 1) {
-            symbol = links.target;
-            mapper = combineTypeMappers(links.mapper, mapper);
+            symbol = links2.target;
+            mapper = combineTypeMappers(links2.mapper, mapper);
           }
           const result2 = createSymbol(symbol.flags, symbol.escapedName, 1 | getCheckFlags(symbol) & (8 | 4096 | 16384 | 32768));
           result2.declarations = symbol.declarations;
@@ -176642,16 +176642,16 @@ ${lanes.join("\n")}
           if (symbol.valueDeclaration) {
             result2.valueDeclaration = symbol.valueDeclaration;
           }
-          if (links.nameType) {
-            result2.links.nameType = links.nameType;
+          if (links2.nameType) {
+            result2.links.nameType = links2.nameType;
           }
           return result2;
         }
         function getObjectTypeInstantiation(type, mapper, aliasSymbol, aliasTypeArguments) {
           const declaration = type.objectFlags & 4 ? type.node : type.objectFlags & 8388608 ? type.node : type.symbol.declarations[0];
-          const links = getNodeLinks(declaration);
-          const target = type.objectFlags & 4 ? links.resolvedType : type.objectFlags & 64 ? type.target : type;
-          let typeParameters = links.outerTypeParameters;
+          const links2 = getNodeLinks(declaration);
+          const target = type.objectFlags & 4 ? links2.resolvedType : type.objectFlags & 64 ? type.target : type;
+          let typeParameters = links2.outerTypeParameters;
           if (!typeParameters) {
             let outerTypeParameters = getOuterTypeParameters(
               declaration,
@@ -176665,7 +176665,7 @@ ${lanes.join("\n")}
             typeParameters = outerTypeParameters || emptyArray;
             const allDeclarations = type.objectFlags & (4 | 8388608) ? [declaration] : type.symbol.declarations;
             typeParameters = (target.objectFlags & (4 | 8388608) || target.symbol.flags & 8192 || target.symbol.flags & 2048) && !target.aliasTypeArguments ? filter(typeParameters, (tp) => some2(allDeclarations, (d) => isTypeParameterPossiblyReferenced(tp, d))) : typeParameters;
-            links.outerTypeParameters = typeParameters;
+            links2.outerTypeParameters = typeParameters;
           }
           if (typeParameters.length) {
             const combinedMapper = combineTypeMappers(type.mapper, mapper);
@@ -178152,17 +178152,17 @@ ${lanes.join("\n")}
             }
             let relatedInformation;
             if (headMessage && errorNode && !result2 && source.symbol) {
-              const links = getSymbolLinks(source.symbol);
-              if (links.originatingImport && !isImportCall(links.originatingImport)) {
+              const links2 = getSymbolLinks(source.symbol);
+              if (links2.originatingImport && !isImportCall(links2.originatingImport)) {
                 const helpfulRetry = checkTypeRelatedTo(
-                  getTypeOfSymbol(links.target),
+                  getTypeOfSymbol(links2.target),
                   target,
                   relation,
                   /*errorNode*/
                   void 0
                 );
                 if (helpfulRetry) {
-                  const diag3 = createDiagnosticForNode(links.originatingImport, Diagnostics.Type_originates_at_this_import_A_namespace_style_import_cannot_be_called_or_constructed_and_will_cause_a_failure_at_runtime_Consider_using_a_default_import_or_import_require_here_instead);
+                  const diag3 = createDiagnosticForNode(links2.originatingImport, Diagnostics.Type_originates_at_this_import_A_namespace_style_import_cannot_be_called_or_constructed_and_will_cause_a_failure_at_runtime_Consider_using_a_default_import_or_import_require_here_instead);
                   relatedInformation = append(relatedInformation, diag3);
                 }
               }
@@ -180710,8 +180710,8 @@ ${lanes.join("\n")}
         }
         function getVariancesWorker(symbol, typeParameters = emptyArray) {
           var _a, _b;
-          const links = getSymbolLinks(symbol);
-          if (!links.variances) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.variances) {
             (_a = tracing) == null ? void 0 : _a.push(tracing.Phase.CheckTypes, "getVariancesWorker", { arity: typeParameters.length, id: getTypeId(getDeclaredTypeOfSymbol(symbol)) });
             const oldVarianceComputation = inVarianceComputation;
             const saveResolutionStart = resolutionStart;
@@ -180719,7 +180719,7 @@ ${lanes.join("\n")}
               inVarianceComputation = true;
               resolutionStart = resolutionTargets.length;
             }
-            links.variances = emptyArray;
+            links2.variances = emptyArray;
             const variances = [];
             for (const tp of typeParameters) {
               const modifiers = getTypeParameterModifiers(tp);
@@ -180751,10 +180751,10 @@ ${lanes.join("\n")}
               inVarianceComputation = false;
               resolutionStart = saveResolutionStart;
             }
-            links.variances = variances;
+            links2.variances = variances;
             (_b = tracing) == null ? void 0 : _b.pop({ variances: variances.map(Debug.formatVariance) });
           }
-          return links.variances;
+          return links2.variances;
         }
         function createMarkerType(symbol, source, target) {
           const mapper = makeUnaryTypeMapper(source, target);
@@ -181870,11 +181870,11 @@ ${lanes.join("\n")}
           return reversed;
         }
         function getTypeOfReverseMappedSymbol(symbol) {
-          const links = getSymbolLinks(symbol);
-          if (!links.type) {
-            links.type = inferReverseMappedType(symbol.links.propertyType, symbol.links.mappedType, symbol.links.constraintType) || unknownType;
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.type) {
+            links2.type = inferReverseMappedType(symbol.links.propertyType, symbol.links.mappedType, symbol.links.constraintType) || unknownType;
           }
-          return links.type;
+          return links2.type;
         }
         function inferReverseMappedTypeWorker(sourceType, target, constraint) {
           const typeParameter = getIndexedAccessType(constraint.type, getTypeParameterFromMappedType(target));
@@ -182910,9 +182910,9 @@ ${lanes.join("\n")}
           return void 0;
         }
         function getResolvedSymbol(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedSymbol) {
-            links.resolvedSymbol = !nodeIsMissing(node2) && resolveName(
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedSymbol) {
+            links2.resolvedSymbol = !nodeIsMissing(node2) && resolveName(
               node2,
               node2,
               111551 | 1048576,
@@ -182922,7 +182922,7 @@ ${lanes.join("\n")}
               false
             ) || unknownSymbol;
           }
-          return links.resolvedSymbol;
+          return links2.resolvedSymbol;
         }
         function isInAmbientOrTypeNode(node2) {
           return !!(node2.flags & 33554432 || findAncestor(node2, (n) => isInterfaceDeclaration(n) || isTypeAliasDeclaration(n) || isTypeLiteralNode(n)));
@@ -183427,8 +183427,8 @@ ${lanes.join("\n")}
           return getTypeWithDefault(type, node2.initializer);
         }
         function getTypeOfInitializer(node2) {
-          const links = getNodeLinks(node2);
-          return links.resolvedType || getTypeOfExpression(node2);
+          const links2 = getNodeLinks(node2);
+          return links2.resolvedType || getTypeOfExpression(node2);
         }
         function getInitialTypeOfVariableDeclaration(node2) {
           if (node2.initializer) {
@@ -183476,14 +183476,14 @@ ${lanes.join("\n")}
           return neverType;
         }
         function getSwitchClauseTypes(switchStatement) {
-          const links = getNodeLinks(switchStatement);
-          if (!links.switchTypes) {
-            links.switchTypes = [];
+          const links2 = getNodeLinks(switchStatement);
+          if (!links2.switchTypes) {
+            links2.switchTypes = [];
             for (const clause of switchStatement.caseBlock.clauses) {
-              links.switchTypes.push(getTypeOfSwitchClause(clause));
+              links2.switchTypes.push(getTypeOfSwitchClause(clause));
             }
           }
-          return links.switchTypes;
+          return links2.switchTypes;
         }
         function getSwitchClauseTypeOfWitnesses(switchStatement) {
           if (some2(switchStatement.caseBlock.clauses, (clause) => clause.kind === 297 && !isStringLiteralLike(clause.expression))) {
@@ -183775,8 +183775,8 @@ ${lanes.join("\n")}
           }
         }
         function getEffectsSignature(node2) {
-          const links = getNodeLinks(node2);
-          let signature = links.effectsSignature;
+          const links2 = getNodeLinks(node2);
+          let signature = links2.effectsSignature;
           if (signature === void 0) {
             let funcType;
             if (isBinaryExpression(node2)) {
@@ -183804,7 +183804,7 @@ ${lanes.join("\n")}
               /* Call */
             );
             const candidate = signatures.length === 1 && !signatures[0].typeParameters ? signatures[0] : some2(signatures, hasTypePredicateOrNeverReturnType) ? getResolvedSignature(node2) : void 0;
-            signature = links.effectsSignature = candidate && hasTypePredicateOrNeverReturnType(candidate) ? candidate : unknownSignature;
+            signature = links2.effectsSignature = candidate && hasTypePredicateOrNeverReturnType(candidate) ? candidate : unknownSignature;
           }
           return signature === unknownSignature ? void 0 : signature;
         }
@@ -185236,9 +185236,9 @@ ${lanes.join("\n")}
           if (!parent2) {
             return false;
           }
-          const links = getNodeLinks(parent2);
-          if (!(links.flags & 131072)) {
-            links.flags |= 131072;
+          const links2 = getNodeLinks(parent2);
+          if (!(links2.flags & 131072)) {
+            links2.flags |= 131072;
             if (!hasParentWithAssignmentsMarked(parent2)) {
               markNodeAssignments(parent2);
             }
@@ -185341,8 +185341,8 @@ ${lanes.join("\n")}
           return !!(declaration.parent.flags & 1) && !(getCombinedModifierFlags(declaration) & 32 || declaration.parent.parent.kind === 244 && isGlobalSourceFile(declaration.parent.parent.parent));
         }
         function parameterInitializerContainsUndefined(declaration) {
-          const links = getNodeLinks(declaration);
-          if (links.parameterInitializerContainsUndefined === void 0) {
+          const links2 = getNodeLinks(declaration);
+          if (links2.parameterInitializerContainsUndefined === void 0) {
             if (!pushTypeResolution(
               declaration,
               8
@@ -185364,9 +185364,9 @@ ${lanes.join("\n")}
               reportCircularityError(declaration.symbol);
               return true;
             }
-            links.parameterInitializerContainsUndefined ?? (links.parameterInitializerContainsUndefined = containsUndefined);
+            links2.parameterInitializerContainsUndefined ?? (links2.parameterInitializerContainsUndefined = containsUndefined);
           }
-          return links.parameterInitializerContainsUndefined;
+          return links2.parameterInitializerContainsUndefined;
         }
         function removeOptionalityFromDeclaredType(declaredType, declaration) {
           const removeUndefined = strictNullChecks && declaration.kind === 170 && declaration.initializer && hasTypeFacts(
@@ -185707,9 +185707,9 @@ ${lanes.join("\n")}
         }
         function markAliasSymbolAsReferenced(symbol) {
           Debug.assert(canCollectSymbolAliasAccessabilityData);
-          const links = getSymbolLinks(symbol);
-          if (!links.referenced) {
-            links.referenced = true;
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.referenced) {
+            links2.referenced = true;
             const node2 = getDeclarationOfAliasSymbol(symbol);
             if (!node2) return Debug.fail();
             if (isInternalModuleImportEqualsDeclaration(node2)) {
@@ -185785,16 +185785,16 @@ ${lanes.join("\n")}
               const parent2 = declaration.parent.parent;
               const rootDeclaration = getRootDeclaration(parent2);
               if (rootDeclaration.kind === 261 && getCombinedNodeFlagsCached(rootDeclaration) & 6 || rootDeclaration.kind === 170) {
-                const links = getNodeLinks(parent2);
-                if (!(links.flags & 4194304)) {
-                  links.flags |= 4194304;
+                const links2 = getNodeLinks(parent2);
+                if (!(links2.flags & 4194304)) {
+                  links2.flags |= 4194304;
                   const parentType = getTypeForBindingElementParent(
                     parent2,
                     0
                     /* Normal */
                   );
                   const parentTypeConstraint = parentType && mapType(parentType, getBaseConstraintOrType);
-                  links.flags &= ~4194304;
+                  links2.flags &= ~4194304;
                   if (parentTypeConstraint && parentTypeConstraint.flags & 134217728 && !(rootDeclaration.kind === 170 && isSomeSymbolAssigned(rootDeclaration))) {
                     const pattern = declaration.parent;
                     const narrowedType = getFlowTypeOfReference(
@@ -186056,9 +186056,9 @@ ${lanes.join("\n")}
                 if (varDeclList && varDeclList.parent === container) {
                   const part = getPartOfForStatementContainingNode(node2.parent, container);
                   if (part) {
-                    const links = getNodeLinks(part);
-                    links.flags |= 8192;
-                    const capturedBindings = links.capturedBlockScopeBindings || (links.capturedBlockScopeBindings = []);
+                    const links2 = getNodeLinks(part);
+                    links2.flags |= 8192;
+                    const capturedBindings = links2.capturedBlockScopeBindings || (links2.capturedBlockScopeBindings = []);
                     pushIfUnique(capturedBindings, symbol);
                     if (part === container.initializer) {
                       capturesBlockScopeBindingInLoopBody = false;
@@ -186087,8 +186087,8 @@ ${lanes.join("\n")}
           }
         }
         function isBindingCapturedByNode(node2, decl) {
-          const links = getNodeLinks(node2);
-          return !!links && contains(links.capturedBlockScopeBindings, getSymbolOfDeclaration(decl));
+          const links2 = getNodeLinks(node2);
+          return !!links2 && contains(links2.capturedBlockScopeBindings, getSymbolOfDeclaration(decl));
         }
         function isAssignedInBodyOfForStatement(node2, container) {
           let current = node2;
@@ -186515,11 +186515,11 @@ ${lanes.join("\n")}
                 /* Normal */
               );
             }
-            const links = getNodeLinks(iife);
-            const cached = links.resolvedSignature;
-            links.resolvedSignature = anySignature;
+            const links2 = getNodeLinks(iife);
+            const cached = links2.resolvedSignature;
+            links2.resolvedSignature = anySignature;
             const type = indexOfParameter < args.length ? getWidenedLiteralType(checkExpression(args[indexOfParameter])) : parameter.initializer ? void 0 : undefinedWideningType;
-            links.resolvedSignature = cached;
+            links2.resolvedSignature = cached;
             return type;
           }
           const contextualSignature = getContextualSignature(func);
@@ -187942,12 +187942,12 @@ ${lanes.join("\n")}
           );
         }
         function checkComputedPropertyName(node2) {
-          const links = getNodeLinks(node2.expression);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2.expression);
+          if (!links2.resolvedType) {
             if ((isTypeLiteralNode(node2.parent.parent) || isClassLike(node2.parent.parent) || isInterfaceDeclaration(node2.parent.parent)) && isBinaryExpression(node2.expression) && node2.expression.operatorToken.kind === 103 && node2.parent.kind !== 178 && node2.parent.kind !== 179) {
-              return links.resolvedType = errorType;
+              return links2.resolvedType = errorType;
             }
-            links.resolvedType = checkExpression(node2.expression);
+            links2.resolvedType = checkExpression(node2.expression);
             if (isPropertyDeclaration(node2.parent) && !hasStaticModifier(node2.parent) && isClassExpression(node2.parent.parent)) {
               const container = getEnclosingBlockScopeContainer(node2.parent.parent);
               const enclosingIterationStatement = getEnclosingIterationStatement(container);
@@ -187957,15 +187957,15 @@ ${lanes.join("\n")}
                 getNodeLinks(node2.parent.parent).flags |= 32768;
               }
             }
-            if (links.resolvedType.flags & 12 || !isTypeAssignableToKind(
-              links.resolvedType,
+            if (links2.resolvedType.flags & 12 || !isTypeAssignableToKind(
+              links2.resolvedType,
               12583968 | 67648 | 16896
               /* ESSymbolLike */
-            ) && !isTypeAssignableTo(links.resolvedType, stringNumberSymbolType)) {
+            ) && !isTypeAssignableTo(links2.resolvedType, stringNumberSymbolType)) {
               error2(node2, Diagnostics.A_computed_property_name_must_be_of_type_string_number_symbol_or_any);
             }
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function isSymbolWithNumericName(symbol) {
           var _a;
@@ -188015,17 +188015,17 @@ ${lanes.join("\n")}
         }
         function getImmediateAliasedSymbol(symbol) {
           Debug.assert((symbol.flags & 2097152) !== 0, "Should only get Alias here.");
-          const links = getSymbolLinks(symbol);
-          if (!links.immediateTarget) {
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.immediateTarget) {
             const node2 = getDeclarationOfAliasSymbol(symbol);
             if (!node2) return Debug.fail();
-            links.immediateTarget = getTargetOfAliasDeclaration(
+            links2.immediateTarget = getTargetOfAliasDeclaration(
               node2,
               /*dontRecursivelyResolve*/
               true
             );
           }
-          return links.immediateTarget;
+          return links2.immediateTarget;
         }
         function checkObjectLiteral(node2, checkMode = 0) {
           const inDestructuringPattern = isAssignmentTarget(node2);
@@ -188456,45 +188456,45 @@ ${lanes.join("\n")}
           return typeSymbol ? getDeclaredTypeOfSymbol(typeSymbol) : errorType;
         }
         function getIntrinsicTagSymbol(node2) {
-          const links = getNodeLinks(node2);
-          if (!links.resolvedSymbol) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedSymbol) {
             const intrinsicElementsType = getJsxType(JsxNames.IntrinsicElements, node2);
             if (!isErrorType(intrinsicElementsType)) {
               if (!isIdentifier(node2.tagName) && !isJsxNamespacedName(node2.tagName)) return Debug.fail();
               const propName = isJsxNamespacedName(node2.tagName) ? getEscapedTextOfJsxNamespacedName(node2.tagName) : node2.tagName.escapedText;
               const intrinsicProp = getPropertyOfType(intrinsicElementsType, propName);
               if (intrinsicProp) {
-                links.jsxFlags |= 1;
-                return links.resolvedSymbol = intrinsicProp;
+                links2.jsxFlags |= 1;
+                return links2.resolvedSymbol = intrinsicProp;
               }
               const indexSymbol = getApplicableIndexSymbol(intrinsicElementsType, getStringLiteralType(unescapeLeadingUnderscores(propName)));
               if (indexSymbol) {
-                links.jsxFlags |= 2;
-                return links.resolvedSymbol = indexSymbol;
+                links2.jsxFlags |= 2;
+                return links2.resolvedSymbol = indexSymbol;
               }
               if (getTypeOfPropertyOrIndexSignatureOfType(intrinsicElementsType, propName)) {
-                links.jsxFlags |= 2;
-                return links.resolvedSymbol = intrinsicElementsType.symbol;
+                links2.jsxFlags |= 2;
+                return links2.resolvedSymbol = intrinsicElementsType.symbol;
               }
               error2(node2, Diagnostics.Property_0_does_not_exist_on_type_1, intrinsicTagNameToString(node2.tagName), "JSX." + JsxNames.IntrinsicElements);
-              return links.resolvedSymbol = unknownSymbol;
+              return links2.resolvedSymbol = unknownSymbol;
             } else {
               if (noImplicitAny) {
                 error2(node2, Diagnostics.JSX_element_implicitly_has_type_any_because_no_interface_JSX_0_exists, unescapeLeadingUnderscores(JsxNames.IntrinsicElements));
               }
-              return links.resolvedSymbol = unknownSymbol;
+              return links2.resolvedSymbol = unknownSymbol;
             }
           }
-          return links.resolvedSymbol;
+          return links2.resolvedSymbol;
         }
         function getJsxNamespaceContainerForImplicitImport(location) {
           const file = location && getSourceFileOfNode(location);
-          const links = file && getNodeLinks(file);
-          if (links && links.jsxImplicitImportContainer === false) {
+          const links2 = file && getNodeLinks(file);
+          if (links2 && links2.jsxImplicitImportContainer === false) {
             return void 0;
           }
-          if (links && links.jsxImplicitImportContainer) {
-            return links.jsxImplicitImportContainer;
+          if (links2 && links2.jsxImplicitImportContainer) {
+            return links2.jsxImplicitImportContainer;
           }
           const runtimeImportSpecifier = getJSXRuntimeImport(getJSXImplicitImportBase(compilerOptions, file), compilerOptions);
           if (!runtimeImportSpecifier) {
@@ -188505,17 +188505,17 @@ ${lanes.join("\n")}
           const specifier = getJSXRuntimeImportSpecifier(file, runtimeImportSpecifier);
           const mod = resolveExternalModule(specifier || location, runtimeImportSpecifier, errorMessage, location);
           const result2 = mod && mod !== unknownSymbol ? getMergedSymbol(resolveSymbol(mod)) : void 0;
-          if (links) {
-            links.jsxImplicitImportContainer = result2 || false;
+          if (links2) {
+            links2.jsxImplicitImportContainer = result2 || false;
           }
           return result2;
         }
         function getJsxNamespaceAt(location) {
-          const links = location && getNodeLinks(location);
-          if (links && links.jsxNamespace) {
-            return links.jsxNamespace;
+          const links2 = location && getNodeLinks(location);
+          if (links2 && links2.jsxNamespace) {
+            return links2.jsxNamespace;
           }
-          if (!links || links.jsxNamespace !== false) {
+          if (!links2 || links2.jsxNamespace !== false) {
             let resolvedNamespace = getJsxNamespaceContainerForImplicitImport(location);
             if (!resolvedNamespace || resolvedNamespace === unknownSymbol) {
               const namespaceName = getJsxNamespace(location);
@@ -188537,14 +188537,14 @@ ${lanes.join("\n")}
                 /* Namespace */
               ));
               if (candidate && candidate !== unknownSymbol) {
-                if (links) {
-                  links.jsxNamespace = candidate;
+                if (links2) {
+                  links2.jsxNamespace = candidate;
                 }
                 return candidate;
               }
             }
-            if (links) {
-              links.jsxNamespace = false;
+            if (links2) {
+              links2.jsxNamespace = false;
             }
           }
           const s = resolveSymbol(getGlobalSymbol(
@@ -188683,19 +188683,19 @@ ${lanes.join("\n")}
         function getIntrinsicAttributesTypeFromJsxOpeningLikeElement(node2) {
           var _a;
           Debug.assert(isJsxIntrinsicTagName(node2.tagName));
-          const links = getNodeLinks(node2);
-          if (!links.resolvedJsxElementAttributesType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedJsxElementAttributesType) {
             const symbol = getIntrinsicTagSymbol(node2);
-            if (links.jsxFlags & 1) {
-              return links.resolvedJsxElementAttributesType = getTypeOfSymbol(symbol) || errorType;
-            } else if (links.jsxFlags & 2) {
+            if (links2.jsxFlags & 1) {
+              return links2.resolvedJsxElementAttributesType = getTypeOfSymbol(symbol) || errorType;
+            } else if (links2.jsxFlags & 2) {
               const propName = isJsxNamespacedName(node2.tagName) ? getEscapedTextOfJsxNamespacedName(node2.tagName) : node2.tagName.escapedText;
-              return links.resolvedJsxElementAttributesType = ((_a = getApplicableIndexInfoForName(getJsxType(JsxNames.IntrinsicElements, node2), propName)) == null ? void 0 : _a.type) || errorType;
+              return links2.resolvedJsxElementAttributesType = ((_a = getApplicableIndexInfoForName(getJsxType(JsxNames.IntrinsicElements, node2), propName)) == null ? void 0 : _a.type) || errorType;
             } else {
-              return links.resolvedJsxElementAttributesType = errorType;
+              return links2.resolvedJsxElementAttributesType = errorType;
             }
           }
-          return links.resolvedJsxElementAttributesType;
+          return links2.resolvedJsxElementAttributesType;
         }
         function getJsxElementClassTypeAt(location) {
           const type = getJsxType(JsxNames.ElementClass, location);
@@ -189090,11 +189090,11 @@ ${lanes.join("\n")}
           if (!isExpressionNode(privId)) {
             return void 0;
           }
-          const links = getNodeLinks(privId);
-          if (links.resolvedSymbol === void 0) {
-            links.resolvedSymbol = lookupSymbolForPrivateIdentifierDeclaration(privId.escapedText, privId);
+          const links2 = getNodeLinks(privId);
+          if (links2.resolvedSymbol === void 0) {
+            links2.resolvedSymbol = lookupSymbolForPrivateIdentifierDeclaration(privId.escapedText, privId);
           }
-          return links.resolvedSymbol;
+          return links2.resolvedSymbol;
         }
         function getPrivateIdentifierPropertyOfType(leftType, lexicallyScopedIdentifier) {
           return getPropertyOfType(leftType, lexicallyScopedIdentifier.escapedName);
@@ -189386,8 +189386,8 @@ ${lanes.join("\n")}
           return false;
         }
         function reportNonexistentProperty(propNode, containingType, isUncheckedJS) {
-          const links = getNodeLinks(propNode);
-          const cache = links.nonExistentPropCheckCache || (links.nonExistentPropCheckCache = /* @__PURE__ */ new Set());
+          const links2 = getNodeLinks(propNode);
+          const cache = links2.nonExistentPropCheckCache || (links2.nonExistentPropCheckCache = /* @__PURE__ */ new Set());
           const key = `${getTypeId(containingType)}|${isUncheckedJS}`;
           if (cache.has(key)) {
             return;
@@ -190685,16 +190685,16 @@ ${lanes.join("\n")}
           if (!result2) {
             result2 = chooseOverload(candidates, assignableRelation, isSingleNonGenericCandidate, signatureHelpTrailingComma);
           }
-          const links = getNodeLinks(node2);
-          if (links.resolvedSignature !== resolvingSignature && !candidatesOutArray) {
-            Debug.assert(links.resolvedSignature);
-            return links.resolvedSignature;
+          const links2 = getNodeLinks(node2);
+          if (links2.resolvedSignature !== resolvingSignature && !candidatesOutArray) {
+            Debug.assert(links2.resolvedSignature);
+            return links2.resolvedSignature;
           }
           if (result2) {
             return result2;
           }
           result2 = getCandidateForOverloadFailure(node2, candidates, args, !!candidatesOutArray, checkMode);
-          links.resolvedSignature = result2;
+          links2.resolvedSignature = result2;
           if (reportErrors2) {
             if (!headMessage && isInstanceof) {
               headMessage = Diagnostics.The_left_hand_side_of_an_instanceof_expression_must_be_assignable_to_the_first_argument_of_the_right_hand_side_s_Symbol_hasInstance_method;
@@ -191686,8 +191686,8 @@ ${lanes.join("\n")}
           Debug.assertNever(node2, "Branch in 'resolveSignature' should be unreachable.");
         }
         function getResolvedSignature(node2, candidatesOutArray, checkMode) {
-          const links = getNodeLinks(node2);
-          const cached = links.resolvedSignature;
+          const links2 = getNodeLinks(node2);
+          const cached = links2.resolvedSignature;
           if (cached && cached !== resolvingSignature && !candidatesOutArray) {
             return cached;
           }
@@ -191695,7 +191695,7 @@ ${lanes.join("\n")}
           if (!cached) {
             resolutionStart = resolutionTargets.length;
           }
-          links.resolvedSignature = resolvingSignature;
+          links2.resolvedSignature = resolvingSignature;
           const result2 = resolveSignature(
             node2,
             candidatesOutArray,
@@ -191704,7 +191704,7 @@ ${lanes.join("\n")}
           );
           resolutionStart = saveResolutionStart;
           if (result2 !== resolvingSignature) {
-            links.resolvedSignature = flowLoopStart === flowLoopCount ? result2 : cached;
+            links2.resolvedSignature = flowLoopStart === flowLoopCount ? result2 : cached;
           }
           return result2;
         }
@@ -191725,8 +191725,8 @@ ${lanes.join("\n")}
         function mergeJSSymbols(target, source) {
           var _a, _b;
           if (source) {
-            const links = getSymbolLinks(source);
-            if (!links.inferredClassSymbol || !links.inferredClassSymbol.has(getSymbolId(target))) {
+            const links2 = getSymbolLinks(source);
+            if (!links2.inferredClassSymbol || !links2.inferredClassSymbol.has(getSymbolId(target))) {
               const inferred = isTransientSymbol(target) ? target : cloneSymbol(target);
               inferred.exports = inferred.exports || createSymbolTable();
               inferred.members = inferred.members || createSymbolTable();
@@ -191737,10 +191737,10 @@ ${lanes.join("\n")}
               if ((_b = source.members) == null ? void 0 : _b.size) {
                 mergeSymbolTable(inferred.members, source.members);
               }
-              (links.inferredClassSymbol || (links.inferredClassSymbol = /* @__PURE__ */ new Map())).set(getSymbolId(inferred), inferred);
+              (links2.inferredClassSymbol || (links2.inferredClassSymbol = /* @__PURE__ */ new Map())).set(getSymbolId(inferred), inferred);
               return inferred;
             }
-            return links.inferredClassSymbol.get(getSymbolId(target));
+            return links2.inferredClassSymbol.get(getSymbolId(target));
           }
         }
         function getAssignedClassSymbol(decl) {
@@ -192136,8 +192136,8 @@ ${lanes.join("\n")}
             }
             return getRegularTypeOfLiteralType(exprType);
           }
-          const links = getNodeLinks(node2);
-          links.assertionExpressionType = exprType;
+          const links2 = getNodeLinks(node2);
+          links2.assertionExpressionType = exprType;
           checkSourceElement(type);
           checkNodeDeferred(node2);
           return getTypeFromTypeNode(type);
@@ -192161,9 +192161,9 @@ ${lanes.join("\n")}
         function checkAssertionDeferred(node2) {
           const { type } = getAssertionTypeAndExpression(node2);
           const errNode = isParenthesizedExpression(node2) ? type : node2;
-          const links = getNodeLinks(node2);
-          Debug.assertIsDefined(links.assertionExpressionType);
-          const exprType = getRegularTypeOfObjectLiteral(getBaseTypeOfLiteralType(links.assertionExpressionType));
+          const links2 = getNodeLinks(node2);
+          Debug.assertIsDefined(links2.assertionExpressionType);
+          const exprType = getRegularTypeOfObjectLiteral(getBaseTypeOfLiteralType(links2.assertionExpressionType));
           const targetType = getTypeFromTypeNode(type);
           if (!isErrorType(targetType)) {
             addLazyDiagnostic(() => {
@@ -192199,17 +192199,17 @@ ${lanes.join("\n")}
           if (exprType === silentNeverType || isErrorType(exprType) || !some2(typeArguments)) {
             return exprType;
           }
-          const links = getNodeLinks(node2);
-          if (!links.instantiationExpressionTypes) {
-            links.instantiationExpressionTypes = /* @__PURE__ */ new Map();
+          const links2 = getNodeLinks(node2);
+          if (!links2.instantiationExpressionTypes) {
+            links2.instantiationExpressionTypes = /* @__PURE__ */ new Map();
           }
-          if (links.instantiationExpressionTypes.has(exprType.id)) {
-            return links.instantiationExpressionTypes.get(exprType.id);
+          if (links2.instantiationExpressionTypes.has(exprType.id)) {
+            return links2.instantiationExpressionTypes.get(exprType.id);
           }
           let hasSomeApplicableSignature = false;
           let nonApplicableType;
           const result2 = getInstantiatedType(exprType);
-          links.instantiationExpressionTypes.set(exprType.id, result2);
+          links2.instantiationExpressionTypes.set(exprType.id, result2);
           const errorType2 = hasSomeApplicableSignature ? nonApplicableType : exprType;
           if (errorType2) {
             diagnostics.add(createDiagnosticForNodeArray(getSourceFileOfNode(node2), typeArguments, Diagnostics.Type_0_has_no_signatures_for_which_the_type_argument_list_is_applicable, typeToString(errorType2)));
@@ -192664,10 +192664,10 @@ ${lanes.join("\n")}
           }
         }
         function assignParameterType(parameter, contextualType) {
-          const links = getSymbolLinks(parameter);
-          if (!links.type) {
+          const links2 = getSymbolLinks(parameter);
+          if (!links2.type) {
             const declaration = parameter.valueDeclaration;
-            links.type = addOptionality(
+            links2.type = addOptionality(
               contextualType || (declaration ? getWidenedTypeForVariableLikeDeclaration(
                 declaration,
                 /*reportErrors*/
@@ -192679,13 +192679,13 @@ ${lanes.join("\n")}
               !!declaration && !declaration.initializer && isOptionalDeclaration(declaration)
             );
             if (declaration && declaration.name.kind !== 80) {
-              if (links.type === unknownType) {
-                links.type = getTypeFromBindingPattern(declaration.name);
+              if (links2.type === unknownType) {
+                links2.type = getTypeFromBindingPattern(declaration.name);
               }
-              assignBindingElementTypes(declaration.name, links.type);
+              assignBindingElementTypes(declaration.name, links2.type);
             }
           } else if (contextualType) {
-            Debug.assertEqual(links.type, contextualType, "Parameter symbol already has a cached type which differs from newly assigned type");
+            Debug.assertEqual(links2.type, contextualType, "Parameter symbol already has a cached type which differs from newly assigned type");
           }
         }
         function assignBindingElementTypes(pattern, parentType) {
@@ -192810,16 +192810,16 @@ ${lanes.join("\n")}
         }
         function getESDecoratorCallSignature(decorator) {
           const { parent: parent2 } = decorator;
-          const links = getNodeLinks(parent2);
-          if (!links.decoratorSignature) {
-            links.decoratorSignature = anySignature;
+          const links2 = getNodeLinks(parent2);
+          if (!links2.decoratorSignature) {
+            links2.decoratorSignature = anySignature;
             switch (parent2.kind) {
               case 264:
               case 232: {
                 const node2 = parent2;
                 const targetType = getTypeOfSymbol(getSymbolOfDeclaration(node2));
                 const contextType = createClassDecoratorContextType(targetType);
-                links.decoratorSignature = createESDecoratorCallSignature(targetType, contextType, targetType);
+                links2.decoratorSignature = createESDecoratorCallSignature(targetType, contextType, targetType);
                 break;
               }
               case 175:
@@ -192832,7 +192832,7 @@ ${lanes.join("\n")}
                 const targetType = isGetAccessorDeclaration(node2) ? createGetterFunctionType(valueType) : isSetAccessorDeclaration(node2) ? createSetterFunctionType(valueType) : valueType;
                 const contextType = createClassMemberDecoratorContextTypeForNode(node2, thisType, valueType);
                 const returnType = isGetAccessorDeclaration(node2) ? createGetterFunctionType(valueType) : isSetAccessorDeclaration(node2) ? createSetterFunctionType(valueType) : valueType;
-                links.decoratorSignature = createESDecoratorCallSignature(targetType, contextType, returnType);
+                links2.decoratorSignature = createESDecoratorCallSignature(targetType, contextType, returnType);
                 break;
               }
               case 173: {
@@ -192843,25 +192843,25 @@ ${lanes.join("\n")}
                 const targetType = hasAccessorModifier(node2) ? createClassAccessorDecoratorTargetType(thisType, valueType) : undefinedType;
                 const contextType = createClassMemberDecoratorContextTypeForNode(node2, thisType, valueType);
                 const returnType = hasAccessorModifier(node2) ? createClassAccessorDecoratorResultType(thisType, valueType) : createClassFieldDecoratorInitializerMutatorType(thisType, valueType);
-                links.decoratorSignature = createESDecoratorCallSignature(targetType, contextType, returnType);
+                links2.decoratorSignature = createESDecoratorCallSignature(targetType, contextType, returnType);
                 break;
               }
             }
           }
-          return links.decoratorSignature === anySignature ? void 0 : links.decoratorSignature;
+          return links2.decoratorSignature === anySignature ? void 0 : links2.decoratorSignature;
         }
         function getLegacyDecoratorCallSignature(decorator) {
           const { parent: parent2 } = decorator;
-          const links = getNodeLinks(parent2);
-          if (!links.decoratorSignature) {
-            links.decoratorSignature = anySignature;
+          const links2 = getNodeLinks(parent2);
+          if (!links2.decoratorSignature) {
+            links2.decoratorSignature = anySignature;
             switch (parent2.kind) {
               case 264:
               case 232: {
                 const node2 = parent2;
                 const targetType = getTypeOfSymbol(getSymbolOfDeclaration(node2));
                 const targetParam = createParameter2("target", targetType);
-                links.decoratorSignature = createCallSignature(
+                links2.decoratorSignature = createCallSignature(
                   /*typeParameters*/
                   void 0,
                   /*thisParameter*/
@@ -192887,7 +192887,7 @@ ${lanes.join("\n")}
                 const targetParam = createParameter2("target", targetType);
                 const keyParam = createParameter2("propertyKey", keyType);
                 const indexParam = createParameter2("parameterIndex", indexType);
-                links.decoratorSignature = createCallSignature(
+                links2.decoratorSignature = createCallSignature(
                   /*typeParameters*/
                   void 0,
                   /*thisParameter*/
@@ -192912,7 +192912,7 @@ ${lanes.join("\n")}
                 if (hasPropDesc) {
                   const descriptorType = createTypedPropertyDescriptorType(getTypeOfNode(node2));
                   const descriptorParam = createParameter2("descriptor", descriptorType);
-                  links.decoratorSignature = createCallSignature(
+                  links2.decoratorSignature = createCallSignature(
                     /*typeParameters*/
                     void 0,
                     /*thisParameter*/
@@ -192921,7 +192921,7 @@ ${lanes.join("\n")}
                     getUnionType([returnType, voidType])
                   );
                 } else {
-                  links.decoratorSignature = createCallSignature(
+                  links2.decoratorSignature = createCallSignature(
                     /*typeParameters*/
                     void 0,
                     /*thisParameter*/
@@ -192934,7 +192934,7 @@ ${lanes.join("\n")}
               }
             }
           }
-          return links.decoratorSignature === anySignature ? void 0 : links.decoratorSignature;
+          return links2.decoratorSignature === anySignature ? void 0 : links2.decoratorSignature;
         }
         function getDecoratorCallSignature(decorator) {
           return legacyDecorators ? getLegacyDecoratorCallSignature(decorator) : getESDecoratorCallSignature(decorator);
@@ -193198,17 +193198,17 @@ ${lanes.join("\n")}
           return facts;
         }
         function isExhaustiveSwitchStatement(node2) {
-          const links = getNodeLinks(node2);
-          if (links.isExhaustive === void 0) {
-            links.isExhaustive = 0;
+          const links2 = getNodeLinks(node2);
+          if (links2.isExhaustive === void 0) {
+            links2.isExhaustive = 0;
             const exhaustive = computeExhaustiveSwitchStatement(node2);
-            if (links.isExhaustive === 0) {
-              links.isExhaustive = exhaustive;
+            if (links2.isExhaustive === 0) {
+              links2.isExhaustive = exhaustive;
             }
-          } else if (links.isExhaustive === 0) {
-            links.isExhaustive = false;
+          } else if (links2.isExhaustive === 0) {
+            links2.isExhaustive = false;
           }
-          return links.isExhaustive;
+          return links2.isExhaustive;
         }
         function computeExhaustiveSwitchStatement(node2) {
           if (node2.expression.kind === 222) {
@@ -193404,9 +193404,9 @@ ${lanes.join("\n")}
             if (!getEffectiveReturnTypeNode(node2) && !hasContextSensitiveParameters(node2)) {
               const contextualSignature = getContextualSignature(node2);
               if (contextualSignature && couldContainTypeVariables(getReturnTypeOfSignature(contextualSignature))) {
-                const links = getNodeLinks(node2);
-                if (links.contextFreeType) {
-                  return links.contextFreeType;
+                const links2 = getNodeLinks(node2);
+                if (links2.contextFreeType) {
+                  return links2.contextFreeType;
                 }
                 const returnType = getReturnTypeFromBody(node2, checkMode);
                 const returnOnlySignature = createSignature(
@@ -193426,7 +193426,7 @@ ${lanes.join("\n")}
                 );
                 const returnOnlyType = createAnonymousType(node2.symbol, emptySymbols, [returnOnlySignature], emptyArray, emptyArray);
                 returnOnlyType.objectFlags |= 262144;
-                return links.contextFreeType = returnOnlyType;
+                return links2.contextFreeType = returnOnlyType;
               }
             }
             return anyFunctionType;
@@ -193439,11 +193439,11 @@ ${lanes.join("\n")}
           return getTypeOfSymbol(getSymbolOfDeclaration(node2));
         }
         function contextuallyCheckFunctionExpressionOrObjectLiteralMethod(node2, checkMode) {
-          const links = getNodeLinks(node2);
-          if (!(links.flags & 64)) {
+          const links2 = getNodeLinks(node2);
+          if (!(links2.flags & 64)) {
             const contextualSignature = getContextualSignature(node2);
-            if (!(links.flags & 64)) {
-              links.flags |= 64;
+            if (!(links2.flags & 64)) {
+              links2.flags |= 64;
               const signature = firstOrUndefined(getSignaturesOfType(
                 getTypeOfSymbol(getSymbolOfDeclaration(node2)),
                 0
@@ -193607,8 +193607,8 @@ ${lanes.join("\n")}
           if (isPropertyAccessExpression(expr) && isPrivateIdentifier(expr.name)) {
             error2(expr, Diagnostics.The_operand_of_a_delete_operator_cannot_be_a_private_identifier);
           }
-          const links = getNodeLinks(expr);
-          const symbol = getExportSymbolOfValueSymbolIfExported(links.resolvedSymbol);
+          const links2 = getNodeLinks(expr);
+          const symbol = getExportSymbolOfValueSymbolIfExported(links2.resolvedSymbol);
           if (symbol) {
             if (isReadonlySymbol(symbol)) {
               error2(expr, Diagnostics.The_operand_of_a_delete_operator_cannot_be_a_read_only_property);
@@ -195069,17 +195069,17 @@ ${lanes.join("\n")}
           if (checkMode) {
             return checkExpression(node2, checkMode);
           }
-          const links = getNodeLinks(node2);
-          if (!links.resolvedType) {
+          const links2 = getNodeLinks(node2);
+          if (!links2.resolvedType) {
             const saveFlowLoopStart = flowLoopStart;
             const saveFlowTypeCache = flowTypeCache;
             flowLoopStart = flowLoopCount;
             flowTypeCache = void 0;
-            links.resolvedType = checkExpression(node2, checkMode);
+            links2.resolvedType = checkExpression(node2, checkMode);
             flowTypeCache = saveFlowTypeCache;
             flowLoopStart = saveFlowLoopStart;
           }
-          return links.resolvedType;
+          return links2.resolvedType;
         }
         function isTypeAssertion(node2) {
           node2 = skipParentheses(
@@ -195503,9 +195503,9 @@ ${lanes.join("\n")}
           return void 0;
         }
         function getContextFreeTypeOfExpression(node2) {
-          const links = getNodeLinks(node2);
-          if (links.contextFreeType) {
-            return links.contextFreeType;
+          const links2 = getNodeLinks(node2);
+          if (links2.contextFreeType) {
+            return links2.contextFreeType;
           }
           pushContextualType(
             node2,
@@ -195513,7 +195513,7 @@ ${lanes.join("\n")}
             /*isCache*/
             false
           );
-          const type = links.contextFreeType = checkExpression(
+          const type = links2.contextFreeType = checkExpression(
             node2,
             4
             /* SkipContextSensitive */
@@ -196583,9 +196583,9 @@ ${lanes.join("\n")}
           checkSourceElement(node2.typeParameter);
           const symbol = getSymbolOfDeclaration(node2.typeParameter);
           if (symbol.declarations && symbol.declarations.length > 1) {
-            const links = getSymbolLinks(symbol);
-            if (!links.typeParametersChecked) {
-              links.typeParametersChecked = true;
+            const links2 = getSymbolLinks(symbol);
+            if (!links2.typeParametersChecked) {
+              links2.typeParametersChecked = true;
               const typeParameter = getDeclaredTypeOfTypeParameter(symbol);
               const declarations = getDeclarationsOfKind(
                 symbol,
@@ -199682,9 +199682,9 @@ ${lanes.join("\n")}
           if (symbol.declarations && symbol.declarations.length === 1) {
             return;
           }
-          const links = getSymbolLinks(symbol);
-          if (!links.typeParametersChecked) {
-            links.typeParametersChecked = true;
+          const links2 = getSymbolLinks(symbol);
+          if (!links2.typeParametersChecked) {
+            links2.typeParametersChecked = true;
             const declarations = getClassOrInterfaceDeclarationsOfSymbol(symbol);
             if (!declarations || declarations.length <= 1) {
               return;
@@ -201426,8 +201426,8 @@ ${lanes.join("\n")}
         }
         function checkExternalModuleExports(node2) {
           const moduleSymbol = getSymbolOfDeclaration(node2);
-          const links = getSymbolLinks(moduleSymbol);
-          if (!links.exportsChecked) {
+          const links2 = getSymbolLinks(moduleSymbol);
+          if (!links2.exportsChecked) {
             const exportEqualsSymbol = moduleSymbol.exports.get("export=");
             if (exportEqualsSymbol && hasExportedMembers(moduleSymbol)) {
               const declaration = getDeclarationOfAliasSymbol(exportEqualsSymbol) || exportEqualsSymbol.valueDeclaration;
@@ -201459,7 +201459,7 @@ ${lanes.join("\n")}
                 }
               });
             }
-            links.exportsChecked = true;
+            links2.exportsChecked = true;
           }
         }
         function isDuplicatedCommonJSExport(declarations) {
@@ -201823,20 +201823,20 @@ ${lanes.join("\n")}
         }
         function checkNodeDeferred(node2) {
           const enclosingFile = getSourceFileOfNode(node2);
-          const links = getNodeLinks(enclosingFile);
-          if (!(links.flags & 1)) {
-            links.deferredNodes || (links.deferredNodes = /* @__PURE__ */ new Set());
-            links.deferredNodes.add(node2);
+          const links2 = getNodeLinks(enclosingFile);
+          if (!(links2.flags & 1)) {
+            links2.deferredNodes || (links2.deferredNodes = /* @__PURE__ */ new Set());
+            links2.deferredNodes.add(node2);
           } else {
-            Debug.assert(!links.deferredNodes, "A type-checked file should have no deferred nodes.");
+            Debug.assert(!links2.deferredNodes, "A type-checked file should have no deferred nodes.");
           }
         }
         function checkDeferredNodes(context) {
-          const links = getNodeLinks(context);
-          if (links.deferredNodes) {
-            links.deferredNodes.forEach(checkDeferredNode);
+          const links2 = getNodeLinks(context);
+          if (links2.deferredNodes) {
+            links2.deferredNodes.forEach(checkDeferredNode);
           }
-          links.deferredNodes = void 0;
+          links2.deferredNodes = void 0;
         }
         function checkDeferredNode(node2) {
           var _a, _b;
@@ -201926,8 +201926,8 @@ ${lanes.join("\n")}
           return allPotentiallyUnusedIdentifiers.get(sourceFile.path) || emptyArray;
         }
         function checkSourceFileWorker(node2) {
-          const links = getNodeLinks(node2);
-          if (!(links.flags & 1)) {
+          const links2 = getNodeLinks(node2);
+          if (!(links2.flags & 1)) {
             if (skipTypeChecking(node2, compilerOptions, host)) {
               return;
             }
@@ -201937,12 +201937,12 @@ ${lanes.join("\n")}
             clear(potentialWeakMapSetCollisions);
             clear(potentialReflectCollisions);
             clear(potentialUnusedRenamedBindingElementsInTypes);
-            if (links.flags & 8388608) {
-              potentialThisCollisions = links.potentialThisCollisions;
-              potentialNewTargetCollisions = links.potentialNewTargetCollisions;
-              potentialWeakMapSetCollisions = links.potentialWeakMapSetCollisions;
-              potentialReflectCollisions = links.potentialReflectCollisions;
-              potentialUnusedRenamedBindingElementsInTypes = links.potentialUnusedRenamedBindingElementsInTypes;
+            if (links2.flags & 8388608) {
+              potentialThisCollisions = links2.potentialThisCollisions;
+              potentialNewTargetCollisions = links2.potentialNewTargetCollisions;
+              potentialWeakMapSetCollisions = links2.potentialWeakMapSetCollisions;
+              potentialReflectCollisions = links2.potentialReflectCollisions;
+              potentialUnusedRenamedBindingElementsInTypes = links2.potentialUnusedRenamedBindingElementsInTypes;
             }
             forEach(node2.statements, checkSourceElement);
             checkSourceElement(node2.endOfFileToken);
@@ -201981,12 +201981,12 @@ ${lanes.join("\n")}
               forEach(potentialReflectCollisions, checkReflectCollision);
               clear(potentialReflectCollisions);
             }
-            links.flags |= 1;
+            links2.flags |= 1;
           }
         }
         function checkSourceFileNodesWorker(file, nodes) {
-          const links = getNodeLinks(file);
-          if (!(links.flags & 1)) {
+          const links2 = getNodeLinks(file);
+          if (!(links2.flags & 1)) {
             if (skipTypeChecking(file, compilerOptions, host)) {
               return;
             }
@@ -201998,14 +201998,14 @@ ${lanes.join("\n")}
             clear(potentialUnusedRenamedBindingElementsInTypes);
             forEach(nodes, checkSourceElement);
             checkDeferredNodes(file);
-            (links.potentialThisCollisions || (links.potentialThisCollisions = [])).push(...potentialThisCollisions);
-            (links.potentialNewTargetCollisions || (links.potentialNewTargetCollisions = [])).push(...potentialNewTargetCollisions);
-            (links.potentialWeakMapSetCollisions || (links.potentialWeakMapSetCollisions = [])).push(...potentialWeakMapSetCollisions);
-            (links.potentialReflectCollisions || (links.potentialReflectCollisions = [])).push(...potentialReflectCollisions);
-            (links.potentialUnusedRenamedBindingElementsInTypes || (links.potentialUnusedRenamedBindingElementsInTypes = [])).push(
+            (links2.potentialThisCollisions || (links2.potentialThisCollisions = [])).push(...potentialThisCollisions);
+            (links2.potentialNewTargetCollisions || (links2.potentialNewTargetCollisions = [])).push(...potentialNewTargetCollisions);
+            (links2.potentialWeakMapSetCollisions || (links2.potentialWeakMapSetCollisions = [])).push(...potentialWeakMapSetCollisions);
+            (links2.potentialReflectCollisions || (links2.potentialReflectCollisions = [])).push(...potentialReflectCollisions);
+            (links2.potentialUnusedRenamedBindingElementsInTypes || (links2.potentialUnusedRenamedBindingElementsInTypes = [])).push(
               ...potentialUnusedRenamedBindingElementsInTypes
             );
-            links.flags |= 8388608;
+            links2.flags |= 8388608;
             for (const node2 of nodes) {
               const nodeLinks2 = getNodeLinks(node2);
               nodeLinks2.flags |= 8388608;
@@ -202387,9 +202387,9 @@ ${lanes.join("\n")}
             } else if (isPrivateIdentifier(name)) {
               return getSymbolForPrivateIdentifierExpression(name);
             } else if (name.kind === 212 || name.kind === 167) {
-              const links = getNodeLinks(name);
-              if (links.resolvedSymbol) {
-                return links.resolvedSymbol;
+              const links2 = getNodeLinks(name);
+              if (links2.resolvedSymbol) {
+                return links2.resolvedSymbol;
               }
               if (name.kind === 212) {
                 checkPropertyAccessExpression(
@@ -202397,8 +202397,8 @@ ${lanes.join("\n")}
                   0
                   /* Normal */
                 );
-                if (!links.resolvedSymbol) {
-                  links.resolvedSymbol = getApplicableIndexSymbol(checkExpressionCached(name.expression), getLiteralTypeFromPropertyName(name.name));
+                if (!links2.resolvedSymbol) {
+                  links2.resolvedSymbol = getApplicableIndexSymbol(checkExpressionCached(name.expression), getLiteralTypeFromPropertyName(name.name));
                 }
               } else {
                 checkQualifiedName(
@@ -202407,10 +202407,10 @@ ${lanes.join("\n")}
                   /* Normal */
                 );
               }
-              if (!links.resolvedSymbol && isJSDoc2 && isQualifiedName(name)) {
+              if (!links2.resolvedSymbol && isJSDoc2 && isQualifiedName(name)) {
                 return resolveJSDocMemberName(name);
               }
-              return links.resolvedSymbol;
+              return links2.resolvedSymbol;
             } else if (isJSDocMemberName(name)) {
               return resolveJSDocMemberName(name);
             }
@@ -202914,8 +202914,8 @@ ${lanes.join("\n")}
         }
         function isSymbolOfDeclarationWithCollidingName(symbol) {
           if (symbol.flags & 418 && symbol.valueDeclaration && !isSourceFile(symbol.valueDeclaration)) {
-            const links = getSymbolLinks(symbol);
-            if (links.isDeclarationWithCollidingName === void 0) {
+            const links2 = getSymbolLinks(symbol);
+            if (links2.isDeclarationWithCollidingName === void 0) {
               const container = getEnclosingBlockScopeContainer(symbol.valueDeclaration);
               if (isStatementWithLocals(container) || isSymbolOfDestructuredElementOfCatchBinding(symbol)) {
                 if (resolveName(
@@ -202927,7 +202927,7 @@ ${lanes.join("\n")}
                   /*isUse*/
                   false
                 )) {
-                  links.isDeclarationWithCollidingName = true;
+                  links2.isDeclarationWithCollidingName = true;
                 } else if (hasNodeCheckFlag(
                   symbol.valueDeclaration,
                   16384
@@ -202948,13 +202948,13 @@ ${lanes.join("\n")}
                     /*lookInLabeledStatements*/
                     false
                   );
-                  links.isDeclarationWithCollidingName = !isBlockScopedContainerTopLevel(container) && (!isDeclaredInLoop || !inLoopInitializer && !inLoopBodyBlock);
+                  links2.isDeclarationWithCollidingName = !isBlockScopedContainerTopLevel(container) && (!isDeclaredInLoop || !inLoopInitializer && !inLoopBodyBlock);
                 } else {
-                  links.isDeclarationWithCollidingName = false;
+                  links2.isDeclarationWithCollidingName = false;
                 }
               }
             }
-            return links.isDeclarationWithCollidingName;
+            return links2.isDeclarationWithCollidingName;
           }
           return false;
         }
@@ -203040,8 +203040,8 @@ ${lanes.join("\n")}
           Debug.assert(canCollectSymbolAliasAccessabilityData);
           if (isAliasSymbolDeclaration(node2)) {
             const symbol = getSymbolOfDeclaration(node2);
-            const links = symbol && getSymbolLinks(symbol);
-            if (links == null ? void 0 : links.referenced) {
+            const links2 = symbol && getSymbolLinks(symbol);
+            if (links2 == null ? void 0 : links2.referenced) {
               return true;
             }
             const target = getSymbolLinks(symbol).aliasTarget;
@@ -203142,8 +203142,8 @@ ${lanes.join("\n")}
           if (!compilerOptions.noCheck && canIncludeBindAndCheckDiagnostics(getSourceFileOfNode(node2), compilerOptions)) {
             return;
           }
-          const links = getNodeLinks(node2);
-          if (links.calculatedFlags & flag) {
+          const links2 = getNodeLinks(node2);
+          if (links2.calculatedFlags & flag) {
             return;
           }
           switch (flag) {
@@ -203175,9 +203175,9 @@ ${lanes.join("\n")}
             return forEachChildRecursively(root2, cb);
           }
           function checkSuperExpressions(node22) {
-            const links2 = getNodeLinks(node22);
-            if (links2.calculatedFlags & flag) return "skip";
-            links2.calculatedFlags |= 128 | 256 | 2097152;
+            const links22 = getNodeLinks(node22);
+            if (links22.calculatedFlags & flag) return "skip";
+            links22.calculatedFlags |= 128 | 256 | 2097152;
             checkSingleSuperExpression(node22);
             return void 0;
           }
@@ -203192,9 +203192,9 @@ ${lanes.join("\n")}
             }
           }
           function checkIdentifiers(node22) {
-            const links2 = getNodeLinks(node22);
-            if (links2.calculatedFlags & flag) return "skip";
-            links2.calculatedFlags |= 512 | 8192 | 65536 | 262144;
+            const links22 = getNodeLinks(node22);
+            if (links22.calculatedFlags & flag) return "skip";
+            links22.calculatedFlags |= 512 | 8192 | 65536 | 262144;
             checkSingleIdentifier(node22);
             return void 0;
           }
@@ -203218,9 +203218,9 @@ ${lanes.join("\n")}
             }
           }
           function checkBlockScopeBindings(node22) {
-            const links2 = getNodeLinks(node22);
-            if (links2.calculatedFlags & flag) return "skip";
-            links2.calculatedFlags |= 4096 | 32768 | 16384;
+            const links22 = getNodeLinks(node22);
+            if (links22.calculatedFlags & flag) return "skip";
+            links22.calculatedFlags |= 4096 | 32768 | 16384;
             checkSingleBlockScopeBinding(node22);
             return void 0;
           }
@@ -203990,10 +203990,10 @@ ${lanes.join("\n")}
             if (isEffectiveExternalModule(sourceFile, compilerOptions) && !(location.flags & 33554432)) {
               const helpersModule = resolveHelpersModule(sourceFile, location);
               if (helpersModule !== unknownSymbol) {
-                const links = getSymbolLinks(helpersModule);
-                links.requestedExternalEmitHelpers ?? (links.requestedExternalEmitHelpers = 0);
-                if ((links.requestedExternalEmitHelpers & helpers) !== helpers) {
-                  const uncheckedHelpers = helpers & ~links.requestedExternalEmitHelpers;
+                const links2 = getSymbolLinks(helpersModule);
+                links2.requestedExternalEmitHelpers ?? (links2.requestedExternalEmitHelpers = 0);
+                if ((links2.requestedExternalEmitHelpers & helpers) !== helpers) {
+                  const uncheckedHelpers = helpers & ~links2.requestedExternalEmitHelpers;
                   for (let helper = 1; helper <= 16777216; helper <<= 1) {
                     if (uncheckedHelpers & helper) {
                       for (const name of getHelperNames(helper)) {
@@ -204022,7 +204022,7 @@ ${lanes.join("\n")}
                     }
                   }
                 }
-                links.requestedExternalEmitHelpers |= helpers;
+                links2.requestedExternalEmitHelpers |= helpers;
               }
             }
           }
@@ -204086,11 +204086,11 @@ ${lanes.join("\n")}
           }
         }
         function resolveHelpersModule(file, errorNode) {
-          const links = getNodeLinks(file);
-          if (!links.externalHelpersModule) {
-            links.externalHelpersModule = resolveExternalModule(getImportHelpersImportSpecifier(file), externalHelpersModuleNameText, Diagnostics.This_syntax_requires_an_imported_helper_but_module_0_cannot_be_found, errorNode) || unknownSymbol;
+          const links2 = getNodeLinks(file);
+          if (!links2.externalHelpersModule) {
+            links2.externalHelpersModule = resolveExternalModule(getImportHelpersImportSpecifier(file), externalHelpersModuleNameText, Diagnostics.This_syntax_requires_an_imported_helper_but_module_0_cannot_be_found, errorNode) || unknownSymbol;
           }
-          return links.externalHelpersModule;
+          return links2.externalHelpersModule;
         }
         function checkGrammarModifiers(node2) {
           var _a;
@@ -205470,14 +205470,14 @@ ${lanes.join("\n")}
         }
         function checkGrammarStatementInAmbientContext(node2) {
           if (node2.flags & 33554432) {
-            const links = getNodeLinks(node2);
-            if (!links.hasReportedStatementInAmbientContext && (isFunctionLike(node2.parent) || isAccessor(node2.parent))) {
+            const links2 = getNodeLinks(node2);
+            if (!links2.hasReportedStatementInAmbientContext && (isFunctionLike(node2.parent) || isAccessor(node2.parent))) {
               return getNodeLinks(node2).hasReportedStatementInAmbientContext = grammarErrorOnFirstToken(node2, Diagnostics.An_implementation_cannot_be_declared_in_ambient_contexts);
             }
             if (node2.parent.kind === 242 || node2.parent.kind === 269 || node2.parent.kind === 308) {
-              const links2 = getNodeLinks(node2.parent);
-              if (!links2.hasReportedStatementInAmbientContext) {
-                return links2.hasReportedStatementInAmbientContext = grammarErrorOnFirstToken(node2, Diagnostics.Statements_are_not_allowed_in_ambient_contexts);
+              const links22 = getNodeLinks(node2.parent);
+              if (!links22.hasReportedStatementInAmbientContext) {
+                return links22.hasReportedStatementInAmbientContext = grammarErrorOnFirstToken(node2, Diagnostics.Statements_are_not_allowed_in_ambient_contexts);
               }
             } else {
             }
@@ -219413,13 +219413,13 @@ ${lanes.join("\n")}
         }
         function flattenChain(chain) {
           Debug.assertNotNode(chain, isNonNullChain);
-          const links = [chain];
+          const links2 = [chain];
           while (!chain.questionDotToken && !isTaggedTemplateExpression(chain)) {
             chain = cast(skipPartiallyEmittedExpressions(chain.expression), isOptionalChain);
             Debug.assertNotNode(chain, isNonNullChain);
-            links.unshift(chain);
+            links2.unshift(chain);
           }
-          return { expression: chain.expression, chain: links };
+          return { expression: chain.expression, chain: links2 };
         }
         function visitNonOptionalParenthesizedExpression(node2, captureThisArg, isDelete) {
           const expression = visitNonOptionalExpression(node2.expression, captureThisArg, isDelete);
@@ -331107,8 +331107,8 @@ var require_lib7 = __commonJS({
       return isFlagSet(objectType.objectFlags, flag);
     }
     var isSymbolFlagSet = isFlagSetOnObject;
-    function isTransientSymbolLinksFlagSet(links, flag) {
-      return isFlagSet(links.checkFlags, flag);
+    function isTransientSymbolLinksFlagSet(links2, flag) {
+      return isFlagSet(links2.checkFlags, flag);
     }
     var isTypeFlagSet = isFlagSetOnObject;
     function includesModifier(modifiers, ...kinds) {
@@ -371079,6 +371079,7 @@ function place({ file, line: line2 }, { repo, baseSha }) {
   const path2 = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
   return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path2}#L${at})`;
 }
+var links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, advisoryLink, " ");
 function advisoryLine(a, p, run2) {
   const own = verdictOf(a.verdict) !== verdictOf(p.verdict) || a.why !== p.why;
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
@@ -371106,8 +371107,8 @@ function skipped(p) {
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
   const unsure = p.verdict === "unsure" ? ` Unsure: ${code(p.why, 200)}` : "";
-  const links = p.advisories?.length ? ` ${some(p.advisories, 3, (a) => advisoryLink(a.id), " ")}` : "";
-  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${links}${unsure}`;
+  const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
+  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
 }
 function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
@@ -371137,7 +371138,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
     "## Upgrades",
     "| Package | From \u2192 to | Verdict | Advisory |",
     "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.to)} | ${verdictOf(p.verdict)} | ${some(p.advisories, 3, (a) => advisoryLink(a.id), " ")} |`)
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`)
   ].join("\n");
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
@@ -371380,7 +371381,7 @@ function readPnpm(dir2) {
   if (!version) throw bad("no lockfileVersion");
   if (version !== "9.0") throw new Error(`pnpm-lock.yaml lockfileVersion ${version} is not supported; ${EITHER}`);
   if (!doc.some((l) => l.startsWith("importers:"))) throw bad('"importers" is missing');
-  const direct = /* @__PURE__ */ new Set(), links = /* @__PURE__ */ new Set(), needed = [], entries = /* @__PURE__ */ new Map();
+  const direct = /* @__PURE__ */ new Set(), links2 = /* @__PURE__ */ new Set(), needed = [], entries = /* @__PURE__ */ new Map();
   let section, group, name, entry;
   for (const line2 of doc) {
     if (!line2.trim()) continue;
@@ -371394,7 +371395,7 @@ function readPnpm(dir2) {
       else if (indent?.length === 6) name = unquote(key);
       else if (indent?.length === 8 && key === "version" && /^(d|devD|optionalD)ependencies$/.test(group)) {
         const to = unquote(value).replace(/\(.*$/, "");
-        if (to.startsWith("link:")) links.add(name);
+        if (to.startsWith("link:")) links2.add(name);
         else {
           direct.add(to).add(`${name}@${to}`);
           needed.push([to, `${name}@${to}`]);
@@ -371409,7 +371410,7 @@ function readPnpm(dir2) {
   const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
   if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
   if (entries.size && !doc.includes("snapshots:")) throw bad('"snapshots" is missing');
-  const skipped2 = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
+  const skipped2 = { workspace: links2.size, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
   for (const [key, body] of entries) {
     const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];

@@ -183,3 +183,12 @@ test('the marker blocks the same upgrades once the PR is closed', async () => {
   assert.equal(second.listed[0].reason, 'closed');
   assert.match((await render(second)).body, /earlier pull request with this upgrade was closed without merging/);
 });
+
+test('a package installed in two versions links each advisory once', async () => {
+  const both = [advisory({ id: 'GHSA-same', version: '1.0.0' }), advisory({ id: 'GHSA-same', version: '1.1.0' })];
+  const p = entry('twice', ['1.0.0', '1.1.0'], '1.2.0', both);
+  const { body } = await render({ upgrades: [p], listed: [{ ...p, name: 'later', reason: 'over-cap' }], warnings: [] });
+  const linked = (start) => body.split('\n').find((l) => l.startsWith(start)).split('[GHSA-same]').length - 1;
+  assert.equal(linked('| `twice`'), 1);
+  assert.equal(linked('- `later`'), 1);
+});

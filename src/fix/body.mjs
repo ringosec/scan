@@ -57,6 +57,9 @@ function place({ file, line }, { repo, baseSha }) {
   return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path}#L${at})`;
 }
 
+// Two installed versions share advisories: link each one once.
+const links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, advisoryLink, ' ');
+
 function advisoryLine(a, p, run) {
   const own = verdictOf(a.verdict) !== verdictOf(p.verdict) || a.why !== p.why;
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
@@ -89,9 +92,9 @@ function skipped(p) {
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
-  const links = p.advisories?.length ? ` ${some(p.advisories, 3, (a) => advisoryLink(a.id), ' ')}` : '';
+  const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${links}${unsure}`;
+    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
 }
 
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log }) {
@@ -122,7 +125,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     '## Upgrades',
     '| Package | From → to | Verdict | Advisory |',
     '|---|---|---|---|',
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.to)} | ${verdictOf(p.verdict)} | ${some(p.advisories, 3, (a) => advisoryLink(a.id), ' ')} |`),
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`),
   ].join('\n');
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [

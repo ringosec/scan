@@ -129,7 +129,8 @@ function tryRepo({ script, scripts = { test: `${DIRTY}; ${script}` }, upgrades =
     write('repo/package-lock.json', lock('base'));
     write('repo/tracked.txt', 'clean\n');
     write('plan.json', JSON.stringify(upgrades));
-    for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-qm', 'base']]) {
+    // No background maintenance: its lock file can vanish while try.sh copies the repository.
+    for (const args of [['init', '-q'], ['add', '-A'], ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'maintenance.auto=false', 'commit', '-qm', 'base']]) {
       execFileSync('git', args, { cwd: repo, timeout: 30_000 });
     }
     write('output', '');

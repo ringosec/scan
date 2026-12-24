@@ -66,6 +66,36 @@ jobs:
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
 
+## New packages in a pull request (optional)
+
+This writes the packages a pull request adds to the job summary: name, age and known advisories. It
+does not comment, and what it finds does not fail the job; a check that could not run does. Add it as
+`.github/workflows/new-packages.yml`:
+
+```yaml
+name: new packages
+on: pull_request
+permissions: { contents: read }
+jobs:
+  new:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - run: npm install -g "github:ringosec/scan#<full commit sha>"
+      - run: |
+          code=0
+          ringosec new --base "origin/$GITHUB_BASE_REF" > "$RUNNER_TEMP/new.txt" || code=$?
+          if [ "$code" -gt 1 ]; then exit 1; fi
+          if [ -s "$RUNNER_TEMP/new.txt" ]; then
+            { echo '```'; cat "$RUNNER_TEMP/new.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+```
+
+The names and versions of the added packages go to `api.osv.dev`, and the names to registry.npmjs.org.
+
 ## Command line
 
 The same code rules, plus known advisories for the packages in your lockfile, from a checkout of this
@@ -103,6 +133,11 @@ counted. It never runs your code or install scripts.
 
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for
 example, OSV could not be reached).
+
+## Claude Code plugin
+
+Checks npm packages before a coding agent installs them, and blocks known malware. Free, no telemetry.
+How to install it and what it checks: [plugin/README.md](plugin/README.md).
 
 ## Price
 

@@ -35,6 +35,7 @@ const sarifPath = join(root, 'ringosec.sarif');
 writeFileSync(sarifPath, toSarif(findings));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
 
+if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);

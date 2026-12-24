@@ -16,6 +16,8 @@ outputs:
     description: Path to the SARIF file, for github/codeql-action/upload-sarif.
   findings:
     description: Number of findings.
+  plan-sha256:
+    description: Set by the weekly fix workflow's plan step when there is something to test.
 runs:
-  using: node20
+  using: node24
   main: dist/index.mjs

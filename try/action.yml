@@ -1,0 +1,43 @@
+name: ringosec try
+description: Runs the repo's tests on the base commit and on each planned set of upgrades. Give the job no write token and no secret values.
+inputs:
+  path:
+    default: .
+  test-command:
+    default: npm test
+  plan-file:
+    required: true
+  plan-sha256:
+    required: true
+outputs:
+  result:
+    description: green or none.
+    value: ${{ steps.try.outputs.result }}
+  index:
+    description: "The green file set: 0 is the group, n is leaveOneOut[n-1]. Empty when none."
+    value: ${{ steps.try.outputs.index }}
+  reason:
+    value: ${{ steps.try.outputs.reason }}
+  base-exit:
+    value: ${{ steps.try.outputs.base-exit }}
+  exit:
+    value: ${{ steps.try.outputs.exit }}
+  exit-codes:
+    description: 'JSON, for example {"base":0,"0":1,"1":0}.'
+    value: ${{ steps.try.outputs.exit-codes }}
+  node:
+    value: ${{ steps.try.outputs.node }}
+  log:
+    description: Last 20 lines of the last attempt. Untrusted text.
+    value: ${{ steps.try.outputs.log }}
+runs:
+  using: composite
+  steps:
+    - id: try
+      shell: bash
+      env:
+        TARGET_PATH: ${{ inputs.path }}
+        TEST_COMMAND: ${{ inputs.test-command }}
+        PLAN_FILE: ${{ inputs.plan-file }}
+        PLAN_SHA256: ${{ inputs.plan-sha256 }}
+      run: bash "$GITHUB_ACTION_PATH/try.sh"

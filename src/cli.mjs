@@ -1,0 +1,110 @@
+#!/usr/bin/env node
+// ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
+import { resolve } from 'node:path';
+import { parseArgs } from 'node:util';
+import { lookupAdvisories, readLockfile } from './advisories.mjs';
+
+const USAGE = `usage: ringosec scan [path] [--json]
+
+Checks a git repository for security findings in its JS/TS files, and the packages in
+its package-lock.json (lockfileVersion 2 or 3) for advisories in OSV (https://osv.dev).
+
+Your source code never leaves this machine. Package names and versions from the lockfile,
+private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
+
+  --json      machine-readable output (schema/scan-v1.json)
+  -h, --help  this text
+
+exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish`;
+
+const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+// Names, messages and summaries come from the scanned repo and from OSV: no control characters.
+const safe = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+async function code(dir) {
+  try {
+    // Loaded here so that a broken install is reported, not thrown.
+    const { listFiles, scan } = await import('./engine.mjs');
+    const { files, skipped } = listFiles(dir);
+    const r = await scan(dir, files);
+    const findings = r.findings
+      .map(({ file, line, rule, message }) => ({ file: file.split('\\').join('/'), line, rule, message }))
+      .sort((a, b) => order(a.file, b.file) || a.line - b.line || order(a.rule, b.rule) || order(a.message, b.message));
+    return { ran: true, files: r.linted, skipped, parseErrors: r.parseErrors, crashes: r.crashes, findings };
+  } catch (e) {
+    const why = e.stderr !== undefined || e.syscall ? `git could not list the files (is ${dir} a git repository?)` : e.message.split('\n')[0];
+    return { ran: false, error: why };
+  }
+}
+
+async function dependencies(dir) {
+  try {
+    const { packages, skipped } = readLockfile(dir);
+    const found = await lookupAdvisories(packages);
+    return { ran: true, checked: packages.length, skipped, advisories: found };
+  } catch (e) {
+    return { ran: false, error: e.message };
+  }
+}
+
+function report(c, d) {
+  const out = [];
+  if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
+  else {
+    out.push(`Code: ${plural(c.findings.length, 'finding')} in ${plural(c.files, 'file')} (${c.skipped} build output or fixture files skipped)`);
+    for (const f of c.findings) out.push(`  ${f.file}:${f.line} ${f.rule}  ${f.message}`);
+    if (c.parseErrors) out.push(`  ${plural(c.parseErrors, 'file')} could not be parsed and were not checked`);
+    for (const x of c.crashes) out.push(`  not checked, a rule crashed: ${x.file}: ${x.error}`);
+  }
+  out.push('');
+  if (!d.ran) out.push(`Dependencies: the advisory check did not run: ${d.error}`);
+  else {
+    const n = d.advisories.length;
+    out.push(`Dependencies: ${n === 1 ? '1 advisory' : `${n} advisories`} in ${plural(d.checked, 'package version')}`);
+    for (const a of d.advisories) {
+      out.push(`  ${a.severity.padEnd(8)}  ${a.package}@${a.version}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.relation}  ${a.summary}`);
+    }
+    const { workspace, git, file, noVersion } = d.skipped;
+    out.push(`  skipped: ${plural(workspace, 'workspace link')}, ${git} git, ${file} file, ${noVersion} without a version`);
+  }
+  return out.map(safe).join('\n');
+}
+
+// One next step per result (flows.md B). Name only commands that exist in this build.
+function nextStep(c, d) {
+  if (!c.ran) {
+    if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
+    if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
+    return 'check that the files in this folder can be read, then run `ringosec scan` again.';
+  }
+  if (!d.ran) {
+    if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
+    if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
+    return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
+  }
+  if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
+  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again.';
+  if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again.';
+  if (d.advisories.length) return 'no fixed version is published yet; run `ringosec scan` again later.';
+  return 'keep it that way: run `ringosec scan` again after you change code or dependencies.';
+}
+
+async function main() {
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  if (values.help) return console.log(USAGE);
+  const [command, path = '.', ...rest] = positionals;
+  if (command !== 'scan' || rest.length) throw new Error('expected: scan [path]');
+  const dir = resolve(path);
+  const [c, d] = [await code(dir), await dependencies(dir)];
+  const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
+  const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
+  process.exitCode = incomplete ? 2 : found ? 1 : 0;
+  if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
+  else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}\n\nNext: ${safe(nextStep(c, d))}`);
+}
+
+main().catch((e) => {
+  console.error(`ringosec: ${safe(e.message)}\n\n${USAGE}`);
+  process.exitCode = 2;
+});

@@ -12,6 +12,7 @@ const SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-
 
 export const config = [
   { files: ['**/*.{js,mjs,cjs,jsx}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
   { files: ['**/*.{ts,mts,cts,tsx}'], languageOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' } },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
   mcp.configs.recommended, node.configs.recommended, secure.configs.recommended,
@@ -23,9 +24,12 @@ export const listFiles = (dir) => {
   return { files, skipped: all.length - files.length };
 };
 
-export async function scan(dir, files = listFiles(dir).files) {
-  const eslint = new ESLint({ cwd: dir, overrideConfigFile: true, overrideConfig: config, errorOnUnmatchedPattern: false });
-  const t0 = performance.now();
+// A `.js` file does not say which it is, so one that is not a valid ES module is tried again as CommonJS.
+const asCommonjs = [...config, { files: ['**/*.{js,jsx}'], languageOptions: { sourceType: 'commonjs' } }];
+const unparsed = (r) => r.messages.some((m) => m.fatal);
+
+async function lint(cwd, overrideConfig, files) {
+  const eslint = new ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
   // ponytail: batches of 200, per-file retry only when a batch throws (a rule crash aborts the batch).
   for (let i = 0; i < files.length; i += 200) {
@@ -38,6 +42,16 @@ export async function scan(dir, files = listFiles(dir).files) {
       }
     }
   }
+  return { results, crashes };
+}
+
+export async function scan(dir, files = listFiles(dir).files) {
+  const t0 = performance.now();
+  const first = await lint(dir, config, files);
+  const isRetry = (r) => /\.jsx?$/.test(r.filePath) && unparsed(r);
+  const again = await lint(dir, asCommonjs, first.results.filter(isRetry).map((r) => r.filePath.slice(dir.length + 1)));
+  const results = [...first.results.filter((r) => !isRetry(r)), ...again.results];
+  const crashes = [...first.crashes, ...again.crashes];
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
   const findings = results.flatMap((r) => r.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message })));

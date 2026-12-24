@@ -26,6 +26,13 @@ const malwareLine = (label, hits) => {
 // lookup(packages, options) answers like lookupAdvisories() in ../advisories.mjs, and passes the options on.
 const unloaded = (hits) => idsOf(hits.filter((h) => h.unchecked && h.severity !== 'MALWARE'));
 
+// The lockfile each tool installs from, and the versions of it that can be read.
+const LOCK = {
+  npm: ['package-lock.json', ' with lockfileVersion 2 or 3'],
+  pnpm: ['pnpm-lock.yaml', ' with lockfileVersion 9.0'],
+  yarn: ['yarn.lock', ''],
+};
+
 export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeout(DEADLINE_MS), now = Date.now() }) {
   const block = [], warn = [];
   const ask = (packages) => within(signal, Promise.resolve().then(() => lookup(packages, { partial: true }))).catch(() => null);
@@ -86,13 +93,13 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
   // A lockfile is checked for malware only.
   async function checkLock({ tool, dir }) {
     const skip = (text) => warn.push(['', `not checked: ${text}`]);
-    if (tool !== 'npm') return skip(`the ${tool} lockfile (only npm lockfiles are read)`);
+    if (!(tool in LOCK)) return skip(`the ${tool} lockfile (only npm, pnpm and Yarn lockfiles are read)`);
     if (dir === null) return skip('the lockfile (the folder is not written out in the command)');
     // As in npm, a shrinkwrap wins over package-lock.json.
-    const file = existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : 'package-lock.json';
+    const file = tool === 'npm' && existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : LOCK[tool][0];
     let all;
     try { all = readLockfile(dir, { file }).packages; }
-    catch { return skip(`the lockfile (no readable ${file} with lockfileVersion 2 or 3)`); }
+    catch { return skip(`the lockfile (no readable ${file}${LOCK[tool][1]})`); }
     const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
     const invalid = all.length - packages.length;
     if (invalid) skip(`${invalid} ${file} ${invalid === 1 ? 'entry' : 'entries'} without a valid name and version`);

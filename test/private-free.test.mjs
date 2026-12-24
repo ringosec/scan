@@ -1,4 +1,4 @@
-// A private repo behaves as a public one, in both entry points of the built Action (so `npm run build`
+// A private repo behaves as a public one, in both entry points of the built Action (so `npm run bundle`
 // first), and nothing is asked of ringosec.com. A preloaded fetch stub logs every address.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';

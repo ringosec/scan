@@ -48,19 +48,22 @@ export function select({ advisories, verdicts, closed = [], cap = 5 }) {
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
   for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
 
-  const byName = new Map();
+  // One entry per major (0.x: per minor): copies on different majors need different targets.
+  const byLine = new Map();
   for (const a of advisories) {
     const { verdict, why, file = null, line = null, evidence = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
     if (verdict === 'unreachable') continue;
     const severity = a.id.startsWith('MAL-') ? 'MALWARE' : a.severity;
     const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line, evidence };
-    const entry = byName.get(a.package) ?? { direct: false, advisories: [] };
+    const [[major, minor]] = parse(a.version);
+    const group = key(a.package, major, major === 0 ? minor : null);
+    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
     entry.direct ||= a.relation === 'direct';
     entry.advisories.push(taken);
-    byName.set(a.package, entry);
+    byLine.set(group, entry);
   }
 
-  const packages = [...byName].map(([name, { direct, advisories: taken }]) => {
+  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
     taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
       || order(a.id, b.id) || compare(a.version, b.version));
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
@@ -68,7 +71,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5 }) {
     const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
     return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
-    || Number(b.direct) - Number(a.direct) || order(a.name, b.name));
+    || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
 
   const skip = blocked(closed);
   const out = { upgrades: [], listed: [], warnings: [] };
@@ -79,6 +82,8 @@ export function select({ advisories, verdicts, closed = [], cap = 5 }) {
       else list('no-fix');
     } else if (p.from.some((v) => isMajor(v, p.to))) list('major');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
+    // ponytail: if npm refuses the major we picked, the other waits; try it in resolve.mjs if that shows up.
+    else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
     else if (out.upgrades.length >= cap) list('cap');
     else out.upgrades.push(p);
   }

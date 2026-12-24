@@ -16,7 +16,7 @@ jobs:
           node-version: 24
       - run: npm ci
       - name: dist matches src
-        run: npm run build && git diff --exit-code dist plugin/dist && git ls-files --error-unmatch plugin/dist/hook.mjs
+        run: npm run bundle && git diff --exit-code dist plugin/dist && git ls-files --error-unmatch plugin/dist/hook.mjs
       - run: npm test
       - name: run the Action itself on example/
         id: scan

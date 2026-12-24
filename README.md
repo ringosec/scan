@@ -5,7 +5,7 @@ and shows them as annotations on the pull request. It runs on your runner and yo
 The scan makes no network request.
 
 ```yaml
-- uses: actions/checkout@v4
+- uses: actions/checkout@v5
 - uses: ringosec/scan@v1
 ```
 
@@ -21,7 +21,7 @@ The scan makes no network request.
 ```yaml
 - uses: ringosec/scan@v1
   id: scan
-- uses: github/codeql-action/upload-sarif@v3
+- uses: github/codeql-action/upload-sarif@v4
   with:
     sarif_file: ${{ steps.scan.outputs.sarif }}
 ```
@@ -31,7 +31,7 @@ That step needs `security-events: write`.
 ## Weekly fix PR
 
 One pull request with dependency upgrades that have advisories, opened only if your tests pass with
-them. **It has not been run on a live repo yet.** Add this file as `.github/workflows/ringosec-fix.yml`:
+them. **A dry run passed on our own repo. It has not opened a real PR yet.** Add this file as `.github/workflows/ringosec-fix.yml`:
 
 ```yaml
 name: ringosec fix

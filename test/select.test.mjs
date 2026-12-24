@@ -113,9 +113,9 @@ test('major and 0.x minor bumps are listed; 0.x patches and prerelease to releas
     hit('zero-patch', '0.2.1', '0.2.10'),
     hit('pre', '1.0.0-rc.1', '1.0.0'),
   ]);
-  assert.deepEqual(reasons(out.listed), { major: 'major', 'zero-minor': 'major', 'zero-major': 'major', 'two-copies': 'major' });
+  assert.deepEqual(reasons(out.listed), { major: 'major', 'zero-minor': 'major', 'zero-major': 'major', 'two-copies': 'other-major' });
   assert.equal(out.listed.find((e) => e.name === 'major').to, '5.0.0');
-  assert.deepEqual(names(out.upgrades), ['pre', 'zero-patch']);
+  assert.deepEqual(names(out.upgrades), ['pre', 'two-copies', 'zero-patch']);
 });
 
 test('a closed marker blocks the same name@target only', async () => {

@@ -9,6 +9,7 @@ const REASONS = {
   'no-fix': 'no fixed version is published.',
   major: 'a major version (or 0.x minor) change.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',
+  'other-major': 'another major version of this package is also installed, and this pull request targets that one.',
   cap: 'over the limit of packages for one pull request.',
   'malware-no-fix': 'a malware advisory, and no fixed version is published.',
 };

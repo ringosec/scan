@@ -96,7 +96,7 @@ const version = (files, key, lock = 'package-lock.json') => JSON.parse(files[loc
 const direct = (name, target) => ({ name, target, direct: true });
 const transitive = (name, target) => ({ name, target, direct: false });
 
-test('direct: keeps the range style and section; group and leave-one-out sets', async () => {
+test('direct: keeps the range style and section; group and leave-one-out sets', { timeout: 180_000 }, async () => {
   for (const name of ['caret', 'tilde', 'exact']) publish(name, '1.0.0');
   const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: { caret: '^1.0.0', tilde: '~1.0.0' }, devDependencies: { exact: '1.0.0' } } });
   for (const name of ['caret', 'tilde', 'exact']) { publish(name, '1.0.1'); publish(name, '1.0.2'); }

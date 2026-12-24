@@ -55,7 +55,7 @@ async function code(dir) {
     const findings = r.findings
       .map(({ file, line, rule, message }) => ({ file: file.split('\\').join('/'), line, rule, message }))
       .sort((a, b) => order(a.file, b.file) || a.line - b.line || order(a.rule, b.rule) || order(a.message, b.message));
-    return { ran: true, files: r.linted, skipped, parseErrors: r.parseErrors, crashes: r.crashes, findings };
+    return { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, crashes: r.crashes, findings };
   } catch (e) {
     const why = e.stderr !== undefined || e.syscall ? `git could not list the files (is ${dir} a git repository?)` : e.message.split('\n')[0];
     return { ran: false, error: why };
@@ -78,6 +78,7 @@ function report(c, d) {
   else {
     out.push(`Code: ${plural(c.findings.length, 'finding')} in ${plural(c.files, 'file')} (${c.skipped} build output or fixture files skipped)`);
     for (const f of c.findings) out.push(`  ${f.file}:${f.line} ${f.rule}  ${f.message}`);
+    if (!c.mcpRules) out.push('  MCP rules skipped: no tracked file mentions MCP');
     if (c.parseErrors) out.push(`  ${plural(c.parseErrors, 'file')} could not be parsed and were not checked`);
     for (const x of c.crashes) out.push(`  not checked, a rule crashed: ${x.file}: ${x.error}`);
   }

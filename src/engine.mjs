@@ -1,5 +1,5 @@
 // Lint a local git repo, TS included, with the family's published security plugins.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { ESLint } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
 import mcp from 'eslint-plugin-mcp-sdk-security';
@@ -10,13 +10,21 @@ const CODE = /\.(c|m)?(j|t)sx?$/;
 // ponytail: fixtures and build output are not the repo's own runtime code; counted as skipped, not linted.
 const SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
 
-export const config = [
+const configWithoutMcp = [
   { files: ['**/*.{js,mjs,cjs,jsx}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
   { files: ['**/*.{ts,mts,cts,tsx}'], languageOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' } },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
-  mcp.configs.recommended, node.configs.recommended, secure.configs.recommended,
+  node.configs.recommended, secure.configs.recommended,
 ];
+export const config = [...configWithoutMcp, mcp.configs.recommended];
+
+// The MCP rules can take half of a scan. They are left out only when git read every tracked file of the
+// whole repo and none mentions MCP; exit 1 with a message on stderr means it could not read one.
+const mentionsMcp = (dir) => {
+  const r = spawnSync('git', ['grep', '-qiF', '-e', 'mcp', '-e', 'modelcontextprotocol', '--', ':/'], { cwd: dir, encoding: 'utf8' });
+  return r.status !== 1 || r.stderr !== '';
+};
 
 export const listFiles = (dir) => {
   const all = execFileSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => CODE.test(f));
@@ -25,7 +33,7 @@ export const listFiles = (dir) => {
 };
 
 // A `.js` file does not say which it is, so one that is not a valid ES module is tried again as CommonJS.
-const asCommonjs = [...config, { files: ['**/*.{js,jsx}'], languageOptions: { sourceType: 'commonjs' } }];
+const commonjs = { files: ['**/*.{js,jsx}'], languageOptions: { sourceType: 'commonjs' } };
 const unparsed = (r) => r.messages.some((m) => m.fatal);
 
 async function lint(cwd, overrideConfig, files) {
@@ -47,9 +55,11 @@ async function lint(cwd, overrideConfig, files) {
 
 export async function scan(dir, files = listFiles(dir).files) {
   const t0 = performance.now();
-  const first = await lint(dir, config, files);
+  const mcpRules = mentionsMcp(dir);
+  const rules = mcpRules ? config : configWithoutMcp;
+  const first = await lint(dir, rules, files);
   const isRetry = (r) => /\.jsx?$/.test(r.filePath) && unparsed(r);
-  const again = await lint(dir, asCommonjs, first.results.filter(isRetry).map((r) => r.filePath.slice(dir.length + 1)));
+  const again = await lint(dir, [...rules, commonjs], first.results.filter(isRetry).map((r) => r.filePath.slice(dir.length + 1)));
   const results = [...first.results.filter((r) => !isRetry(r)), ...again.results];
   const crashes = [...first.crashes, ...again.crashes];
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
@@ -61,5 +71,5 @@ export async function scan(dir, files = listFiles(dir).files) {
   const linted = results.length;
   // Guard: a scan that linted nothing is broken, not clean.
   if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
-  return { linted, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, byRule, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }

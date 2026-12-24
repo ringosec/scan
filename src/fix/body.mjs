@@ -35,7 +35,7 @@ function fence(text, info = '') {
 }
 
 // A pipe ends a table cell even inside a code span, and a backslash before it confuses the escape.
-const cell = (value) => code(String(value).replaceAll('|', '¦'), 100);
+export const cell = (value) => code(String(value).replaceAll('|', '¦'), 100);
 
 const some = (list, max, format, join) => [
   ...list.slice(0, max).map(format),

@@ -33,6 +33,16 @@ function lockLines(dir, file) {
     const lineOf = new Map();
     lines.forEach((l, i) => { const key = /^\s*("(?:[^"\\]|\\.)*"): \{/.exec(l)?.[1]; if (key) lineOf.set(JSON.parse(key), i); });
     for (const [key, { name, version }] of Object.entries(JSON.parse(text).packages)) add(`${name ?? key.split('node_modules/').at(-1)}@${version}`, lineOf.get(key) ?? -1);
+  } else if (file === 'yarn.lock') {
+    // Yarn 2+ names the installed package in "resolution"; Yarn 1 has only the key, where an alias reads mm@npm:minimist@1.2.5.
+    const berry = lines.includes('__metadata:');
+    let key, start, version;
+    lines.forEach((l, i) => {
+      if (/^[^\s#:]/.test(l)) { key = l.replace(/^(\? )?"?/, ''); start = i; }
+      const [, field, value] = /^ {2}(version|resolution):? "?([^"]+)"?$/.exec(l) ?? [];
+      if (field === 'version') version = value;
+      if (field === (berry ? 'resolution' : 'version')) add(`${/^(@?[^@]+)@/.exec(berry ? value : key.replace(/^@?[^@]+@npm:(?=@?[^@]+@)/, ''))?.[1]}@${version}`, start);
+    });
   } else {
     // ponytail: a package installed from a URL has no version in its key, so its advisory is put on line 1.
     const from = lines.lastIndexOf('---') + 1;

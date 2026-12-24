@@ -91,3 +91,20 @@ test('exits 2 when it could not compare or look up, and never reads as clean', a
   down = false;
   assert.equal(offline.status, 2); assert.match(offline.stderr, /npm registry/);
 });
+
+test('yarn.lock with a workspace: only the added package is listed', async () => {
+  const at = join(dir, 'yarn');
+  const save = (deps) => {
+    mkdirSync(join(at, 'packages/lib'), { recursive: true });
+    writeFileSync(join(at, 'package.json'), JSON.stringify({ name: 'app', private: true, workspaces: ['packages/*'], dependencies: { lib: '1.0.0', ...deps } }));
+    writeFileSync(join(at, 'packages/lib/package.json'), JSON.stringify({ name: 'lib', version: '1.0.0', dependencies: { old: '1.0.0' } }));
+    writeFileSync(join(at, 'yarn.lock'), `# yarn lockfile v1\n\n${['old', ...Object.keys(deps)].map((n) => `\n${n}@1.0.0:\n  version "1.0.0"\n  resolved "https://registry.yarnpkg.com/${n}/-/${n}-1.0.0.tgz#a"\n`).join('')}`);
+  };
+  git('switch', '-qc', 'yarn'); save({});
+  git('add', 'yarn'); git('commit', '-qm', 'yarn project');
+  assert.deepEqual(await runIn(at, '--base', 'yarn'), { status: 0, stdout: '', stderr: '' });
+  save({ fine: '1.0.0' });
+  const { status, stdout, stderr } = await runIn(at, '--base', 'yarn');
+  assert.equal(status, 0, stderr);
+  assert.match(stdout, /^1 new package\n {2}fine@1\.0\.0 {2}direct /);
+});

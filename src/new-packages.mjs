@@ -3,9 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { lookupAdvisories, readLockfile } from './advisories.mjs';
-
-const LOCKS = ['package-lock.json', 'pnpm-lock.yaml'];
+import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
 
 function namesAt(dir, base) {
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
@@ -17,6 +15,11 @@ function namesAt(dir, base) {
     const there = LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim());
     if (!there.length) return new Set(); // the branch adds the lockfile, so every package is new
     for (const f of there) writeFileSync(join(tmp, f), git('show', `${start}:./${f}`));
+    if (there.includes('yarn.lock')) {
+      // yarn.lock does not say which packages are the project's own, so the reader needs every package.json too.
+      const input = execFileSync('git', ['-C', dir, 'archive', start, '--', ':(glob)**/package.json'], { stdio: 'pipe', maxBuffer: 1 << 29 });
+      execFileSync('tar', ['-xf', '-', '-C', tmp], { input, stdio: 'pipe' });
+    }
     return new Set(readLockfile(tmp, { pnpm: true }).packages.map((p) => p.name));
   } catch (e) {
     throw new Error(`could not read the lockfile at "${base}": ${e.message.split('\n')[0]}`);

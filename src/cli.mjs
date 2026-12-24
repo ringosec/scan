@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
-import { lookupAdvisories, readLockfile } from './advisories.mjs';
+import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 
@@ -12,7 +12,7 @@ const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
-its package-lock.json (lockfileVersion 2 or 3) or pnpm-lock.yaml (lockfileVersion 9.0)
+its package-lock.json (lockfileVersion 2 or 3), pnpm-lock.yaml (lockfileVersion 9.0) or yarn.lock
 for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
@@ -91,6 +91,7 @@ function nextStep(c, d) {
   if (!d.ran) {
     if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
+    if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
     return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
   }
@@ -105,7 +106,7 @@ function writeSarif(file, dir, c, d) {
   // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
   if (!c.ran || !d.ran) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run`);
   const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
-  const lock = existsSync(join(dir, 'package-lock.json')) ? 'package-lock.json' : 'pnpm-lock.yaml';
+  const lock = LOCKS.find((f) => existsSync(join(dir, f)));
   const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
   writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, lock, prefix)));
 }

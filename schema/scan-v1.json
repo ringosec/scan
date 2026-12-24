@@ -56,7 +56,7 @@
     },
     "dependencies": {
       "type": "object",
-      "description": "The check of the packages in package-lock.json or pnpm-lock.yaml against OSV advisories.",
+      "description": "The check of the packages in package-lock.json, pnpm-lock.yaml or yarn.lock against OSV advisories.",
       "oneOf": [
         {
           "required": ["ran", "checked", "skipped", "advisories"],

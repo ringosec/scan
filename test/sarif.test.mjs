@@ -143,3 +143,48 @@ test('no file is written when a check did not run', async () => {
   assert.equal(sarif, null);
   assert.match(stderr, /not written/);
 });
+
+const YARN = {
+  'Yarn 1': `# yarn lockfile v1
+
+
+"@s/real@^3.0.0", "@s/real@~3.0.0":
+  version "3.0.0"
+  resolved "https://registry.yarnpkg.com/@s/real/-/real-3.0.0.tgz#a"
+
+"mm@npm:dep@^1.0.0":
+  version "1.0.0"
+  resolved "https://registry.yarnpkg.com/dep/-/dep-1.0.0.tgz#b"
+`,
+  'Yarn 4': `__metadata:
+  version: 8
+
+"@s/real@npm:^3.0.0, @s/real@npm:~3.0.0":
+  version: 3.0.0
+  resolution: "@s/real@npm:3.0.0"
+  languageName: node
+
+"app@workspace:.":
+  version: 0.0.0-use.local
+  resolution: "app@workspace:."
+  dependencies:
+    "@s/real": "npm:^3.0.0"
+    dep: "patch:dep@npm%3A^1.0.0#./fix.patch"
+  languageName: unknown
+
+"dep@patch:dep@npm%3A^1.0.0#./fix.patch":
+  version: 1.0.0
+  resolution: "dep@patch:dep@npm%3A1.0.0#./fix.patch::version=1.0.0&hash=a"
+  languageName: node
+`,
+};
+for (const [name, lock] of Object.entries(YARN)) {
+  test(`yarn.lock, ${name}: each advisory is on its package line`, async () => {
+    const pkg = JSON.stringify({ name: 'app', dependencies: { mm: 'npm:dep@^1.0.0', '@s/real': '^3.0.0' } });
+    const { sarif, stderr } = await run({ ...CODE, 'package.json': pkg, 'yarn.lock': lock });
+    assert.ok(sarif, stderr);
+    const deps = sarif.runs[0].results.filter((r) => r.ruleId.startsWith('GHSA')).map(at).sort((a, b) => a[1] - b[1]);
+    const line = (start) => lock.split('\n').findIndex((l) => l.startsWith(start)) + 1;
+    assert.deepEqual(deps, [['yarn.lock', line('"@s/real@')], ['yarn.lock', line(name === 'Yarn 1' ? '"mm@' : '"dep@')]]);
+  });
+}

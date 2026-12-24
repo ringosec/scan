@@ -81,7 +81,7 @@ Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `
 `ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It prints nothing when no package was added. The names of the added packages go to OSV, with their versions, and to registry.npmjs.org.
 
 **What leaves your machine:** your source code never does. The package names and versions in your
-`package-lock.json` or `pnpm-lock.yaml`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+`package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
 `--sarif <file>` also writes the code findings and the advisories as one SARIF file, which
@@ -93,7 +93,7 @@ The `--json` output starts with `schemaVersion` and is described by [schema/scan
 needs a new version, so ignore fields you do not know.
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
-or 3, or a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later); other lockfiles are not read
+or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 

@@ -150,7 +150,7 @@ const BAD = [
   ['bad entry', { 'package-lock.json': { lockfileVersion: 3, packages: { 'node_modules/a': 7 } } }, /malformed.*node_modules\/a/],
   ['bad version', { 'package-lock.json': { lockfileVersion: 3, packages: { 'node_modules/a': { version: 7 } } } }, /malformed.*node_modules\/a/],
   ['lockfile v1', { 'package-lock.json': { lockfileVersion: 1, dependencies: {} } }, /lockfileVersion 1 is not supported/],
-  ['yarn', { 'yarn.lock': '' }, /yarn\.lock is not supported/],
+  ['yarn', { 'yarn.lock': '' }, /malformed yarn\.lock/],
   ['pnpm 8', { 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }, /pnpm-lock\.yaml lockfileVersion 6\.0 is not supported/],
   ['no lockfile', {}, /no package-lock\.json/],
 ];

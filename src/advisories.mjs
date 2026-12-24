@@ -1,23 +1,23 @@
-// Dependency advisories: package-lock.json or pnpm-lock.yaml against OSV. Only package names and versions are sent.
+// Dependency advisories: package-lock.json, pnpm-lock.yaml or yarn.lock against OSV. Only package names and versions are sent.
 // Shared with the coding-agent plugin, so both read the same input the same way: keep ESLint and
 // engine.mjs out of this file.
-import { existsSync, readFileSync } from 'node:fs';
+import * as fs from 'node:fs';
 import { join } from 'node:path';
 
 const OTHER = ['yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
 const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read';
-const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) and pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) are read';
+const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 
 function readLock(dir, only) {
   const path = join(dir, 'package-lock.json');
-  if (!existsSync(path)) {
-    const other = OTHER.find((f) => existsSync(join(dir, f)));
+  if (!fs.existsSync(path)) {
+    const other = OTHER.find((f) => fs.existsSync(join(dir, f)));
     throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir}; ${only}`);
   }
   let lock;
-  try { lock = JSON.parse(readFileSync(path, 'utf8')); }
+  try { lock = JSON.parse(fs.readFileSync(path, 'utf8')); }
   catch (e) { throw new Error(`package-lock.json is not valid JSON: ${e.message}`); }
   if (!isObject(lock)) throw new Error('malformed package-lock.json: not an object');
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
@@ -50,7 +50,7 @@ function readPnpm(dir) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
   // With "packageManager" set, pnpm lists its own packages in a first document; the project is the last one.
-  const lines = readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split(/\r?\n/);
+  const lines = fs.readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split(/\r?\n/);
   const doc = lines.slice(lines.lastIndexOf('---') + 1);
   const version = unquote(/^lockfileVersion: *(.*?) *$/m.exec(doc.join('\n'))?.[1] ?? '');
   if (!version) throw bad('no lockfileVersion');
@@ -103,9 +103,96 @@ function readPnpm(dir) {
   return { packages: sorted(found), skipped };
 }
 
-/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml when there is no package-lock.json. */
+// The package.json of the root and of each workspace.
+function manifests(dir) {
+  const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
+  const root = read(join(dir, 'package.json'));
+  const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
+  const find = (list) => fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, '').replace(/\/+$/, '')}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
+  const not = new Set(find(globs.filter((g) => g.startsWith('!'))));
+  return [root, ...new Set(find(globs.filter((g) => !g.startsWith('!'))))].filter((p) => !not.has(p)).map((p) => (p === root ? p : read(join(dir, p))));
+}
+
+const GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
+
+// ponytail: reads the fixed layout Yarn writes (1, and 2 and later), like readPnpm.
+function readYarn(dir) {
+  const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
+  const unquote = (s) => { try { return s.startsWith('"') ? JSON.parse(s) : s; } catch { throw bad(`unexpected text ${s.slice(0, 60)}`); } };
+  const text = fs.readFileSync(join(dir, 'yarn.lock'), 'utf8').replace(/\r\n/g, '\n').replace(/^\? (.+)\n:/gm, '$1:');
+  const berry = /^__metadata:$/m.test(text);
+  if (!berry && !/^# yarn lockfile v1$/m.test(text)) throw bad('not a file that Yarn wrote');
+
+  const entries = [], at = new Map(); // at: "name@range" -> its entry
+  let entry, section;
+  for (const line of text.split('\n')) {
+    if (!line.trim() || line.startsWith('#')) continue;
+    if (line === '__metadata:') { entry = {}; continue; }
+    const [, indent, key, value] = /^( *)("(?:[^"\\]|\\.)*"|[^\s":]+):?(?: +("(?:[^"\\]|\\.)*"|[^\s"].*))?$/.exec(line) ?? [];
+    if (!line.startsWith(' ')) {
+      const keys = line.endsWith(':') ? line.slice(0, -1).match(/"(?:[^"\\]|\\.)*"|[^\s,"]+/g).map(unquote).flatMap((k) => (berry ? k.split(/, */) : k)) : [];
+      if (!keys.length || !keys.every((k) => /^@?[^@]+@/.test(k))) throw bad(`unexpected line "${line.slice(0, 60)}"`);
+      entries.push(entry = { key: keys[0], needs: [] });
+      for (const k of keys) at.set(k.replace(/::.*$/, ''), entry);
+      section = undefined;
+    } else if (!entry || key === undefined) throw bad(`unexpected line "${line.trim().slice(0, 60)}"`);
+    else if (indent.length === 2) {
+      section = key;
+      if (/^(version|resolved|resolution)$/.test(key) && value) entry[key] = unquote(value);
+    } else if (indent.length === 4 && /^(optionalD|d)ependencies$/.test(section) && entry.needs) entry.needs.push([unquote(key), unquote(value ?? '')]);
+  }
+
+  let mine;
+  try { mine = manifests(dir); } catch (e) { throw bad(`package.json next to it cannot be read: ${e.message}`); }
+  const own = entries.filter((e) => /@workspace:/.test(e.resolution));
+  if (berry && !own.some((e) => e.resolution.endsWith('@workspace:.'))) throw bad('the project itself is missing');
+  const names = new Set(mine.slice(1).map((m) => m.name));
+  const wanted = berry ? own.flatMap((e) => e.needs)
+    : mine.flatMap((m) => Object.entries({ ...m.dependencies, ...m.devDependencies, ...m.optionalDependencies }));
+  const forced = new Set(Object.keys(mine[0].resolutions ?? {}).map((k) => /(?:^|\/)((?:@[^/@]+\/)?[^/@]+)(?:@[^/]*(?:\/.*)?)?$/.exec(k)?.[1]));
+
+  // A cut-off file must not read as a project with fewer packages.
+  const find = ([name, range]) => {
+    const hit = at.get(`${name}@${range.replace(/::.*$/, '')}`) ?? at.get(`${name}@npm:${range}`);
+    if (hit) return [hit];
+    if (range.startsWith('link:') || range.startsWith('portal:') || (!berry && names.has(name))) return [];
+    // "resolutions" and catalogs lock another range than the one asked for, and Yarn 1 rewrites a local path to start at the root.
+    const others = forced.has(name) || /^(catalog:|file:|\.{1,2}\/)/.test(range) ? [...at].filter(([k]) => k.startsWith(`${name}@`)).map(([, e]) => e) : [];
+    if (!others.length) throw bad(`"${name}@${range}" is missing`);
+    return others;
+  };
+  for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
+  const direct = new Set(wanted.flatMap(find));
+
+  const skipped = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
+  const found = new Map();
+  for (const e of entries) {
+    if (own.includes(e)) continue;
+    let [, name, from] = /^(@?[^@]+)@(.*)$/s.exec((berry ? e.resolution : e.key) ?? '') ?? [];
+    if (!name || !/^\d/.test(e.version ?? '')) throw bad(`bad entry "${e.key}"`);
+    if (berry) {
+      // A patched package is still that package: patch:name@npm%3A1.2.3#file
+      while (from.startsWith('patch:')) [, name, from] = /^(@?[^@]+)@(.*)$/s.exec(decodeURIComponent(from.slice(6).split('#')[0])) ?? ['', name, ''];
+      if (!/^(npm:\d|https?:|git|ssh:|file:|link:|portal:|exec:)/.test(from)) throw bad(`bad entry "${e.key}"`);
+    } else {
+      name = /^npm:(@?[^@]+)/.exec(from)?.[1] ?? name;
+      from = e.resolved ?? (/^(file|link):/.test(from) ? from : '');
+    }
+    if (/^(file|link|portal|exec):/.test(from)) { skipped.file++; continue; }
+    if (GIT.test(from)) { skipped.git++; continue; }
+    const id = `${name}@${e.version}`;
+    found.set(id, { name, version: e.version, direct: direct.has(e) || found.get(id)?.direct === true });
+  }
+  return { packages: sorted(found), skipped };
+}
+
+/** The lockfiles `readLockfile` can read, in the order it picks them. */
+export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
+
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. */
 export function readLockfile(dir, { pnpm = false } = {}) {
-  if (pnpm && !existsSync(join(dir, 'package-lock.json')) && existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
+  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
+  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir);
   const packages = readLock(dir, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {

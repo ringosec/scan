@@ -4,8 +4,12 @@
 # This does not stop a hostile package from faking a pass; `open` only ever commits the hashed plan.
 #
 # cwd: the checkout. Env: PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND GITHUB_OUTPUT
-# GITHUB_STEP_SUMMARY RUNNER_TEMP
+# GITHUB_STEP_SUMMARY RUNNER_TEMP RINGOSEC_TRY_SECONDS (optional)
 set -euo pipefail
+
+# Stop before the job limit (60 minutes in fix.yml, setup steps included), so we can still say why.
+SECONDS=0
+limit=${RINGOSEC_TRY_SECONDS:-3180}
 
 work=$(mktemp -d "${RUNNER_TEMP:-${TMPDIR:-/tmp}}/ringosec-try.XXXXXX")
 trap 'rm -rf "$work"' EXIT
@@ -61,7 +65,12 @@ process.exit(t && !t.includes("no test specified") ? 0 : 1);
   finish none '' 'no PR: package.json has no test script' '' ''
 fi
 
-# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci (once more if it fails, a download can drop), tests. Sets $rc.
+out_of_time() { # what-happened base-exit exit
+  finish none '' "no PR: out of time after $((SECONDS / 60)) min, $1. A shorter test-command helps" "$2" "$3"
+}
+
+# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci (once more if it fails, a download can drop), tests. Sets $rc,
+# and $late if the time ran out before it ended.
 attempt() {
   local copy=$work/repo home=$work/home stop pid
   rm -rf "$copy" "$home" "$work/installed"
@@ -83,6 +92,12 @@ attempt() {
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
+  # No watchdog process: the script itself watches the clock, so nothing is left behind.
+  late=
+  while kill -0 "$pid" 2>/dev/null; do
+    if [ "$SECONDS" -ge "$limit" ]; then late=1; kill -KILL -- "-$pid" 2>/dev/null || true; break; fi
+    sleep 1
+  done
   rc=0
   wait "$pid" || rc=$?
   kill -KILL -- "-$pid" 2>/dev/null || true
@@ -93,11 +108,19 @@ attempt() {
 
 attempt base
 base=$rc
+[ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
+longest=$SECONDS
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
 rc= tried=0 broken=0
+total=$(echo $sets | wc -w)
+total=$((total))
 for n in $sets; do
+  [ $((limit - SECONDS)) -gt "$longest" ] || out_of_time "$tried of $total sets of upgrades tried" 0 "$rc"
+  start=$SECONDS
   attempt "$n" "$n"
+  [ -z "$late" ] || out_of_time "$tried of $total sets of upgrades tried" 0 ''
+  [ $((SECONDS - start)) -le "$longest" ] || longest=$((SECONDS - start))
   [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
   tried=$((tried + 1))
   [ -e "$work/installed" ] || broken=$((broken + 1))

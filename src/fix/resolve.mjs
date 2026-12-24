@@ -95,7 +95,7 @@ function readProject(repo, path) {
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
- *            leaveOneOut: [{without, includes, files}], dropped: [{name,target,reason}] }
+ *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
   const project = readProject(repo, path);
@@ -255,6 +255,11 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     for (const out of whole.applied.length > 1 ? whole.applied : []) {
       const { applied, files } = await apply(whole.applied.filter((u) => u !== out));
       leaveOneOut.push({ without: out.name, includes: applied.map((u) => u.name), files });
+    }
+    // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
+    for (const only of whole.applied.length > 2 ? whole.applied : []) {
+      const { applied, files } = await apply([only]);
+      leaveOneOut.push({ includes: applied.map((u) => u.name), files });
     }
     return { upgraded, group: whole.files, leaveOneOut, dropped };
   } finally {

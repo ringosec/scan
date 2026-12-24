@@ -112,6 +112,7 @@ test('direct: keeps the range style and section; group and leave-one-out sets', 
 
   assert.deepEqual(out.leaveOneOut.map((s) => [s.without, s.includes]), [
     ['caret', ['tilde', 'exact']], ['tilde', ['caret', 'exact']], ['exact', ['caret', 'tilde']],
+    [undefined, ['caret']], [undefined, ['tilde']], [undefined, ['exact']],
   ]);
   const withoutTilde = out.leaveOneOut[1].files;
   assert.equal(version(withoutTilde, 'node_modules/tilde'), '1.0.0');

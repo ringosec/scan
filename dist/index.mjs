@@ -371878,6 +371878,10 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const { applied, files: files2 } = await apply(whole.applied.filter((u) => u !== out));
       leaveOneOut.push({ without: out.name, includes: applied.map((u) => u.name), files: files2 });
     }
+    for (const only of whole.applied.length > 2 ? whole.applied : []) {
+      const { applied, files: files2 } = await apply([only]);
+      leaveOneOut.push({ includes: applied.map((u) => u.name), files: files2 });
+    }
     return { upgraded, group: whole.files, leaveOneOut, dropped };
   } finally {
     rmSync(temp, { recursive: true, force: true });
@@ -372027,10 +372031,11 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
-  const out = upgrades.filter((u) => !has(u)).map((u) => ({
-    ...u,
-    reason: u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`
-  }));
+  const why = (u) => {
+    if (!set.without) return "left out: the tests failed with every larger set that was tried.";
+    return u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`;
+  };
+  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   return { upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings };
 }
 

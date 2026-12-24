@@ -87,11 +87,12 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index)
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
-  const out = upgrades.filter((u) => !has(u)).map((u) => ({
-    ...u,
-    reason: u.name === set.without
+  const why = (u) => {
+    if (!set.without) return 'left out: the tests failed with every larger set that was tried.';
+    return u.name === set.without
       ? 'left out: the tests did not pass with every upgrade together.'
-      : `left out: it does not resolve without ${set.without}.`,
-  }));
+      : `left out: it does not resolve without ${set.without}.`;
+  };
+  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   return { upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings };
 }

@@ -2,6 +2,8 @@
 // Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
 // span or a fence, where GitHub makes no links, mentions, issue references or HTML.
 const LIMIT = 60_000; // characters
+// The same text in every PR: a link with the repo or test output in it would leak them.
+const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.';
 const VERDICTS = ['reachable', 'unsure'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -138,6 +140,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     testRun(run),
     check(run),
     notHere,
+    TELL_US,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
   ].filter(Boolean).join('\n\n')}\n`;
 }

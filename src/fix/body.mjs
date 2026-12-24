@@ -91,8 +91,10 @@ function skipped(p) {
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
   const links = p.advisories?.length ? ` ${some(p.advisories, 3, (a) => advisoryLink(a.id), ' ')}` : '';
+  const why = p.reason === 'not-now' ? `not now, until ${code(p.notNow.until, 10)}: ${code(p.notNow.reason)}`
+    : Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${links}${unsure}`;
+    + `${why}${links}${unsure}`;
 }
 
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log }) {

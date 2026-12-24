@@ -64,6 +64,10 @@ jobs:
   removing what it has. For a daily run, add `{ cron: '43 5 * * *' }` to `schedule` and
   `urgent: ${{ github.event.schedule == '43 5 * * *' }}` under `with`. Versions under 7 days old
   still wait, also for malware.
+- To put a package off, add it to `.github/ringosec-not-now.json`:
+  `[{ "package": "lodash", "reason": "we remove it in January", "until": "2027-01-31" }]`. Until that
+  date the PR and the job summary list it with your reason; from that date it is proposed again. At
+  most 180 days, and malware is never put off. A mistake in the file stops the run and names the line.
 - Calls with different `path` values share one queue where only one waits, and share one branch and
   PR. Use one per repo for now.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and

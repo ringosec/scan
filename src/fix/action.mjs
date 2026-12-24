@@ -69,7 +69,9 @@ async function plan(env) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, out.text, 'utf8');
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n`);
-  if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  const { listed, warnings } = out.plan;
+  const later = listed.filter((p) => p.reason === 'not-now');
+  if (warnings.length || later.length) summary(env, notes(later, warnings));
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
 

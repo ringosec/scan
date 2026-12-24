@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
+import { readNotNow } from './not-now.mjs';
 import { resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, isUrgent, select } from './select.mjs';
 
@@ -35,7 +36,7 @@ function lockDir(repo, path) {
  * @param {boolean} [input.urgent] only malware and critical advisories, plus what the open PR already has
  * @param {string} [input.openBody] body of our open PR, for an urgent run
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
- * @param {Date} [input.now] for the release age cutoff
+ * @param {Date} [input.now] for the release age cutoff and the not-now dates
  * @returns {Promise<{plan: object, text: string, sha256: string}
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
@@ -43,6 +44,7 @@ export async function planFix({
   repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
+  const notNow = readNotNow(repo, now);
   const advisories = await lookup(readLockfile(lockDir(repo, path)).packages, osv);
   const stuck = new Map();
   const inPr = urgent ? [...blocked([openBody])].map((pair) => [pair.slice(0, pair.lastIndexOf('@')), pair.slice(pair.lastIndexOf('@') + 1)]) : [];
@@ -50,7 +52,7 @@ export async function planFix({
   // Without this, every urgent run would remake the open PR.
   const idle = (list) => urgent && !list.some((u) => isUrgent(u) && !inPr.some(([name, at]) => name === u.name && compare(at, u.to) >= 0));
   const IDLE = 'nothing urgent: no new upgrade for a malware or critical advisory';
-  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck, urgent, keep });
+  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck, urgent, keep, notNow });
   let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
   if (!advisories.length) return nothing('no known advisories in package-lock.json');

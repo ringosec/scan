@@ -46,9 +46,10 @@ export const isUrgent = (p) => ['MALWARE', 'CRITICAL'].includes(p.severity);
  * @param {Map<string, string>} [input.stuck] `name@target` that did not resolve, to its reason: takes no slot
  * @param {boolean} [input.urgent] take only malware and critical advisories, and the packages in `keep`
  * @param {string[]} [input.keep] names in our open PR: they stay, on top of the cap
+ * @param {Map<string, {reason: string, until: string}>} [input.notNow] packages the repo put off: listed first, never malware
  * @returns {{upgrades: object[], listed: object[], warnings: object[]}}
  */
-export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new Map(), urgent = false, keep = [] }) {
+export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new Map(), urgent = false, keep = [], notNow = new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
@@ -80,12 +81,15 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
 
   const skip = blocked(closed);
-  const out = { upgrades: [], listed: [], warnings: [] };
+  const out = { upgrades: [], listed: [], warnings: [] }, later = [];
   for (const p of packages) {
     const list = (reason) => out.listed.push({ ...p, reason });
     if (!p.to) {
       if (p.advisories.some((a) => !a.fixed && a.severity === 'MALWARE')) out.warnings.push({ ...p, reason: 'malware-no-fix' });
       else list('no-fix');
+    // An urgent run keeps what the open PR has: losing it would block the update. The weekly run drops it.
+    } else if (notNow.has(p.name) && p.severity !== 'MALWARE' && !keep.includes(p.name)) {
+      later.push({ ...p, reason: 'not-now', notNow: notNow.get(p.name) });
     } else if (urgent && !isUrgent(p) && !keep.includes(p.name)) list('not-urgent');
     else if (p.from.some((v) => isMajor(v, p.to))) list('major');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
@@ -95,5 +99,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     else if (out.upgrades.length >= cap + keep.length) list('cap');
     else out.upgrades.push(p);
   }
+  // First, because a long list is cut off at its end.
+  out.listed.unshift(...later);
   return out;
 }

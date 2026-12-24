@@ -94,6 +94,20 @@ test('an upgrade that does not resolve without another is listed as such', async
   assert.match(selectionFor(plan, 1).listed.find((p) => p.name === 'beta').reason, /without alpha/);
 });
 
+test('a package that does not resolve gives its place to the next one', async () => {
+  const names = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h'];
+  const stuck = (bad) => async ({ upgrades }) => {
+    const out = await resolveSets({ upgrades: upgrades.filter((u) => !bad.includes(u.name)) });
+    return { ...out, dropped: upgrades.filter((u) => bad.includes(u.name)).map(({ name, target }) => ({ name, target, reason: 'range' })) };
+  };
+  const run = (bad) => make({ lookup: async () => names.map((n) => advisory(n)), resolveSets: stuck(bad) });
+  const { plan } = await run(['a', 'b']);
+  assert.deepEqual(plan.upgrades.map((u) => u.name), ['c', 'd', 'e', 'f', 'g']);
+  assert.deepEqual(plan.listed.map((u) => [u.name, u.reason]), [['a', 'range'], ['b', 'range'], ['h', 'cap']]);
+  // All five at the top stuck: still a plan.
+  assert.deepEqual((await run(['a', 'b', 'c', 'd', 'e'])).plan.upgrades.map((u) => u.name), ['f', 'g', 'h']);
+});
+
 test('nothing to try: a reason, not a plan', async () => {
   const none = await make({ lookup: async () => [], resolveSets: () => assert.fail('resolve ran') });
   assert.match(none.nothing, /no known advisories/);

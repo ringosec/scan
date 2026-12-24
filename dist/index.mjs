@@ -371749,7 +371749,7 @@ var isMajor = (from, to) => {
   return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
 };
 var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-function select({ advisories, verdicts, closed = [], cap = 5 }) {
+function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = /* @__PURE__ */ new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
@@ -371783,6 +371783,7 @@ function select({ advisories, verdicts, closed = [], cap = 5 }) {
       else list("no-fix");
     } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
     else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
     else if (out.upgrades.length >= cap) list("cap");
     else out.upgrades.push(p);
@@ -371792,6 +371793,7 @@ function select({ advisories, verdicts, closed = [], cap = 5 }) {
 
 // src/fix/plan.mjs
 var LOCK2 = "package-lock.json";
+var ROUNDS = 5;
 function lockDir(repo, path2) {
   const top = realpathSync2(repo);
   let dir2 = resolve2(top, path2);
@@ -371815,11 +371817,13 @@ async function planFix({
   resolveSets = resolveUpgrades
 }) {
   const advisories = await lookup(readLockfile(lockDir(repo, path2)).packages, osv);
-  const { upgrades, listed, warnings } = select({ advisories, verdicts: [], closed, cap });
+  const stuck = /* @__PURE__ */ new Map();
+  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
-  const out = await resolveSets({
+  const resolveAll = () => resolveSets({
     repo,
     path: path2,
     registry,
@@ -371829,6 +371833,15 @@ async function planFix({
     skip: blocked(closed ?? []),
     upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct }))
   });
+  let out = await resolveAll();
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some((p) => p.reason === "cap"); round++) {
+    for (const u of upgrades) {
+      const gone = out.dropped.find((d) => d.name === u.name);
+      if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
+    }
+    ({ upgrades, listed, warnings } = pick());
+    out = await resolveAll();
+  }
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);

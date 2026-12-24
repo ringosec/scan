@@ -371437,7 +371437,7 @@ function manifests(dir2) {
   const read = (path2) => JSON.parse(fs.readFileSync(path2, "utf8"));
   const root2 = read(join(dir2, "package.json"));
   const globs = Array.isArray(root2.workspaces) ? root2.workspaces : root2.workspaces?.packages ?? [];
-  const find = (list) => fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir2, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
+  const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir2, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
   return [root2, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root2 ? p : read(join(dir2, p)));
 }
@@ -371523,6 +371523,8 @@ function readYarn(dir2) {
   return { packages: sorted(found), skipped: skipped2 };
 }
 function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
+  if (file === "pnpm-lock.yaml") return readPnpm(dir2);
+  if (file === "yarn.lock") return readYarn(dir2);
   if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2);
   if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2);
   const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);

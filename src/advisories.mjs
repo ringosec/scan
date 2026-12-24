@@ -110,7 +110,8 @@ function manifests(dir) {
   const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
   const root = read(join(dir, 'package.json'));
   const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
-  const find = (list) => fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, '').replace(/\/+$/, '')}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
+  // Node 18 and 20, which the plugin supports, have no globSync: only a project with workspaces needs it.
+  const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, '').replace(/\/+$/, '')}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
   const not = new Set(find(globs.filter((g) => g.startsWith('!'))));
   return [root, ...new Set(find(globs.filter((g) => !g.startsWith('!'))))].filter((p) => !not.has(p)).map((p) => (p === root ? p : read(join(dir, p))));
 }
@@ -191,8 +192,10 @@ function readYarn(dir) {
 /** The lockfiles `readLockfile` can read, in the order it picks them. */
 export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
 
-/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` is another name for the package-lock.json. */
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. */
 export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } = {}) {
+  if (file === 'pnpm-lock.yaml') return readPnpm(dir);
+  if (file === 'yarn.lock') return readYarn(dir);
   if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
   if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);

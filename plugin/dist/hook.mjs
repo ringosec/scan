@@ -108,7 +108,7 @@ function manifests(dir) {
   const read = (path) => JSON.parse(fs.readFileSync(path, "utf8"));
   const root = read(join(dir, "package.json"));
   const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
-  const find = (list) => fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
+  const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
   return [root, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root ? p : read(join(dir, p)));
 }
@@ -194,6 +194,8 @@ function readYarn(dir) {
   return { packages: sorted(found), skipped };
 }
 function readLockfile(dir, { pnpm = false, file = "package-lock.json" } = {}) {
+  if (file === "pnpm-lock.yaml") return readPnpm(dir);
+  if (file === "yarn.lock") return readYarn(dir);
   if (pnpm && !fs.existsSync(join(dir, "package-lock.json")) && fs.existsSync(join(dir, "pnpm-lock.yaml"))) return readPnpm(dir);
   if (pnpm && !fs.existsSync(join(dir, "package-lock.json")) && fs.existsSync(join(dir, "yarn.lock"))) return readYarn(dir);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
@@ -642,6 +644,11 @@ var malwareLine = (label, hits) => {
   return `${label} is reported as malicious${links && ` (${links})`}. Do not install it.`;
 };
 var unloaded = (hits) => idsOf(hits.filter((h) => h.unchecked && h.severity !== "MALWARE"));
+var LOCK = {
+  npm: ["package-lock.json", " with lockfileVersion 2 or 3"],
+  pnpm: ["pnpm-lock.yaml", " with lockfileVersion 9.0"],
+  yarn: ["yarn.lock", ""]
+};
 async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeout(DEADLINE_MS), now = Date.now() }) {
   const block = [], warn = [];
   const ask = (packages) => within(signal, Promise.resolve().then(() => lookup(packages, { partial: true }))).catch(() => null);
@@ -698,14 +705,14 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   }
   async function checkLock({ tool, dir }) {
     const skip = (text2) => warn.push(["", `not checked: ${text2}`]);
-    if (tool !== "npm") return skip(`the ${tool} lockfile (only npm lockfiles are read)`);
+    if (!(tool in LOCK)) return skip(`the ${tool} lockfile (only npm, pnpm and Yarn lockfiles are read)`);
     if (dir === null) return skip("the lockfile (the folder is not written out in the command)");
-    const file = existsSync3(join3(dir, "npm-shrinkwrap.json")) ? "npm-shrinkwrap.json" : "package-lock.json";
+    const file = tool === "npm" && existsSync3(join3(dir, "npm-shrinkwrap.json")) ? "npm-shrinkwrap.json" : LOCK[tool][0];
     let all;
     try {
       all = readLockfile(dir, { file }).packages;
     } catch {
-      return skip(`the lockfile (no readable ${file} with lockfileVersion 2 or 3)`);
+      return skip(`the lockfile (no readable ${file}${LOCK[tool][1]})`);
     }
     const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
     const invalid = all.length - packages.length;

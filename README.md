@@ -78,6 +78,8 @@ node src/cli.mjs scan /path/to/your/repo          # add --json for machines
 
 Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 
+`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It prints nothing when no package was added. The names of the added packages go to OSV, with their versions, and to registry.npmjs.org.
+
 **What leaves your machine:** your source code never does. The package names and versions in your
 `package-lock.json` or `pnpm-lock.yaml`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.

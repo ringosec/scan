@@ -82,6 +82,10 @@ Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `
 `package-lock.json` or `pnpm-lock.yaml`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
+`--sarif <file>` also writes the code findings and the advisories as one SARIF file, which
+`github/codeql-action/upload-sarif` puts in GitHub's Security tab. The file is not written when a check
+did not run.
+
 The `--json` output starts with `schemaVersion` and is described by [schema/scan-v1.json](schema/scan-v1.json)
 (JSON Schema draft-07). New fields may be added within a version; removing a field or changing its type
 needs a new version, so ignore fields you do not know.

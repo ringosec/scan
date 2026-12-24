@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
-import { resolve } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { lookupAdvisories, readLockfile } from './advisories.mjs';
+import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 
-const USAGE = `usage: ringosec scan [path] [--json]
+const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
 its package-lock.json (lockfileVersion 2 or 3) or pnpm-lock.yaml (lockfileVersion 9.0)
@@ -13,8 +16,9 @@ for advisories in OSV (https://osv.dev).
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 
-  --json      machine-readable output (schema/scan-v1.json)
-  -h, --help  this text
+  --json          machine-readable output (schema/scan-v1.json)
+  --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
+  -h, --help      this text
 
 exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish`;
 
@@ -92,13 +96,23 @@ function nextStep(c, d) {
   return 'keep it that way: run `ringosec scan` again after you change code or dependencies.';
 }
 
+function writeSarif(file, dir, c, d) {
+  // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
+  if (!c.ran || !d.ran) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run`);
+  const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+  const lock = existsSync(join(dir, 'package-lock.json')) ? 'package-lock.json' : 'pnpm-lock.yaml';
+  const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
+  writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, lock, prefix)));
+}
+
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { json: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   const [command, path = '.', ...rest] = positionals;
   if (command !== 'scan' || rest.length) throw new Error('expected: scan [path]');
   const dir = resolve(path);
   const [c, d] = [await code(dir), await dependencies(dir)];
+  if (values.sarif !== undefined) writeSarif(values.sarif, dir, c, d);
   const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;

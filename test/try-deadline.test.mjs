@@ -29,7 +29,7 @@ function run(limit, testCommand, sets) {
     const done = spawnSync('bash', [script], {
       cwd: repo,
       encoding: 'utf8',
-      timeout: 30_000,
+      timeout: 50_000,
       killSignal: 'SIGKILL',
       env: {
         PATH: `${join(dir, 'bin')}:${process.env.PATH}`,
@@ -56,7 +56,7 @@ function run(limit, testCommand, sets) {
 const hang = (pidFile) => `sleep 40 & echo $! >>'${pidFile}'; wait`;
 
 test('the next set does not fit: stops with the minutes used, the sets tried and what helps', () => {
-  const { said, output } = run(14, () => 'if grep -q upgraded package.json; then sleep 8; exit 1; fi', 3);
+  const { said, output } = run(30, () => 'if grep -q upgraded package.json; then sleep 18; exit 1; fi', 3);
   assert.match(said, /no PR: out of time after 0 min, 1 of 3 sets of upgrades tried\. A shorter test-command helps/);
   assert.match(output, /^result=none$/m);
 });

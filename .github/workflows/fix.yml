@@ -17,6 +17,10 @@ on:
         description: Print the PR body and open nothing.
         type: boolean
         default: false
+      urgent:
+        description: Only malware and critical advisories, added to the open PR if there is one. For a daily run.
+        type: boolean
+        default: false
 permissions: {}
 cache-mode: none
 concurrency:
@@ -52,6 +56,7 @@ jobs:
           path: ${{ inputs.path }}
         env:
           RINGOSEC_MODE: plan
+          RINGOSEC_URGENT: ${{ inputs.urgent }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json
           GITHUB_TOKEN: ${{ github.token }}
       - if: steps.plan.outputs.plan-sha256 != ''
@@ -119,6 +124,7 @@ jobs:
       - uses: $/
         env:
           RINGOSEC_MODE: open
+          RINGOSEC_URGENT: ${{ inputs.urgent }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json
           RINGOSEC_PLAN_SHA256: ${{ needs.plan.outputs.plan-sha256 }}
           RINGOSEC_INDEX: ${{ needs.try.outputs.index }}

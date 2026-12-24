@@ -10,6 +10,7 @@ const REASONS = {
   major: 'a major version (or 0.x minor) change.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',
   'other-major': 'another major version of this package is also installed, and this pull request targets that one.',
+  'not-urgent': 'not malware or critical, so it waits for the weekly run.',
   cap: 'over the limit of packages for one pull request.',
   'malware-no-fix': 'a malware advisory, and no fixed version is published.',
 };
@@ -93,8 +94,10 @@ function skipped(p) {
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
+  const why = p.reason === 'not-now' ? `not now, until ${code(p.notNow.until, 10)}: ${code(p.notNow.reason)}`
+    : Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
+    + `${why}${found}${unsure}`;
 }
 
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log }) {

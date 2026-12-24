@@ -224,6 +224,19 @@ test('nothing to fix: no output, and the summary says why', async () => {
   assert.deepEqual(writes(), []);
 });
 
+test('a package put off in .github/ringosec-not-now.json is in the summary even when a PR opens', async () => {
+  closed = [];
+  const dir = checkout('vuln', 'again');
+  const until = new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);
+  mkdirSync(join(dir, '.github'));
+  writeFileSync(join(dir, '.github', 'ringosec-not-now.json'), JSON.stringify([{ package: 'again', reason: 'we remove it', until }]));
+  const file = join(tmp, 'not-now.json');
+  const out = await action(dir, planEnv(file));
+  assert.equal(out.code, 0, out.stdout + out.stderr);
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')).upgrades.map((u) => u.name), ['vuln']);
+  assert.match(out.summary, new RegExp(`- \`again\`.*not now, until \`${until}\`: \`we remove it\``));
+});
+
 test('a failure is one escaped error line', async () => {
   const out = await action(tmp, { ...planEnv(join(tmp, 'x.json')), INPUT_PATH: 'a\n::set-output name=x::y' });
   assert.equal(out.code, 1);

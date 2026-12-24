@@ -4,8 +4,9 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
+import { readNotNow } from './not-now.mjs';
 import { resolveUpgrades } from './resolve.mjs';
-import { blocked, select } from './select.mjs';
+import { blocked, compare, isUrgent, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
 const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
@@ -32,21 +33,30 @@ export function lockDir(repo, path) {
  * @param {string} [input.path] folder with the package.json and lockfile, relative to repo
  * @param {string[]} [input.closed] bodies of earlier closed, unmerged PRs
  * @param {number} [input.cap] most packages in one PR
+ * @param {boolean} [input.urgent] only malware and critical advisories, plus what the open PR already has
+ * @param {string} [input.openBody] body of our open PR, for an urgent run
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
- * @param {Date} [input.now] for the release age cutoff
+ * @param {Date} [input.now] for the release age cutoff and the not-now dates
  * @returns {Promise<{plan: object, text: string, sha256: string}
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, cap, registry, cache, osv, now,
+  repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
+  const notNow = readNotNow(repo, now);
   const advisories = await lookup(readLockfile(lockDir(repo, path)).packages, osv);
   const stuck = new Map();
-  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  const inPr = urgent ? [...blocked([openBody])].map((pair) => [pair.slice(0, pair.lastIndexOf('@')), pair.slice(pair.lastIndexOf('@') + 1)]) : [];
+  const keep = inPr.map(([name]) => name);
+  // Without this, every urgent run would remake the open PR.
+  const idle = (list) => urgent && !list.some((u) => isUrgent(u) && !inPr.some(([name, at]) => name === u.name && compare(at, u.to) >= 0));
+  const IDLE = 'nothing urgent: no new upgrade for a malware or critical advisory';
+  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck, urgent, keep, notNow });
   let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
   if (!advisories.length) return nothing('no known advisories in package-lock.json');
+  if (idle(upgrades)) return nothing(IDLE);
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   const resolveAll = () => resolveSets({
@@ -69,6 +79,7 @@ export async function planFix({
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
+  if (idle(kept)) return nothing(IDLE);
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.
   const changes = (files) => Object.keys(files).length > 0;
   if (!changes(out.group)) return nothing('every upgrade could not be resolved; each is listed with its reason');

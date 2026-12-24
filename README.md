@@ -44,7 +44,7 @@ permissions: { contents: read }
 jobs:
   fix:
     permissions: { contents: write, pull-requests: write }
-    uses: ringosec/scan/.github/workflows/fix.yml@<full commit sha>
+    uses: ringosec/scan/.github/workflows/fix.yml@5b40b5de7db7d4a64437c12a99470bd6e461a5fa
     with:
       dry-run: ${{ inputs.dry-run == true }}
 ```
@@ -84,7 +84,7 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with: { node-version: 24 }
-      - run: npm install -g "github:ringosec/scan#<full commit sha>"
+      - run: npm install -g "github:ringosec/scan#bd01f682c1a7b5d43382ce79035b40479d02bfc4"
       - run: |
           code=0
           ringosec new --base "origin/$GITHUB_BASE_REF" > "$RUNNER_TEMP/new.txt" || code=$?

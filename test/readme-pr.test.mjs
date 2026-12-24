@@ -84,5 +84,12 @@ test('the workflow can only read, has the full history, and pins every action to
   assert.match(workflow, /fetch-depth: 0/);
   assert.match(workflow, /persist-credentials: false/);
   for (const [, ref] of workflow.matchAll(/uses: \S+@(\S+)/g)) assert.match(ref, /^[0-9a-f]{40}$/);
-  assert.match(workflow, /github:ringosec\/scan#<full commit sha>/);
+  assert.match(workflow, /github:ringosec\/scan#[0-9a-f]{40}\"/);
+});
+
+test('the weekly fix example pins the same commit as ringosec init', () => {
+  const init = readFileSync(new URL('../src/init.mjs', import.meta.url), 'utf8').match(/RINGO = '([0-9a-f]{40})'/)[1];
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  assert.ok(readme.includes(`ringosec/scan/.github/workflows/fix.yml@${init}`));
+  assert.ok(!readme.includes('<full commit sha>'));
 });

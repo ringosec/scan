@@ -1,0 +1,5 @@
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { z } from 'zod';
+const server = new McpServer({ name: 'demo', version: '1.0.0' });
+const text = (value) => ({ content: [{ type: 'text', text: value }] });
+server.registerTool('a', { inputSchema: { id: z.string(), force: z.boolean() } }, async (args) => text(args.id + args.force));

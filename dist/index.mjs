@@ -371902,7 +371902,7 @@ function readProject(repo, path2) {
   const npmrc = existsSync3(join3(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc, folders, outsideRegistry };
 }
-async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set() }) {
+async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), wholeOnly = false }) {
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
@@ -372055,6 +372055,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       // Older copies on the same major that this upgrade did not reach.
       remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare2(v, u.target) < 0))]
     }));
+    if (wholeOnly) return { upgraded, group: whole.files, leaveOneOut: [], dropped };
     const leaveOneOut = [];
     for (const out of whole.applied.length > 1 ? whole.applied : []) {
       const { applied, files: files2 } = await apply(whole.applied.filter((u) => u !== out));

@@ -123,10 +123,11 @@ function readProject(repo, path) {
  * @param upgrades [{ name, target, direct }] in the order to try them; a target with its own advisory
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
+ * @param wholeOnly skip the leaveOneOut sets, which only a test run needs
  * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false }) {
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -288,6 +289,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare(v, u.target) < 0))],
     }));
 
+    if (wholeOnly) return { upgraded, group: whole.files, leaveOneOut: [], dropped };
     const leaveOneOut = [];
     for (const out of whole.applied.length > 1 ? whole.applied : []) {
       const { applied, files } = await apply(whole.applied.filter((u) => u !== out));

@@ -5,7 +5,7 @@ const LIMIT = 60_000; // characters
 const VERDICTS = ['reachable', 'unsure'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
-const REASONS = {
+export const REASONS = {
   'no-fix': 'no fixed version is published.',
   major: 'a major version (or 0.x minor) change.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',

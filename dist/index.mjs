@@ -371125,11 +371125,11 @@ function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExi
     "click **Approve workflows to run**."
   ].join("\n");
 }
-function check({ command = "npm ci && npm test", baseSha }) {
+function check({ command = "npm ci && npm test", lockfile = "package-lock.json", baseSha }) {
   const commands = [
     "git fetch origin ringosec/fix && git checkout FETCH_HEAD",
     String(command).split("\n").map(clean).join("\n"),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
+    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json ${lockfile}`
   ].filter(Boolean).join("\n");
   return `## Check it yourself
 ${fence(commands, "sh")}
@@ -371255,7 +371255,7 @@ var HEADLINE = "fix(deps): ringosec weekly upgrade";
 var BOT = { login: "github-actions[bot]", id: 41898282 };
 var ZERO = "0".repeat(40);
 var MIN_DAYS = 6;
-var FILES = ["package.json", "package-lock.json"];
+var FILES = ["package.json", "package-lock.json", "pnpm-lock.yaml"];
 var SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" (repository Settings > Actions > General > Workflow permissions).';
 var Refused = class extends Error {
 };
@@ -371892,7 +371892,7 @@ exit 1
     // problems() compares with what was already broken
     ...registry ? [`--registry=${registry}`] : []
   ];
-  const pnpm = (args) => run("pnpm", [...args, ...common], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 });
+  const pnpm = (args, flags = common) => run("pnpm", [...args, ...flags], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 });
   const install = (...args) => pnpm(["install", "--lockfile-only", "--no-frozen-lockfile", ...args]);
   const got = await run("pnpm", ["--version", "--config.pm-on-fail=ignore", "--config.manage-package-manager-versions=false"], { cwd: work, env, timeout: 6e4 }).then((r2) => r2.stdout.trim(), () => "");
   if (got !== project.version) throw new Error(`pnpm ${project.version} is not installed here; it is the version package.json names`);
@@ -371924,7 +371924,7 @@ exit 1
   }
   async function problems() {
     if (compare2(project.version, "11.0.0") >= 0) {
-      const { stdout: stdout2 } = await pnpm(["peers", "check", "--json"]).catch((e) => {
+      const { stdout: stdout2 } = await pnpm(["peers", "check", "--json"], common.filter((flag) => flag.startsWith("--config."))).catch((e) => {
         if (!/^\s*\{/.test(e.stdout)) throw e;
         return e;
       });
@@ -372233,7 +372233,7 @@ function lockDir(repo, path2, pnpm = false) {
   if (!inside(dir2) || existsSync5(lock) && !inside(realpathSync4(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync5(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
   const other = !existsSync5(lock) && [PNPM_LOCK, "yarn.lock"].find((f) => existsSync5(join5(dir2, f)));
-  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync4(join5(dir2, other))))) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other}`);
+  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync4(join5(dir2, other))))) throw new Error(`the weekly fix is ${pnpm ? "npm and pnpm" : "npm"} only for now, and "${path2}" has a ${other}`);
   return dir2;
 }
 async function planFix({
@@ -372356,6 +372356,7 @@ async function plan(env) {
     path: env.INPUT_PATH?.trim() || ".",
     closed: await prBodies(env, "closed"),
     urgent,
+    pnpm: true,
     openBody: urgent ? (await prBodies(env, "open"))[0] : void 0
   });
   if (out.nothing) return nothing(out.nothing, notes(out.listed, out.warnings));
@@ -372381,8 +372382,10 @@ async function open2(env) {
   }
   const repo = need(env, "GITHUB_REPOSITORY");
   const baseSha = need(env, "GITHUB_SHA");
+  const pnpm = Object.keys(chosen.group).some((path2) => path2.endsWith("pnpm-lock.yaml"));
   const { title, body } = prBody(selectionFor(chosen, index), {
-    command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
+    command: `${pnpm ? "pnpm install --frozen-lockfile" : "npm ci"} && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
+    lockfile: pnpm ? "pnpm-lock.yaml" : void 0,
     node: env.RINGOSEC_NODE,
     repo,
     baseSha,

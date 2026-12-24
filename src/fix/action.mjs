@@ -62,6 +62,7 @@ async function plan(env) {
     path: env.INPUT_PATH?.trim() || '.',
     closed: await prBodies(env, 'closed'),
     urgent,
+    pnpm: true,
     openBody: urgent ? (await prBodies(env, 'open'))[0] : undefined,
   });
   if (out.nothing) return nothing(out.nothing, notes(out.listed, out.warnings));
@@ -91,8 +92,10 @@ async function open(env) {
 
   const repo = need(env, 'GITHUB_REPOSITORY');
   const baseSha = need(env, 'GITHUB_SHA');
+  const pnpm = Object.keys(chosen.group).some((path) => path.endsWith('pnpm-lock.yaml'));
   const { title, body } = prBody(selectionFor(chosen, index), {
-    command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
+    command: `${pnpm ? 'pnpm install --frozen-lockfile' : 'npm ci'} && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
+    lockfile: pnpm ? 'pnpm-lock.yaml' : undefined,
     node: env.RINGOSEC_NODE,
     repo,
     baseSha,

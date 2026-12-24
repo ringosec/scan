@@ -24,7 +24,7 @@ export function lockDir(repo, path, pnpm = false) {
   if (!inside(dir) || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
   const other = !existsSync(lock) && [PNPM_LOCK, 'yarn.lock'].find((f) => existsSync(join(dir, f)));
-  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync(join(dir, other))))) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
+  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync(join(dir, other))))) throw new Error(`the weekly fix is ${pnpm ? 'npm and pnpm' : 'npm'} only for now, and "${path}" has a ${other}`);
   return dir;
 }
 
@@ -37,7 +37,7 @@ export function lockDir(repo, path, pnpm = false) {
  * @param {boolean} [input.urgent] only malware and critical advisories, plus what the open PR already has
  * @param {string} [input.openBody] body of our open PR, for an urgent run
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
- * @param {boolean} [input.pnpm] also plan pnpm projects. Off in the workflow: open.mjs and the test job are npm only
+ * @param {boolean} [input.pnpm] also plan pnpm projects. On in the workflow, off in `ringosec fix`, which is npm only
  * @param {Date} [input.now] for the release age cutoff and the not-now dates
  * @returns {Promise<{plan: object, text: string, sha256: string}
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes

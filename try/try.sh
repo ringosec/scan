@@ -29,13 +29,17 @@ const { group, leaveOneOut } = JSON.parse(text);
   const entries = Object.entries(files);
   for (const [name, content] of entries) {
     const parts = name.split("/");
-    if (!["package.json", "package-lock.json"].includes(parts.at(-1)) || parts.some((p) => ["", ".", "..", ".git", "node_modules"].includes(p))) die("unsafe path in the plan");
+    if (!["package.json", "package-lock.json", "pnpm-lock.yaml"].includes(parts.at(-1)) || parts.some((p) => ["", ".", "..", ".git", "node_modules"].includes(p))) die("unsafe path in the plan");
     fs.mkdirSync(path.join(out, `${n}`, path.dirname(name)), { recursive: true });
     fs.writeFileSync(path.join(out, `${n}`, name), content);
   }
   if (entries.length) console.log(n);
 });
 ' "$PLAN_FILE" "$PLAN_SHA256" "$TARGET_PATH" "$work/sets")
+
+# The planner writes one kind of lockfile. pnpm runs only the install scripts that the repo's own settings allow.
+install='npm ci' installer='npm ci'
+if [ -n "$(find "$work/sets" -name pnpm-lock.yaml 2>/dev/null)" ]; then install='pnpm install --frozen-lockfile' installer='pnpm install'; fi
 
 version=$(node --version)
 echo "ringosec: Node $version"
@@ -69,7 +73,7 @@ out_of_time() { # what-happened base-exit exit
   finish none '' "no PR: out of time after $((SECONDS / 60)) min, $1. A shorter test-command helps" "$2" "$3"
 }
 
-# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci (once more if it fails, a download can drop), tests. Sets $rc,
+# attempt <name> [set]: fresh copy and HOME, the set's files on top, install (once more if it fails, a download can drop), tests. Sets $rc,
 # and $late if the time ran out before it ended.
 attempt() {
   local copy=$work/repo home=$work/home stop pid
@@ -88,7 +92,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
-    { npm ci || npm ci; } && : >"$work/installed" && bash -c "$command"
+    { $install || $install; } && : >"$work/installed" && bash -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
@@ -110,7 +114,7 @@ attempt base
 base=$rc
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
 longest=$SECONDS
-[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
+[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: $installer fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
 rc= tried=0 broken=0
 total=$(echo $sets | wc -w)
@@ -126,6 +130,6 @@ for n in $sets; do
   [ -e "$work/installed" ] || broken=$((broken + 1))
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
-if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi
-[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)" 0 "$rc"
+if [ "$broken" = "$tried" ]; then finish none '' "no PR: $installer fails with every candidate set of upgrades" 0 "$rc"; fi
+[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed ($installer failed on $broken of $tried)" 0 "$rc"
 finish none '' 'no PR: the tests fail with every candidate set of upgrades' 0 "$rc"

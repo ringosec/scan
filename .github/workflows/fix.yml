@@ -10,7 +10,7 @@ on:
         type: string
         default: .
       test-command:
-        description: Runs after `npm ci`, on the base commit and on the upgrade.
+        description: Runs after `npm ci` (or `pnpm install`), on the base commit and on the upgrade.
         type: string
         default: npm test
       dry-run:
@@ -50,6 +50,17 @@ jobs:
           node-version: ${{ steps.nvmrc.outputs.file == '' && 'lts/*' || '' }}
           node-version-file: ${{ steps.nvmrc.outputs.file }}
           package-manager-cache: false
+      - name: pnpm
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.path }}
+        run: |
+          if [ ! -f "$TARGET_PATH/pnpm-lock.yaml" ] || [ -f "$TARGET_PATH/package-lock.json" ]; then exit 0; fi
+          version="$(node -p '/^pnpm@(\d+\.\d+\.\d+)(\+[\w.]+)?$/.exec(JSON.parse(fs.readFileSync(process.argv[1])).packageManager)?.[1] ?? ""' "$TARGET_PATH/package.json")"
+          if [ -z "$version" ]; then exit 0; fi # the planner says why
+          cd "$RUNNER_TEMP" # not in the checkout: its .npmrc must not choose where pnpm comes from
+          # pnpm 12 is a placeholder until its own install script links the binary.
+          npm install --global --allow-scripts=pnpm --no-audit --no-fund --registry=https://registry.npmjs.org "pnpm@$version"
       - id: plan
         uses: $/
         with:
@@ -100,6 +111,17 @@ jobs:
           node-version: ${{ steps.nvmrc.outputs.file == '' && 'lts/*' || '' }}
           node-version-file: ${{ steps.nvmrc.outputs.file }}
           package-manager-cache: false
+      - name: pnpm
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.path }}
+        run: |
+          if [ ! -f "$TARGET_PATH/pnpm-lock.yaml" ] || [ -f "$TARGET_PATH/package-lock.json" ]; then exit 0; fi
+          version="$(node -p '/^pnpm@(\d+\.\d+\.\d+)(\+[\w.]+)?$/.exec(JSON.parse(fs.readFileSync(process.argv[1])).packageManager)?.[1] ?? ""' "$TARGET_PATH/package.json")"
+          if [ -z "$version" ]; then exit 0; fi # the planner says why
+          cd "$RUNNER_TEMP" # not in the checkout: its .npmrc must not choose where pnpm comes from
+          # pnpm 12 is a placeholder until its own install script links the binary.
+          npm install --global --allow-scripts=pnpm --no-audit --no-fund --registry=https://registry.npmjs.org "pnpm@$version"
       - id: try
         uses: $/try
         with:

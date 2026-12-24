@@ -72,7 +72,7 @@ export async function pnpmTools({ project, work, temp, cutoff, registry }) {
     '--config.strict-peer-dependencies=false', // problems() compares with what was already broken
     ...(registry ? [`--registry=${registry}`] : []),
   ];
-  const pnpm = (args) => run('pnpm', [...args, ...common], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
+  const pnpm = (args, flags = common) => run('pnpm', [...args, ...flags], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
   const install = (...args) => pnpm(['install', '--lockfile-only', '--no-frozen-lockfile', ...args]);
 
   const got = await run('pnpm', ['--version', '--config.pm-on-fail=ignore', '--config.manage-package-manager-versions=false'], { cwd: work, env, timeout: 60_000 })
@@ -108,7 +108,8 @@ export async function pnpmTools({ project, work, temp, cutoff, registry }) {
   // Broken peer ranges, without the versions an upgrade moves. pnpm only warns about them.
   async function problems() {
     if (compare(project.version, '11.0.0') >= 0) {
-      const { stdout } = await pnpm(['peers', 'check', '--json']).catch((e) => {
+      // It only reads the lockfile, and pnpm 11 refuses the install flags here.
+      const { stdout } = await pnpm(['peers', 'check', '--json'], common.filter((flag) => flag.startsWith('--config.'))).catch((e) => {
         if (!/^\s*\{/.test(e.stdout)) throw e;
         return e;
       });

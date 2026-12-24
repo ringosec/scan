@@ -4,8 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
-// ponytail: RINGO is the tip of feat/next-release until a tag holds it. Re-pin to that tag before this ships.
-const RINGO = '8de09077571779bfba46dbd0ea8125c75cc27ea9';
+// RINGO is the commit the v1 tag points at.
+const RINGO = '5b40b5de7db7d4a64437c12a99470bd6e461a5fa';
 const SCAN = {
   file: '.github/workflows/ringosec.yml',
   text: `# Written by \`ringosec init\`. Scans the JS and TS code on each pull request (not the lockfile).

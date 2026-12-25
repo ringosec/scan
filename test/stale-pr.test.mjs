@@ -14,7 +14,7 @@ const pull = (over = {}) => ({
 });
 
 // `open`: the open pulls GitHub answers with, or a status code. `files`: what the PR changes.
-async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], files = ['package-lock.json'] } = {}) {
+async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], pnpm = false, files = [pnpm ? 'pnpm-lock.yaml' : 'package-lock.json'] } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ringosec-stale-'));
   const before = process.exitCode;
   const methods = new Set();
@@ -22,7 +22,8 @@ async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], files = ['
   try {
     const [top, nested] = alpha;
     writeFileSync(join(dir, 'package.json'), '{"name":"app"}');
-    writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: {
+    if (pnpm) writeFileSync(join(dir, 'pnpm-lock.yaml'), `lockfileVersion: '9.0'\n\npackages:\n\n${alpha.map((v) => `  alpha@${v}:\n    resolution: {integrity: sha512-x}\n`).join('\n')}`);
+    else writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: {
       '': { name: 'app' },
       'node_modules/alpha': { version: top },
       'node_modules/b/node_modules/alpha': { version: nested },
@@ -61,12 +62,19 @@ test('all its upgrades are in: one line in the summary, one notice, and only rea
   assert.deepEqual(r.methods, ['GET']);
 });
 
+test('a pnpm project: the same line', async (t) => {
+  const r = await plan(t, { pnpm: true });
+  assert.equal(r.failed, false, r.log);
+  assert.equal(r.summary.split(LINE).length, 2, r.summary);
+});
+
 for (const [name, setup] of Object.entries({
   'one upgrade is still missing': { alpha: ['1.0.0', '2.1.0'] },
   'a copy on the other major is still old': { alpha: ['1.0.1', '2.0.2'] },
   'a PR from a fork with the same branch name': { open: [pull({ head: { repo: { full_name: 'fork/app' } } })] },
   'a PR someone else opened': { open: [pull({ user: { login: 'dev', id: 1 } })] },
   'a PR into another branch': { open: [pull({ base: { ref: 'next' } })] },
+  'a pnpm project with one upgrade still missing': { pnpm: true, alpha: ['1.0.0', '2.1.0'] },
   'a PR for another lockfile': { files: ['web/package-lock.json'] },
   'a marker that cannot be read': { open: [pull({ body: '<!-- ringosec alpha -->' })] },
   'no marker': { open: [pull({ body: null })] },

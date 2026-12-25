@@ -1,7 +1,7 @@
 // The two Action modes of the weekly fix workflow (.github/workflows/fix.yml). `plan` writes plan.json
 // with a read token; `open` turns the tested file set into the PR with the write token.
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { prBody } from './body.mjs';
@@ -59,13 +59,14 @@ async function donePr(env, repo, path) {
   const targets = [...blocked([pr?.body ?? ''])].map((t) => [t.slice(0, t.lastIndexOf('@')), t.slice(t.lastIndexOf('@') + 1)]);
   if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return undefined;
 
-  const dir = lockDir(repo, path);
-  const { packages } = readLockfile(dir);
+  const dir = lockDir(repo, path, true);
+  const { packages } = readLockfile(dir, { pnpm: true });
   // A copy on another major is not what this upgrade was for.
   const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
   if (missing) return undefined;
   // A PR made for another folder says nothing about this lockfile.
-  const lock = relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
+  const name = existsSync(join(dir, 'package-lock.json')) ? 'package-lock.json' : 'pnpm-lock.yaml';
+  const lock = relative(realpathSync(repo), join(dir, name)).split(sep).join('/');
   const files = await get(env, `/pulls/${pr.number}/files?per_page=100`);
   return files.some((f) => f.filename === lock) ? { number: pr.number, base } : undefined;
 }
@@ -81,7 +82,7 @@ async function plan(env) {
   const path = env.INPUT_PATH?.trim() || '.';
   const urgent = env.RINGOSEC_URGENT === 'true';
   const out = await planFix({
-    repo, path, urgent, closed: await prBodies(env, 'closed'), openBody: urgent ? (await prBodies(env, 'open'))[0] : undefined,
+    repo, path, urgent, pnpm: true, closed: await prBodies(env, 'closed'), openBody: urgent ? (await prBodies(env, 'open'))[0] : undefined,
   });
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
@@ -124,8 +125,10 @@ async function open(env) {
 
   const repo = need(env, 'GITHUB_REPOSITORY');
   const baseSha = need(env, 'GITHUB_SHA');
+  const pnpm = Object.keys(chosen.group).some((path) => path.endsWith('pnpm-lock.yaml'));
   const { title, body } = prBody(selectionFor(chosen, index), {
-    command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
+    command: `${pnpm ? 'pnpm install --frozen-lockfile' : 'npm ci'} && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
+    lockfile: pnpm ? 'pnpm-lock.yaml' : undefined,
     node: env.RINGOSEC_NODE,
     repo,
     baseSha,

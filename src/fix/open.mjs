@@ -10,7 +10,7 @@ const HEADLINE = 'fix(deps): ringosec weekly upgrade';
 const BOT = { login: 'github-actions[bot]', id: 41898282 };
 const ZERO = '0'.repeat(40);
 const MIN_DAYS = 6;
-const FILES = ['package.json', 'package-lock.json'];
+const FILES = ['package.json', 'package-lock.json', 'pnpm-lock.yaml'];
 export const SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" '
   + '(repository Settings > Actions > General > Workflow permissions).';
 

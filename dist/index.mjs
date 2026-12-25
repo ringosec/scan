@@ -101426,7 +101426,7 @@ var require_relative_module_resolver = __commonJS({
 var require_eslint = __commonJS({
   "node_modules/eslint/lib/eslint/eslint.js"(exports, module) {
     "use strict";
-    var { existsSync: existsSync6 } = __require("node:fs");
+    var { existsSync: existsSync7 } = __require("node:fs");
     var fs2 = __require("node:fs/promises");
     var os = __require("node:os");
     var path2 = __require("node:path");
@@ -101887,7 +101887,7 @@ var require_eslint = __commonJS({
           suppressionsService,
           suppressionsSnapshot: options[suppressionsSnapshot]
         });
-        if (existsSync6(path2.resolve(processedOptions.cwd, ".eslintignore"))) {
+        if (existsSync7(path2.resolve(processedOptions.cwd, ".eslintignore"))) {
           warningService.emitESLintIgnoreWarning();
         }
       }
@@ -102061,11 +102061,11 @@ var require_eslint = __commonJS({
         if (!lintResultCache && cacheFilePath) {
           debug2("Deleting cache file at %s", cacheFilePath);
           try {
-            if (existsSync6(cacheFilePath)) {
+            if (existsSync7(cacheFilePath)) {
               await fs2.unlink(cacheFilePath);
             }
           } catch (error) {
-            if (existsSync6(cacheFilePath)) {
+            if (existsSync7(cacheFilePath)) {
               throw error;
             }
           }
@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync: existsSync6, readFileSync: readFileSync7 } = __require("node:fs");
+    var { existsSync: existsSync7, readFileSync: readFileSync7 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102764,7 +102764,7 @@ var require_rule_tester = __commonJS({
           testLocations = {
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
-          if (existsSync6(sourceFile)) {
+          if (existsSync7(sourceFile)) {
             let content = readFileSync7(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
@@ -371042,7 +371042,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
 
 // src/fix/action.mjs
 import { createHash as createHash3, randomBytes } from "node:crypto";
-import { appendFileSync, mkdirSync as mkdirSync3, readFileSync as readFileSync6, realpathSync as realpathSync5, writeFileSync as writeFileSync3 } from "node:fs";
+import { appendFileSync, existsSync as existsSync6, mkdirSync as mkdirSync3, readFileSync as readFileSync6, realpathSync as realpathSync5, writeFileSync as writeFileSync3 } from "node:fs";
 import { dirname as dirname2, join as join6, relative as relative3, sep as sep5 } from "node:path";
 
 // src/advisories.mjs
@@ -371467,11 +371467,11 @@ function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExi
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
   ].join("\n");
 }
-function check({ command = "npm ci && npm test", baseSha }) {
+function check({ command = "npm ci && npm test", lockfile = "package-lock.json", baseSha }) {
   const commands = [
     "git fetch origin ringosec/fix && git checkout FETCH_HEAD",
     String(command).split("\n").map(clean).join("\n"),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
+    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json ${lockfile}`
   ].filter(Boolean).join("\n");
   return `## Check it yourself
 ${fence(commands, "sh")}
@@ -371598,7 +371598,7 @@ var HEADLINE = "fix(deps): ringosec weekly upgrade";
 var BOT = { login: "github-actions[bot]", id: 41898282 };
 var ZERO = "0".repeat(40);
 var MIN_DAYS = 6;
-var FILES = ["package.json", "package-lock.json"];
+var FILES = ["package.json", "package-lock.json", "pnpm-lock.yaml"];
 var SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" (repository Settings > Actions > General > Workflow permissions).';
 var Refused = class extends Error {
 };
@@ -371911,7 +371911,7 @@ exit 1
     // problems() compares with what was already broken
     ...registry ? [`--registry=${registry}`] : []
   ];
-  const pnpm = (args) => run("pnpm", [...args, ...common], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 });
+  const pnpm = (args, flags = common) => run("pnpm", [...args, ...flags], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 });
   const install = (...args) => pnpm(["install", "--lockfile-only", "--no-frozen-lockfile", ...args]);
   const got = await run("pnpm", ["--version", "--config.pm-on-fail=ignore", "--config.manage-package-manager-versions=false"], { cwd: work, env, timeout: 6e4 }).then((r2) => r2.stdout.trim(), () => "");
   if (got !== project.version) throw new Error(`pnpm ${project.version} is not installed here; it is the version package.json names`);
@@ -371943,7 +371943,7 @@ exit 1
   }
   async function problems() {
     if (compare2(project.version, "11.0.0") >= 0) {
-      const { stdout: stdout2 } = await pnpm(["peers", "check", "--json"]).catch((e) => {
+      const { stdout: stdout2 } = await pnpm(["peers", "check", "--json"], common.filter((flag) => flag.startsWith("--config."))).catch((e) => {
         if (!/^\s*\{/.test(e.stdout)) throw e;
         return e;
       });
@@ -372252,7 +372252,7 @@ function lockDir(repo, path2, pnpm = false) {
   if (!inside(dir2) || existsSync5(lock) && !inside(realpathSync4(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync5(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
   const other = !existsSync5(lock) && [PNPM_LOCK, "yarn.lock"].find((f) => existsSync5(join5(dir2, f)));
-  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync4(join5(dir2, other))))) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other}`);
+  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync4(join5(dir2, other))))) throw new Error(`the weekly fix is ${pnpm ? "npm and pnpm" : "npm"} only for now, and "${path2}" has a ${other}`);
   return dir2;
 }
 async function planFix({
@@ -372394,12 +372394,13 @@ async function donePr(env, repo, path2) {
   const base = need(env, "GITHUB_REF_NAME");
   const [pr] = (await openPulls((url) => get(env, url), need(env, "GITHUB_REPOSITORY"))).filter((p) => isBot(p.user) && p.base?.ref === base);
   const targets = [...blocked([pr?.body ?? ""])].map((t) => [t.slice(0, t.lastIndexOf("@")), t.slice(t.lastIndexOf("@") + 1)]);
-  if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return void 0;
-  const dir2 = lockDir(repo, path2);
-  const { packages } = readLockfile(dir2);
-  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  if (!targets.length || targets.some(([name2, to]) => !name2 || !/^\d+\.\d+\.\d+/.test(to))) return void 0;
+  const dir2 = lockDir(repo, path2, true);
+  const { packages } = readLockfile(dir2, { pnpm: true });
+  const missing = targets.some(([name2, to]) => packages.some((p) => p.name === name2 && !isMajor(p.version, to) && compare(p.version, to) < 0));
   if (missing) return void 0;
-  const lock = relative3(realpathSync5(repo), join6(dir2, "package-lock.json")).split(sep5).join("/");
+  const name = existsSync6(join6(dir2, "package-lock.json")) ? "package-lock.json" : "pnpm-lock.yaml";
+  const lock = relative3(realpathSync5(repo), join6(dir2, name)).split(sep5).join("/");
   const files2 = await get(env, `/pulls/${pr.number}/files?per_page=100`);
   return files2.some((f) => f.filename === lock) ? { number: pr.number, base } : void 0;
 }
@@ -372416,6 +372417,7 @@ async function plan(env) {
     repo,
     path: path2,
     urgent,
+    pnpm: true,
     closed: await prBodies(env, "closed"),
     openBody: urgent ? (await prBodies(env, "open"))[0] : void 0
   });
@@ -372458,8 +372460,10 @@ async function open2(env) {
   }
   const repo = need(env, "GITHUB_REPOSITORY");
   const baseSha = need(env, "GITHUB_SHA");
+  const pnpm = Object.keys(chosen.group).some((path2) => path2.endsWith("pnpm-lock.yaml"));
   const { title, body } = prBody(selectionFor(chosen, index), {
-    command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
+    command: `${pnpm ? "pnpm install --frozen-lockfile" : "npm ci"} && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
+    lockfile: pnpm ? "pnpm-lock.yaml" : void 0,
     node: env.RINGOSEC_NODE,
     repo,
     baseSha,

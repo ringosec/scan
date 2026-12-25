@@ -68,11 +68,16 @@ jobs:
   Workflow permissions). Without it the PR cannot be opened.
 - CI on the PR waits until someone clicks **Approve workflows to run**.
 - github.com only: GitHub Enterprise Server is not supported.
-- The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
+- The test job gets no secrets, so private packages are not reachable: if the install needs a token, no
   PR is opened.
-- npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
+- npm with a `package-lock.json` v2 or v3, or pnpm 10.16 or later with the exact version in
+  `packageManager` and no `pnpm-workspace.yaml` or `.pnpmfile.cjs`. Yarn is not supported.
+- Install scripts run in the test job as your own settings allow: `npm ci` runs them, and pnpm runs
+  only those you approved.
+- At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
-- Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
+- Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci` or
+  `pnpm install --frozen-lockfile`).
 - `urgent: true` takes only malware and critical advisories, and adds them to the open PR without
   removing what it has. For a daily run, add `{ cron: '43 5 * * *' }` to `schedule` and
   `urgent: ${{ github.event.schedule == '43 5 * * *' }}` under `with`. Versions under 7 days old

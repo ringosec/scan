@@ -21,6 +21,12 @@ jobs:
       - run: npm test
       - name: the scan has not got worse on bench/
         run: node scripts/bench.mjs
+      - name: the weekly fix on older pnpm majors
+        run: |
+          for v in 10.34.10 11.29.1; do
+            npm install --global --allow-scripts=pnpm --no-audit --no-fund --prefix "$RUNNER_TEMP/pnpm-$v" "pnpm@$v"
+            PATH="$RUNNER_TEMP/pnpm-$v/bin:$PATH" node --test test/resolve-pnpm.test.mjs test/pnpm-workflow.test.mjs
+          done
       - name: run the Action itself on example/
         id: scan
         uses: ./

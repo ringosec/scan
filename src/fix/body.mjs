@@ -122,11 +122,11 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   ].join('\n');
 }
 
-function check({ command = 'npm ci && npm test', baseSha }) {
+function check({ command = 'npm ci && npm test', lockfile = 'package-lock.json', baseSha }) {
   const commands = [
     'git fetch origin ringosec/fix && git checkout FETCH_HEAD',
     String(command).split('\n').map(clean).join('\n'),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
+    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json ${lockfile}`,
   ].filter(Boolean).join('\n');
   return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each file:line link above; open each advisory link for the fixed version.`;
 }
@@ -161,6 +161,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {{upgrades: object[], listed: object[], warnings: object[]}} selection as returned by select()
  * @param {object} [run] the test run; every field is optional
  * @param {string} [run.command] default "npm ci && npm test"
+ * @param {string} [run.lockfile] default "package-lock.json"
  * @param {string} [run.node] exact Node version
  * @param {string} [run.repo] "owner/name"
  * @param {string} [run.projectUrl] a GitLab project's URL (CI_PROJECT_URL): links go there instead of GitHub

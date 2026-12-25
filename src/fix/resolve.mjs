@@ -54,6 +54,29 @@ function compare(a, b) {
 // Same line as ^target: the same major, or the same minor for 0.x.
 const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
 
+const nameAt = (key, e) => e.name ?? key.split('node_modules/').at(-1);
+
+// The package whose own tarball holds the copy at `key`: npm cannot change that copy. A copy the project itself
+// bundles has no such package, and npm can change it.
+function holder(key, packages) {
+  if (!packages[key].inBundle) return undefined;
+  for (let at = key, i; (i = at.lastIndexOf('/node_modules/')) > 0;) {
+    at = at.slice(0, i);
+    if (at.includes('node_modules/') && packages[at] && !packages[at].inBundle) return nameAt(at, packages[at]);
+  }
+  return undefined;
+}
+
+// Installed copies of `name` on the same major as `target`.
+const sameLine = (packages, name, target) => Object.entries(packages)
+  .filter(([key, e]) => key.includes('node_modules/') && e.version && nameAt(key, e) === name && line(e.version) === line(target))
+  .map(([key, e]) => ({ version: e.version, inside: holder(key, packages) }));
+
+/** Copies on the same major that are still below `target`, as text: "1.0.0", or "1.0.0 inside big" for a bundled one. */
+export const olderCopies = (packages, name, target) => [...new Set(sameLine(packages, name, target)
+  .filter((c) => compare(c.version, target) < 0).sort((a, b) => compare(a.version, b.version))
+  .map((c) => (c.inside ? `${c.version} inside ${c.inside}` : c.version)))];
+
 // The overrides entries for `name`, nested and "." forms included: the keys that lead to each.
 const overridesOf = (overrides, name, path = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
   const own = key === '.' ? path.at(-1) : key;
@@ -217,13 +240,19 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     }
 
     async function updateTransitive({ name, target }) {
+      // Read from the project's own lockfile, so an upgrade before this one does not change the answer.
+      const old = sameLine(json(project.files[LOCK], LOCK).packages, name, target).filter((c) => compare(c.version, target) < 0);
+      if (old.length && old.every((c) => c.inside)) {
+        const names = [...new Set(old.map((c) => c.inside))].join(', ');
+        return `it is bundled inside ${names}, so ${names} has to be upgraded`;
+      }
       const kept = manifests.map((f) => [f, readFileSync(join(work, f), 'utf8')]);
       const lock = readFileSync(join(work, LOCK), 'utf8');
       const reached = async () => {
         await npm(['update', name, ...resolving]);
         put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
-        const same = copies(name).filter((v) => line(v) === line(target));
-        return same.length > 0 && same.every((v) => compare(v, target) >= 0);
+        const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
+        return same.length > 0 && same.every((c) => compare(c.version, target) >= 0);
       };
       if (await reached()) return null;
 
@@ -245,10 +274,6 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       }
       return "a parent's version range blocks the fixed version";
     }
-
-    const copies = (name) => Object.entries(packagesNow())
-      .filter(([key, e]) => (e.name ?? key.split('node_modules/').at(-1)) === name && key.includes('node_modules/') && e.version)
-      .map(([, e]) => e.version);
 
     // An explicit install of a version that breaks a peer range exits 0 with only a warning, and so
     // leaves a lockfile `npm ci` rejects. `npm ls` names those; each is compared by kind and folder.
@@ -296,7 +321,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const upgraded = whole.applied.map((u) => ({
       name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }),
       // Older copies on the same major that this upgrade did not reach.
-      remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare(v, u.target) < 0))],
+      remaining: olderCopies(packagesNow(), u.name, u.target),
     }));
 
     const leaveOneOut = [];

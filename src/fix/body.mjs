@@ -90,7 +90,7 @@ function evidence(p, run, max, plain) {
     !plain && `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
     !sure && !plain && 'We have not shown whether your code reaches this.',
-    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
+    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
     // A blank line, so that it is not read as part of the last list item. Named in full unless the body is too long.

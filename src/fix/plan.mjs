@@ -4,7 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
-import { resolveUpgrades } from './resolve.mjs';
+import { olderCopies, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
@@ -88,9 +88,9 @@ const versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name
 // What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
 function asInstalled({ upgrades, listed, warnings }, files) {
   const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
-  let packages;
-  try { packages = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
-  packages = Object.entries(packages).filter(([key]) => key.includes('node_modules/'))
+  let locked;
+  try { locked = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
+  const packages = Object.entries(locked).filter(([key]) => key.includes('node_modules/'))
     .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version }));
   const names = new Set(upgrades.map((u) => u.name));
   const left = (p) => {
@@ -103,7 +103,7 @@ function asInstalled({ upgrades, listed, warnings }, files) {
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
       // The lowest one at or past the target; `to` stays the target, which the marker of a closed PR is compared with.
-      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
+      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: olderCopies(locked, u.name, u.to) };
     }),
     listed: listed.map(left), warnings: warnings.map(left),
   };

@@ -371479,6 +371479,7 @@ var REASONS = {
   major: "a major version (or 0.x minor) change.",
   closed: "an earlier pull request with this upgrade was closed without merging.",
   "other-major": "another major version of this package is also installed, and this pull request targets that one.",
+  "other-major-out": "another major version of this package was tried instead, and it is not in this pull request.",
   cap: "over the limit of packages for one pull request.",
   "malware-no-fix": "a malware advisory, and no fixed version is published."
 };
@@ -372152,7 +372153,8 @@ async function planFix({
     upgrades: upgrades.map(({ name, to, direct, open: open3 }) => ({ name, target: to, direct, ...open3 && { open: open3.map((a) => a.id) } }))
   });
   let out = await resolveAll();
-  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some((p) => p.reason === "cap"); round++) {
+  const waits = (p) => p.reason === "cap" || p.reason === "other-major" && out.dropped.some((d) => d.name === p.name);
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
@@ -372166,6 +372168,7 @@ async function planFix({
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) } });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
+  listed = otherMajor(listed, kept);
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
@@ -372175,6 +372178,7 @@ async function planFix({
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
+var otherMajor = (listed, upgrades) => listed.map((p) => p.reason === "other-major" && !upgrades.some((u) => u.name === p.name) ? { ...p, reason: "other-major-out" } : p);
 function asInstalled({ upgrades, listed, warnings }, files2) {
   const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
   let packages;
@@ -372210,7 +372214,8 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index)
     return u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
-  return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
+  const kept = upgrades.filter(has);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings }, set.files);
 }
 
 // src/fix/action.mjs

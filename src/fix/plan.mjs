@@ -68,7 +68,8 @@ export async function planFix({
   });
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
-  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some((p) => p.reason === 'cap'); round++) {
+  const waits = (p) => p.reason === 'cap' || (p.reason === 'other-major' && out.dropped.some((d) => d.name === p.name));
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
@@ -83,6 +84,7 @@ export async function planFix({
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
+  listed = otherMajor(listed, kept);
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.
   const changes = (files) => Object.keys(files).length > 0;
   if (!changes(out.group)) return nothing('every upgrade could not be resolved; each is listed with its reason');
@@ -96,6 +98,10 @@ export async function planFix({
 }
 
 const versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
+
+// A listed major may say that the pull request upgrades the other one only while it does.
+const otherMajor = (listed, upgrades) => listed.map((p) => (p.reason === 'other-major' && !upgrades.some((u) => u.name === p.name)
+  ? { ...p, reason: 'other-major-out' } : p));
 
 // What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
 function asInstalled({ upgrades, listed, warnings }, files) {
@@ -135,5 +141,6 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group },
       : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
-  return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
+  const kept = upgrades.filter(has);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings }, set.files);
 }

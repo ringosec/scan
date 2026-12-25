@@ -39,10 +39,10 @@ function fence(text, info = '') {
 }
 
 // A pipe ends a table cell even inside a code span, and a backslash before it confuses the escape.
-export const cell = (value) => code(String(value).replaceAll('|', '¦'), 100);
+export const cell = (value, max = 100) => code(String(value).replaceAll('|', '¦'), max);
 
 const some = (list, max, format, join) => [
-  ...list.slice(0, max).map(format),
+  ...list.slice(0, max).map((item) => format(item)),
   ...(list.length > max ? [`+${list.length - max} more`] : []),
 ].join(join);
 
@@ -74,6 +74,9 @@ function advisoryLine(a, p, run) {
     + (elsewhere ? ` At ${place(a, run)}.` : '');
 }
 
+const openLine = (open, max) => `Still open after this upgrade: ${some(open, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, `
+  + (a.fixed ? `fixed only in ${code(a.fixed, 60)}` : 'no fixed version is published'), '; ')}`;
+
 function evidence(p, run, max, plain) {
   const first = p.advisories[0];
   const at = place(first, run);
@@ -90,6 +93,8 @@ function evidence(p, run, max, plain) {
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
+    // A blank line, so that it is not read as part of the last list item. Named in full unless the body is too long.
+    p.open?.length && `\n${openLine(p.open, max * 40)}`,
   ].filter(Boolean).join('\n');
 }
 
@@ -99,7 +104,7 @@ function skipped(p, { projectUrl }, plain) {
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : '';
-  const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
+  const found = p.advisories?.length ? ` ${links([...p.advisories, ...(p.open ?? [])])}` : '';
   const moved = !p.now ? '' : p.now.length
     ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
@@ -122,13 +127,22 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   ].join('\n');
 }
 
-function check({ command = 'npm ci && npm test', baseSha }) {
+// A folder name as one shell word, safe to paste.
+function shellWord(folder) {
+  const name = clean(folder).replace(/^-/, './-');
+  return /^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
+}
+
+function check(upgrades, run, max) {
+  const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder } = run;
+  const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run)?.startsWith('[')));
   const commands = [
-    'git fetch origin ringosec/fix && git checkout FETCH_HEAD',
+    `git fetch origin ${branch} && git checkout FETCH_HEAD`,
+    folder && `cd ${shellWord(folder)}`,
     String(command).split('\n').map(clean).join('\n'),
     /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
   ].filter(Boolean).join('\n');
-  return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each file:line link above; open each advisory link for the fixed version.`;
+  return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }
 
 function render({ upgrades, listed, warnings }, run, advisories, others) {
@@ -158,7 +172,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     table,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
     testRun(run),
-    check(run),
+    check(upgrades, run, advisories),
     notHere,
     TELL_US,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
@@ -176,6 +190,8 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {number} [run.baseExit] exit code on the base commit
  * @param {number} [run.exit] exit code with these upgrades
  * @param {string} [run.runUrl] https://github.com/… job log
+ * @param {string} [run.branch] the PR's branch, default "ringosec/fix"
+ * @param {string} [run.folder] the project's folder in the repo, default the root
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
  * @returns {{title: string, body: string}}
  */

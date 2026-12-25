@@ -6,7 +6,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, lookupAdvisories, readLockfile, RELOCK } from './advisories.mjs';
-import { lockDir } from './fix/plan.mjs';
+import { weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -91,29 +91,28 @@ function report(c, d) {
   return out.map(safe).join('\n');
 }
 
-// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
-function weeklyFixReads(dir) {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
-    readLockfile(lockDir(top, '.'));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
-// Tracked folders below dir with a lockfile we can read. They are only named, never scanned.
+// Tracked folders below dir with a lockfile, and whether we can read it. They are only named, never scanned.
 function lockFolders(dir) {
   const listed = execFileSync('git', ['ls-files', '-z', '--', ...LOCKS.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
   const folders = new Set(listed.split('\0').filter(Boolean).map((f) => dirname(f)).filter((f) => !f.split('/').includes('node_modules')));
-  return [...folders].sort(order).filter((f) => {
+  return [...folders].sort(order).map((folder) => {
     try {
-      readLockfile(join(dir, f), { pnpm: true });
-      return true;
+      readLockfile(join(dir, folder), { pnpm: true });
+      return { folder, readable: true };
     } catch {
-      return false;
+      return { folder, readable: false };
     }
   });
+}
+
+const scanCommand = (dir, folder) => `ringosec scan ${shellWord(relative(process.cwd(), join(dir, folder)))}`;
+
+function othersReport(others, dir) {
+  if (!others.length) return '';
+  const out = [`  ${others.length === 1 ? '1 other folder has its' : `${others.length} other folders have their`} own lockfile, which this scan did not check:`];
+  for (const { folder, readable } of others.slice(0, 20)) out.push(`    ${folder}  ${readable ? `run \`${scanCommand(dir, folder)}\`` : 'this lockfile cannot be read'}`);
+  if (others.length > 20) out.push(`    and ${others.length - 20} more; list them all with \`git ls-files | grep -E '/(package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock)$'\``);
+  return `\n${out.map(safe).join('\n')}`;
 }
 
 // A folder name is untrusted text that the user may paste into a shell.
@@ -124,7 +123,7 @@ function shellWord(path) {
 }
 
 // One next step per result (flows.md B). Name only commands that exist in this build.
-function nextStep(c, d, dir) {
+function nextStep(c, d, dir, others) {
   if (!c.ran) {
     if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
     if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
@@ -135,10 +134,10 @@ function nextStep(c, d, dir) {
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
     if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
-    const [first, ...more] = d.error.startsWith('no package-lock.json') ? lockFolders(dir) : [];
+    const [first, ...more] = d.error.startsWith('no package-lock.json') ? lockFolders(dir).filter((o) => o.readable) : [];
     if (first) {
       const others = more.length ? ` ${more.length === 1 ? '1 more folder has' : `${more.length} more folders have`} a lockfile.` : '';
-      return `run \`ringosec scan ${shellWord(relative(process.cwd(), join(dir, first)))}\` to check the dependencies there.${others}`;
+      return `run \`${scanCommand(dir, first.folder)}\` to check the dependencies there.${others}`;
     }
     return `${RELOCK}, then \`ringosec scan\` again.`;
   }
@@ -146,6 +145,8 @@ function nextStep(c, d, dir) {
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.';
+  const unread = others.find((o) => o.readable);
+  if (unread) return `run \`${scanCommand(dir, unread.folder)}\` to check the dependencies there.`;
   if (weeklyFixReads(dir)) return 'keep it that way: run `ringosec init --fix` to set up a weekly pull request for dependency upgrades.';
   return 'keep it that way: run `ringosec init` to scan the code on every pull request.';
 }
@@ -196,7 +197,12 @@ async function main() {
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
-  else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}\n\nNext: ${safe(nextStep(c, d, dir))}`);
+  else {
+    const others = c.ran && d.ran ? lockFolders(dir) : [];
+    const limits = [c.parseErrors && 'unparsed files were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
+    const clean = process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
+    console.log(`${report(c, d)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others))}`);
+  }
 }
 
 main().catch((e) => {

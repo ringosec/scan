@@ -58,6 +58,8 @@ test('the tests fail on the base commit: names test-command', () => {
   const said = reason('exit 0', 'exit 3');
   assert.match(said, /tests fail on the base commit \(exit 3\)/);
   assert.match(said, /test-command/);
+  assert.ok(said.includes(`Node ${process.version}`), said);
+  assert.match(said, /\.nvmrc or \.node-version/);
   assert.doesNotMatch(said, /private/);
 });
 

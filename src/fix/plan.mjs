@@ -1,5 +1,6 @@
 // Turns a repo's dependency advisories into the plan the weekly fix workflow runs: plan.json, its exact
 // text and sha256. There are no reachability verdicts yet, so every upgrade is marked unsure.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
@@ -24,6 +25,17 @@ export function lockDir(repo, path) {
   const other = !existsSync(lock) && ['pnpm-lock.yaml', 'yarn.lock'].find((f) => existsSync(join(dir, f)));
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
   return dir;
+}
+
+// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
+export function weeklyFixReads(dir) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+    readLockfile(lockDir(top, '.'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -52,7 +64,7 @@ export async function planFix({
 
   const resolveAll = () => resolveSets({
     repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
-    upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct })),
+    upgrades: upgrades.map(({ name, to, direct, open }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }) })),
   });
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
@@ -67,7 +79,8 @@ export async function planFix({
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
+    // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.

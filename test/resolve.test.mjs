@@ -192,6 +192,19 @@ test('a target with its own advisory moves to the next fixed version on the same
   assert.equal(why.shut, 'closed');
 });
 
+test('a target with its own advisory is taken only when the plan already lists that one as open', async () => {
+  const names = ['listed', 'unlisted', 'cleared'];
+  for (const name of names) { publish(name, '1.0.0'); publish(name, '1.0.1'); }
+  const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: Object.fromEntries(names.map((n) => [n, '^1.0.0'])) } });
+  advisories.set('listed@1.0.1', 'GHSA-open-1');
+  advisories.set('unlisted@1.0.1', 'GHSA-new-1');
+
+  const out = await resolve(dir, names.map((n) => ({ ...direct(n, '1.0.1'), open: ['GHSA-open-1'] })));
+  assert.deepEqual(out.upgraded.map((u) => [u.name, u.open]), [['listed', ['GHSA-open-1']], ['cleared', []]]);
+  assert.deepEqual(out.dropped.map((d) => d.name), ['unlisted']);
+  assert.match(out.dropped[0].reason, /own advisory, GHSA-new-1/);
+});
+
 test('peer conflict: added one at a time, the conflicting one is dropped', async () => {
   publish('host', '1.0.0');
   publish('plugin', '1.0.0', { peerDependencies: { host: '~1.0.0' } });

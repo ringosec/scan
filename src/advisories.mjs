@@ -287,6 +287,30 @@ async function call(url, body, ms = 20_000, waits = WAITS) {
 
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 
+// True when OSV reported this version only because its lookup ignores the "last known affected" limit:
+// the version is past the limit of an open range, and in no other range. Anything unclear stays reported.
+function pastKnownRange(vuln, name, version) {
+  let past = false;
+  for (const a of vuln.affected ?? []) {
+    if (a.package?.ecosystem !== 'npm' || a.package.name !== name) continue;
+    if (a.versions?.includes(version)) return false;
+    const [, op, limit] = /^(<=?) *(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(a.database_specific?.last_known_affected_version_range ?? '') ?? [];
+    const beyond = limit && compareVersions(version, limit) >= (op === '<' ? 0 : 1);
+    for (const range of a.ranges ?? []) {
+      if (range.type !== 'SEMVER' && range.type !== 'ECOSYSTEM') continue;
+      let inside = false;
+      for (const e of range.events ?? []) {
+        if (e.introduced !== undefined) inside ||= e.introduced === '0' || compareVersions(version, e.introduced) >= 0;
+        else if (e.fixed !== undefined) inside &&= compareVersions(version, e.fixed) < 0;
+        else if (e.last_affected !== undefined) inside &&= compareVersions(version, e.last_affected) <= 0;
+      }
+      if (inside && !beyond) return false;
+      past ||= inside;
+    }
+  }
+  return past;
+}
+
 // By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
 // returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
 // retried: the waits would pass the hook's deadline and lose that hit.
@@ -323,6 +347,7 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {
+        if (pastKnownRange(vuln, p.name, p.version)) continue;
         out.push({ package: p.name, version: p.version, id, severity, fixed: fixedIn(vuln, p.name, p.version), relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' });
       }
     }));

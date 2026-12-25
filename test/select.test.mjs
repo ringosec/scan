@@ -65,12 +65,11 @@ test('a prerelease sorts before its release and its parts compare as numbers', a
   assert.equal(await target('2.1.0-rc', '2.1.0-rc.1'), '2.1.0-rc.1');
 });
 
-test('no fixed version: listed, even if another advisory of that package has one', async () => {
+test('no fixed version: listed, unless another advisory of that package has one', async () => {
   const out = await run([hit('a', '1.0.0', null, { id: 'GHSA-none' }), hit('b', '1.0.0', '1.0.1'), hit('b', '1.0.0', null, { id: 'GHSA-none-b' })]);
-  assert.deepEqual(out.upgrades, []);
-  assert.deepEqual(reasons(out.listed), { a: 'no-fix', b: 'no-fix' });
+  assert.deepEqual(out.upgrades.map((u) => [u.name, u.to, u.open.map((a) => a.id)]), [['b', '1.0.1', ['GHSA-none-b']]]);
+  assert.deepEqual(reasons(out.listed), { a: 'no-fix' });
   assert.equal(out.listed[0].to, null);
-  assert.equal(out.listed[1].to, null);
 });
 
 test('malware with no fix is a warning; with a fix it is upgraded', async () => {

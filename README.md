@@ -77,6 +77,9 @@ jobs:
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened.
 - CI on the PR waits until someone clicks **Approve workflows to run**.
+- In a public repository, GitHub turns off scheduled workflows after 60 days without repository
+  activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
+  [GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
 - github.com only: GitHub Enterprise Server is not supported.
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
@@ -84,6 +87,9 @@ jobs:
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
+- Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
+- Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
+  `package.json`. Without one, they run on the newest LTS.
 - Calls with different `path` values share one queue where only one waits, and share one branch and
   PR. Use one per repo for now.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
@@ -193,7 +199,8 @@ command inside it: the workflow still goes to `.github/workflows` at the top, wi
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
-yet. Workspace links and git or file dependencies are skipped and
+yet. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
+for each. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for

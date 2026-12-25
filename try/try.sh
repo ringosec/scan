@@ -105,7 +105,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
-    { npm ci || npm ci; } && : >"$work/installed" && bash -c "$command"
+    { npm ci || npm ci; } && : >"$work/installed" && bash -eo pipefail -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
@@ -128,7 +128,7 @@ base=$rc
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
 longest=$SECONDS
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
-[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base). Check the test-command input" "$base" ''
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input; .nvmrc or .node-version sets the Node version" "$base" ''
 rc= tried=0 broken=0
 total=$(echo $sets | wc -w)
 total=$((total))

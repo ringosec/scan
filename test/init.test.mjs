@@ -204,6 +204,7 @@ test('init --fix writes the weekly workflow: dry run on, least permissions, and 
   assert.match(r.stdout, /Allow GitHub Actions to create and approve pull requests/);
   assert.match(r.stdout, /organization/);
   assert.match(r.stdout, /Nothing was committed/);
+  assert.match(r.stdout, /public repository[^.]*60 days[\s\S]*Actions tab[\s\S]*https:\/\/docs\.github\.com\//, 'GitHub can stop the weekly run');
   const doc = yaml(text);
   assert.ok('schedule' in doc.true && 'workflow_dispatch' in doc.true);
   assert.deepEqual(doc.permissions, {});

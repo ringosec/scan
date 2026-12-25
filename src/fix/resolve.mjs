@@ -54,6 +54,14 @@ function compare(a, b) {
 // Same line as ^target: the same major, or the same minor for 0.x.
 const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
 
+// The overrides entries for `name`, nested and "." forms included: the keys that lead to each.
+const overridesOf = (overrides, name, path = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
+  const own = key === '.' ? path.at(-1) : key;
+  const at = [...path, key];
+  if (typeof value === 'object') return overridesOf(value, name, at);
+  return own?.replace(/(?!^)@.*/, '') === name ? [{ path: at, value }] : [];
+});
+
 function readInside(root, file) {
   const real = realpathSync(join(root, file));
   if (!real.startsWith(root + sep)) throw new Error(`${file} points outside the repo`);
@@ -92,10 +100,11 @@ export function readProject(repo, path) {
 }
 
 /**
- * @param upgrades [{ name, target, direct }] in the order to try them; a target with its own advisory
- *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
+ * @param upgrades [{ name, target, direct, open? }] in the order to try them; a target with its own advisory
+ *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used.
+ *        `open`: advisory ids the plan already lists as not fixed; the target may have those
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
- * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
+ * @returns { upgraded: [{name,target,direct,remaining,open?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
@@ -141,17 +150,21 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const candidates = [];
     for (let u of valid) {
       const asked = u;
-      let hits = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      let all = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      const added = () => all.filter((a) => !asked.open?.includes(a.id));
+      let hits = added();
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
         // The lowest version past every advisory on this one; one with no fix ends the search.
         const next = hits.every((a) => VERSION.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0)
           && hits.map((a) => a.fixed).sort(compare).at(-1);
         if (!next) break;
         u = { ...u, target: next };
-        hits = await lookupAdvisories([{ name: u.name, version: next }], osv);
+        all = await lookupAdvisories([{ name: u.name, version: next }], osv);
+        hits = added();
       }
+      if (asked.open) u = { ...u, open: all.map((a) => a.id) };
       if (hits.length) { drop(asked, `the target has its own advisory, ${hits[0].id}`); continue; }
-      if (u !== asked && skip.has(`${u.name}@${u.target}`)) { drop(u, 'closed'); continue; }
+      if (u.target !== asked.target && skip.has(`${u.name}@${u.target}`)) { drop(u, 'closed'); continue; }
       let times;
       try { times = json((await npm(['view', u.name, 'time', '--json'])).stdout, 'npm view'); }
       catch (e) {
@@ -178,25 +191,60 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const now = installed(file, packages);
         if (!now || line(now) === line(target)) declared.push({ file, spec });
       }
+      // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
+      const alias = (spec) => String(spec).startsWith('npm:');
+      if (declared.some((d) => alias(d.spec))
+        || (!declared.length && manifests.some((f) => specs(manifestOf(f)).some(([, spec]) => String(spec).startsWith(`npm:${name}@`))))) {
+        return 'aliases are not supported yet';
+      }
       if (!declared.length) return 'not a direct dependency of this project';
-      const odd = declared.find((d) => !STYLE.test(d.spec));
-      if (odd) return `cannot keep the version range style "${odd.spec}"`;
+      // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
+      // and let npm say whether the lockfile may keep it.
+      const asWritten = [];
       for (const { file, spec } of declared) {
-        const style = STYLE.exec(spec)[1];
+        const style = STYLE.exec(spec)?.[1];
+        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync(join(work, file), 'utf8') });
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }
+      if (asWritten.length) {
+        put(Object.fromEntries(asWritten.map((d) => [d.file, d.text])));
+        await npm(['install', ...resolving]);
+      }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
-      return got ? null : 'npm did not install the target version';
+      if (got) return null;
+      return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : 'npm did not install the target version';
     }
 
     async function updateTransitive({ name, target }) {
       const kept = manifests.map((f) => [f, readFileSync(join(work, f), 'utf8')]);
-      await npm(['update', name, ...resolving]);
-      put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
-      const same = copies(name).filter((v) => line(v) === line(target));
-      return same.length && same.every((v) => compare(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
+      const lock = readFileSync(join(work, LOCK), 'utf8');
+      const reached = async () => {
+        await npm(['update', name, ...resolving]);
+        put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
+        const same = copies(name).filter((v) => line(v) === line(target));
+        return same.length > 0 && same.every((v) => compare(v, target) >= 0);
+      };
+      if (await reached()) return null;
+
+      // An override is the cause only if the update gets there without it. The probe's files are never kept:
+      // a reason is returned, and apply() puts the lockfile back.
+      const manifest = json(kept.find(([f]) => f === 'package.json')[1], 'package.json');
+      const entries = overridesOf(manifest.overrides, name);
+      const reachedWithout = (gone) => {
+        const copy = structuredClone(manifest);
+        for (const { path } of gone) delete path.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path.at(-1)];
+        put({ 'package.json': JSON.stringify(copy), [LOCK]: lock });
+        return reached();
+      };
+      if (entries.length && await reachedWithout(entries)) {
+        const holding = [];
+        for (const e of entries) if (entries.length === 1 || !await reachedWithout(entries.filter((x) => x !== e))) holding.push(e);
+        const named = holding.map(({ path, value }) => `${path.map((k) => `"${k}"`).join(' > ')}: ${JSON.stringify(value)}`).join(', ');
+        if (named) return `the override ${named} in package.json holds it below the fixed version; it would need to allow ${target}`;
+      }
+      return "a parent's version range blocks the fixed version";
     }
 
     const copies = (name) => Object.entries(packagesNow())
@@ -247,7 +295,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
-      name: u.name, target: u.target, direct: u.direct,
+      name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare(v, u.target) < 0))],
     }));

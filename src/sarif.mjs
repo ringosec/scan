@@ -51,9 +51,10 @@ function lockLines(dir, file) {
   return at;
 }
 
-/** Rules and results for `advisories`, each on its package's line in dir's lockfile. `prefix` is dir's path in the repository. */
-export function advisorySarif(advisories, dir, file, prefix) {
-  const lines = lockLines(dir, file);
+/** Rules and results for `advisories`, each on its package's line in the first of dir's lockfiles that has it. `prefix` is dir's path in the repository. */
+export function advisorySarif(advisories, dir, files, prefix) {
+  const locks = files.map((file) => ({ file, lines: lockLines(dir, file) }));
+  const lockOf = (key) => locks.find((l) => l.lines.has(key)) ?? locks[0];
   const rules = new Map(advisories.map((a) => [a.id, {
     id: a.id,
     shortDescription: { text: plain(a.summary || a.id) },
@@ -62,8 +63,8 @@ export function advisorySarif(advisories, dir, file, prefix) {
   }]));
   return {
     rules: [...rules.values()],
-    results: advisories.map((a) => result(a.id, 'warning',
+    results: advisories.map((a) => [a, `${a.package}@${a.version}`]).map(([a, key]) => result(a.id, 'warning',
       plain(`${a.package}@${a.version} (${a.relation}): ${a.summary || a.id}. ${a.fixed ? `Fixed in ${a.fixed}` : 'No fixed version'}.`),
-      toUri(prefix + file), lines.get(`${a.package}@${a.version}`) ?? 1)),
+      toUri(prefix + lockOf(key).file), lockOf(key).lines.get(key) ?? 1)),
   };
 }

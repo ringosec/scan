@@ -221,6 +221,33 @@ export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } =
   return { packages: sorted(found), skipped };
 }
 
+const LOCK_OF = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock' };
+
+/** Which of dir's lockfiles to read: the one package.json's "packageManager" names, else all of them. */
+export function chooseLocks(dir) {
+  const there = LOCKS.filter((f) => fs.existsSync(join(dir, f)));
+  let named;
+  try { named = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).packageManager)?.[1]]; }
+  catch { /* no readable package.json names nothing */ }
+  const read = there.includes(named) ? [named] : there;
+  return { read, ignored: there.filter((f) => !read.includes(f)) };
+}
+
+/** The packages in all of `files`, dir's lockfiles, as one list. */
+export function readLockfiles(dir, files = chooseLocks(dir).read) {
+  if (!files.length) return readLockfile(dir, { pnpm: true }); // throws, and says what is missing
+  const found = new Map(), skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
+  for (const file of files) {
+    const one = readLockfile(dir, { pnpm: true, file });
+    for (const k of Object.keys(skipped)) skipped[k] += one.skipped[k];
+    for (const p of one.packages) {
+      const id = `${p.name}@${p.version}`;
+      found.set(id, { ...p, direct: p.direct || found.get(id)?.direct === true });
+    }
+  }
+  return { packages: sorted(found), skipped };
+}
+
 // Semver precedence: build metadata ignored, a prerelease sorts before its release.
 function compareVersions(a, b) {
   const split = (v) => {

@@ -283,6 +283,27 @@ async function call(url, body, ms = 2e4, waits = WAITS) {
   }
 }
 var RANK = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
+function pastKnownRange(vuln, name, version) {
+  let past = false;
+  for (const a of vuln.affected ?? []) {
+    if (a.package?.ecosystem !== "npm" || a.package.name !== name) continue;
+    if (a.versions?.includes(version)) return false;
+    const [, op, limit] = /^(<=?) *(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(a.database_specific?.last_known_affected_version_range ?? "") ?? [];
+    const beyond = limit && compareVersions(version, limit) >= (op === "<" ? 0 : 1);
+    for (const range of a.ranges ?? []) {
+      if (range.type !== "SEMVER" && range.type !== "ECOSYSTEM") continue;
+      let inside = false;
+      for (const e of range.events ?? []) {
+        if (e.introduced !== void 0) inside ||= e.introduced === "0" || compareVersions(version, e.introduced) >= 0;
+        else if (e.fixed !== void 0) inside &&= compareVersions(version, e.fixed) < 0;
+        else if (e.last_affected !== void 0) inside &&= compareVersions(version, e.last_affected) <= 0;
+      }
+      if (inside && !beyond) return false;
+      past ||= inside;
+    }
+  }
+  return past;
+}
 async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3 } = {}) {
   const hits = /* @__PURE__ */ new Map();
   let pending = packages.map((p) => ({ p }));
@@ -316,6 +337,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? "MALWARE" : String(vuln.database_specific?.severity ?? "UNKNOWN").toUpperCase();
       for (const p of hits.get(id)) {
+        if (pastKnownRange(vuln, p.name, p.version)) continue;
         out.push({ package: p.name, version: p.version, id, severity, fixed: fixedIn(vuln, p.name, p.version), relation: p.direct ? "direct" : "transitive", summary: vuln.summary ?? "" });
       }
     }));

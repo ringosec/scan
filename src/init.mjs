@@ -1,8 +1,8 @@
 // `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. No commit, no push, no overwrite, no network.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { readLockfile } from './advisories.mjs';
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { LOCKS, readLockfile } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
@@ -94,6 +94,31 @@ function hasTest(root) {
 
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
+const PROJECT = ['package.json', 'npm-shrinkwrap.json', ...LOCKS];
+
+/** Why the weekly workflow cannot take this folder as its `path`, or undefined. */
+function refused(folder) {
+  const parts = folder.toLowerCase().split('/');
+  if (/[\p{Cc}\u2028\u2029]/u.test(folder)) return 'it has a control character';
+  if (folder.includes('\\')) return 'it has a backslash';
+  if (folder !== folder.trim()) return 'it has a space at its start or end, which the workflow trims';
+  if (folder.includes('${{')) return 'GitHub reads ${{ in a workflow as an expression';
+  if (parts.includes('node_modules') || parts.includes('.git')) return 'it is inside node_modules or .git';
+}
+
+const shell = (s) => (/^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+
+// For a repo with no lockfile at the top: tracked folders that have one. Their names are untrusted.
+function elsewhere(root, cwd) {
+  if (LOCKS.some((f) => existsSync(join(root, f)))) return '';
+  const folders = git(root, ['ls-files', '-z', '--', '*/package-lock.json']).stdout.split('\0').filter(Boolean)
+    .map((f) => dirname(f)).filter((f) => !refused(f) && !/\p{Cf}/u.test(f)).slice(0, 3);
+  if (!folders.length) return '';
+  let first = relative(realpathSync(cwd), join(realpathSync(root), folders[0])) || '.';
+  if (first.startsWith('-')) first = `./${first}`;
+  return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor the first one:\n  ringosec init --fix ${shell(first)}`;
+}
+
 /** Returns what to print and the exit status. */
 export function init(dir, { fix = false } = {}) {
   const top = git(dir, ['rev-parse', '--show-toplevel']);
@@ -106,16 +131,28 @@ export function init(dir, { fix = false } = {}) {
     return { out: RECIPE, code: 0 };
   }
 
+  let { file, text, next } = fix ? FIX : SCAN;
+  let project = root; // the folder with the package.json and lockfile the weekly run uses
   // What the weekly run would refuse, said before there is a file to commit.
   if (fix) {
+    // The folder named, from the top. One with no package.json or lockfile of its own is not a project.
+    const named = git(dir, ['rev-parse', '--show-prefix']).stdout.replace(/\/?\n$/, '');
+    const folder = PROJECT.some((f) => existsSync(join(root, named, f))) ? named : '';
     try {
-      readLockfile(lockDir(root, '.'));
+      project = lockDir(root, folder || '.');
+      readLockfile(project);
     } catch (e) {
-      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.`, code: 2 };
+      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${folder ? '' : elsewhere(root, dir)}`, code: 2 };
+    }
+    const path = relative(realpathSync(root), realpathSync(project)).split(sep).join('/');
+    if (path) {
+      const why = refused(path);
+      if (why) return { out: `The weekly fix cannot use the folder ${JSON.stringify(path)}: ${why}. Rename it. No file was written.`, code: 2 };
+      // Single-quoted YAML has one escape: a doubled quote. A function, so `$` in the name stays as it is.
+      text = text.replace('    with:\n', (line) => `${line}      path: '${path.replaceAll("'", "''")}'\n`);
     }
   }
 
-  const { file, text, next } = fix ? FIX : SCAN;
   const path = join(root, file);
   mkdirSync(dirname(path), { recursive: true });
   try {
@@ -126,6 +163,6 @@ export function init(dir, { fix = false } = {}) {
     const diff = git(root, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', file, '-'], text).stdout;
     return { out: `${file} already exists, so nothing was written. Yours (-) against what init writes (+):\n\n${diff}`, code: 2 };
   }
-  const warn = fix && !hasTest(root) ? `${NO_TEST}\n\n` : '';
+  const warn = fix && !hasTest(project) ? `${NO_TEST}\n\n` : '';
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

@@ -1,0 +1,17 @@
+name: ringosec node
+description: Sets up the Node version the repo itself names, or the newest LTS.
+inputs:
+  path:
+    default: .
+runs:
+  using: composite
+  steps:
+    - id: version
+      shell: bash
+      env:
+        TARGET_PATH: ${{ inputs.path }}
+      run: node "$GITHUB_ACTION_PATH/version.mjs"
+    - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      with:
+        node-version: ${{ steps.version.outputs.version }}
+        package-manager-cache: false

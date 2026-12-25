@@ -46,7 +46,7 @@ test('try job: no cache, no persisted credentials, no secrets or token', () => {
 });
 
 test('every action is pinned by full sha, or is our own at the running commit', () => {
-  for (const file of ['.github/workflows/fix.yml', 'try/action.yml']) {
+  for (const file of ['.github/workflows/fix.yml', 'node/action.yml', 'try/action.yml']) {
     for (const [, ref] of uncommented(file).matchAll(/uses:\s*(.+)/g)) {
       assert.match(ref, /^(\$\/[\w-]*|[\w-]+\/[\w-]+@[0-9a-f]{40} # v[\d.]+)$/, `${file}: ${ref}`);
     }
@@ -54,7 +54,7 @@ test('every action is pinned by full sha, or is our own at the running commit', 
 });
 
 test('no expression is expanded inside a run block', () => {
-  for (const file of ['.github/workflows/fix.yml', 'try/action.yml']) {
+  for (const file of ['.github/workflows/fix.yml', 'node/action.yml', 'try/action.yml']) {
     const lines = uncommented(file).split('\n');
     lines.forEach((line, i) => {
       const run = /^(\s*(?:- )?)run:(.*)$/.exec(line);

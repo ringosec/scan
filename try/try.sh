@@ -50,6 +50,7 @@ version=$(node --version)
 echo "ringosec: Node $version"
 codes=
 tries= # what each failed set of upgrades ended with, as a list for the summary
+no_install= # the sets where npm ci failed, for the pull request text
 log=$work/log
 : >"$log"
 
@@ -57,8 +58,8 @@ finish() { # result index reason base-exit exit
   local end
   end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   {
-    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nnode=%s\n' \
-      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "$version"
+    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nnode=%s\n' \
+      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "$version"
     printf 'log<<%s\n' "$end"
     tail -n 20 "$log" | cut -c 1-500
     printf '\n%s\n' "$end"
@@ -141,7 +142,7 @@ for n in $sets; do
   [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
   tried=$((tried + 1))
   what='tests failed'
-  [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; }
+  [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$n"; }
   tries+="- $(sed -n "$((n + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi

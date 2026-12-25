@@ -274,7 +274,7 @@ async function open(env) {
 
   const projectUrl = need(env, 'CI_PROJECT_URL');
   const baseSha = need(env, 'CI_COMMIT_SHA');
-  const { title, body: quoted } = prBody(selectionFor(JSON.parse(text), tried.index), {
+  const { title, body: quoted } = prBody(selectionFor(JSON.parse(text), tried.index, tried['no-install']), {
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: tried.node,
     projectUrl,

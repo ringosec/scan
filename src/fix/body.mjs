@@ -157,8 +157,10 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     ...rest.slice(0, others).map((p) => skipped(p, run, plain)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
   ].join('\n');
-  // select.mjs reads this back from closed PRs. It is the only comment in the body and stays last.
+  // select.mjs reads the marker back from closed PRs, so it keeps the planned versions and stays last.
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
+  // What npm really installed, as planned=installed, for scripts/monthly-report.mjs.
+  const installed = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? '')).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
@@ -166,6 +168,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     check(run),
     notHere,
     TELL_US,
+    installed.length && `<!-- ringosec-installed ${installed.join(' ')} -->`,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
   ].filter(Boolean).join('\n\n')}\n`;
 }

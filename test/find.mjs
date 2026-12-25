@@ -117,7 +117,7 @@ test('code findings and advisories in one run, readable, same output twice', asy
   const a = await cli(['scan', dir]), b = await cli(['scan', dir]);
   assert.equal(a.code, 1, a.stderr);
   assert.match(a.stdout, /finding\.js:1 /);
-  assert.match(a.stdout, /CRITICAL +deep-dep@2\.9\.0 +GHSA-crit +fixed in 2\.10\.0 +transitive/);
+  assert.match(a.stdout, /CRITICAL +deep-dep@2\.9\.0 +2 advisories +fixed in 2\.10\.0 \(1 of 2; no fixed version for the rest\) +transitive/);
   assert.match(a.stdout, /no fixed version/);
   assert.match(a.stdout, /skipped: 1 workspace link, 1 git, 1 file/);
   assert.equal(a.stdout, b.stdout);

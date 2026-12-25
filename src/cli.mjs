@@ -57,17 +57,17 @@ async function code(dir) {
   }
 }
 
-async function dependencies(dir) {
+async function dependencies(dir, fixes) {
   try {
     const { packages, skipped } = readLockfile(dir, { pnpm: true });
-    const found = await lookupAdvisories(packages);
-    return { ran: true, checked: packages.length, skipped, advisories: found };
+    const advisories = await lookupAdvisories(packages, undefined, { fixes });
+    return { ran: true, checked: packages.length, skipped, advisories };
   } catch (e) {
     return { ran: false, error: e.message };
   }
 }
 
-function report(c, d) {
+function report(c, d, fixes) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
@@ -82,9 +82,19 @@ function report(c, d) {
   else {
     const n = d.advisories.length;
     out.push(`Dependencies: ${n === 1 ? '1 advisory' : `${n} advisories`} in ${plural(d.checked, 'package version')}`);
+    // One line per package version. The list is worst first, so the first advisory of a group has its highest severity.
+    const groups = new Map(); // Map.groupBy needs Node 21
     for (const a of d.advisories) {
-      out.push(`  ${a.severity.padEnd(8)}  ${a.package}@${a.version}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.relation}  ${a.summary}`);
+      const name = `${a.package}@${a.version}`;
+      groups.set(name, [...(groups.get(name) ?? []), a]);
     }
+    for (const [name, all] of groups) {
+      const [a] = all, fixable = all.filter((x) => x.fixed).length;
+      const some = fixable < all.length ? ` (${fixable} of ${all.length}; no fixed version for the rest)` : '';
+      const fix = fixable ? `fixed in ${fixes.get(name)}${some}` : 'no fixed version';
+      out.push(`  ${a.severity.padEnd(8)}  ${name}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${a.relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
+    }
+    if (groups.size < n) out.push('  To see each advisory, run the scan with --json.');
     const { workspace, git, file, noVersion } = d.skipped;
     out.push(`  skipped: ${plural(workspace, 'workspace link')}, ${git} git, ${file} file, ${noVersion} without a version`);
   }
@@ -202,7 +212,8 @@ async function main() {
     return console.log(out.split('\n').map(safe).join('\n'));
   }
   if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
-  const [c, d] = [await code(dir), await dependencies(dir)];
+  const fixes = new Map();
+  const [c, d] = [await code(dir), await dependencies(dir, fixes)];
   if (values.sarif !== undefined) writeSarif(values.sarif, dir, c, d);
   const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
@@ -212,7 +223,7 @@ async function main() {
     const others = c.ran && d.ran ? lockFolders(dir) : [];
     const limits = [c.parseErrors && 'unparsed files were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
     const clean = process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
-    console.log(`${report(c, d)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others))}`);
+    console.log(`${report(c, d, fixes)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others))}`);
   }
 }
 

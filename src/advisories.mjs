@@ -282,12 +282,24 @@ async function call(url, body, ms = 20_000, waits = WAITS) {
   }
 }
 
+// The lowest version that is past every one of these advisories. The highest "fixed" alone is not enough: it can be inside
+// a later range of another advisory.
+// ponytail: a later range that has no fix is not seen; OSV would have to be asked about the version itself.
+function fixesAll(vulns, name, version) {
+  for (let at = version; ;) {
+    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compareVersions).at(-1);
+    if (!next) return at;
+    at = next;
+  }
+}
+
 const RANK = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 
 // By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
 // returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
 // retried: the waits would pass the hook's deadline and lose that hit.
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000 } = {}) {
+// A `fixes` Map is filled with the lowest version of each `name@version` that is past all its advisories that have a fix.
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000, fixes } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -307,6 +319,7 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   }
   const ids = [...hits.keys()];
   const out = [];
+  const fixable = new Map(); // package -> its advisories that have a fix
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
       const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
@@ -320,10 +333,13 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {
-        out.push({ package: p.name, version: p.version, id, severity, fixed: fixedIn(vuln, p.name, p.version), relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' });
+        const fixed = fixedIn(vuln, p.name, p.version);
+        if (fixed) fixable.set(p, [...(fixable.get(p) ?? []), vuln]);
+        out.push({ package: p.name, version: p.version, id, severity, fixed, relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' });
       }
     }));
   }
+  if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank = (s) => (RANK.indexOf(s) + 1 || RANK.length);
   return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
 }

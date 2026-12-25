@@ -371329,8 +371329,15 @@ async function call(url, body, ms = 2e4, waits = WAITS) {
     }
   }
 }
+function fixesAll(vulns, name, version) {
+  for (let at = version; ; ) {
+    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compareVersions).at(-1);
+    if (!next) return at;
+    at = next;
+  }
+}
 var RANK = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
-async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3 } = {}) {
+async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3, fixes } = {}) {
   const hits = /* @__PURE__ */ new Map();
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -371350,6 +371357,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   }
   const ids = [...hits.keys()];
   const out = [];
+  const fixable = /* @__PURE__ */ new Map();
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
       const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, void 0, partial ? detailMs : void 0, partial ? [] : void 0);
@@ -371363,10 +371371,13 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? "MALWARE" : String(vuln.database_specific?.severity ?? "UNKNOWN").toUpperCase();
       for (const p of hits.get(id)) {
-        out.push({ package: p.name, version: p.version, id, severity, fixed: fixedIn(vuln, p.name, p.version), relation: p.direct ? "direct" : "transitive", summary: vuln.summary ?? "" });
+        const fixed = fixedIn(vuln, p.name, p.version);
+        if (fixed) fixable.set(p, [...fixable.get(p) ?? [], vuln]);
+        out.push({ package: p.name, version: p.version, id, severity, fixed, relation: p.direct ? "direct" : "transitive", summary: vuln.summary ?? "" });
       }
     }));
   }
+  if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank2 = (s) => RANK.indexOf(s) + 1 || RANK.length;
   return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
 }

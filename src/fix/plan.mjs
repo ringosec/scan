@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
+import { allows, lowest } from './node-range.mjs';
 import { resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, isMajor, select } from './select.mjs';
 
@@ -41,7 +42,8 @@ export async function planFix({
   repo, path = '.', closed, cap, registry, cache, osv, now,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
-  const { packages } = readLockfile(lockDir(repo, path));
+  const dir = lockDir(repo, path);
+  const { packages } = readLockfile(dir);
   const advisories = await lookup(packages, osv);
   const stuck = new Map();
   const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
@@ -77,20 +79,33 @@ export async function planFix({
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files))
     .map(({ without, includes, files }) => ({ without, includes, files }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const plan = { group: out.group, leaveOneOut, upgrades: before(kept), listed: before(listed), warnings: before(warnings) };
+  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
 }
 
 const versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 
+// The installed packages of a lockfile's text, one per place.
+const installed = (text) => Object.entries(JSON.parse(text).packages).filter(([key]) => key.includes('node_modules/'))
+  .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version, engines: e.engines }));
+
+// Adds the Node range the project states to each upgrade whose old versions all allow the oldest Node in it.
+function withNode(dir, upgrades) {
+  const file = join(dir, 'package.json');
+  const states = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8'))?.engines?.node : undefined;
+  const oldest = lowest(states);
+  if (!oldest) return upgrades;
+  const packages = installed(readFileSync(join(dir, LOCK), 'utf8'));
+  return upgrades.map((u) => (packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest))
+    ? { ...u, statesNode: states } : u));
+}
+
 // What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
 function asInstalled({ upgrades, listed, warnings }, files) {
   const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
   let packages;
-  try { packages = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
-  packages = Object.entries(packages).filter(([key]) => key.includes('node_modules/'))
-    .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version }));
+  try { packages = installed(files[file]); } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
   const names = new Set(upgrades.map((u) => u.name));
   const left = (p) => {
     const now = versionsOf(packages, p.name);
@@ -102,7 +117,10 @@ function asInstalled({ upgrades, listed, warnings }, files) {
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
       // The lowest one at or past the target; `to` stays the target, which the marker of a closed PR is compared with.
-      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
+      const now = own.find((v) => compare(v, u.to) >= 0);
+      const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
+      const newer = u.statesNode !== undefined && allows(engines, lowest(u.statesNode)) === false;
+      return { ...u, now, needsNode: newer ? engines.node : undefined, remaining: own.filter((v) => compare(v, u.to) < 0) };
     }),
     listed: listed.map(left), warnings: warnings.map(left),
   };

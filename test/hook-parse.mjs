@@ -138,3 +138,13 @@ test('values of npm flags are never looked up', () => {
   is('npm --before 2026-01-01 i bad', ['bad']);
   is('npm i --min-release-age 3 --install-strategy nested --location project bad', ['bad']);
 });
+
+test('every install alias npm lists, and value flags before the package', () => {
+  for (const c of ['npm isnt evil', 'npm instal evil', 'npm insta evil', 'npm isnta evil', 'npm isntal evil',
+    'pnpm --loglevel error add evil', 'pnpm --color never add evil', 'pnpm add --color always evil', 'pnpm --color add evil', 'pnpm --color=never add evil',
+    'yarn add --mode skip-build evil', 'bun add --backend hardlink evil']) is(c, ['evil']);
+  for (const c of ['npm install-ci-test', 'npm clean-install-test', 'npm sit', 'npm isntall-clean']) assert.deepEqual(locks(c), [`npm:${root}`], c);
+  for (const c of ['npm isntaller evil', 'npm sitar evil', 'pnpm --loglevel error why evil', 'pnpm --color never run evil']) {
+    assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
+  }
+});

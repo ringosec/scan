@@ -67,6 +67,9 @@ jobs:
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened.
 - CI on the PR waits until someone clicks **Approve workflows to run**.
+- In a public repository, GitHub turns off scheduled workflows after 60 days without repository
+  activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
+  [GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
 - github.com only: GitHub Enterprise Server is not supported.
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.

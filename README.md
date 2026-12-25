@@ -76,6 +76,7 @@ jobs:
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
+- Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
   `package.json`. Without one, they run on the newest LTS.
 - Calls with different `path` values share one queue where only one waits, and share one branch and

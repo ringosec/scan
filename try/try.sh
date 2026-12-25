@@ -105,7 +105,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
-    { npm ci || npm ci; } && : >"$work/installed" && bash -c "$command"
+    { npm ci || npm ci; } && : >"$work/installed" && bash -eo pipefail -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m

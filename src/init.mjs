@@ -1,6 +1,7 @@
 // `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite, no network.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { LOCKS, readLockfile } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
@@ -220,6 +221,44 @@ function elsewhere(root, cwd) {
   return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor the first one:\n  ringosec init --fix ${shell(first)}`;
 }
 
+// A workflow without what is the owner's to choose (these settings, and a `with:` left empty by them) or
+// does nothing (comments, which init words differently from one version to the next).
+function shared(text) {
+  let inside = -1; // the indent of a setting whose value goes on over the next lines
+  return text.replaceAll('\r\n', '\n').split('\n').filter((line) => {
+    const indent = line.search(/\S/);
+    if (inside >= 0 && (indent > inside || indent < 0)) return false;
+    inside = /^\s*(dry-run|path|test-command):/.test(line) ? indent : -1;
+    return inside < 0 && !/^( {4}with:\s*$|\s*#)/.test(line);
+  }).join('\n').trimEnd() + '\n';
+}
+
+/** What to say about a file that is already there. Yours is never written to. */
+function existing(file, yours, ours) {
+  const same = 'Nothing was changed.';
+  if (yours === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
+  // Offline, so a commit that is not RINGO is another one, not an older one.
+  const lines = [];
+  yours.split('\n').forEach((line, i) => {
+    const pin = line.match(/uses:\s*['"]?ringosec\/scan[\w./-]*@([0-9a-f]{40})\b/)?.[1];
+    if (pin && pin !== RINGO) lines.push(`${file}:${i + 1} uses another Ringo commit. To get this version, change it there:\n  from ${pin}\n  to   ${RINGO}`);
+  });
+  const a = shared(yours).replace(/(ringosec\/scan[\w./-]*@)[0-9a-f]{40}\b([ \t]+#.*)?/g, `$1${RINGO}`);
+  const b = shared(ours);
+  if (a === b && !lines.length) return { out: `${file} is up to date; only your own settings or comments differ. ${same}`, code: 0 };
+  const start = lines.length ? `${lines.join('\n')}\n\nNothing was written.` : `${file} already exists, so nothing was written.`;
+  if (a === b) return { out: start, code: 2 };
+  const tmp = mkdtempSync(join(tmpdir(), 'ringosec-init-'));
+  try {
+    writeFileSync(join(tmp, 'yours'), a);
+    writeFileSync(join(tmp, 'init'), b);
+    const diff = git(tmp, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', 'yours', 'init']).stdout;
+    return { out: `${start} ${lines.length ? 'Other differences, yours' : 'Yours'} (-) against what init writes (+):\n\n${diff}`, code: 2 };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 /** Returns what to print and the exit status. */
 export function init(dir, { fix = false } = {}) {
   const top = git(dir, ['rev-parse', '--show-toplevel']);
@@ -263,9 +302,7 @@ export function init(dir, { fix = false } = {}) {
     writeFileSync(path, text, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    if (readFileSync(path, 'utf8') === text) return { out: `${file} is already set up. Nothing was changed.`, code: 0 };
-    const diff = git(root, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', file, '-'], text).stdout;
-    return { out: `${file} already exists, so nothing was written. Yours (-) against what init writes (+):\n\n${diff}`, code: 2 };
+    return existing(file, readFileSync(path, 'utf8'), text);
   }
   const warn = fix ? noTest(project) : '';
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };

@@ -25,7 +25,7 @@ function safePath(path) {
 }
 
 // Everything that can be checked without the API. Returns the chosen { path: content }.
-function choose({ planText, planSha256, index, repo, baseSha }) {
+export function choose({ planText, planSha256, index, repo, baseSha }) {
   if (createHash('sha256').update(String(planText)).digest('hex') !== planSha256) refuse('the plan does not match its sha256');
   let sets;
   try {

@@ -371076,14 +371076,15 @@ var some = (list, max, format, join5) => [
 var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
 var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
 var advisoryLink = (id) => /^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80);
-function place({ file, line: line2 }, { repo, baseSha }) {
+function place({ file, line: line2 }, { repo, baseSha, projectUrl }) {
   if (!file) return null;
   const at = Number.isInteger(line2) && line2 > 0 ? line2 : null;
   const label = code(at ? `${file}:${at}` : file);
   const parts = String(file).split("/");
-  if (!at || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes("..") || file.length > 300) return label;
+  if (!at || !(projectUrl || /^[\w.-]+\/[\w.-]+$/.test(repo)) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes("..") || file.length > 300) return label;
   const path2 = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
-  return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path2}#L${at})`;
+  const blob = projectUrl ? `${projectUrl}/-/blob` : `https://github.com/${repo}/blob`;
+  return `[${label}](${blob}/${baseSha}/${path2}#L${at})`;
 }
 var links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, advisoryLink, " ");
 function advisoryLine(a, p, run2) {
@@ -371116,17 +371117,18 @@ function skipped(p) {
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
   return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
 }
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log }) {
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const lines = String(log ?? "").split(/\r\n|\r|\n/);
   while (lines.length && !lines.at(-1).trim()) lines.pop();
-  const url = /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl) ? ` [Job log](${runUrl})` : "";
+  const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
+  const url = ours ? ` [Job log](${runUrl})` : "";
   return [
     "## Test run",
     `${code(command)}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
-    "click **Approve workflows to run**."
+    projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
   ].join("\n");
 }
 function check({ command = "npm ci && npm test", baseSha }) {

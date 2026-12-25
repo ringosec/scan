@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -32,16 +32,25 @@ const ID = { GIT_AUTHOR_NAME: 'P', GIT_AUTHOR_EMAIL: 'p@example.com', GIT_COMMIT
 const git = (dir, ...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', env: { ...process.env, ...ID } }).trim();
 
 // A project: a bare "server" repo with one commit on main, and a person's clone of it.
-function project() {
-  const root = mkdtempSync(join(temp, 'p-'));
-  const bare = join(root, 'remote.git'), work = join(root, 'work');
+// Made with git once, then copied for each test: starting git is the slow part on a busy machine.
+const template = join(temp, 'template');
+const BASE = (() => {
+  const bare = join(template, 'remote.git'), work = join(template, 'work');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare]);
   execFileSync('git', ['init', '-q', '-b', 'main', work]);
+  // No background housekeeping: it starts more git processes and changes nothing a test looks at.
+  for (const dir of [bare, work]) writeFileSync(join(dir, dir === bare ? 'config' : '.git/config'), '[maintenance]\n\tauto = false\n[receive]\n\tautogc = false\n', { flag: 'a' });
   writeFileSync(join(work, 'package.json'), '{}\n');
   writeFileSync(join(work, 'package-lock.json'), 'old\n');
   git(work, 'add', '.');
   git(work, 'commit', '-qm', 'base');
   git(work, 'push', '-q', bare, 'main');
+  return git(work, 'rev-parse', 'main');
+})();
+function project() {
+  const root = mkdtempSync(join(temp, 'p-'));
+  cpSync(template, root, { recursive: true });
+  const bare = join(root, 'remote.git'), work = join(root, 'work');
   const branch = () => git(bare, 'for-each-ref', '--format=%(objectname)', 'refs/heads/ringosec/fix') || null;
   const person = (file = 'mine.txt') => {
     if (branch()) { git(work, 'fetch', '-q', bare, 'ringosec/fix'); git(work, 'checkout', '-q', '--detach', 'FETCH_HEAD'); }
@@ -51,7 +60,7 @@ function project() {
     git(work, 'push', '-qf', bare, 'HEAD:refs/heads/ringosec/fix');
     return branch();
   };
-  return { root, bare, work, branch, person, base: git(work, 'rev-parse', 'main') };
+  return { root, bare, work, branch, person, base: BASE };
 }
 
 // A fake GitLab API for project 42. `state.mrs` are the merge requests; `fail` maps "METHOD path" to [status, message].

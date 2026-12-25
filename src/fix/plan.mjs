@@ -14,7 +14,7 @@ const ROUNDS = 5; // most times the places of packages that do not resolve are f
 
 // The folder with the lockfile for `path`, as resolve.mjs picks it: a workspace uses the root one.
 // Checked before the lockfile is read, so nothing from outside the repo is sent to OSV.
-export function lockDir(repo, path, pnpm = false) {
+export function lockDir(repo, path, pnpm = false, yarn = false) {
   const top = realpathSync(repo);
   let dir = resolve(top, path);
   const inside = (p) => p === top || p.startsWith(top + sep);
@@ -23,8 +23,16 @@ export function lockDir(repo, path, pnpm = false) {
   const lock = join(dir, LOCK);
   if (!inside(dir) || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
+  if (yarn && !existsSync(lock) && [PNPM_LOCK, 'yarn.lock'].every((f) => existsSync(join(dir, f)))) {
+    throw new Error(`"${path}" has two lockfiles, ${PNPM_LOCK} and yarn.lock; keep the one you install from`);
+  }
   const other = !existsSync(lock) && [PNPM_LOCK, 'yarn.lock'].find((f) => existsSync(join(dir, f)));
-  if (other && !(pnpm && other === PNPM_LOCK && inside(realpathSync(join(dir, other))))) throw new Error(`the weekly fix is ${pnpm ? 'npm and pnpm' : 'npm'} only for now, and "${path}" has a ${other}`);
+  const planned = other && (other === PNPM_LOCK ? pnpm : yarn) && inside(realpathSync(join(dir, other)));
+  if (other && !planned) {
+    const known = ['npm', pnpm && 'pnpm', yarn && 'Yarn 1'].filter(Boolean);
+    const list = known.length > 1 ? `${known.slice(0, -1).join(', ')} and ${known.at(-1)}` : known[0];
+    throw new Error(`the weekly fix is ${list} only for now, and "${path}" has a ${other}`);
+  }
   return dir;
 }
 
@@ -38,17 +46,18 @@ export function lockDir(repo, path, pnpm = false) {
  * @param {string} [input.openBody] body of our open PR, for an urgent run
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {boolean} [input.pnpm] also plan pnpm projects. On in the workflow, off in `ringosec fix`, which is npm only
+ * @param {boolean} [input.yarn] also plan Yarn 1 projects. Off in the workflow and in `ringosec fix`
  * @param {Date} [input.now] for the release age cutoff and the not-now dates
  * @returns {Promise<{plan: object, text: string, sha256: string}
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now, pnpm = false,
+  repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now, pnpm = false, yarn = false,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
   const notNow = readNotNow(repo, now);
-  const dir = lockDir(repo, path, pnpm);
-  const advisories = await lookup(readLockfile(dir, { pnpm }).packages, osv);
+  const dir = lockDir(repo, path, pnpm, yarn);
+  const advisories = await lookup(readLockfile(dir, { pnpm: pnpm || yarn }).packages, osv);
   const stuck = new Map();
   const inPr = urgent ? [...blocked([openBody])].map((pair) => [pair.slice(0, pair.lastIndexOf('@')), pair.slice(pair.lastIndexOf('@') + 1)]) : [];
   const keep = inPr.map(([name]) => name);
@@ -58,12 +67,12 @@ export async function planFix({
   const pick = () => select({ advisories, verdicts: [], closed, cap, stuck, urgent, keep, notNow });
   let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed, warnings });
-  if (!advisories.length) return nothing(`no known advisories in ${existsSync(join(dir, LOCK)) ? LOCK : PNPM_LOCK}`);
+  if (!advisories.length) return nothing(`no known advisories in ${[LOCK, PNPM_LOCK].find((f) => existsSync(join(dir, f))) ?? 'yarn.lock'}`);
   if (idle(upgrades)) return nothing(IDLE);
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   const resolveAll = () => resolveSets({
-    repo, path, registry, cache, osv, now, pnpm, skip: blocked(closed ?? []),
+    repo, path, registry, cache, osv, now, pnpm, yarn, skip: blocked(closed ?? []),
     upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct })),
   });
   let out = await resolveAll();

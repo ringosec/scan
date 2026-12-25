@@ -7,6 +7,7 @@ import { basename, dirname, join, posix, relative, resolve, sep } from 'node:pat
 import { promisify } from 'node:util';
 import { lookupAdvisories } from '../advisories.mjs';
 import { ageDays, pnpmTools, readPnpmProject } from './pnpm.mjs';
+import { readYarnProject, yarnTools } from './yarn.mjs';
 
 export const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
@@ -124,16 +125,19 @@ function readProject(repo, path) {
  * @param upgrades [{ name, target, direct }] in the order to try them; a target with its own advisory
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
  * @param pnpm also plan a pnpm-lock.yaml project (see pnpm.mjs)
+ * @param yarn also plan a Yarn 1 yarn.lock project (see yarn.mjs)
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @param wholeOnly skip the leaveOneOut sets, which only a test run needs
  * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false, pnpm = false }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false, pnpm = false, yarn = false }) {
   const pnpmProject = pnpm ? readPnpmProject(repo, path) : null;
-  const project = pnpmProject ?? readProject(repo, path);
+  const yarnProject = yarn && !pnpmProject ? readYarnProject(repo, path) : null;
+  const project = pnpmProject ?? yarnProject ?? readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
+  let tools;
   try {
     // Same folder name as the source: npm writes it into the lockfile when package.json has no "name".
     const work = join(temp, basename(project.dir));
@@ -164,7 +168,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const npm = (args) => run('npm', [...args, ...common], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
 
-    const tools = pnpmProject && await pnpmTools({ project, work, temp, cutoff, registry });
+    const toolsFor = (pnpmProject && pnpmTools) || (yarnProject && yarnTools);
+    tools = toolsFor && await toolsFor({ project, work, temp, cutoff, registry });
 
     const dropped = [];
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
@@ -308,6 +313,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     }
     return { upgraded, group: whole.files, leaveOneOut, dropped };
   } finally {
+    tools?.close?.();
     rmSync(temp, { recursive: true, force: true });
   }
 }

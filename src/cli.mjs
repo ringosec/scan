@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
+import { LOCKS, lookupAdvisories, readLockfile, RELOCK } from './advisories.mjs';
 import { weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
@@ -139,7 +139,7 @@ function nextStep(c, d, dir, others) {
       const others = more.length ? ` ${more.length === 1 ? '1 more folder has' : `${more.length} more folders have`} a lockfile.` : '';
       return `run \`${scanCommand(dir, first.folder)}\` to check the dependencies there.${others}`;
     }
-    return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
+    return `${RELOCK}, then \`ringosec scan\` again.`;
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';

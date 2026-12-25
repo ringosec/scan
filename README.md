@@ -73,6 +73,7 @@ jobs:
 - github.com only: GitHub Enterprise Server is not supported.
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
+- Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
@@ -179,7 +180,7 @@ Not on GitHub Actions? The same command sets up the scan of your code and lockfi
 | Jenkins | prints a stage for your `Jenkinsfile` |
 | Another one | prints the command to run |
 
-If the file is already there, it prints what to add. The weekly fix runs on GitHub only for now.
+If the file is already there, it prints what to add. `ringosec init --fix` writes the GitHub workflow only. For GitLab, set it up by hand: see [GitLab](#gitlab).
 
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
 If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the

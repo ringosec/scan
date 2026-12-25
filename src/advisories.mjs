@@ -189,6 +189,9 @@ function readYarn(dir) {
   return { packages: sorted(found), skipped };
 }
 
+/** The next step for a package-lock.json that is too old to read; the caller says what to run after it. */
+export const RELOCK = 'run `npm install --package-lock-only` next to package.json';
+
 /** The lockfiles `readLockfile` can read, in the order it picks them. */
 export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
 

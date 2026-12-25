@@ -127,7 +127,10 @@ async function write(git, gitlab, files, { api, projectId, remote, base, baseSha
   if (head) {
     git(['fetch', '-q', '--depth=1', remote, head]);
     const signed = ourFiles(git, head, token);
-    if (signed === null) {
+    // A commit we did not sign is only replaced once it was merged: exactly this head, into this base.
+    const finished = async () => !mr && (await mergeRequests(api, gitlab, projectId, 'merged'))
+      .some((m) => m.sha === head && m.target_branch === base);
+    if (signed === null && !await finished()) {
       return refuse(`${BRANCH} has a commit that is not ours (or was made with an earlier token); merge or delete the branch to resume`);
     }
     if (mr) {

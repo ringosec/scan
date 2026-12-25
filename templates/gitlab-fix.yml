@@ -1,0 +1,144 @@
+# Ringo weekly fix for GitLab: one merge request a week that upgrades npm packages with known advisories,
+# opened only if your tests pass. A dry run (it prints the merge request) until you set dry-run: false.
+#
+#   include:
+#     - remote: https://raw.githubusercontent.com/ringosec/scan/<sha>/templates/gitlab-fix.yml
+#       inputs:
+#         ref: <sha>        # the same full commit sha
+#         # dry-run: false
+#
+# Set up in your project:
+# 1. An access token (project access token, or a personal one) with the `api` and `write_repository` scopes
+#    and the Developer role. Add it as a CI/CD variable RINGOSEC_TOKEN: Environment scope `ringosec-open`,
+#    Protected, Masked. All three matter. The dry run needs the token too (it only reads).
+# 2. Settings > CI/CD > Variables: set "Minimum role to use pipeline variables" to "No one allowed".
+# 3. A weekly pipeline schedule on the default branch with the description `ringosec-fix`.
+#    Older GitLab: add the schedule variable RINGOSEC_FIX=1 instead (needs pipeline variables).
+# 4. A runner with the Docker or Kubernetes executor. Keep the branch `ringosec/fix` unprotected.
+# 5. Only if the plan job gets 401 or 403 listing merge requests (older GitLab): add a `read_api` token as
+#    RINGOSEC_READ_TOKEN with environment scope `ringosec-plan`, and after the include add
+#    `ringosec-plan: { environment: { name: ringosec-plan } }`. Unscoped, it would reach the test job.
+# After you replace the token, delete an existing `ringosec/fix` branch: it no longer verifies as ours.
+#
+# What keeps the token from the test job (the one that installs packages and runs your tests):
+# GitLab hands an environment-scoped variable only to jobs that declare that environment, and only
+# ringosec-open does. A package running in the test job cannot change which variables a job gets. The open
+# job starts in its own container, checks nothing out, installs nothing, and takes no artifact, cache or
+# dotenv variable from the test job: it reads the test job's result over the API as data and checks the
+# files against the plan job's sha256.
+# What does NOT protect it:
+# - Anyone who can change CI files on a protected branch can declare `environment: ringosec-open` and read
+#   it. So can any other job there with that line. Protected environments (Premium) narrow who can.
+# - Masking only hides the value in logs.
+# - A shell executor or a shared, reused machine: a process left by the test job can watch the open job.
+# - The test job still has its CI_JOB_TOKEN, with the schedule owner's rights on this project's registries,
+#   releases and more, and every CI/CD variable not scoped to an environment. GitLab cannot narrow either
+#   per job. Scope your other secrets, and review the job token settings.
+# - A package in the test job can fake a pass, or upload its own artifacts. Your other jobs that run later
+#   in the same pipeline take artifacts (dotenv too) by default: keep them out of this schedule.
+
+spec:
+  inputs:
+    ref:
+      regex: ^[0-9a-f]{40}$
+      description: Full commit sha of ringosec/scan to run. Use the one in the include URL.
+    source:
+      default: https://github.com/ringosec/scan.git
+      description: Where to fetch that commit from. Point it at your mirror if runners cannot reach GitHub.
+    path:
+      default: .
+      description: Folder with the package.json and lockfile, relative to the repo root.
+    test-command:
+      default: npm test
+      description: Runs after `npm ci`, on the base commit and on the upgrade.
+    dry-run:
+      type: boolean
+      default: true
+      description: Print the merge request and write nothing.
+    image:
+      default: node:lts
+      description: Image with Node, npm, git and bash.
+---
+
+.ringosec:
+  stage: test
+  image: $[[ inputs.image ]]
+  # Your `default:` and global before_script would otherwise run here, next to the token.
+  inherit:
+    default: false
+  before_script: []
+  after_script: []
+  cache: []
+  services: []
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && ($CI_PIPELINE_SCHEDULE_DESCRIPTION == "ringosec-fix" || $RINGOSEC_FIX == "1")'
+    - if: '$CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $RINGOSEC_FIX == "1"'
+  variables:
+    RINGOSEC_PATH: '$[[ inputs.path ]]'
+    RINGOSEC_TEST_COMMAND: '$[[ inputs.test-command ]]'
+
+# Fetches our code, at the pinned commit, outside the project folder.
+.ringosec-fetch:
+  script:
+    - &fetch |
+      code=$(mktemp -d)
+      git init -q "$code"
+      git -C "$code" fetch -q --depth 1 '$[[ inputs.source ]]' '$[[ inputs.ref ]]'
+      git -C "$code" checkout -q FETCH_HEAD
+      [ -z "${CI_SERVER_TLS_CA_FILE:-}" ] || export NODE_EXTRA_CA_CERTS="$CI_SERVER_TLS_CA_FILE"
+
+ringosec-plan:
+  extends: .ringosec
+  timeout: 15m
+  script:
+    - *fetch
+    - node "$code/src/fix/gitlab.mjs" plan
+  artifacts:
+    paths:
+      - ringosec-plan/
+    expire_in: 1 day
+
+ringosec-try:
+  extends: .ringosec
+  timeout: 1h
+  needs:
+    - job: ringosec-plan
+  script:
+    - '[ -z "${RINGOSEC_TOKEN:-}" ] || { echo "ringosec: RINGOSEC_TOKEN reaches the test job. Scope it to the environment ringosec-open"; exit 1; }'
+    - *fetch
+    - |
+      mkdir -p ringosec-try
+      plan=$(mktemp -d)
+      mv ringosec-plan/* "$plan/"
+      rmdir ringosec-plan
+      sha=$(cat "$plan/plan.sha256")
+      if [ -z "$sha" ]; then echo 'result=none' > ringosec-try/output; exit 0; fi
+      # The clone's remote URL holds the job token.
+      git remote remove origin
+      out=$(mktemp)
+      # A short environment for your tests: no CI variables. Not a wall against a hostile package.
+      env -i PATH="$PATH" HOME="$HOME" CI=true GITHUB_OUTPUT="$out" \
+        PLAN_FILE="$plan/plan.json" PLAN_SHA256="$sha" TARGET_PATH="$RINGOSEC_PATH" TEST_COMMAND="$RINGOSEC_TEST_COMMAND" \
+        bash "$code/try/try.sh"
+      cp "$out" ringosec-try/output
+  artifacts:
+    paths:
+      - ringosec-try/output
+    expire_in: 1 day
+
+ringosec-open:
+  extends: .ringosec
+  timeout: 10m
+  needs:
+    - job: ringosec-plan
+    - job: ringosec-try
+      artifacts: false
+  # Only this job declares the environment the token is scoped to.
+  environment:
+    name: ringosec-open
+  resource_group: ringosec-fix
+  variables:
+    GIT_STRATEGY: none
+  script:
+    - *fetch
+    - RINGOSEC_DRY_RUN='$[[ inputs.dry-run ]]' node "$code/src/fix/gitlab.mjs" open

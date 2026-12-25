@@ -13,6 +13,23 @@ claude plugin install ringosec@ringosec
 
 It needs `node` 18 or newer on your PATH. Auto-update is off by default for third-party marketplaces, so update it yourself.
 
+## Cursor
+
+The same check for Cursor. **Tested with a stub that follows Cursor's hooks page, not yet in a real Cursor session.**
+
+Copy `plugin/dist/cursor.mjs` from this repo to `~/.cursor/ringosec.mjs`, and add this to `~/.cursor/hooks.json`:
+
+```json
+{
+  "version": 1,
+  "hooks": {
+    "beforeShellExecution": [{ "command": "node ./ringosec.mjs", "timeout": 15 }]
+  }
+}
+```
+
+Malware is refused. A warning is sent with `"permission": "allow"`, and Cursor's page does not say whether that skips your approval prompt. When there is nothing to report, the hook gives no answer. To turn it off, remove the entry.
+
 ## What it does
 
 | What it finds | What happens |

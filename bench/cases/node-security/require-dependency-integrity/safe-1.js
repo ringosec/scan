@@ -1,0 +1,1 @@
+export const page = '<script src="https://cdn.jsdelivr.net/npm/lodash@4.17.21/lodash.min.js" integrity="sha384-Lx7yXjJwJ0pH2QzTgqZr8m4bV1cO0m1fWqkQmYb3oQn5rQ7sXoQm8m9yZb1c2d3e" crossorigin="anonymous"></script>';

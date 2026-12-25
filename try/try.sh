@@ -70,12 +70,16 @@ finish() { # result index reason base-exit exit
   exit 0
 }
 
-# The default command needs a real test script; a custom one is taken as it is.
-if [ "$TEST_COMMAND" = 'npm test' ] && ! node -e '
-const t = JSON.parse(require("fs").readFileSync(process.argv[1])).scripts?.test;
-process.exit(t && !t.includes("no test specified") ? 0 : 1);
-' "$TARGET_PATH/package.json"; then
-  finish none '' 'no PR: package.json has no test script' '' ''
+# The default command needs a real test script; a custom one is taken as it is. With none, name a script
+# the repo has: one of three fixed names, never other text from package.json, which is untrusted.
+if [ "$TEST_COMMAND" = 'npm test' ]; then
+  hint=$(node -e '
+const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1]));
+if (scripts?.test && !scripts.test.includes("no test specified")) process.exit();
+const other = ["build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string");
+console.log("no PR: package.json has no test script" + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : ""));
+' "$TARGET_PATH/package.json") || hint='no PR: package.json has no test script'
+  [ -z "$hint" ] || finish none '' "$hint" '' ''
 fi
 
 out_of_time() { # what-happened base-exit exit

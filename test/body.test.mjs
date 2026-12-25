@@ -73,6 +73,8 @@ Open each file:line link above; open each advisory link for the fixed version.
 - **Warning:** \`example-log\` \`0.9.0\`: a malware advisory, and no fixed version is published. [MAL-2026-1](https://osv.dev/vulnerability/MAL-2026-1) Unsure: \`no reachability verdict\`
 - \`example-db\` \`4.2.0\` → \`5.0.0\`: a major version (or 0.x minor) change. [GHSA-xxxx-0003](https://osv.dev/vulnerability/GHSA-xxxx-0003)
 
+Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.
+
 <!-- ringosec example-parser@2.1.4 example-merge@1.3.2 -->
 `;
 
@@ -191,4 +193,10 @@ test('a package installed in two versions links each advisory once', async () =>
   const linked = (start) => body.split('\n').find((l) => l.startsWith(start)).split('[GHSA-same]').length - 1;
   assert.equal(linked('| `twice`'), 1);
   assert.equal(linked('- `later`'), 1);
+});
+
+test('a build command is shown as it ran, never as passing tests', async () => {
+  const { title, body } = await render(SELECTION, { ...RUN, command: 'npm ci && npm run build', log: 'built\n' });
+  assert.match(body, /`npm ci && npm run build` on Node/);
+  assert.doesNotMatch(title + body, /tests? pass/i);
 });

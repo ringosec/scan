@@ -11,7 +11,7 @@ const BOT = { login: 'github-actions[bot]', id: 41898282 };
 const ZERO = '0'.repeat(40);
 const MIN_DAYS = 6;
 const FILES = ['package.json', 'package-lock.json'];
-const SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" '
+export const SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" '
   + '(repository Settings > Actions > General > Workflow permissions).';
 
 class Refused extends Error {}
@@ -26,7 +26,7 @@ function safePath(path) {
 }
 
 // Everything that can be checked without the API. Returns the chosen { path: content }.
-function choose({ planText, planSha256, index, repo, baseSha }) {
+export function choose({ planText, planSha256, index, repo, baseSha }) {
   if (createHash('sha256').update(String(planText)).digest('hex') !== planSha256) refuse('the plan does not match its sha256');
   let sets;
   try {
@@ -95,11 +95,15 @@ export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
-async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now, urgent }) {
-  const owner = repo.split('/')[0];
-  const pulls = await rest('GET', `/pulls?state=open&head=${encodeURIComponent(`${owner}:${BRANCH}`)}&per_page=100`);
+// The open PRs from this repo's own BRANCH, not a fork's. `get` answers a path under /repos/{repo}.
+export async function openPulls(get, repo) {
+  const pulls = await get(`/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${BRANCH}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error('GitHub pulls: not a list');
-  const mine = pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
+  return pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
+}
+
+async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now, urgent }) {
+  const mine = await openPulls((path) => rest('GET', path), repo);
   if (mine.length > 1 || (mine[0] && mine[0].base?.ref !== base)) refuse(`an open PR from ${BRANCH} targets another base branch`);
   const pr = mine[0];
 

@@ -1,5 +1,5 @@
 name: Ringo Security scan
-description: Flags security findings in your JS and TS code as annotations and SARIF. Runs on your runner; code never leaves it.
+description: Weekly npm advisory fix PR, only if your tests pass. Also scans JS and TS on your runner for security findings.
 author: Ringo Security
 branding:
   icon: shield

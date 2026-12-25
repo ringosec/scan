@@ -1,8 +1,21 @@
 # Ringo Security scan
 
-Finds security bugs in your JavaScript and TypeScript (injection, eval, unsafe MCP tool handlers)
-and shows them as annotations on the pull request. It runs on your runner and your code never leaves it.
-The scan makes no network request.
+Once a week, it opens one pull request that upgrades npm dependencies with advisories, only if your
+tests pass with them. It has opened one real PR on our own repo.
+
+In your repository (npm and github.com only, Node 20.19 or later):
+
+```sh
+npm install -g github:ringosec/scan
+ringosec init --fix
+```
+
+`init --fix` writes the workflow file and names the one setting to change. Commit the file to your default
+branch. It starts as a dry run: go to Actions > ringosec fix > Run workflow, then open that run. Its
+summary shows the pull request it would open, or why there is none.
+
+It also scans your JavaScript and TypeScript for security bugs and marks them on the pull request. The
+scan runs on your runner and makes no network request:
 
 ```yaml
 - uses: actions/checkout@v5
@@ -74,6 +87,28 @@ jobs:
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
 
+### GitLab
+
+The same weekly fix as a merge request. **Not yet run on a real GitLab project**: start with the dry run,
+which prints the merge request and writes nothing. Add this to `.gitlab-ci.yml`, with the full commit sha
+of this repo you want to run in both places:
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/ringosec/scan/<sha>/templates/gitlab-fix.yml
+    inputs:
+      ref: <sha>
+      dry-run: true
+```
+
+- Create an access token with the `api` and `write_repository` scopes and the Developer role. Add it as the
+  CI/CD variable `RINGOSEC_TOKEN`: Protected, Masked, environment scope `ringosec-open`. The scope is what
+  keeps it from the job that runs your tests; that job stops if it can see the token.
+- Add a weekly pipeline schedule on the default branch with the description `ringosec-fix`.
+- The other setup steps and inputs are at the top of [the template](templates/gitlab-fix.yml).
+- The limits above on npm, upgrades and hostile packages apply here too. Package names and versions go to
+  `api.osv.dev` and the npm registry, and the jobs fetch this repo from GitHub.
+
 ## New packages in a pull request (optional)
 
 This writes the packages a pull request adds to the job summary: name, age and known advisories. It
@@ -114,6 +149,10 @@ npm ci
 node src/cli.mjs scan /path/to/your/repo          # add --json for machines
 ```
 
+Two rules, slow regular expressions and check-then-use on files, leave out scripts you run by hand: a file that
+starts with `#!` or exports nothing, and takes no requests. The scan reads the file's text to decide, so it can miss one
+that passes outside input along.
+
 Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 
 `ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It prints nothing when no package was added. The names of the added packages go to OSV, with their versions, and to registry.npmjs.org.
@@ -132,7 +171,22 @@ needs a new version, so ignore fields you do not know.
 
 `ringosec init [path]` writes `.github/workflows/ringosec.yml`, which scans the code on every pull
 request, pinned to a full commit SHA. It commits nothing and never overwrites a file.
+
+Not on GitHub Actions? The same command sets up the scan of your code and lockfile there:
+
+| Your CI | What `ringosec init` does |
+|---|---|
+| GitLab CI | writes `.gitlab-ci.yml` |
+| Bitbucket Pipelines | writes `bitbucket-pipelines.yml` |
+| Azure Pipelines | writes `azure-pipelines.yml` |
+| Jenkins | prints a stage for your `Jenkinsfile` |
+| Another one | prints the command to run |
+
+If the file is already there, it prints what to add. The weekly fix runs on GitHub only for now.
+
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
+If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the
+command inside it: the workflow still goes to `.github/workflows` at the top, with `path: 'web'`.
 
 `ringosec fix [path]` writes the same upgrades to `package.json` and `package-lock.json` on your machine,
 with no workflow. It installs nothing and runs no tests, so run `npm ci` and your tests after it. It stops

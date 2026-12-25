@@ -219,6 +219,17 @@ test('no test script, or the npm placeholder: no PR', () => {
   }
 });
 
+test('no test script: the reason names a command the repo already has, and only a fixed name', () => {
+  for (const [scripts, line] of [
+    [{ build: 'x' }, 'test-command: npm run build'],
+    [{ typecheck: 'x', build: 'x' }, 'test-command: npm run build'],
+    [{ check: 'x' }, 'test-command: npm run check'],
+  ]) assert.ok(tryRepo({ scripts }).out.reason.endsWith(line), line);
+  for (const scripts of [{}, { build: '' }, { 'build\n::error::x': 'x' }]) {
+    assert.equal(tryRepo({ scripts }).out.reason, 'no PR: package.json has no test script');
+  }
+});
+
 test('a tampered plan is refused before anything runs', () => {
   const r = tryRepo({ script: 'echo RAN', sha: '0'.repeat(64) });
   assert.notEqual(r.status, 0);

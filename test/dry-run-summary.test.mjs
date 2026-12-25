@@ -43,6 +43,51 @@ test('dry run: title and body are in the job summary, the log stays fenced, the 
     assert.match(written, /`bad <img src=x>`/);
     assert.match(written, /^````\n```\n<img src=y> \*\*\*\n````$/m);
     assert.doesNotMatch(written, /sekret-token/);
+    // How to get the real PR: both steps, between the dry-run line and the PR.
+    const head = written.slice(0, written.indexOf('## Upgrades'));
+    assert.match(head, /dry run, nothing is opened\n\n.*`dry-run: false` in the workflow file/);
+    assert.match(head, /Turn on "Allow GitHub Actions to create and approve pull requests"/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// GitHub, stubbed inside the Action process: no open PR, no branch yet, every write succeeds.
+const stub = `globalThis.fetch = async (url) => {
+  if (url.includes('/git/ref/')) return new Response('{}', { status: 404 });
+  if (url.includes('/pulls?')) return new Response('[]');
+  const oid = 'c'.repeat(40);
+  return new Response(JSON.stringify({ node_id: 'R', number: 1, html_url: 'u', data: { createCommitOnBranch: { commit: { oid } } } }));
+};`;
+
+test('real run: the job summary names neither step', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ringosec-real-run-'));
+  try {
+    const text = JSON.stringify({ upgrades: [], listed: [], warnings: [], group: { 'package.json': '{}\n' }, leaveOneOut: [] });
+    const plan = join(dir, 'plan.json'), summary = join(dir, 'summary');
+    writeFileSync(plan, text);
+    writeFileSync(summary, '');
+    const r = spawnSync(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(stub)}`, action], {
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: {
+        PATH: process.env.PATH,
+        RINGOSEC_MODE: 'open',
+        RINGOSEC_DRY_RUN: 'false',
+        RINGOSEC_PLAN_FILE: plan,
+        RINGOSEC_PLAN_SHA256: createHash('sha256').update(text).digest('hex'),
+        RINGOSEC_INDEX: '0',
+        GITHUB_REPOSITORY: 'o/r',
+        GITHUB_SHA: 'b'.repeat(40),
+        GITHUB_REF_NAME: 'main',
+        GITHUB_TOKEN: 'sekret-token',
+        GITHUB_STEP_SUMMARY: summary,
+      },
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    const written = readFileSync(summary, 'utf8');
+    assert.match(written, /^ringosec: opened: /);
+    assert.doesNotMatch(written, /dry-run: false|Allow GitHub Actions/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

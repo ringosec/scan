@@ -26,7 +26,7 @@ export function compare(a, b) {
   return 0;
 }
 
-const isMajor = (from, to) => {
+export const isMajor = (from, to) => {
   const [a] = parse(from), [b] = parse(to);
   return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1]);
 };

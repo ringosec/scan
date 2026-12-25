@@ -65629,7 +65629,7 @@ var require_Obj = __commonJS({
 var require_Str = __commonJS({
   "node_modules/prelude-ls/lib/Str.js"(exports, module) {
     var split;
-    var join7;
+    var join8;
     var lines;
     var unlines;
     var words;
@@ -65641,11 +65641,11 @@ var require_Str = __commonJS({
     var capitalize;
     var camelize;
     var dasherize;
-    split = curry$(function(sep5, str) {
-      return str.split(sep5);
+    split = curry$(function(sep6, str) {
+      return str.split(sep6);
     });
-    join7 = curry$(function(sep5, xs) {
-      return xs.join(sep5);
+    join8 = curry$(function(sep6, xs) {
+      return xs.join(sep6);
     });
     lines = function(str) {
       if (!str.length) {
@@ -65703,7 +65703,7 @@ var require_Str = __commonJS({
     };
     module.exports = {
       split,
-      join: join7,
+      join: join8,
       lines,
       unlines,
       words,
@@ -73078,33 +73078,33 @@ var require_commonjs4 = __commonJS({
       return h !== -1 && host !== void 0 && host !== "" && host !== exports.GLOBSTAR && share !== void 0 && share !== "" && share !== exports.GLOBSTAR ? h : -1;
     };
     var walkable = (p, dot) => !isDots(p) && (dot || !p.startsWith("."));
-    var dotPortion = (f, start, end, dot, sep5) => {
+    var dotPortion = (f, start, end, dot, sep6) => {
       for (let k = start; k < end; ) {
         if (f.charCodeAt(k) === 46) {
           if (!dot)
             return true;
           const n = f.charCodeAt(k + 1) === 46 ? k + 2 : k + 1;
-          if (n >= end || isSep(f.charCodeAt(n), sep5))
+          if (n >= end || isSep(f.charCodeAt(n), sep6))
             return true;
         }
-        const s = nextSep(f, k, sep5);
+        const s = nextSep(f, k, sep6);
         if (s === -1)
           return false;
         k = s + 1;
-        while (k < end && isSep(f.charCodeAt(k), sep5))
+        while (k < end && isSep(f.charCodeAt(k), sep6))
           k++;
       }
       return false;
     };
-    var isSep = (c, sep5) => sep5 === "/" ? c === 47 : sep5 === "\\" ? c === 92 : c === 47 || c === 92;
-    var nextSep = (f, from, sep5) => {
-      if (sep5 !== "both")
-        return f.indexOf(sep5, from);
+    var isSep = (c, sep6) => sep6 === "/" ? c === 47 : sep6 === "\\" ? c === 92 : c === 47 || c === 92;
+    var nextSep = (f, from, sep6) => {
+      if (sep6 !== "both")
+        return f.indexOf(sep6, from);
       const s = f.indexOf("/", from);
       const b = f.indexOf("\\", from);
       return s === -1 ? b : b === -1 ? s : Math.min(s, b);
     };
-    var lastSep = (f, from, sep5) => sep5 !== "both" ? f.lastIndexOf(sep5, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
+    var lastSep = (f, from, sep6) => sep6 !== "both" ? f.lastIndexOf(sep6, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
     var PENDING = {};
     var Minimatch = class {
       options;
@@ -73482,7 +73482,7 @@ var require_commonjs4 = __commonJS({
       // level 2, this is only known if none of them are `.` or `..`, so
       // that the path does not change when it is resolved.
       #canMatch(f) {
-        const sep5 = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
+        const sep6 = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
         let ends = this.#endCheck ? 0 : -1;
         let last = "";
         let lastStart = 0;
@@ -73494,14 +73494,14 @@ var require_commonjs4 = __commonJS({
           const p = row[row.length - 1];
           let end = ends !== -1 && this.#endRows[r2] && p !== exports.GLOBSTAR;
           if (end && ends === 0) {
-            const i = lastSep(f, f.length, sep5);
+            const i = lastSep(f, f.length, sep6);
             lastStart = i + 1;
             last = f.slice(lastStart);
             if (last === "" && i >= 0) {
               let j = i;
-              while (j > 0 && isSep(f.charCodeAt(j - 1), sep5))
+              while (j > 0 && isSep(f.charCodeAt(j - 1), sep6))
                 j--;
-              prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep5) + 1;
+              prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep6) + 1;
               prev = f.slice(prevStart, j);
             }
             const resolves = this.#level2 && (isDots(last) || last === "" && prev !== void 0 && isDots(prev));
@@ -73529,15 +73529,15 @@ var require_commonjs4 = __commonJS({
           if (shape === "base" && end)
             return "yes";
           if (shape === "tail" && end) {
-            if (this.#level2 && dotPortion(f, 0, tailStart, true, sep5)) {
+            if (this.#level2 && dotPortion(f, 0, tailStart, true, sep6)) {
               return "maybe";
             }
-            if (!dotPortion(f, 0, tailStart, dot, sep5))
+            if (!dotPortion(f, 0, tailStart, dot, sep6))
               return "yes";
             continue;
           }
           if (shape === "mid" || shape === "head") {
-            const m = this.#walk(f, row, shape === "head", dot, sep5);
+            const m = this.#walk(f, row, shape === "head", dot, sep6);
             if (m !== "no")
               return m;
             continue;
@@ -73593,19 +73593,19 @@ var require_commonjs4 = __commonJS({
       // it must be able to walk the portions before that one, and there
       // must be a portion after it, which the ** after it can walk. At
       // level 2, this is only known if no portion is `.` or `..`.
-      #walk(f, row, head, dot, sep5) {
-        if (this.#level2 && dotPortion(f, 0, f.length, true, sep5))
+      #walk(f, row, head, dot, sep6) {
+        if (this.#level2 && dotPortion(f, 0, f.length, true, sep6))
           return "maybe";
         const x = row[head ? 0 : 1];
         let s = 0;
-        for (let e = nextSep(f, s, sep5); e !== -1; e = nextSep(f, s, sep5)) {
+        for (let e = nextSep(f, s, sep6); e !== -1; e = nextSep(f, s, sep6)) {
           let next = e + 1;
-          while (next < f.length && isSep(f.charCodeAt(next), sep5))
+          while (next < f.length && isSep(f.charCodeAt(next), sep6))
             next++;
           const hit = typeof x === "string" ? e - s === x.length && f.startsWith(x, s) : e > s && x.testUnchecked(f.slice(s, e));
-          if (hit && !dotPortion(f, next, f.length, dot, sep5))
+          if (hit && !dotPortion(f, next, f.length, dot, sep6))
             return "yes";
-          if (head || dotPortion(f, s, next, dot, sep5))
+          if (head || dotPortion(f, s, next, dot, sep6))
             return "no";
           s = next;
         }
@@ -74926,13 +74926,13 @@ var require_posix = __commonJS({
       }
       return path2.slice(startDot, end);
     }
-    function _format(sep5, pathObject) {
+    function _format(sep6, pathObject) {
       const dir2 = pathObject.dir || pathObject.root;
       const base = pathObject.base || (pathObject.name ?? "") + (pathObject.ext ?? "");
       if (!dir2) return base;
-      if (base === sep5) return dir2;
+      if (base === sep6) return dir2;
       if (dir2 === pathObject.root) return dir2 + base;
-      return dir2 + sep5 + base;
+      return dir2 + sep6 + base;
     }
     function assertArg$1(pathObject) {
       if (pathObject === null || typeof pathObject !== "object") {
@@ -75018,7 +75018,7 @@ var require_posix = __commonJS({
       if (isAbsolute2) return `/${path2}`;
       return path2;
     }
-    function join7(path2, ...paths) {
+    function join8(path2, ...paths) {
       if (path2 === void 0) return ".";
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
@@ -75137,7 +75137,7 @@ var require_posix = __commonJS({
       assertPath(to);
       if (from === to) return "";
     }
-    function relative4(from, to) {
+    function relative5(from, to) {
       assertArgs(from, to);
       from = resolve5(from);
       to = resolve5(to);
@@ -75217,13 +75217,13 @@ var require_posix = __commonJS({
     function toNamespacedPath(path2) {
       return path2;
     }
-    function common$1(paths, sep5) {
+    function common$1(paths, sep6) {
       const [first = "", ...remaining] = paths;
-      const parts = first.split(sep5);
+      const parts = first.split(sep6);
       let endOfPrefix = parts.length;
       let append = "";
       for (const path2 of remaining) {
-        const compare3 = path2.split(sep5);
+        const compare3 = path2.split(sep6);
         if (compare3.length <= endOfPrefix) {
           endOfPrefix = compare3.length;
           append = "";
@@ -75231,12 +75231,12 @@ var require_posix = __commonJS({
         for (let i = 0; i < endOfPrefix; i++) {
           if (compare3[i] !== parts[i]) {
             endOfPrefix = i;
-            append = i === 0 ? "" : sep5;
+            append = i === 0 ? "" : sep6;
             break;
           }
         }
       }
-      return parts.slice(0, endOfPrefix).join(sep5) + append;
+      return parts.slice(0, endOfPrefix).join(sep6) + append;
     }
     function common(paths) {
       return common$1(paths, SEPARATOR);
@@ -75500,7 +75500,7 @@ var require_posix = __commonJS({
     function joinGlobs(globs, options = {}) {
       const { globstar = false } = options;
       if (!globstar || globs.length === 0) {
-        return join7(...globs);
+        return join8(...globs);
       }
       let joined;
       for (const glob of globs) {
@@ -75527,12 +75527,12 @@ var require_posix = __commonJS({
     exports.globToRegExp = globToRegExp;
     exports.isAbsolute = isAbsolute;
     exports.isGlob = isGlob;
-    exports.join = join7;
+    exports.join = join8;
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
     exports.parse = parse2;
-    exports.relative = relative4;
+    exports.relative = relative5;
     exports.resolve = resolve5;
     exports.toFileUrl = toFileUrl;
     exports.toNamespacedPath = toNamespacedPath;
@@ -75760,13 +75760,13 @@ var require_windows = __commonJS({
       }
       return path2.slice(startDot, end);
     }
-    function _format(sep5, pathObject) {
+    function _format(sep6, pathObject) {
       const dir2 = pathObject.dir || pathObject.root;
       const base = pathObject.base || (pathObject.name ?? "") + (pathObject.ext ?? "");
       if (!dir2) return base;
-      if (base === sep5) return dir2;
+      if (base === sep6) return dir2;
       if (dir2 === pathObject.root) return dir2 + base;
-      return dir2 + sep5 + base;
+      return dir2 + sep6 + base;
     }
     function assertArg$1(pathObject) {
       if (pathObject === null || typeof pathObject !== "object") {
@@ -75927,7 +75927,7 @@ var require_windows = __commonJS({
       }
       return device + tail;
     }
-    function join7(path2, ...paths) {
+    function join8(path2, ...paths) {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -76171,7 +76171,7 @@ var require_windows = __commonJS({
       assertPath(to);
       if (from === to) return "";
     }
-    function relative4(from, to) {
+    function relative5(from, to) {
       assertArgs(from, to);
       const fromOrig = resolve5(from);
       const toOrig = resolve5(to);
@@ -76290,13 +76290,13 @@ var require_windows = __commonJS({
       }
       return path2;
     }
-    function common$1(paths, sep5) {
+    function common$1(paths, sep6) {
       const [first = "", ...remaining] = paths;
-      const parts = first.split(sep5);
+      const parts = first.split(sep6);
       let endOfPrefix = parts.length;
       let append = "";
       for (const path2 of remaining) {
-        const compare3 = path2.split(sep5);
+        const compare3 = path2.split(sep6);
         if (compare3.length <= endOfPrefix) {
           endOfPrefix = compare3.length;
           append = "";
@@ -76304,12 +76304,12 @@ var require_windows = __commonJS({
         for (let i = 0; i < endOfPrefix; i++) {
           if (compare3[i] !== parts[i]) {
             endOfPrefix = i;
-            append = i === 0 ? "" : sep5;
+            append = i === 0 ? "" : sep6;
             break;
           }
         }
       }
-      return parts.slice(0, endOfPrefix).join(sep5) + append;
+      return parts.slice(0, endOfPrefix).join(sep6) + append;
     }
     function common(paths) {
       return common$1(paths, SEPARATOR);
@@ -76574,7 +76574,7 @@ var require_windows = __commonJS({
     function joinGlobs(globs, options = {}) {
       const { globstar = false } = options;
       if (!globstar || globs.length === 0) {
-        return join7(...globs);
+        return join8(...globs);
       }
       let joined;
       for (const glob of globs) {
@@ -76601,12 +76601,12 @@ var require_windows = __commonJS({
     exports.globToRegExp = globToRegExp;
     exports.isAbsolute = isAbsolute;
     exports.isGlob = isGlob;
-    exports.join = join7;
+    exports.join = join8;
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
     exports.parse = parse2;
-    exports.relative = relative4;
+    exports.relative = relative5;
     exports.resolve = resolve5;
     exports.toFileUrl = toFileUrl;
     exports.toNamespacedPath = toNamespacedPath;
@@ -78798,51 +78798,51 @@ var require_uri_all = __commonJS({
         }
         return uriTokens.join("");
       }
-      function resolveComponents(base2, relative4) {
+      function resolveComponents(base2, relative5) {
         var options = arguments.length > 2 && arguments[2] !== void 0 ? arguments[2] : {};
         var skipNormalization = arguments[3];
         var target = {};
         if (!skipNormalization) {
           base2 = parse2(serialize(base2, options), options);
-          relative4 = parse2(serialize(relative4, options), options);
+          relative5 = parse2(serialize(relative5, options), options);
         }
         options = options || {};
-        if (!options.tolerant && relative4.scheme) {
-          target.scheme = relative4.scheme;
-          target.userinfo = relative4.userinfo;
-          target.host = relative4.host;
-          target.port = relative4.port;
-          target.path = removeDotSegments(relative4.path || "");
-          target.query = relative4.query;
+        if (!options.tolerant && relative5.scheme) {
+          target.scheme = relative5.scheme;
+          target.userinfo = relative5.userinfo;
+          target.host = relative5.host;
+          target.port = relative5.port;
+          target.path = removeDotSegments(relative5.path || "");
+          target.query = relative5.query;
         } else {
-          if (relative4.userinfo !== void 0 || relative4.host !== void 0 || relative4.port !== void 0) {
-            target.userinfo = relative4.userinfo;
-            target.host = relative4.host;
-            target.port = relative4.port;
-            target.path = removeDotSegments(relative4.path || "");
-            target.query = relative4.query;
+          if (relative5.userinfo !== void 0 || relative5.host !== void 0 || relative5.port !== void 0) {
+            target.userinfo = relative5.userinfo;
+            target.host = relative5.host;
+            target.port = relative5.port;
+            target.path = removeDotSegments(relative5.path || "");
+            target.query = relative5.query;
           } else {
-            if (!relative4.path) {
+            if (!relative5.path) {
               target.path = base2.path;
-              if (relative4.query !== void 0) {
-                target.query = relative4.query;
+              if (relative5.query !== void 0) {
+                target.query = relative5.query;
               } else {
                 target.query = base2.query;
               }
             } else {
-              if (relative4.path.charAt(0) === "/") {
-                target.path = removeDotSegments(relative4.path);
+              if (relative5.path.charAt(0) === "/") {
+                target.path = removeDotSegments(relative5.path);
               } else {
                 if ((base2.userinfo !== void 0 || base2.host !== void 0 || base2.port !== void 0) && !base2.path) {
-                  target.path = "/" + relative4.path;
+                  target.path = "/" + relative5.path;
                 } else if (!base2.path) {
-                  target.path = relative4.path;
+                  target.path = relative5.path;
                 } else {
-                  target.path = base2.path.slice(0, base2.path.lastIndexOf("/") + 1) + relative4.path;
+                  target.path = base2.path.slice(0, base2.path.lastIndexOf("/") + 1) + relative5.path;
                 }
                 target.path = removeDotSegments(target.path);
               }
-              target.query = relative4.query;
+              target.query = relative5.query;
             }
             target.userinfo = base2.userinfo;
             target.host = base2.host;
@@ -78850,7 +78850,7 @@ var require_uri_all = __commonJS({
           }
           target.scheme = base2.scheme;
         }
-        target.fragment = relative4.fragment;
+        target.fragment = relative5.fragment;
         return target;
       }
       function resolve5(baseURI, relativeURI, options) {
@@ -102739,7 +102739,7 @@ var require_rule_tester = __commonJS({
       }
       checkDuplicateTestCase(item, seenTestCases);
     }
-    function getInvocationLocation(relative4 = getInvocationLocation) {
+    function getInvocationLocation(relative5 = getInvocationLocation) {
       const dummyObject = {};
       let location;
       const { prepareStackTrace } = Error;
@@ -102750,7 +102750,7 @@ var require_rule_tester = __commonJS({
           sourceColumn: callSite.getColumnNumber() ?? 1
         };
       };
-      Error.captureStackTrace(dummyObject, relative4);
+      Error.captureStackTrace(dummyObject, relative5);
       void dummyObject.stack;
       Error.prepareStackTrace = prepareStackTrace;
       return location;
@@ -113118,11 +113118,11 @@ ${lanes.join("\n")}
           return toComponents;
         }
         const components = toComponents.slice(start);
-        const relative4 = [];
+        const relative5 = [];
         for (; start < fromComponents.length; start++) {
-          relative4.push("..");
+          relative5.push("..");
         }
-        return ["", ...relative4, ...components];
+        return ["", ...relative5, ...components];
       }
       function getRelativePathFromDirectory(fromDirectory, to, getCanonicalFileNameOrIgnoreCase) {
         Debug.assert(getRootLength(fromDirectory) > 0 === getRootLength(to) > 0, "Paths must either both be absolute or both be relative");
@@ -151818,11 +151818,11 @@ ${lanes.join("\n")}
             if (i < rootLength) {
               return void 0;
             }
-            const sep5 = directory.lastIndexOf(directorySeparator, i - 1);
-            if (sep5 === -1) {
+            const sep6 = directory.lastIndexOf(directorySeparator, i - 1);
+            if (sep6 === -1) {
               return void 0;
             }
-            return directory.substr(0, Math.max(sep5, rootLength));
+            return directory.substr(0, Math.max(sep6, rootLength));
           }
         }
       }
@@ -157667,9 +157667,9 @@ ${lanes.join("\n")}
               if (!startsWithDirectory(target, realPathDirectory, getCanonicalFileName)) {
                 return;
               }
-              const relative4 = getRelativePathFromDirectory(realPathDirectory, target, getCanonicalFileName);
+              const relative5 = getRelativePathFromDirectory(realPathDirectory, target, getCanonicalFileName);
               for (const symlinkDirectory of symlinkDirectories) {
-                const option = resolvePath(symlinkDirectory, relative4);
+                const option = resolvePath(symlinkDirectory, relative5);
                 const result22 = cb(option, target === referenceRedirect);
                 shouldFilterIgnoredPaths = true;
                 if (result22) return result22;
@@ -333680,17 +333680,17 @@ var require_describeFilePath = __commonJS({
     exports.describeFilePath = describeFilePath;
     var node_path_1 = __importDefault(__require("node:path"));
     function describeFilePath(filePath, tsconfigRootDir) {
-      const relative4 = node_path_1.default.relative(tsconfigRootDir, filePath);
-      if (relative4 && !relative4.startsWith("..") && !node_path_1.default.isAbsolute(relative4)) {
-        return `<tsconfigRootDir>/${relative4}`;
+      const relative5 = node_path_1.default.relative(tsconfigRootDir, filePath);
+      if (relative5 && !relative5.startsWith("..") && !node_path_1.default.isAbsolute(relative5)) {
+        return `<tsconfigRootDir>/${relative5}`;
       }
       if (/^[(\w+:)\\/~]/.test(filePath)) {
         return filePath;
       }
-      if (/\.\.[/\\]\.\./.test(relative4)) {
+      if (/\.\.[/\\]\.\./.test(relative5)) {
         return filePath;
       }
-      return `<tsconfigRootDir>/${relative4}`;
+      return `<tsconfigRootDir>/${relative5}`;
     }
   }
 });
@@ -337088,12 +337088,12 @@ var require_dist15 = __commonJS({
       return patterns.length > 0 ? buildCrawler(options, patterns) : [];
     }
     async function glob(globInput, options) {
-      const [crawler, relative4] = getCrawler(globInput, options);
-      return crawler ? formatPaths(await crawler.withPromise(), relative4) : [];
+      const [crawler, relative5] = getCrawler(globInput, options);
+      return crawler ? formatPaths(await crawler.withPromise(), relative5) : [];
     }
     function globSync2(globInput, options) {
-      const [crawler, relative4] = getCrawler(globInput, options);
-      return crawler ? formatPaths(crawler.sync(), relative4) : [];
+      const [crawler, relative5] = getCrawler(globInput, options);
+      return crawler ? formatPaths(crawler.sync(), relative5) : [];
     }
     exports.convertPathToPattern = convertPathToPattern;
     exports.escapePath = escapePath;
@@ -339223,8 +339223,8 @@ var require_path = __commonJS({
     }
     function formatCycleDisplay(cycle, workspaceRoot) {
       const formatted = cycle.map((file) => {
-        const relative4 = path2.relative(workspaceRoot, file);
-        return relative4.replace(/\\/g, "/");
+        const relative5 = path2.relative(workspaceRoot, file);
+        return relative5.replace(/\\/g, "/");
       });
       if (formatted.length === 2) {
         return `${formatted[0]} \u27F7 ${formatted[1]}`;
@@ -339233,9 +339233,9 @@ var require_path = __commonJS({
     }
     function getModuleNames(cycle, workspaceRoot) {
       return cycle.map((file) => {
-        const relative4 = path2.relative(workspaceRoot, file);
-        const basename2 = path2.basename(relative4, path2.extname(relative4));
-        return basename2 === "index" ? path2.basename(path2.dirname(relative4)) : basename2;
+        const relative5 = path2.relative(workspaceRoot, file);
+        const basename2 = path2.basename(relative5, path2.extname(relative5));
+        return basename2 === "index" ? path2.basename(path2.dirname(relative5)) : basename2;
       });
     }
     function getRelativeImportPath(fromFile, toFile) {
@@ -370966,7 +370966,7 @@ var require_src5 = __commonJS({
 
 // src/index.mjs
 import { appendFileSync as appendFileSync2, writeFileSync as writeFileSync4 } from "node:fs";
-import { join as join6, relative as relative3, resolve as resolve4 } from "node:path";
+import { join as join7, relative as relative4, resolve as resolve4 } from "node:path";
 
 // src/engine.mjs
 var import_eslint = __toESM(require_api(), 1);
@@ -370997,6 +370997,10 @@ var listFiles = (dir2) => {
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
+var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
+var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
+var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
+var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
@@ -371026,7 +371030,8 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
   const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
-  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
+  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
   const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
@@ -371037,389 +371042,8 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
 
 // src/fix/action.mjs
 import { createHash as createHash3, randomBytes } from "node:crypto";
-import { appendFileSync, mkdirSync as mkdirSync3, readFileSync as readFileSync6, writeFileSync as writeFileSync3 } from "node:fs";
-import { dirname as dirname2 } from "node:path";
-
-// src/fix/body.mjs
-var LIMIT = 6e4;
-var VERDICTS = ["reachable", "unsure"];
-var NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
-var VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
-var REASONS = {
-  "no-fix": "no fixed version is published.",
-  major: "a major version (or 0.x minor) change.",
-  closed: "an earlier pull request with this upgrade was closed without merging.",
-  "other-major": "another major version of this package is also installed, and this pull request targets that one.",
-  "not-urgent": "not malware or critical, so it waits for the weekly run.",
-  cap: "over the limit of packages for one pull request.",
-  "malware-no-fix": "a malware advisory, and no fixed version is published."
-};
-var clean = (value) => String(value ?? "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replaceAll("<!--", "<!\u200B--");
-var cut = (text, max) => text.length > max ? `${text.slice(0, max)}\u2026` : text;
-var ticks = (text) => Math.max(0, ...(text.match(/`+/g) ?? []).map((run2) => run2.length));
-function code(value, max = 200) {
-  const text = cut(clean(value).trim(), max) || "(none)";
-  const mark = "`".repeat(ticks(text) + 1);
-  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
-  return `${mark}${pad}${text}${pad}${mark}`;
-}
-function fence(text, info = "") {
-  const mark = "`".repeat(Math.max(3, ticks(text) + 1));
-  return `${mark}${info}
-${text}
-${mark}`;
-}
-var cell = (value) => code(String(value).replaceAll("|", "\xA6"), 100);
-var some = (list, max, format, join7) => [
-  ...list.slice(0, max).map(format),
-  ...list.length > max ? [`+${list.length - max} more`] : []
-].join(join7);
-var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
-var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
-var advisoryLink = (id) => /^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80);
-function place({ file, line: line2 }, { repo, baseSha }) {
-  if (!file) return null;
-  const at = Number.isInteger(line2) && line2 > 0 ? line2 : null;
-  const label = code(at ? `${file}:${at}` : file);
-  const parts = String(file).split("/");
-  if (!at || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes("..") || file.length > 300) return label;
-  const path2 = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
-  return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path2}#L${at})`;
-}
-var links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, advisoryLink, " ");
-function advisoryLine(a, p, run2) {
-  const own = verdictOf(a.verdict) !== verdictOf(p.verdict) || a.why !== p.why;
-  const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
-  return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
-}
-function evidence(p, run2, max) {
-  const first = p.advisories[0];
-  const at = place(first, run2);
-  const sure = verdictOf(p.verdict) === "reachable";
-  const symbols = [first.evidence?.symbols ?? []].flat();
-  const chain = [first.evidence?.chain ?? []].flat();
-  const names = symbols.length ? `${some(symbols, 5, (s) => code(s, 60), ", ")} of ` : "";
-  return [
-    `### ${code(p.name, 100)}: ${sure ? at ? "your code calls it" : "reachable" : "unsure"}`,
-    at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
-    `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
-    chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
-    !sure && "We have not shown whether your code reaches this.",
-    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ", ")}`,
-    ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
-    p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`
-  ].filter(Boolean).join("\n");
-}
-function skipped(p) {
-  const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
-  const to = p.to ?? p.target;
-  const unsure = p.verdict === "unsure" ? ` Unsure: ${code(p.why, 200)}` : "";
-  const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
-  const why = p.reason === "not-now" ? `not now, until ${code(p.notNow.until, 10)}: ${code(p.notNow.reason)}` : Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
-  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${why}${found}${unsure}`;
-}
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log }) {
-  const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
-  const lines = String(log ?? "").split(/\r\n|\r|\n/);
-  while (lines.length && !lines.at(-1).trim()) lines.pop();
-  const url = /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl) ? ` [Job log](${runUrl})` : "";
-  return [
-    "## Test run",
-    `${code(command)}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
-    lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
-    "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
-    "click **Approve workflows to run**."
-  ].join("\n");
-}
-function check({ command = "npm ci && npm test", baseSha }) {
-  const commands = [
-    "git fetch origin ringosec/fix && git checkout FETCH_HEAD",
-    String(command).split("\n").map(clean).join("\n"),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
-  ].filter(Boolean).join("\n");
-  return `## Check it yourself
-${fence(commands, "sh")}
-Open each file:line link above; open each advisory link for the fixed version.`;
-}
-function render({ upgrades, listed, warnings }, run2, advisories, others) {
-  const table = upgrades.length && [
-    "## Upgrades",
-    "| Package | From \u2192 to | Verdict | Advisory |",
-    "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`)
-  ].join("\n");
-  const rest = [...warnings, ...listed];
-  const notHere = rest.length && [
-    "## Not in this PR",
-    ...rest.slice(0, others).map(skipped),
-    ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
-  ].join("\n");
-  const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
-  return `${[
-    table,
-    ...upgrades.map((p) => evidence(p, run2, advisories)),
-    testRun(run2),
-    check(run2),
-    notHere,
-    marker.length && `<!-- ringosec ${marker.join(" ")} -->`
-  ].filter(Boolean).join("\n\n")}
-`;
-}
-function prBody(selection, run2 = {}) {
-  const n = selection.upgrades.length;
-  let body;
-  for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
-    body = render(selection, run2, advisories, others);
-    if (body.length <= LIMIT) break;
-  }
-  return { title: `fix(deps): upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories`, body };
-}
-
-// src/fix/open.mjs
-import { createHash } from "node:crypto";
-
-// src/fix/select.mjs
-var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
-var VERDICT = ["reachable", "unsure", "unreachable"];
-var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
-var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-var rank = (list, v) => list.indexOf(v) + 1 || list.length;
-var parse = (v) => {
-  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-  return [core.split(".").map(Number), pre?.split(".")];
-};
-function compare(a, b) {
-  const [ac, ap] = parse(a), [bc, bp] = parse(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order(x, y);
-  }
-  return 0;
-}
-var isMajor = (from, to) => {
-  const [a] = parse(from), [b] = parse(to);
-  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
-};
-var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-var isUrgent = (p) => ["MALWARE", "CRITICAL"].includes(p.severity);
-function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map(), urgent = false, keep = [], notNow = /* @__PURE__ */ new Map() }) {
-  const key = (name, version, id) => JSON.stringify([name, version, id]);
-  const judged = /* @__PURE__ */ new Map();
-  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
-  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
-  const byLine = /* @__PURE__ */ new Map();
-  for (const a of advisories) {
-    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
-    if (verdict === "unreachable") continue;
-    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
-    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
-    const [[major, minor]] = parse(a.version);
-    const group = key(a.package, major, major === 0 ? minor : null);
-    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
-    entry.direct ||= a.relation === "direct";
-    entry.advisories.push(taken);
-    byLine.set(group, entry);
-  }
-  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
-    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order(a.id, b.id) || compare(a.version, b.version));
-    const from = [...new Set(taken.map((a) => a.version))].sort(compare);
-    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
-    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
-  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
-  const skip = blocked(closed);
-  const out = { upgrades: [], listed: [], warnings: [] }, later = [];
-  for (const p of packages) {
-    const list = (reason) => out.listed.push({ ...p, reason });
-    if (!p.to) {
-      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
-      else list("no-fix");
-    } else if (notNow.has(p.name) && p.severity !== "MALWARE" && !keep.includes(p.name)) {
-      later.push({ ...p, reason: "not-now", notNow: notNow.get(p.name) });
-    } else if (urgent && !isUrgent(p) && !keep.includes(p.name)) list("not-urgent");
-    else if (p.from.some((v) => isMajor(v, p.to))) list("major");
-    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
-    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
-    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
-    else if (out.upgrades.length >= cap + keep.length) list("cap");
-    else out.upgrades.push(p);
-  }
-  out.listed.unshift(...later);
-  return out;
-}
-
-// src/fix/open.mjs
-var BRANCH = "ringosec/fix";
-var REF = `refs/heads/${BRANCH}`;
-var HEADLINE = "fix(deps): ringosec weekly upgrade";
-var BOT = { login: "github-actions[bot]", id: 41898282 };
-var ZERO = "0".repeat(40);
-var MIN_DAYS = 6;
-var FILES = ["package.json", "package-lock.json"];
-var SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" (repository Settings > Actions > General > Workflow permissions).';
-var Refused = class extends Error {
-};
-var refuse = (reason) => {
-  throw new Refused(reason);
-};
-function safePath(path2) {
-  const parts = path2.split("/");
-  return !/[\\\p{Cc}]/u.test(path2) && FILES.includes(parts.at(-1)) && parts.every((p) => !["", ".", "..", ".git", "node_modules"].includes(p.toLowerCase()));
-}
-function choose({ planText, planSha256, index, repo, baseSha }) {
-  if (createHash("sha256").update(String(planText)).digest("hex") !== planSha256) refuse("the plan does not match its sha256");
-  let sets;
-  try {
-    const { group, leaveOneOut } = JSON.parse(planText);
-    sets = [group, ...leaveOneOut.map((s) => s.files)].map((files2) => Object.entries(files2));
-  } catch {
-    refuse("the plan is not the expected JSON");
-  }
-  for (const set of sets) {
-    if (!set.length || set.some(([, content]) => typeof content !== "string")) refuse("the plan has an empty or non-text file set");
-    const bad = set.find(([path2]) => !safePath(path2));
-    if (bad) refuse(`unsafe path in the plan: ${JSON.stringify(bad[0])}`);
-  }
-  if (!["string", "number"].includes(typeof index) || !/^(0|[1-9]\d*)$/.test(index) || Number(index) >= sets.length) {
-    refuse(`index is not a whole number from 0 to ${sets.length - 1}`);
-  }
-  if (!/^[\w-][\w.-]*\/(?!\.\.?$)[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(baseSha)) refuse("bad repository or base sha");
-  return sets[Number(index)];
-}
-function github({ repo, token, api, fetch: fetch2 }) {
-  const hide = (text) => token ? String(text).replaceAll(token, "***") : String(text);
-  async function send(method, url, data, { missing = false } = {}) {
-    const what = `GitHub ${method} ${url}`;
-    let response, text, value;
-    try {
-      response = await fetch2(`${api}${url}`, {
-        method,
-        headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "ringosec" },
-        body: data && JSON.stringify(data),
-        redirect: "error",
-        signal: AbortSignal.timeout(3e4)
-      });
-      text = await response.text();
-    } catch (error) {
-      throw new Error(hide(`${what} failed: ${error.message}`));
-    }
-    if (missing && response.status === 404) return null;
-    try {
-      value = text ? JSON.parse(text) : {};
-    } catch {
-      value = void 0;
-    }
-    if (!response.ok || value === void 0) {
-      const error = new Error(hide(`${what}: ${response.status} ${value?.message ?? "not a JSON answer"}`));
-      error.status = response.status;
-      throw error;
-    }
-    return value;
-  }
-  const rest = (method, path2, data, options) => send(method, `/repos/${repo}${path2}`, data, options);
-  async function graphql(query, input2) {
-    const { data, errors } = await send("POST", "/graphql", { query, variables: { input: input2 } });
-    if (errors || !data) throw new Error(hide(`GitHub GraphQL: ${errors?.map((e) => e.message).join("; ") ?? "no data"}`));
-    return data;
-  }
-  return { rest, graphql };
-}
-var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
-var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
-var blobSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
-async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now, urgent }) {
-  const owner = repo.split("/")[0];
-  const pulls = await rest("GET", `/pulls?state=open&head=${encodeURIComponent(`${owner}:${BRANCH}`)}&per_page=100`);
-  if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
-  const mine = pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
-  if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${BRANCH} targets another base branch`);
-  const pr = mine[0];
-  const ref = await rest("GET", `/git/ref/heads/${BRANCH}`, void 0, { missing: true });
-  const head = ref?.object?.sha ?? null;
-  if (ref && !head || pr && !head) throw new Error(`GitHub git/ref: no commit for ${BRANCH}`);
-  if (head) {
-    const diff = await rest("GET", `/compare/${baseSha}...${head}?per_page=100`);
-    if (!Array.isArray(diff.commits) || !Array.isArray(diff.files) || diff.commits.length !== diff.total_commits) {
-      throw new Error(`GitHub compare: cannot read every commit on ${BRANCH}`);
-    }
-    if (!diff.commits.every(isOurs)) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
-    if (pr) {
-      const same = diff.files.length === files2.length && files2.every(([path2, text]) => diff.files.some((f) => f.filename === path2 && f.sha === blobSha(text)));
-      if (same) return { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url };
-      const age = now - Date.parse(pr.created_at);
-      if (Number.isNaN(age)) throw new Error("GitHub pulls: no creation date");
-      if (urgent) {
-        const namesIn = (text) => [...blocked([String(text ?? "")])].map((pair) => pair.slice(0, pair.lastIndexOf("@")));
-        const before = namesIn(pr.body), after = namesIn(body);
-        if (!before.length || before.some((name) => !after.includes(name))) {
-          const reason = before.length ? "the update would lose an upgrade the open PR has" : "the open PR does not say which upgrades it has";
-          return { result: "unchanged", reason, number: pr.number, url: pr.html_url };
-        }
-      } else if (age < MIN_DAYS * 864e5) {
-        return { result: "unchanged", reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url };
-      }
-    }
-  }
-  const { node_id: repositoryId } = await rest("GET", "");
-  const move = (...refUpdates) => graphql(
-    "mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }",
-    { repositoryId, refUpdates: refUpdates.map(([name, beforeOid, afterOid]) => ({ name, beforeOid, afterOid, force: true })) }
-  );
-  const staging = `${BRANCH}-staging-${now.getTime()}`;
-  await rest("POST", "/git/refs", { ref: `refs/heads/${staging}`, sha: baseSha });
-  let oid;
-  try {
-    const data = await graphql(
-      "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
-      {
-        branch: { repositoryNameWithOwner: repo, branchName: staging },
-        expectedHeadOid: baseSha,
-        message: { headline: HEADLINE },
-        fileChanges: { additions: files2.map(([path2, text]) => ({ path: path2, contents: Buffer.from(text).toString("base64") })) }
-      }
-    );
-    oid = data.createCommitOnBranch?.commit?.oid;
-    if (!oid) throw new Error("GitHub createCommitOnBranch: no commit id");
-    await move([REF, head ?? ZERO, oid], [`refs/heads/${staging}`, oid, ZERO]);
-  } catch (error) {
-    await rest("DELETE", `/git/refs/heads/${staging}`).catch(() => {
-    });
-    throw error;
-  }
-  try {
-    const saved = pr ? await rest("PATCH", `/pulls/${pr.number}`, { title, body }) : await rest("POST", "/pulls", { title, body, head: BRANCH, base });
-    return pr ? { result: "updated", reason: "new files for the open PR", number: saved.number, url: saved.html_url } : { result: "opened", reason: "no open PR on the branch", number: saved.number, url: saved.html_url };
-  } catch (error) {
-    const certain = error.status >= 400 && error.status < 500 && !/already exists/i.test(error.message);
-    if (pr || certain) {
-      await move([REF, oid, head ?? ZERO]).catch((undo) => {
-        error.message += `. ${BRANCH} could not be put back: ${undo.message}`;
-      });
-    }
-    if (/not permitted to create/i.test(error.message)) error.message += ` ${SETTING}`;
-    throw error;
-  }
-}
-async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globalThis.fetch, now = /* @__PURE__ */ new Date(), ...input2 }) {
-  try {
-    const files2 = choose(input2);
-    return await open(github({ ...input2, api, fetch: fetch2 }), files2, { ...input2, now });
-  } catch (error) {
-    if (error instanceof Refused) return { result: "refused", reason: error.message };
-    throw error;
-  }
-}
-
-// src/fix/plan.mjs
-import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync5, readFileSync as readFileSync5, realpathSync as realpathSync4 } from "node:fs";
-import { join as join5, resolve as resolve3, sep as sep4 } from "node:path";
+import { appendFileSync, mkdirSync as mkdirSync3, readFileSync as readFileSync6, realpathSync as realpathSync5, writeFileSync as writeFileSync3 } from "node:fs";
+import { dirname as dirname2, join as join6, relative as relative3, sep as sep5 } from "node:path";
 
 // src/advisories.mjs
 import * as fs from "node:fs";
@@ -371428,7 +371052,7 @@ var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrink
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
 var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir2, file, only) {
   const path2 = join(dir2, file);
   if (!fs.existsSync(path2)) {
@@ -371464,7 +371088,7 @@ function directKeys(packages) {
   }
   return direct;
 }
-var sorted = (found) => [...found.values()].sort((a, b) => order2(a.name, b.name) || order2(a.version, b.version));
+var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
 function readPnpm(dir2) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -371666,7 +371290,7 @@ function compareVersions(a, b) {
     if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
     const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
     if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order2(x, y);
+    return nx !== ny ? nx ? -1 : 1 : order(x, y);
   }
   return 0;
 }
@@ -371744,8 +371368,397 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
     }));
   }
   const rank2 = (s) => RANK.indexOf(s) + 1 || RANK.length;
-  return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order2(a.package, b.package) || compareVersions(a.version, b.version) || order2(a.id, b.id));
+  return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
 }
+
+// src/fix/body.mjs
+var LIMIT = 6e4;
+var TELL_US = "Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.";
+var VERDICTS = ["reachable", "unsure"];
+var NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
+var VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+var REASONS = {
+  "no-fix": "no fixed version is published.",
+  major: "a major version (or 0.x minor) change.",
+  closed: "an earlier pull request with this upgrade was closed without merging.",
+  "other-major": "another major version of this package is also installed, and this pull request targets that one.",
+  "not-urgent": "not malware or critical, so it waits for the weekly run.",
+  cap: "over the limit of packages for one pull request.",
+  "malware-no-fix": "a malware advisory, and no fixed version is published."
+};
+var clean = (value) => String(value ?? "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "").replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, " ").replaceAll("<!--", "<!\u200B--");
+var cut = (text, max) => text.length > max ? `${text.slice(0, max)}\u2026` : text;
+var ticks = (text) => Math.max(0, ...(text.match(/`+/g) ?? []).map((run2) => run2.length));
+function code(value, max = 200) {
+  const text = cut(clean(value).trim(), max) || "(none)";
+  const mark = "`".repeat(ticks(text) + 1);
+  const pad = text.startsWith("`") || text.endsWith("`") ? " " : "";
+  return `${mark}${pad}${text}${pad}${mark}`;
+}
+function fence(text, info = "") {
+  const mark = "`".repeat(Math.max(3, ticks(text) + 1));
+  return `${mark}${info}
+${text}
+${mark}`;
+}
+var cell = (value) => code(String(value).replaceAll("|", "\xA6"), 100);
+var some = (list, max, format, join8) => [
+  ...list.slice(0, max).map(format),
+  ...list.length > max ? [`+${list.length - max} more`] : []
+].join(join8);
+var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
+var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
+var advisoryLink = (id) => /^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80);
+function place({ file, line: line2 }, { repo, baseSha, projectUrl }) {
+  if (!file) return null;
+  const at = Number.isInteger(line2) && line2 > 0 ? line2 : null;
+  const label = code(at ? `${file}:${at}` : file);
+  const parts = String(file).split("/");
+  if (!at || !(projectUrl || /^[\w.-]+\/[\w.-]+$/.test(repo)) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes("..") || file.length > 300) return label;
+  const path2 = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
+  const blob = projectUrl ? `${projectUrl}/-/blob` : `https://github.com/${repo}/blob`;
+  return `[${label}](${blob}/${baseSha}/${path2}#L${at})`;
+}
+var links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, advisoryLink, " ");
+function advisoryLine(a, p, run2) {
+  const own = verdictOf(a.verdict) !== verdictOf(p.verdict) || a.why !== p.why;
+  const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
+  return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
+}
+function evidence(p, run2, max) {
+  const first = p.advisories[0];
+  const at = place(first, run2);
+  const sure = verdictOf(p.verdict) === "reachable";
+  const symbols = [first.evidence?.symbols ?? []].flat();
+  const chain = [first.evidence?.chain ?? []].flat();
+  const names = symbols.length ? `${some(symbols, 5, (s) => code(s, 60), ", ")} of ` : "";
+  return [
+    `### ${code(p.name, 100)}: ${sure ? at ? "your code calls it" : "reachable" : "unsure"}`,
+    at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
+    `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
+    chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
+    !sure && "We have not shown whether your code reaches this.",
+    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ", ")}`,
+    ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
+    p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`
+  ].filter(Boolean).join("\n");
+}
+function skipped(p, { projectUrl }) {
+  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
+  const to = p.to ?? p.target;
+  const unsure = p.verdict === "unsure" ? ` Unsure: ${code(p.why, 200)}` : "";
+  const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
+  const why = p.reason === "not-now" ? `not now, until ${code(p.notNow.until, 10)}: ${code(p.notNow.reason)}` : projectUrl ? reason.replaceAll("pull request", "merge request") : reason;
+  const moved = !p.now ? "" : p.now.length ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ", ")}.` : " The upgrades above also removed it.";
+  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${why}${found}${unsure}${moved}`;
+}
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
+  const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
+  const lines = String(log ?? "").split(/\r\n|\r|\n/);
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
+  const url = ours ? ` [Job log](${runUrl})` : "";
+  return [
+    "## Test run",
+    `${code(command)}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
+    "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
+    projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
+  ].join("\n");
+}
+function check({ command = "npm ci && npm test", baseSha }) {
+  const commands = [
+    "git fetch origin ringosec/fix && git checkout FETCH_HEAD",
+    String(command).split("\n").map(clean).join("\n"),
+    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
+  ].filter(Boolean).join("\n");
+  return `## Check it yourself
+${fence(commands, "sh")}
+Open each file:line link above; open each advisory link for the fixed version.`;
+}
+function render({ upgrades, listed, warnings }, run2, advisories, others) {
+  const table = upgrades.length && [
+    "## Upgrades",
+    "| Package | From \u2192 to | Verdict | Advisory |",
+    "|---|---|---|---|",
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`)
+  ].join("\n");
+  const rest = [...warnings, ...listed];
+  const notHere = rest.length && [
+    `## Not in this ${run2.projectUrl ? "merge request" : "PR"}`,
+    ...rest.slice(0, others).map((p) => skipped(p, run2)),
+    ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
+  ].join("\n");
+  const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
+  return `${[
+    table,
+    ...upgrades.map((p) => evidence(p, run2, advisories)),
+    testRun(run2),
+    check(run2),
+    notHere,
+    TELL_US,
+    marker.length && `<!-- ringosec ${marker.join(" ")} -->`
+  ].filter(Boolean).join("\n\n")}
+`;
+}
+function prBody(selection, run2 = {}) {
+  const n = selection.upgrades.length;
+  let body;
+  for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
+    body = render(selection, run2, advisories, others);
+    if (body.length <= LIMIT) break;
+  }
+  return { title: `fix(deps): upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories`, body };
+}
+
+// src/fix/open.mjs
+import { createHash } from "node:crypto";
+
+// src/fix/select.mjs
+var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
+var VERDICT = ["reachable", "unsure", "unreachable"];
+var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
+var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var rank = (list, v) => list.indexOf(v) + 1 || list.length;
+var parse = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split(".").map(Number), pre?.split(".")];
+};
+function compare(a, b) {
+  const [ac, ap] = parse(a), [bc, bp] = parse(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? nx ? -1 : 1 : order2(x, y);
+  }
+  return 0;
+}
+var isMajor = (from, to) => {
+  const [a] = parse(from), [b] = parse(to);
+  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
+};
+var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
+var isUrgent = (p) => ["MALWARE", "CRITICAL"].includes(p.severity);
+function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map(), urgent = false, keep = [], notNow = /* @__PURE__ */ new Map() }) {
+  const key = (name, version, id) => JSON.stringify([name, version, id]);
+  const judged = /* @__PURE__ */ new Map();
+  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
+  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
+  const byLine = /* @__PURE__ */ new Map();
+  for (const a of advisories) {
+    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
+    if (verdict === "unreachable") continue;
+    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
+    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
+    const [[major, minor]] = parse(a.version);
+    const group = key(a.package, major, major === 0 ? minor : null);
+    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
+    entry.direct ||= a.relation === "direct";
+    entry.advisories.push(taken);
+    byLine.set(group, entry);
+  }
+  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
+    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order2(a.id, b.id) || compare(a.version, b.version));
+    const from = [...new Set(taken.map((a) => a.version))].sort(compare);
+    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
+    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
+    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
+  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
+  const skip = blocked(closed);
+  const out = { upgrades: [], listed: [], warnings: [] }, later = [];
+  for (const p of packages) {
+    const list = (reason) => out.listed.push({ ...p, reason });
+    if (!p.to) {
+      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
+      else list("no-fix");
+    } else if (notNow.has(p.name) && p.severity !== "MALWARE" && !keep.includes(p.name)) {
+      later.push({ ...p, reason: "not-now", notNow: notNow.get(p.name) });
+    } else if (urgent && !isUrgent(p) && !keep.includes(p.name)) list("not-urgent");
+    else if (p.from.some((v) => isMajor(v, p.to))) list("major");
+    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
+    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
+    else if (out.upgrades.length >= cap + keep.length) list("cap");
+    else out.upgrades.push(p);
+  }
+  out.listed.unshift(...later);
+  return out;
+}
+
+// src/fix/open.mjs
+var BRANCH = "ringosec/fix";
+var REF = `refs/heads/${BRANCH}`;
+var HEADLINE = "fix(deps): ringosec weekly upgrade";
+var BOT = { login: "github-actions[bot]", id: 41898282 };
+var ZERO = "0".repeat(40);
+var MIN_DAYS = 6;
+var FILES = ["package.json", "package-lock.json"];
+var SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" (repository Settings > Actions > General > Workflow permissions).';
+var Refused = class extends Error {
+};
+var refuse = (reason) => {
+  throw new Refused(reason);
+};
+function safePath(path2) {
+  const parts = path2.split("/");
+  return !/[\\\p{Cc}]/u.test(path2) && FILES.includes(parts.at(-1)) && parts.every((p) => !["", ".", "..", ".git", "node_modules"].includes(p.toLowerCase()));
+}
+function choose({ planText, planSha256, index, repo, baseSha }) {
+  if (createHash("sha256").update(String(planText)).digest("hex") !== planSha256) refuse("the plan does not match its sha256");
+  let sets;
+  try {
+    const { group, leaveOneOut } = JSON.parse(planText);
+    sets = [group, ...leaveOneOut.map((s) => s.files)].map((files2) => Object.entries(files2));
+  } catch {
+    refuse("the plan is not the expected JSON");
+  }
+  for (const set of sets) {
+    if (!set.length || set.some(([, content]) => typeof content !== "string")) refuse("the plan has an empty or non-text file set");
+    const bad = set.find(([path2]) => !safePath(path2));
+    if (bad) refuse(`unsafe path in the plan: ${JSON.stringify(bad[0])}`);
+  }
+  if (!["string", "number"].includes(typeof index) || !/^(0|[1-9]\d*)$/.test(index) || Number(index) >= sets.length) {
+    refuse(`index is not a whole number from 0 to ${sets.length - 1}`);
+  }
+  if (!/^[\w-][\w.-]*\/(?!\.\.?$)[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(baseSha)) refuse("bad repository or base sha");
+  return sets[Number(index)];
+}
+function github({ repo, token, api, fetch: fetch2 }) {
+  const hide = (text) => token ? String(text).replaceAll(token, "***") : String(text);
+  async function send(method, url, data, { missing = false } = {}) {
+    const what = `GitHub ${method} ${url}`;
+    let response, text, value;
+    try {
+      response = await fetch2(`${api}${url}`, {
+        method,
+        headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "ringosec" },
+        body: data && JSON.stringify(data),
+        redirect: "error",
+        signal: AbortSignal.timeout(3e4)
+      });
+      text = await response.text();
+    } catch (error) {
+      throw new Error(hide(`${what} failed: ${error.message}`));
+    }
+    if (missing && response.status === 404) return null;
+    try {
+      value = text ? JSON.parse(text) : {};
+    } catch {
+      value = void 0;
+    }
+    if (!response.ok || value === void 0) {
+      const error = new Error(hide(`${what}: ${response.status} ${value?.message ?? "not a JSON answer"}`));
+      error.status = response.status;
+      throw error;
+    }
+    return value;
+  }
+  const rest = (method, path2, data, options) => send(method, `/repos/${repo}${path2}`, data, options);
+  async function graphql(query, input2) {
+    const { data, errors } = await send("POST", "/graphql", { query, variables: { input: input2 } });
+    if (errors || !data) throw new Error(hide(`GitHub GraphQL: ${errors?.map((e) => e.message).join("; ") ?? "no data"}`));
+    return data;
+  }
+  return { rest, graphql };
+}
+var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
+var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
+var blobSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
+async function openPulls(get2, repo) {
+  const pulls = await get2(`/pulls?state=open&head=${encodeURIComponent(`${repo.split("/")[0]}:${BRANCH}`)}&per_page=100`);
+  if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
+  return pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
+}
+async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now, urgent }) {
+  const mine = await openPulls((path2) => rest("GET", path2), repo);
+  if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${BRANCH} targets another base branch`);
+  const pr = mine[0];
+  const ref = await rest("GET", `/git/ref/heads/${BRANCH}`, void 0, { missing: true });
+  const head = ref?.object?.sha ?? null;
+  if (ref && !head || pr && !head) throw new Error(`GitHub git/ref: no commit for ${BRANCH}`);
+  if (head) {
+    const diff = await rest("GET", `/compare/${baseSha}...${head}?per_page=100`);
+    if (!Array.isArray(diff.commits) || !Array.isArray(diff.files) || diff.commits.length !== diff.total_commits) {
+      throw new Error(`GitHub compare: cannot read every commit on ${BRANCH}`);
+    }
+    if (!diff.commits.every(isOurs)) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
+    if (pr) {
+      const same = diff.files.length === files2.length && files2.every(([path2, text]) => diff.files.some((f) => f.filename === path2 && f.sha === blobSha(text)));
+      if (same) return { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url };
+      const age = now - Date.parse(pr.created_at);
+      if (Number.isNaN(age)) throw new Error("GitHub pulls: no creation date");
+      if (urgent) {
+        const namesIn = (text) => [...blocked([String(text ?? "")])].map((pair) => pair.slice(0, pair.lastIndexOf("@")));
+        const before = namesIn(pr.body), after = namesIn(body);
+        if (!before.length || before.some((name) => !after.includes(name))) {
+          const reason = before.length ? "the update would lose an upgrade the open PR has" : "the open PR does not say which upgrades it has";
+          return { result: "unchanged", reason, number: pr.number, url: pr.html_url };
+        }
+      } else if (age < MIN_DAYS * 864e5) {
+        return { result: "unchanged", reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url };
+      }
+    }
+  }
+  const { node_id: repositoryId } = await rest("GET", "");
+  const move = (...refUpdates) => graphql(
+    "mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }",
+    { repositoryId, refUpdates: refUpdates.map(([name, beforeOid, afterOid]) => ({ name, beforeOid, afterOid, force: true })) }
+  );
+  const staging = `${BRANCH}-staging-${now.getTime()}`;
+  await rest("POST", "/git/refs", { ref: `refs/heads/${staging}`, sha: baseSha });
+  let oid;
+  try {
+    const data = await graphql(
+      "mutation($input: CreateCommitOnBranchInput!) { createCommitOnBranch(input: $input) { commit { oid } } }",
+      {
+        branch: { repositoryNameWithOwner: repo, branchName: staging },
+        expectedHeadOid: baseSha,
+        message: { headline: HEADLINE },
+        fileChanges: { additions: files2.map(([path2, text]) => ({ path: path2, contents: Buffer.from(text).toString("base64") })) }
+      }
+    );
+    oid = data.createCommitOnBranch?.commit?.oid;
+    if (!oid) throw new Error("GitHub createCommitOnBranch: no commit id");
+    await move([REF, head ?? ZERO, oid], [`refs/heads/${staging}`, oid, ZERO]);
+  } catch (error) {
+    await rest("DELETE", `/git/refs/heads/${staging}`).catch(() => {
+    });
+    throw error;
+  }
+  try {
+    const saved = pr ? await rest("PATCH", `/pulls/${pr.number}`, { title, body }) : await rest("POST", "/pulls", { title, body, head: BRANCH, base });
+    return pr ? { result: "updated", reason: "new files for the open PR", number: saved.number, url: saved.html_url } : { result: "opened", reason: "no open PR on the branch", number: saved.number, url: saved.html_url };
+  } catch (error) {
+    const certain = error.status >= 400 && error.status < 500 && !/already exists/i.test(error.message);
+    if (pr || certain) {
+      await move([REF, oid, head ?? ZERO]).catch((undo) => {
+        error.message += `. ${BRANCH} could not be put back: ${undo.message}`;
+      });
+    }
+    if (/not permitted to create/i.test(error.message)) error.message += ` ${SETTING}`;
+    throw error;
+  }
+}
+async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globalThis.fetch, now = /* @__PURE__ */ new Date(), ...input2 }) {
+  try {
+    const files2 = choose(input2);
+    return await open(github({ ...input2, api, fetch: fetch2 }), files2, { ...input2, now });
+  } catch (error) {
+    if (error instanceof Refused) return { result: "refused", reason: error.message };
+    throw error;
+  }
+}
+
+// src/fix/plan.mjs
+import { createHash as createHash2 } from "node:crypto";
+import { existsSync as existsSync5, readFileSync as readFileSync5, realpathSync as realpathSync4 } from "node:fs";
+import { join as join5, resolve as resolve3, sep as sep4 } from "node:path";
 
 // src/fix/not-now.mjs
 import { existsSync as existsSync2, readFileSync as readFileSync2, realpathSync } from "node:fs";
@@ -372259,7 +372272,8 @@ async function planFix({
 }) {
   const notNow = readNotNow(repo, now);
   const dir2 = lockDir(repo, path2, pnpm);
-  const advisories = await lookup(readLockfile(dir2, { pnpm }).packages, osv);
+  const { packages } = readLockfile(dir2, { pnpm });
+  const advisories = await lookup(packages, osv);
   const stuck = /* @__PURE__ */ new Map();
   const inPr = urgent ? [...blocked([openBody])].map((pair) => [pair.slice(0, pair.lastIndexOf("@")), pair.slice(pair.lastIndexOf("@") + 1)]) : [];
   const keep = inPr.map(([name]) => name);
@@ -372301,13 +372315,39 @@ async function planFix({
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
-  const plan2 = { group: out.group, leaveOneOut, upgrades: kept, listed, warnings };
+  const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
+  const plan2 = { group: out.group, leaveOneOut, upgrades: before(kept), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
+var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
+function asInstalled({ upgrades, listed, warnings }, files2) {
+  const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK3);
+  let packages;
+  try {
+    packages = JSON.parse(files2[file]).packages;
+  } catch {
+    return { upgrades, listed, warnings };
+  }
+  packages = Object.entries(packages).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version }));
+  const names = new Set(upgrades.map((u) => u.name));
+  const left = (p) => {
+    const now = versionsOf(packages, p.name);
+    const same = names.has(p.name) ? p.from.every((v) => now.includes(v)) : now.join() === p.before.join();
+    return same ? p : { ...p, now };
+  };
+  return {
+    upgrades: upgrades.map((u) => {
+      const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
+      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
+    }),
+    listed: listed.map(left),
+    warnings: warnings.map(left)
+  };
+}
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
   const n = Number(index);
-  if (n === 0) return { upgrades, listed, warnings };
+  if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -372316,7 +372356,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
     return u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
-  return { upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings };
+  return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
 }
 
 // src/fix/action.mjs
@@ -372350,21 +372390,52 @@ async function prBodies(env, state) {
     if (pulls.length < 100) return bodies;
   }
 }
+async function donePr(env, repo, path2) {
+  const base = need(env, "GITHUB_REF_NAME");
+  const [pr] = (await openPulls((url) => get(env, url), need(env, "GITHUB_REPOSITORY"))).filter((p) => isBot(p.user) && p.base?.ref === base);
+  const targets = [...blocked([pr?.body ?? ""])].map((t) => [t.slice(0, t.lastIndexOf("@")), t.slice(t.lastIndexOf("@") + 1)]);
+  if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return void 0;
+  const dir2 = lockDir(repo, path2);
+  const { packages } = readLockfile(dir2);
+  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  if (missing) return void 0;
+  const lock = relative3(realpathSync5(repo), join6(dir2, "package-lock.json")).split(sep5).join("/");
+  const files2 = await get(env, `/pulls/${pr.number}/files?per_page=100`);
+  return files2.some((f) => f.filename === lock) ? { number: pr.number, base } : void 0;
+}
 async function plan(env) {
   const file = need(env, "RINGOSEC_PLAN_FILE");
   const nothing = (reason, rest = "") => {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
+  const repo = env.GITHUB_WORKSPACE || process.cwd();
+  const path2 = env.INPUT_PATH?.trim() || ".";
   const urgent = env.RINGOSEC_URGENT === "true";
   const out = await planFix({
-    repo: env.GITHUB_WORKSPACE || process.cwd(),
-    path: env.INPUT_PATH?.trim() || ".",
-    closed: await prBodies(env, "closed"),
+    repo,
+    path: path2,
     urgent,
+    closed: await prBodies(env, "closed"),
     openBody: urgent ? (await prBodies(env, "open"))[0] : void 0
   });
-  if (out.nothing) return nothing(out.nothing, notes(out.listed, out.warnings));
+  if (out.nothing) {
+    nothing(out.nothing, notes(out.listed, out.warnings));
+    try {
+      const pr = await donePr(env, repo, path2);
+      if (!pr) return;
+      const line2 = `#${pr.number} is no longer needed: its upgrades are already in ${pr.base}. You can close it.`;
+      console.log(`::notice title=ringosec::${esc(line2)}`);
+      summary(env, `
+${line2}`);
+    } catch (error) {
+      const line2 = `ringosec: the open PR was not checked: ${error.message}`;
+      console.log(esc(line2));
+      summary(env, `
+${line2}`);
+    }
+    return;
+  }
   mkdirSync3(dirname2(file), { recursive: true });
   writeFileSync3(file, out.text, "utf8");
   appendFileSync(need(env, "GITHUB_OUTPUT"), `plan-sha256=${out.sha256}
@@ -372409,6 +372480,10 @@ ${body}`;
 ${printed}
 ::${stop}::`);
     summary(env, `ringosec: dry run, nothing is opened
+
+Set \`dry-run: false\` in the workflow file that calls the weekly fix.
+
+${SETTING}
 
 ${printed}`);
     return;
@@ -372473,9 +372548,9 @@ var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 var { files } = listFiles(dir);
 var r = await scan(dir, files);
-var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join6(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
+var findings = r.findings.map((f) => ({ ...f, file: relative4(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
-var sarifPath = join6(root, "ringosec.sarif");
+var sarifPath = join7(root, "ringosec.sarif");
 writeFileSync4(sarifPath, toSarif(findings));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}

@@ -1,11 +1,13 @@
 // The two Action modes of the weekly fix workflow (.github/workflows/fix.yml). `plan` writes plan.json
 // with a read token; `open` turns the tested file set into the PR with the write token.
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { readLockfile } from '../advisories.mjs';
 import { prBody } from './body.mjs';
-import { BRANCH, openFixPr } from './open.mjs';
-import { planFix, selectionFor } from './plan.mjs';
+import { BRANCH, isBot, openFixPr, openPulls, SETTING } from './open.mjs';
+import { lockDir, planFix, selectionFor } from './plan.mjs';
+import { blocked, compare, isMajor } from './select.mjs';
 
 const API = 'https://api.github.com';
 
@@ -49,6 +51,25 @@ async function prBodies(env, state) {
   }
 }
 
+// Our open PR when every upgrade in it is already in the lockfile, else undefined.
+async function donePr(env, repo, path) {
+  const base = need(env, 'GITHUB_REF_NAME');
+  const [pr] = (await openPulls((url) => get(env, url), need(env, 'GITHUB_REPOSITORY')))
+    .filter((p) => isBot(p.user) && p.base?.ref === base);
+  const targets = [...blocked([pr?.body ?? ''])].map((t) => [t.slice(0, t.lastIndexOf('@')), t.slice(t.lastIndexOf('@') + 1)]);
+  if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return undefined;
+
+  const dir = lockDir(repo, path);
+  const { packages } = readLockfile(dir);
+  // A copy on another major is not what this upgrade was for.
+  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  if (missing) return undefined;
+  // A PR made for another folder says nothing about this lockfile.
+  const lock = relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
+  const files = await get(env, `/pulls/${pr.number}/files?per_page=100`);
+  return files.some((f) => f.filename === lock) ? { number: pr.number, base } : undefined;
+}
+
 async function plan(env) {
   const file = need(env, 'RINGOSEC_PLAN_FILE');
   const nothing = (reason, rest = '') => {
@@ -56,15 +77,27 @@ async function plan(env) {
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
 
+  const repo = env.GITHUB_WORKSPACE || process.cwd();
+  const path = env.INPUT_PATH?.trim() || '.';
   const urgent = env.RINGOSEC_URGENT === 'true';
   const out = await planFix({
-    repo: env.GITHUB_WORKSPACE || process.cwd(),
-    path: env.INPUT_PATH?.trim() || '.',
-    closed: await prBodies(env, 'closed'),
-    urgent,
-    openBody: urgent ? (await prBodies(env, 'open'))[0] : undefined,
+    repo, path, urgent, closed: await prBodies(env, 'closed'), openBody: urgent ? (await prBodies(env, 'open'))[0] : undefined,
   });
-  if (out.nothing) return nothing(out.nothing, notes(out.listed, out.warnings));
+  if (out.nothing) {
+    nothing(out.nothing, notes(out.listed, out.warnings));
+    try {
+      const pr = await donePr(env, repo, path);
+      if (!pr) return;
+      const line = `#${pr.number} is no longer needed: its upgrades are already in ${pr.base}. You can close it.`;
+      console.log(`::notice title=ringosec::${esc(line)}`);
+      summary(env, `\n${line}`);
+    } catch (error) {
+      const line = `ringosec: the open PR was not checked: ${error.message}`;
+      console.log(esc(line));
+      summary(env, `\n${line}`);
+    }
+    return;
+  }
 
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, out.text, 'utf8');
@@ -108,7 +141,7 @@ async function open(env) {
     const stop = `ringosec_${randomBytes(16).toString('hex')}`;
     const printed = env.GITHUB_TOKEN ? `${title}\n\n${body}`.replaceAll(env.GITHUB_TOKEN, '***') : `${title}\n\n${body}`;
     console.log(`ringosec: dry run, nothing is opened\n::stop-commands::${stop}\n${printed}\n::${stop}::`);
-    summary(env, `ringosec: dry run, nothing is opened\n\n${printed}`);
+    summary(env, `ringosec: dry run, nothing is opened\n\nSet \`dry-run: false\` in the workflow file that calls the weekly fix.\n\n${SETTING}\n\n${printed}`);
     return;
   }
   const out = await openFixPr({

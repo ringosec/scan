@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
 // ringosec fix [path]: write the weekly fix's upgrades to package.json and package-lock.json (fix/command.mjs).
-// ringosec init [path] [--fix]: write the workflow that runs the scan, or the weekly fix, on GitHub (init.mjs).
+// ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
 import { fix } from './fix/command.mjs';
+import { lockDir } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -38,7 +39,8 @@ uncommitted changes. npm asks your registry for versions.
 exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish
 
 init writes .github/workflows/ringosec.yml, which scans your code on every pull request. It commits
-nothing, never overwrites a file and needs no token. With --fix it writes ringosec-fix.yml instead:
+nothing, never overwrites a file and needs no token. On GitLab, Bitbucket and Azure it writes that
+host's CI file; for Jenkins it prints a stage to add. With --fix it writes ringosec-fix.yml instead:
 a weekly pull request with dependency upgrades, dry run on.`;
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
@@ -96,8 +98,40 @@ function report(c, d) {
   return out.map(safe).join('\n');
 }
 
+// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
+function weeklyFixReads(dir) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+    readLockfile(lockDir(top, '.'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Tracked folders below dir with a lockfile we can read. They are only named, never scanned.
+function lockFolders(dir) {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', ...LOCKS.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const folders = new Set(listed.split('\0').filter(Boolean).map((f) => dirname(f)).filter((f) => !f.split('/').includes('node_modules')));
+  return [...folders].sort(order).filter((f) => {
+    try {
+      readLockfile(join(dir, f), { pnpm: true });
+      return true;
+    } catch {
+      return false;
+    }
+  });
+}
+
+// A folder name is untrusted text that the user may paste into a shell.
+function shellWord(path) {
+  let word = path.split(sep).join('/').replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, '');
+  if (word.startsWith('-')) word = `./${word}`;
+  return /^[\w./@-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
+}
+
 // One next step per result (flows.md B). Name only commands that exist in this build.
-function nextStep(c, d) {
+function nextStep(c, d, dir) {
   if (!c.ran) {
     if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
     if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
@@ -108,12 +142,18 @@ function nextStep(c, d) {
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
     if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
+    const [first, ...more] = d.error.startsWith('no package-lock.json') ? lockFolders(dir) : [];
+    if (first) {
+      const others = more.length ? ` ${more.length === 1 ? '1 more folder has' : `${more.length} more folders have`} a lockfile.` : '';
+      return `run \`ringosec scan ${shellWord(relative(process.cwd(), join(dir, first)))}\` to check the dependencies there.${others}`;
+    }
     return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.';
+  if (weeklyFixReads(dir)) return 'keep it that way: run `ringosec init --fix` to set up a weekly pull request for dependency upgrades.';
   return 'keep it that way: run `ringosec init` to scan the code on every pull request.';
 }
 
@@ -169,7 +209,7 @@ async function main() {
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
-  else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}\n\nNext: ${safe(nextStep(c, d))}`);
+  else console.log(`${report(c, d)}${process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${c.parseErrors ? ' (unparsed files were not checked)' : ''}` : ''}\n\nNext: ${safe(nextStep(c, d, dir))}`);
 }
 
 main().catch((e) => {

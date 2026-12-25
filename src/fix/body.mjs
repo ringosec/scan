@@ -1,7 +1,9 @@
 // The weekly fix PR's title and body. Pure: no network, no files, no clock.
 // Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
-// span or a fence, where GitHub makes no links, mentions, issue references or HTML.
+// span or a fence, where GitHub and GitLab make no links, mentions, issue references or HTML.
 const LIMIT = 60_000; // characters
+// The same text in every PR: a link with the repo or test output in it would leak them.
+const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.';
 const VERDICTS = ['reachable', 'unsure'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -48,14 +50,15 @@ const severityOf = (v) => (/^[A-Z]+$/.test(v) ? v : code(v, 30));
 const advisoryLink = (id) => (/^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80));
 
 // `file:line`, linked to the base commit when the repo, sha, path and line are all well formed.
-function place({ file, line }, { repo, baseSha }) {
+function place({ file, line }, { repo, baseSha, projectUrl }) {
   if (!file) return null;
   const at = Number.isInteger(line) && line > 0 ? line : null;
   const label = code(at ? `${file}:${at}` : file);
   const parts = String(file).split('/');
-  if (!at || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes('..') || file.length > 300) return label;
+  if (!at || !(projectUrl || /^[\w.-]+\/[\w.-]+$/.test(repo)) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes('..') || file.length > 300) return label;
   const path = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join('/');
-  return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path}#L${at})`;
+  const blob = projectUrl ? `${projectUrl}/-/blob` : `https://github.com/${repo}/blob`;
+  return `[${label}](${blob}/${baseSha}/${path}#L${at})`;
 }
 
 // Two installed versions share advisories: link each one once.
@@ -89,28 +92,33 @@ function evidence(p, run, max) {
 }
 
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
-function skipped(p) {
+function skipped(p, { projectUrl }) {
+  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
   const why = p.reason === 'not-now' ? `not now, until ${code(p.notNow.until, 10)}: ${code(p.notNow.reason)}`
-    : Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+    : projectUrl ? reason.replaceAll('pull request', 'merge request') : reason;
+  const moved = !p.now ? '' : p.now.length
+    ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${why}${found}${unsure}`;
+    + `${why}${found}${unsure}${moved}`;
 }
 
-function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log }) {
+function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
   const lines = String(log ?? '').split(/\r\n|\r|\n/);
   while (lines.length && !lines.at(-1).trim()) lines.pop();
-  const url = /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl) ? ` [Job log](${runUrl})` : '';
+  const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl)
+    : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
+  const url = ours ? ` [Job log](${runUrl})` : '';
   return [
     '## Test run',
     `${code(command)}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : 'No test output was captured.',
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
-    'click **Approve workflows to run**.',
+    projectUrl ? "see this merge request's pipelines." : 'click **Approve workflows to run**.',
   ].join('\n');
 }
 
@@ -128,12 +136,12 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     '## Upgrades',
     '| Package | From → to | Verdict | Advisory |',
     '|---|---|---|---|',
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.now ?? p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`),
   ].join('\n');
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
-    '## Not in this PR',
-    ...rest.slice(0, others).map(skipped),
+    `## Not in this ${run.projectUrl ? 'merge request' : 'PR'}`,
+    ...rest.slice(0, others).map((p) => skipped(p, run)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
   ].join('\n');
   // select.mjs reads this back from closed PRs. It is the only comment in the body and stays last.
@@ -144,6 +152,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     testRun(run),
     check(run),
     notHere,
+    TELL_US,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
   ].filter(Boolean).join('\n\n')}\n`;
 }
@@ -154,6 +163,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {string} [run.command] default "npm ci && npm test"
  * @param {string} [run.node] exact Node version
  * @param {string} [run.repo] "owner/name"
+ * @param {string} [run.projectUrl] a GitLab project's URL (CI_PROJECT_URL): links go there instead of GitHub
  * @param {string} [run.baseSha]
  * @param {number} [run.baseExit] exit code on the base commit
  * @param {number} [run.exit] exit code with these upgrades

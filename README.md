@@ -80,8 +80,8 @@ jobs:
 - Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
   `package.json`. Without one, they run on the newest LTS.
-- Calls with different `path` values share one queue where only one waits, and share one branch and
-  PR. Use one per repo for now.
+- Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
+  once per project folder.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.

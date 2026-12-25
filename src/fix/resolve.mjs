@@ -54,6 +54,14 @@ function compare(a, b) {
 // Same line as ^target: the same major, or the same minor for 0.x.
 const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
 
+// The overrides entries for `name`, nested and "." forms included: the keys that lead to each.
+const overridesOf = (overrides, name, path = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
+  const own = key === '.' ? path.at(-1) : key;
+  const at = [...path, key];
+  if (typeof value === 'object') return overridesOf(value, name, at);
+  return own?.replace(/(?!^)@.*/, '') === name ? [{ path: at, value }] : [];
+});
+
 function readInside(root, file) {
   const real = realpathSync(join(root, file));
   if (!real.startsWith(root + sep)) throw new Error(`${file} points outside the repo`);
@@ -182,25 +190,60 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const now = installed(file, packages);
         if (!now || line(now) === line(target)) declared.push({ file, spec });
       }
+      // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
+      const alias = (spec) => String(spec).startsWith('npm:');
+      if (declared.some((d) => alias(d.spec))
+        || (!declared.length && manifests.some((f) => specs(manifestOf(f)).some(([, spec]) => String(spec).startsWith(`npm:${name}@`))))) {
+        return 'aliases are not supported yet';
+      }
       if (!declared.length) return 'not a direct dependency of this project';
-      const odd = declared.find((d) => !STYLE.test(d.spec));
-      if (odd) return `cannot keep the version range style "${odd.spec}"`;
+      // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
+      // and let npm say whether the lockfile may keep it.
+      const asWritten = [];
       for (const { file, spec } of declared) {
-        const style = STYLE.exec(spec)[1];
+        const style = STYLE.exec(spec)?.[1];
+        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync(join(work, file), 'utf8') });
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }
+      if (asWritten.length) {
+        put(Object.fromEntries(asWritten.map((d) => [d.file, d.text])));
+        await npm(['install', ...resolving]);
+      }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
-      return got ? null : 'npm did not install the target version';
+      if (got) return null;
+      return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : 'npm did not install the target version';
     }
 
     async function updateTransitive({ name, target }) {
       const kept = manifests.map((f) => [f, readFileSync(join(work, f), 'utf8')]);
-      await npm(['update', name, ...resolving]);
-      put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
-      const same = copies(name).filter((v) => line(v) === line(target));
-      return same.length && same.every((v) => compare(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
+      const lock = readFileSync(join(work, LOCK), 'utf8');
+      const reached = async () => {
+        await npm(['update', name, ...resolving]);
+        put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
+        const same = copies(name).filter((v) => line(v) === line(target));
+        return same.length > 0 && same.every((v) => compare(v, target) >= 0);
+      };
+      if (await reached()) return null;
+
+      // An override is the cause only if the update gets there without it. The probe's files are never kept:
+      // a reason is returned, and apply() puts the lockfile back.
+      const manifest = json(kept.find(([f]) => f === 'package.json')[1], 'package.json');
+      const entries = overridesOf(manifest.overrides, name);
+      const reachedWithout = (gone) => {
+        const copy = structuredClone(manifest);
+        for (const { path } of gone) delete path.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path.at(-1)];
+        put({ 'package.json': JSON.stringify(copy), [LOCK]: lock });
+        return reached();
+      };
+      if (entries.length && await reachedWithout(entries)) {
+        const holding = [];
+        for (const e of entries) if (entries.length === 1 || !await reachedWithout(entries.filter((x) => x !== e))) holding.push(e);
+        const named = holding.map(({ path, value }) => `${path.map((k) => `"${k}"`).join(' > ')}: ${JSON.stringify(value)}`).join(', ');
+        if (named) return `the override ${named} in package.json holds it below the fixed version; it would need to allow ${target}`;
+      }
+      return "a parent's version range blocks the fixed version";
     }
 
     const copies = (name) => Object.entries(packagesNow())

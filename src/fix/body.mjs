@@ -127,9 +127,9 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   ].join('\n');
 }
 
-function check({ command = 'npm ci && npm test', baseSha }) {
+function check({ command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix' }) {
   const commands = [
-    'git fetch origin ringosec/fix && git checkout FETCH_HEAD',
+    `git fetch origin ${branch} && git checkout FETCH_HEAD`,
     String(command).split('\n').map(clean).join('\n'),
     /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
   ].filter(Boolean).join('\n');
@@ -181,6 +181,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {number} [run.baseExit] exit code on the base commit
  * @param {number} [run.exit] exit code with these upgrades
  * @param {string} [run.runUrl] https://github.com/… job log
+ * @param {string} [run.branch] the PR's branch, default "ringosec/fix"
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
  * @returns {{title: string, body: string}}
  */

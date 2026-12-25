@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Step 4 proof: how many of the weekly fix PRs were merged unedited. Read-only, GitHub REST.
 //
-// A PR counts when our bot opened it from ringosec/fix in that repo, inside the window.
+// A PR counts when our bot opened it from ringosec/fix or a folder's branch in that repo, inside the window.
 // "Merged unedited" means its only commit is ours, or the others are "Update branch" clicks that left our change as
 // it was. If GitHub cannot show that it did, the PR is "updated from base": in n, but not in the rate's top number.
 // Any other merge is "after edits".
@@ -13,7 +13,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { BRANCH, isBot, isOurs } from '../src/fix/open.mjs';
+import { isBot, isFixBranch, isOurs } from '../src/fix/open.mjs';
 
 const API = 'https://api.github.com';
 const DAY = 86_400_000;
@@ -53,7 +53,7 @@ export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
   return (await getAll(`/repos/${repo}/pulls?state=all&per_page=100`, http)).filter((pr) => {
     const created = Date.parse(pr.created_at);
     if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
-    return pr.head?.ref === BRANCH && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
+    return isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
       && created >= since && created < until;
   });
 }

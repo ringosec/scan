@@ -84,12 +84,93 @@ test('init a second time changes nothing and says so', () => {
   assert.match(r.stdout, /already set up/);
 });
 
-test('a repo that is not on GitHub gets a CI recipe and no file', () => {
+const PIN = /npm install -g .*"github:ringosec\/scan#[0-9a-f]{40}"/;
+const HOSTS = [
+  ['.gitlab-ci.yml', ['git@gitlab.com:acme/app.git', 'https://gitlab.acme.io/x/app.git'], (d) => d.ringosec.script.join('\n')],
+  ['bitbucket-pipelines.yml', ['git@bitbucket.org:acme/app.git'], (d) => d.pipelines['pull-requests']['**'][0].step.script[0]],
+  ['azure-pipelines.yml', ['https://acme@dev.azure.com/acme/app/_git/app', 'git@ssh.dev.azure.com:v3/acme/app/app'], (d) => d.steps[1].script],
+];
+for (const [file, remotes, command] of HOSTS) {
+  test(`init writes a valid, pinned ${file} for its host, once, and commits nothing`, () => {
+    for (const remote of remotes) {
+      const dir = repo({}, remote);
+      const r = run('init', dir);
+      assert.equal(r.status, 0, r.stderr);
+      const text = read(dir, file);
+      assert.ok(r.stdout.includes(text), 'the file is shown');
+      assert.match(command(yaml(text)), PIN);
+      assert.ok(!existsSync(join(dir, '.github')));
+      nothingCommitted(dir);
+      assert.match(run('init', dir).stdout, /already runs ringosec/);
+      assert.equal(read(dir, file), text);
+    }
+  });
+
+  test(`init leaves an existing ${file} alone and prints what to add`, () => {
+    const dir = repo({ [file]: 'mine: 1\n' }, remotes[0]);
+    const r = run('init', dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.equal(read(dir, file), 'mine: 1\n');
+    assert.match(r.stdout, /already exists, so nothing was written/);
+    assert.match(r.stdout, PIN);
+  });
+}
+
+test('on GitLab, findings are a warning and a check that could not run fails the job', () => {
   const dir = repo({}, 'git@gitlab.com:acme/app.git');
-  const r = run('init', dir);
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /ringosec scan/);
-  assert.ok(!existsSync(join(dir, '.github')));
+  run('init', dir);
+  assert.deepEqual(yaml(read(dir, '.gitlab-ci.yml')).ringosec.allow_failure, { exit_codes: 1 });
+});
+
+// npm and ringosec replaced by stubs: [npm's exit, the scan's exit, may the job pass?].
+const RUNS = [[0, 0, true], [0, 1, true], [0, 2, false], [1, 0, false]];
+function jobExit(line, npm, scan) {
+  const bin = mkdtempSync(join(tmpdir(), 'init-bin-'));
+  made.push(bin);
+  // Installs a stub `ringosec` on the PATH, or below --prefix as npm does.
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\n[ ${npm} -eq 0 ] || exit ${npm}\nto="${bin}"\nwhile [ $# -gt 0 ]; do [ "$1" = --prefix ] && to="$2/bin"; shift; done\nmkdir -p "$to"; printf '#!/bin/sh\\nexit ${scan}\\n' > "$to/ringosec"; chmod +x "$to/ringosec"\n`, { mode: 0o755 });
+  return spawnSync('sh', ['-c', line], { env: { ...process.env, PATH: `${bin}:/usr/bin:/bin` } }).status;
+}
+
+test('findings pass; a failed install or an unfinished scan never does', () => {
+  for (const [file, remotes, command] of HOSTS) {
+    const dir = repo({}, remotes[0]);
+    run('init', dir);
+    const doc = yaml(read(dir, file));
+    for (const [npm, scan, passes] of RUNS) {
+      const code = jobExit(command(doc), npm, scan);
+      assert.equal(code === 0 || code === doc.ringosec?.allow_failure.exit_codes, passes, `${file}: npm ${npm}, scan ${scan}`);
+    }
+  }
+  const other = run('init', repo({}, 'git@git.acme.io:x/app.git')).stdout.split('\n').find((l) => PIN.test(l));
+  for (const [npm, scan, passes] of RUNS) assert.equal(jobExit(other, npm, scan) === 0, passes, `other: npm ${npm}, scan ${scan}`);
+  // The Jenkins stage reads the status itself: 1 is unstable, more is an error.
+  const stage = run('init', repo({ Jenkinsfile: '' }, 'git@git.acme.io:x/app.git')).stdout.match(/script: '(.*)'\)/)[1];
+  for (const [npm, scan, passes] of RUNS) assert.equal(jobExit(stage, npm, scan) <= 1, passes, `Jenkins: npm ${npm}, scan ${scan}`);
+});
+
+test('a repo with a Jenkinsfile gets a stage to paste, wherever it is hosted', () => {
+  for (const remote of ['git@git.acme.io:x/app.git', 'git@bitbucket.org:acme/app.git', 'git@github.com:acme/app.git']) {
+    const dir = repo({ Jenkinsfile: 'pipeline {}\n' }, remote);
+    const r = run('init', dir);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /stage\('ringosec'\)/);
+    assert.match(r.stdout, PIN);
+    assert.equal(read(dir, 'Jenkinsfile'), 'pipeline {}\n');
+    assert.equal(git(dir, 'status', '--porcelain').trim(), '?? Jenkinsfile');
+  }
+  const both = repo({ Jenkinsfile: '', '.github/x': '' });
+  run('init', both);
+  assert.ok(existsSync(join(both, SCAN)), 'a repo that uses GitHub Actions keeps its workflow');
+});
+
+test('an unknown host gets one command and no file; the weekly fix says it is GitHub only for now', () => {
+  const dir = repo({}, 'git@git.acme.io:x/app.git');
+  assert.match(run('init', dir).stdout, PIN);
+  assert.equal(git(dir, 'status', '--porcelain'), '');
+  const fix = run('init', dir, '--fix');
+  assert.equal(fix.status, 2);
+  assert.match(fix.stdout, /github\.com only for now/);
 });
 
 test('no remote yet, or an SSH alias in a repo that has .github, still gets the workflow', () => {

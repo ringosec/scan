@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
-// ringosec init [path] [--fix]: write the workflow that runs the scan, or the weekly fix, on GitHub (init.mjs).
+// ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
@@ -32,7 +32,8 @@ advisories, and prints nothing when there are none. It also asks registry.npmjs.
 exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish
 
 init writes .github/workflows/ringosec.yml, which scans your code on every pull request. It commits
-nothing, never overwrites a file and needs no token. With --fix it writes ringosec-fix.yml instead:
+nothing, never overwrites a file and needs no token. On GitLab, Bitbucket and Azure it writes that
+host's CI file; for Jenkins it prints a stage to add. With --fix it writes ringosec-fix.yml instead:
 a weekly pull request with dependency upgrades, dry run on.`;
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);

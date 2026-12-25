@@ -141,6 +141,19 @@ needs a new version, so ignore fields you do not know.
 
 `ringosec init [path]` writes `.github/workflows/ringosec.yml`, which scans the code on every pull
 request, pinned to a full commit SHA. It commits nothing and never overwrites a file.
+
+Not on GitHub Actions? The same command sets up the scan of your code and lockfile there:
+
+| Your CI | What `ringosec init` does |
+|---|---|
+| GitLab CI | writes `.gitlab-ci.yml` |
+| Bitbucket Pipelines | writes `bitbucket-pipelines.yml` |
+| Azure Pipelines | writes `azure-pipelines.yml` |
+| Jenkins | prints a stage for your `Jenkinsfile` |
+| Another one | prints the command to run |
+
+If the file is already there, it prints what to add. The weekly fix runs on GitHub only for now.
+
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
 If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the
 command inside it: the workflow still goes to `.github/workflows` at the top, with `path: 'web'`.

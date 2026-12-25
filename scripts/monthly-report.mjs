@@ -11,7 +11,7 @@ import { cell } from '../src/fix/body.mjs';
 import { blocked as packagesIn } from '../src/fix/select.mjs';
 import { outcomeOf, REPO, weeklyPrs } from './merge-rate.mjs';
 
-const LABELS = { unedited: 'merged unedited', edited: 'merged after edits', closed: 'closed unmerged', open: 'still open' };
+const LABELS = { unedited: 'merged unedited', updated: 'merged, updated from base', edited: 'merged after edits', closed: 'closed unmerged', open: 'still open' };
 
 /** Prints the report and returns the exit code. */
 export async function run(argv, { fetch = globalThis.fetch, now = new Date(), env = process.env, log = console.log, error = console.error } = {}) {
@@ -42,7 +42,7 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     const names = (list) => list.map((name) => cell(name)).join(', ') || 'not recorded';
     log('\n| Pull request | Outcome | Packages |\n|---|---|---|');
     for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
-    const merged = prs.filter((p) => ['unedited', 'edited'].includes(p.outcome));
+    const merged = prs.filter((p) => ['unedited', 'updated', 'edited'].includes(p.outcome));
     if (merged.length) log(`\nPackages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
     return 0;
   } catch (e) {

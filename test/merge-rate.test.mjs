@@ -23,8 +23,19 @@ const ourCommit = (over = {}) => ({
 });
 const theirCommit = () => ourCommit({ author: HUMAN, committer: HUMAN });
 
+// The shape of a real "Update branch" commit: the person as author, GitHub as committer, and the pull request's head
+// and the base as parents. Seen in our own repos, for example ofri-peretz/serverless 478081d.
+const update = (over = {}) => ourCommit({
+  author: HUMAN,
+  commit: { message: "Merge branch 'main' into ringosec/fix", verification: { verified: true } },
+  parents: [{}, {}],
+  ...over,
+});
+const file = (sha, patch, filename = 'package-lock.json') => ({ filename, status: 'modified', sha, patch });
+const FIX = file('a1', '@@ -5,3 +5,3 @@ x\n one\n-old\n+new\n two');
+
 let number = 0;
-function pr(kind, { age = 10, user = BOT, ref = 'ringosec/fix', headRepo, commits } = {}) {
+function pr(kind, { age = 10, user = BOT, ref = 'ringosec/fix', headRepo, commits, ourFiles = [FIX], files = ourFiles } = {}) {
   return {
     number: ++number,
     state: kind === 'open' ? 'open' : 'closed',
@@ -33,6 +44,8 @@ function pr(kind, { age = 10, user = BOT, ref = 'ringosec/fix', headRepo, commit
     user,
     headRepo,
     ref,
+    ourFiles,
+    files,
     commits: commits ?? (kind === 'edited' ? [ourCommit(), theirCommit()] : [ourCommit()]),
   };
 }
@@ -44,16 +57,19 @@ function fake(repos, size = 100) {
   const fetch = async (url, init) => {
     calls.push({ url, init });
     const u = new URL(url);
-    const m = /^\/repos\/([^/]+\/[^/]+)\/pulls(?:\/(\d+)\/commits)?$/.exec(u.pathname);
+    const m = /^\/repos\/([^/]+\/[^/]+)\/(?:pulls(?:\/(\d+)\/(commits|files))?|commits\/c(\d+))$/.exec(u.pathname);
     const list = m && repos[m[1]];
     if (!list) return new Response('{"message":"Not Found"}', { status: 404 });
-    const items = m[2]
-      ? list.find((p) => p.number === Number(m[2])).commits
-      : list.map(({ commits, headRepo, ref, ...p }) => ({ ...p, head: { ref, repo: { full_name: headRepo ?? m[1] } } }));
+    const one = list.find((p) => p.number === Number(m[2] ?? m[4]));
+    const items = m[4] ? one.ourFiles
+      : m[3] === 'files' ? one.files
+      : m[3] ? one.commits.map((c, i) => ({ sha: i ? 'other' : `c${one.number}`, ...c }))
+      : list.map(({ commits, headRepo, ref, ourFiles, files, ...p }) => ({ ...p, head: { ref, repo: { full_name: headRepo ?? m[1] } } }));
     const page = Number(u.searchParams.get('page') ?? 1);
     u.searchParams.set('page', page + 1);
     const headers = page * size < items.length ? { link: `<${u}>; rel="next", <${u}>; rel="last"` } : {};
-    return new Response(JSON.stringify(items.slice((page - 1) * size, page * size)), { headers });
+    const part = items.slice((page - 1) * size, page * size);
+    return new Response(JSON.stringify(m[4] ? { files: part } : part), { headers });
   };
   return { fetch, calls };
 }
@@ -154,6 +170,49 @@ test('only PRs opened inside the window count', async () => {
   assert.match((await measure(data)).out, /rate: 8\/10/);
   data['o/a'].push(pr('closed', { age: 28 }));
   assert.match((await measure(data)).out, /rate: 8\/11/);
+});
+
+const outcome = async (over, size) => {
+  const r = await measure({ 'o/a': [pr('merged', { commits: [ourCommit(), update()], ...over })] }, { size });
+  assert.notEqual(r.code, 2, r.err);
+  return [/merged unedited 1/.test(total(r.out)) && 'unedited', /merged after edits 1/.test(total(r.out)) && 'edited',
+    /updated from base 1/.test(total(r.out)) && 'updated'].filter(Boolean).join();
+};
+
+test('only "Update branch" clicks, and the same files at the end: unedited', async () => {
+  assert.equal(await outcome({}), 'unedited');
+  assert.equal(await outcome({ commits: [ourCommit(), update(), update()] }), 'unedited');
+  const two = [FIX, file('b1', '@@ -1 +1 @@\n-1\n+2', 'package.json')];
+  assert.equal(await outcome({ ourFiles: two, files: [...two].reverse() }, 1), 'unedited');
+});
+
+test('a merge that also changes the fix is edited', async () => {
+  for (const files of [
+    [file('a2', FIX.patch.replace('+new', '+other'))],
+    [FIX, file('b1', '@@ -1 +1 @@\n-1\n+2', 'index.js')],
+  ]) assert.equal(await outcome({ files }), 'edited', JSON.stringify(files));
+});
+
+test('a merge that GitHub did not make and sign is edited', async () => {
+  for (const extra of [
+    update({ committer: HUMAN }),
+    update({ commit: { message: 'm', verification: { verified: false } } }),
+    update({ parents: [{}] }),
+    update({ parents: [{}, {}, {}] }),
+  ]) assert.equal(await outcome({ commits: [ourCommit(), extra] }), 'edited', JSON.stringify(extra));
+  assert.equal(await outcome({ commits: [update(), ourCommit()] }), 'edited');
+});
+
+test('what the API cannot show is "updated from base", printed next to the rate and never in it', async () => {
+  const moved = FIX.patch.replace('@@ -5,3 +5,3 @@ x\n one', '@@ -9,3 +9,3 @@ y\n three');
+  for (const [ourFiles, files] of [
+    [[FIX], [file('a2', moved)]], // the base changed another part of the file
+    [[file('a1')], [file('a2')]], // too large for GitHub to show the change
+    [[FIX, file('b1', '@@ -1 +1 @@\n-1\n+2', 'package.json')], [FIX]], // the base already has a part
+    [[], []],
+  ]) assert.equal(await outcome({ ourFiles, files }), 'updated', JSON.stringify(files));
+  const r = await measure({ 'o/a': [pr('merged'), pr('merged', { commits: [ourCommit(), update()], files: [file('a2', moved)] })] });
+  assert.match(r.out, /^rate: 1\/2 = 50\.0%, updated from base 1$/m);
 });
 
 test('merged with anything but exactly our one commit is edited', async () => {

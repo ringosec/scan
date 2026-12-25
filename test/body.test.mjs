@@ -192,3 +192,9 @@ test('a package installed in two versions links each advisory once', async () =>
   assert.equal(linked('| `twice`'), 1);
   assert.equal(linked('- `later`'), 1);
 });
+
+test('a build command is shown as it ran, never as passing tests', async () => {
+  const { title, body } = await render(SELECTION, { ...RUN, command: 'npm ci && npm run build', log: 'built\n' });
+  assert.match(body, /`npm ci && npm run build` on Node/);
+  assert.doesNotMatch(title + body, /tests? pass/i);
+});

@@ -370990,8 +370990,8 @@ var mentionsMcp = (dir2) => {
   const r2 = spawnSync("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
   return r2.status !== 1 || r2.stderr !== "";
 };
-var listFiles = (dir2) => {
-  const all = execFileSync("git", ["ls-files", "-z"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
+var listFiles = (dir2, which = []) => {
+  const all = execFileSync("git", ["ls-files", "-z", ...which], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
   const files2 = all.filter((f) => !SKIP.test(f));
   return { files: files2, skipped: all.length - files2.length };
 };

@@ -2,7 +2,7 @@
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
@@ -27,6 +27,7 @@ advisories, and prints nothing when there are none. It also asks registry.npmjs.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
+  --version       the version of this command
   -h, --help      this text
 
 exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish
@@ -57,6 +58,12 @@ async function code(dir) {
   }
 }
 
+// Code files that git does not track yet and does not ignore. The scan leaves them out, so it must say so.
+async function untrackedFiles(dir) {
+  const { listFiles } = await import('./engine.mjs');
+  return listFiles(dir, ['--others', '--exclude-standard']).files.length;
+}
+
 // Workspaces have their dependencies in other package.json files, so those still need a lockfile.
 function noDependencies(dir) {
   try {
@@ -79,12 +86,13 @@ async function dependencies(dir, fixes) {
   }
 }
 
-function report(c, d, fixes, none, { read, ignored }) {
+function report(c, d, fixes, none, { read, ignored }, untracked) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
     out.push(`Code: ${plural(c.findings.length, 'finding')} in ${plural(c.files, 'file')} (${c.skipped} build output or fixture files skipped)`);
     for (const f of c.findings) out.push(`  ${f.file}:${f.line} ${f.rule}  ${f.message}`);
+    if (untracked) out.push(`  ${plural(untracked, 'new file')} ${untracked === 1 ? 'is' : 'are'} not in git yet and ${untracked === 1 ? 'was' : 'were'} not checked`);
     if (!c.mcpRules) out.push('  MCP rules skipped: no tracked file mentions MCP');
     if (c.parseErrors) out.push(`  ${plural(c.parseErrors, 'file')} could not be parsed and were not checked`);
     for (const x of c.crashes) out.push(`  not checked, a rule crashed: ${x.file}: ${x.error}`);
@@ -174,7 +182,7 @@ function shellWord(path) {
 }
 
 // One next step per result (flows.md B). Name only commands that exist in this build.
-function nextStep(c, d, dir, others, ignored) {
+function nextStep(c, d, dir, others, ignored, untracked) {
   if (!c.ran) {
     if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
     if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
@@ -192,12 +200,14 @@ function nextStep(c, d, dir, others, ignored) {
       const others = more.length ? ` ${more.length === 1 ? '1 more folder has' : `${more.length} more folders have`} a lockfile.` : '';
       return `run \`${scanCommand(dir, first.folder)}\` to check the dependencies there.${others}`;
     }
+    if (d.error.startsWith('no package-lock.json') && !existsSync(join(dir, 'package.json'))) return 'there is no package.json here, so only the code was checked. To check dependencies, run `ringosec scan` on the folder that has it.';
     return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.';
+  if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';
   if (ignored.length) return `delete ${ignored.join(' and ')} if your project no longer uses it, then run \`ringosec scan\` again.`;
   const unread = others.find((o) => o.readable);
   if (unread) return `run \`${scanCommand(dir, unread.folder)}\` to check the dependencies there.`;
@@ -224,8 +234,9 @@ function newReport(added) {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
+  if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
     if (!values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: new [path] --base <ref>');
@@ -234,9 +245,16 @@ async function main() {
     process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
-  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path] or init [path]');
+  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
   if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
+  const at = statSync(dir, { throwIfNoEntry: false });
+  // With --json the answer stays JSON, with the reason in it.
+  if (!at?.isDirectory() && !values.json) {
+    console.error(`ringosec: ${at ? `${safe(path)} is not a folder` : `there is no folder ${safe(path)}`}`);
+    process.exitCode = 2;
+    return;
+  }
   if (command === 'init') {
     const { out, code: status } = init(dir, { fix: values.fix });
     process.exitCode = status;
@@ -253,10 +271,11 @@ async function main() {
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
   else {
     const others = c.ran && d.ran ? lockFolders(dir) : [];
+    const untracked = c.ran ? await untrackedFiles(dir) : 0;
     const locks = chooseLocks(dir), { ignored } = locks;
-    const limits = [ignored.length && `${ignored.join(' and ')} ${ignored.length === 1 ? 'was' : 'were'} not checked`, c.parseErrors && 'unparsed files were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
-    const clean = process.exitCode === 0 ? `\n\n${ignored.length ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
-    console.log(`${report(c, d, fixes, noDependencies(dir), locks)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored))}`);
+    const limits = [ignored.length && `${ignored.join(' and ')} ${ignored.length === 1 ? 'was' : 'were'} not checked`, c.parseErrors && 'unparsed files were not checked', untracked && 'new files that are not in git yet were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
+    const clean = process.exitCode === 0 ? `\n\n${ignored.length || untracked ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
+    console.log(`${report(c, d, fixes, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked))}`);
   }
 }
 

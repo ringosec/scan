@@ -36,16 +36,9 @@ jobs:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - id: nvmrc
-        shell: bash
-        env:
-          TARGET_PATH: ${{ inputs.path }}
-        run: for f in "$TARGET_PATH/.nvmrc" .nvmrc; do if [ -f "$f" ]; then echo "file=$f" >>"$GITHUB_OUTPUT"; break; fi; done
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: $/node
         with:
-          node-version: ${{ steps.nvmrc.outputs.file == '' && 'lts/*' || '' }}
-          node-version-file: ${{ steps.nvmrc.outputs.file }}
-          package-manager-cache: false
+          path: ${{ inputs.path }}
       - id: plan
         uses: $/
         with:
@@ -85,16 +78,9 @@ jobs:
         with:
           name: ringosec-plan
           path: ${{ runner.temp }}/ringosec
-      - id: nvmrc
-        shell: bash
-        env:
-          TARGET_PATH: ${{ inputs.path }}
-        run: for f in "$TARGET_PATH/.nvmrc" .nvmrc; do if [ -f "$f" ]; then echo "file=$f" >>"$GITHUB_OUTPUT"; break; fi; done
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: $/node
         with:
-          node-version: ${{ steps.nvmrc.outputs.file == '' && 'lts/*' || '' }}
-          node-version-file: ${{ steps.nvmrc.outputs.file }}
-          package-manager-cache: false
+          path: ${{ inputs.path }}
       - id: try
         uses: $/try
         with:

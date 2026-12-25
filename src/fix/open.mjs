@@ -1,10 +1,10 @@
-// Commits the planned files to ringosec/fix and opens or updates its PR. Runs in the job that holds the
+// Commits the planned files to the folder's branch (ringosec/fix for the repo root) and opens or updates its PR. Runs in the job that holds the
 // write token: no checkout, no npm, no processes. The plan's hash, the index and every path are checked
 // before the first API call.
 import { createHash } from 'node:crypto';
+import { posix } from 'node:path';
 
 export const BRANCH = 'ringosec/fix';
-const REF = `refs/heads/${BRANCH}`;
 const HEADLINE = 'fix(deps): ringosec weekly upgrade';
 const BOT = { login: 'github-actions[bot]', id: 41898282 };
 const ZERO = '0'.repeat(40);
@@ -23,6 +23,24 @@ function safePath(path) {
   return !/[\\\p{Cc}]/u.test(path) && FILES.includes(parts.at(-1))
     && parts.every((p) => !['', '.', '..', '.git', 'node_modules'].includes(p.toLowerCase()));
 }
+
+const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
+// `web`, `./web` and `web/` are one folder; the repo root is ''.
+const folderName = (folder) => posix.join('.', folder, '.').replace(/^\.$/, '');
+// A folder as a short word that is safe in a git ref, a shell line and an artifact name, and its hash,
+// so two folders never share one. '' for the repo root.
+export function folderId(folder) {
+  const name = folderName(folder);
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40).replace(/^-|-$/g, '');
+  return name && `${slug || 'x'}-${hash(name)}`;
+}
+// Not ringosec/fix/…: git cannot hold that next to ringosec/fix.
+export const branchFor = (folder) => (folderId(folder) ? `${BRANCH}-dir-${folderId(folder)}` : BRANCH);
+export const isFixBranch = (ref) => ref === BRANCH || /^ringosec\/fix-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
+
+// The folders whose lockfile these paths hold. A PR or a plan for one project has exactly one.
+const lockFolders = (paths) => paths.filter((p) => posix.basename(p) === 'package-lock.json').map((p) => folderName(posix.dirname(p)));
+export const folderOf = (paths) => lockFolders(paths)[0] ?? folderName(posix.dirname(paths[0] ?? '.'));
 
 // Everything that can be checked without the API. Returns the chosen { path: content }.
 function choose({ planText, planSha256, index, repo, baseSha }) {
@@ -94,33 +112,57 @@ export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
-// The PRs from this repo's own BRANCH, not a fork's. `get` answers a path under /repos/{repo}.
-async function pullsOf(get, repo, state) {
-  const pulls = await get(`/pulls?state=${state}&head=${encodeURIComponent(`${repo.split('/')[0]}:${BRANCH}`)}&per_page=100`);
+// The PRs from one of this repo's own branches, not a fork's. `get` answers a path under /repos/{repo}.
+async function pullsOf(get, repo, state, branch) {
+  const pulls = await get(`/pulls?state=${state}&head=${encodeURIComponent(`${repo.split('/')[0]}:${branch}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error('GitHub pulls: not a list');
   return pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
 }
-export const openPulls = (get, repo) => pullsOf(get, repo, 'open');
+export const openPulls = (get, repo, branch = BRANCH) => pullsOf(get, repo, 'open', branch);
+
+// A folder's PR could sit on ringosec/fix, where every folder's PR once went. Returns that PR.
+async function sharedBranchPr(get, repo, folder) {
+  for (const pr of await openPulls(get, repo)) {
+    const files = await get(`/pulls/${pr.number}/files?per_page=100`);
+    const folders = lockFolders(files.map((f) => f.filename));
+    if (files.length && !folders.length) refuse(`cannot tell which folder ${pr.html_url} is for; merge or close it to resume`);
+    if (folders.includes(folder)) return pr;
+  }
+}
 
 async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now }) {
-  const mine = await openPulls((path) => rest('GET', path), repo);
-  if (mine.length > 1 || (mine[0] && mine[0].base?.ref !== base)) refuse(`an open PR from ${BRANCH} targets another base branch`);
+  const get = (path) => rest('GET', path);
+  const folder = folderOf(files.map(([path]) => path));
+  const branch = branchFor(folder);
+  const fullRef = `refs/heads/${branch}`;
+  const shared = folder && await sharedBranchPr(get, repo, folder);
+  if (shared) {
+    const reason = `#${shared.number} on ${BRANCH} already holds this folder; merge or close it first`;
+    return { result: 'unchanged', reason, number: shared.number, url: shared.html_url };
+  }
+  const mine = await openPulls(get, repo, branch);
+  if (mine.length > 1 || (mine[0] && mine[0].base?.ref !== base)) refuse(`an open PR from ${branch} targets another base branch`);
   const pr = mine[0];
 
-  const ref = await rest('GET', `/git/ref/heads/${BRANCH}`, undefined, { missing: true });
+  const ref = await rest('GET', `/git/ref/heads/${branch}`, undefined, { missing: true });
   const head = ref?.object?.sha ?? null;
-  if ((ref && !head) || (pr && !head)) throw new Error(`GitHub git/ref: no commit for ${BRANCH}`);
+  if ((ref && !head) || (pr && !head)) throw new Error(`GitHub git/ref: no commit for ${branch}`);
 
   if (head) {
     const diff = await rest('GET', `/compare/${baseSha}...${head}?per_page=100`);
     if (!Array.isArray(diff.commits) || !Array.isArray(diff.files) || diff.commits.length !== diff.total_commits) {
-      throw new Error(`GitHub compare: cannot read every commit on ${BRANCH}`);
+      throw new Error(`GitHub compare: cannot read every commit on ${branch}`);
     }
     // Someone else's commit is only replaced once it was merged: exactly this head, into this base.
-    const finished = async () => !pr && (await pullsOf((path) => rest('GET', path), repo, 'closed'))
+    const finished = async () => !pr && (await pullsOf(get, repo, 'closed', branch))
       .some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
-    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
+    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
+      // The root's branch can still hold another folder's PR from an older version.
+      const folders = lockFolders(diff.files.map((f) => f.filename));
+      if (diff.files.length && (folders.length !== 1 || folders[0] !== folder)) {
+        refuse(`the open PR from ${branch} is not for this folder, or its folder cannot be told; merge or close it to resume`);
+      }
       const same = diff.files.length === files.length
         && files.every(([path, text]) => diff.files.some((f) => f.filename === path && f.sha === blobSha(text)));
       if (same) return { result: 'unchanged', reason: 'the open PR already has the same files', number: pr.number, url: pr.html_url };
@@ -139,8 +181,8 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     { repositoryId, refUpdates: refUpdates.map(([name, beforeOid, afterOid]) => ({ name, beforeOid, afterOid, force: true })) },
   );
 
-  // Commit on a staging branch first: ringosec/fix then changes in one step, or not at all.
-  const staging = `${BRANCH}-staging-${now.getTime()}`;
+  // Commit on a staging branch first: the branch then changes in one step, or not at all.
+  const staging = `${branch}-staging-${now.getTime()}`;
   await rest('POST', '/git/refs', { ref: `refs/heads/${staging}`, sha: baseSha });
   let oid;
   try {
@@ -155,7 +197,7 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     );
     oid = data.createCommitOnBranch?.commit?.oid;
     if (!oid) throw new Error('GitHub createCommitOnBranch: no commit id');
-    await move([REF, head ?? ZERO, oid], [`refs/heads/${staging}`, oid, ZERO]);
+    await move([fullRef, head ?? ZERO, oid], [`refs/heads/${staging}`, oid, ZERO]);
   } catch (error) {
     await rest('DELETE', `/git/refs/heads/${staging}`).catch(() => {});
     throw error;
@@ -164,7 +206,7 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
   try {
     const saved = pr
       ? await rest('PATCH', `/pulls/${pr.number}`, { title, body })
-      : await rest('POST', '/pulls', { title, body, head: BRANCH, base });
+      : await rest('POST', '/pulls', { title, body, head: branch, base });
     return pr
       ? { result: 'updated', reason: 'new files for the open PR', number: saved.number, url: saved.html_url }
       : { result: 'opened', reason: 'no open PR on the branch', number: saved.number, url: saved.html_url };
@@ -172,8 +214,8 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     // After an unclear answer (5xx, timeout) a new PR may exist, and removing its branch would close it.
     const certain = error.status >= 400 && error.status < 500 && !/already exists/i.test(error.message);
     if (pr || certain) {
-      await move([REF, oid, head ?? ZERO]).catch((undo) => {
-        error.message += `. ${BRANCH} could not be put back: ${undo.message}`;
+      await move([fullRef, oid, head ?? ZERO]).catch((undo) => {
+        error.message += `. ${branch} could not be put back: ${undo.message}`;
       });
     }
     if (/not permitted to create/i.test(error.message)) error.message += ` ${SETTING}`;

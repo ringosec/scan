@@ -371317,7 +371317,7 @@ async function call(url, body, ms = 2e4, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
-        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === "TimeoutError" });
+        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: true });
       });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => {

@@ -1,7 +1,7 @@
 // Picks what goes into the weekly fix PR and what is only listed. Pure: no network, no files.
 const SEVERITY = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 const VERDICT = ['reachable', 'unsure', 'unreachable'];
-const NO_VERDICT = { verdict: 'unsure', why: 'no reachability verdict' };
+export const NO_VERDICT = { verdict: 'unsure', why: 'no reachability verdict' };
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const rank = (list, v) => (list.indexOf(v) + 1 || list.length);

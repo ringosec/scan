@@ -1,6 +1,8 @@
 // The weekly fix PR's title and body. Pure: no network, no files, no clock.
 // Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
 // span or a fence, where GitHub and GitLab make no links, mentions, issue references or HTML.
+import { NO_VERDICT } from './select.mjs';
+
 const LIMIT = 60_000; // characters
 // The same text in every PR: a link with the repo or test output in it would leak them.
 const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.';
@@ -45,6 +47,7 @@ const some = (list, max, format, join) => [
 ].join(join);
 
 const verdictOf = (v) => (VERDICTS.includes(v) ? v : 'unsure');
+const unjudged = (v) => v.verdict === NO_VERDICT.verdict && v.why === NO_VERDICT.why;
 const severityOf = (v) => (/^[A-Z]+$/.test(v) ? v : code(v, 30));
 const advisoryLink = (id) => (/^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80));
 
@@ -71,7 +74,7 @@ function advisoryLine(a, p, run) {
     + (elsewhere ? ` At ${place(a, run)}.` : '');
 }
 
-function evidence(p, run, max) {
+function evidence(p, run, max, plain) {
   const first = p.advisories[0];
   const at = place(first, run);
   const sure = verdictOf(p.verdict) === 'reachable';
@@ -79,11 +82,11 @@ function evidence(p, run, max) {
   const chain = [first.evidence?.chain ?? []].flat();
   const names = symbols.length ? `${some(symbols, 5, (s) => code(s, 60), ', ')} of ` : '';
   return [
-    `### ${code(p.name, 100)}: ${sure ? (at ? 'your code calls it' : 'reachable') : 'unsure'}`,
+    `### ${code(p.name, 100)}${plain ? '' : `: ${sure ? (at ? 'your code calls it' : 'reachable') : 'unsure'}`}`,
     at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
-    `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
+    !plain && `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
-    !sure && 'We have not shown whether your code reaches this.',
+    !sure && !plain && 'We have not shown whether your code reaches this.',
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
@@ -91,11 +94,11 @@ function evidence(p, run, max) {
 }
 
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
-function skipped(p, { projectUrl }) {
+function skipped(p, { projectUrl }, plain) {
   const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
-  const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
+  const unsure = p.verdict === 'unsure' && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
   const moved = !p.now ? '' : p.now.length
     ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
@@ -129,23 +132,31 @@ function check({ command = 'npm ci && npm test', baseSha }) {
 }
 
 function render({ upgrades, listed, warnings }, run, advisories, others) {
+  // No upgrade has a verdict: show how serious each one is, and say the rest once.
+  const plain = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
+  const it = run.projectUrl ? 'merge request' : 'PR';
   const table = upgrades.length && [
     '## Upgrades',
-    '| Package | From → to | Verdict | Advisory |',
+    `| Package | From → to | ${plain ? 'Severity' : 'Verdict'} | Advisory |`,
     '|---|---|---|---|',
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.now ?? p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.now ?? p.to)} | ${plain ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...(plain ? [
+      '',
+      'Every upgrade is unsure: Ringo does not check yet whether your code reaches an advisory.',
+      `If you close this ${it} without merging it, the same versions are not offered again.`,
+    ] : []),
   ].join('\n');
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
-    `## Not in this ${run.projectUrl ? 'merge request' : 'PR'}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run)),
+    `## Not in this ${it}`,
+    ...rest.slice(0, others).map((p) => skipped(p, run, plain)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
   ].join('\n');
   // select.mjs reads this back from closed PRs. It is the only comment in the body and stays last.
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   return `${[
     table,
-    ...upgrades.map((p) => evidence(p, run, advisories)),
+    ...upgrades.map((p) => evidence(p, run, advisories, plain)),
     testRun(run),
     check(run),
     notHere,

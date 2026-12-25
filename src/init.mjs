@@ -1,8 +1,8 @@
-// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite, no network.
+// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite (a job for another folder is added at the end), no network.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
+import { dirname, join, posix, relative, sep } from 'node:path';
 import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
@@ -245,9 +245,11 @@ function elsewhere(root, cwd) {
   const folders = git(root, ['ls-files', '-z', '--', '*/package-lock.json']).stdout.split('\0').filter(Boolean)
     .map((f) => dirname(f)).filter((f) => !refused(f) && !/\p{Cf}/u.test(f)).slice(0, 3);
   if (!folders.length) return '';
-  let first = relative(realpathSync(cwd), join(realpathSync(root), folders[0])) || '.';
-  if (first.startsWith('-')) first = `./${first}`;
-  return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor the first one:\n  ringosec init --fix ${shell(first)}`;
+  const commands = folders.map((f) => {
+    const from = relative(realpathSync(cwd), join(realpathSync(root), f)) || '.';
+    return `  ringosec init --fix ${shell(from.startsWith('-') ? `./${from}` : from)}`;
+  });
+  return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor each one, run:\n${commands.join('\n')}`;
 }
 
 // A workflow without what is the owner's to choose (these settings, and a `with:` left empty by them) or
@@ -262,17 +264,83 @@ function shared(text) {
   }).join('\n').trimEnd() + '\n';
 }
 
-/** What to say about a file that is already there. Yours is never written to. */
-function existing(file, yours, ours) {
+// The folder a job's `with:` names, or null when it cannot be read from the text.
+function jobPath(body) {
+  if (/^ {4}with:[ \t]*[^ \t\n#]/m.test(body)) return null; // { flow style }
+  const found = body.match(/^[ \t]+path:.*$/gm) ?? [];
+  if (!found.length) return '.';
+  const value = found.length === 1 && found[0].match(/^ {6}path:[ \t]+(?:'((?:[^']|'')*)'|"([^"\\]*)"|([^\s'"#[\]{}&*!|>%@`$][^#]*?))[ \t]*(?:[ \t]#.*)?$/);
+  if (!value) return null;
+  return posix.join('.', value[1]?.replaceAll("''", "'") ?? value[2] ?? value[3], '.');
+}
+
+const CALL = /ringosec\/scan\/\.github\/workflows\/fix\.yml@/;
+
+// The jobs of a workflow, read as text: two spaces in, under a plain `jobs:`. `safe` says a job may be added
+// after the last line: nothing follows the jobs and every one of them was understood.
+function readJobs(text) {
+  const lines = text.match(/[^\n]*\n|[^\n]+/g) ?? [];
+  const start = lines.findIndex((l) => /^jobs:[ \t]*(#.*)?\r?\n?$/.test(l));
+  const jobs = [];
+  let safe = start >= 0;
+  let end = safe ? start + 1 : lines.length;
+  for (; end < lines.length && !/^[^\s#]/.test(lines[end]); end++) {
+    const line = lines[end].replace(/\r?\n$/, '');
+    const name = line.match(/^ {2}([^\s#][^:]*):[ \t]*(#.*)?$/)?.[1];
+    if (name) jobs.push({ name: name.replace(/^(['"])(.*)\1$/, '$2'), from: end, to: end + 1 });
+    else if (/^\s*[^\s#]/.test(line)) {
+      if (!jobs.length || !line.startsWith('   ')) safe = false;
+      if (jobs.length) jobs.at(-1).to = end + 1;
+    }
+  }
+  for (const job of jobs) {
+    job.body = lines.slice(job.from + 1, job.to).join('').replaceAll('\r', '');
+    const fix = job.body.split('\n').some((l) => /^ {4}uses:/.test(l) && CALL.test(l));
+    job.path = fix ? jobPath(job.body) : undefined;
+  }
+  safe &&= end === lines.length && jobs.some((j) => j.path !== undefined) && jobs.every((j) => j.path !== null);
+  return { lines, start, end, jobs, safe };
+}
+
+// The weekly fix file is there: compare the job for this folder, or add one. Text is only ever added at
+// the end, so what the owner wrote stays byte for byte.
+function addJob(root, file, yours, ours, folder) {
+  // Not a file with our job in it: show how it differs.
+  if (!CALL.test(yours)) return existing(file, yours, ours);
+  const { lines, start, end, jobs, safe } = readJobs(yours);
+  const mine = jobs.find((j) => j.path === folder);
+  if (mine) {
+    // With other jobs beside it, only this one is compared, under the name init gives it.
+    const view = jobs.length > 1 ? [...lines.slice(0, start + 1), '  fix:\n', ...lines.slice(mine.from + 1, mine.to), ...lines.slice(end)].join('') : yours;
+    return existing(file, yours, ours, view);
+  }
+  // At the top, a `path` that leads to no project is the owner's edit of this job, not another project's job.
+  if (folder === '.' && !jobs.some((j) => j.path && PROJECT.some((f) => has(join(root, j.path), f)))) return existing(file, yours, ours);
+
+  const taken = new Set(jobs.map((j) => j.name.toLowerCase()));
+  const base = `fix-${folder === '.' ? 'root' : folder.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+  const job = ours.slice(ours.indexOf('  fix:\n')).replace('fix', name);
+  if (!safe || !lstatSync(join(root, file)).isFile()) {
+    return { out: `${file} cannot be changed safely, so nothing was written. If it has no job for ${JSON.stringify(folder)}, add this one under \`jobs:\`:\n\n${job}`, code: 2 };
+  }
+  const eol = yours.includes('\r\n') ? '\r\n' : '\n';
+  appendFileSync(join(root, file), `${yours.endsWith('\n') ? '' : eol}${job.replaceAll('\n', eol)}`);
+  return { added: job };
+}
+
+/** What to say about a file that is already there. Yours is never written to. `view` is the part compared. */
+function existing(file, yours, ours, view = yours) {
   const same = 'Nothing was changed.';
-  if (yours === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
+  if (view === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
   // Offline, so a commit that is not RINGO is another one, not an older one.
   const lines = [];
   yours.split('\n').forEach((line, i) => {
     const pin = line.match(/uses:\s*['"]?ringosec\/scan[\w./-]*@([0-9a-f]{40})\b/)?.[1];
     if (pin && pin !== RINGO) lines.push(`${file}:${i + 1} uses another Ringo commit. To get this version, change it there:\n  from ${pin}\n  to   ${RINGO}`);
   });
-  const a = shared(yours).replace(/(ringosec\/scan[\w./-]*@)[0-9a-f]{40}\b([ \t]+#.*)?/g, `$1${RINGO}`);
+  const a = shared(view).replace(/(ringosec\/scan[\w./-]*@)[0-9a-f]{40}\b([ \t]+#.*)?/g, `$1${RINGO}`);
   const b = shared(ours);
   if (a === b && !lines.length) return { out: `${file} is up to date; only your own settings or comments differ. ${same}`, code: 0 };
   const start = lines.length ? `${lines.join('\n')}\n\nNothing was written.` : `${file} already exists, so nothing was written.`;
@@ -306,6 +374,7 @@ export function init(dir, { fix = false } = {}) {
   let { file, text, next } = fix ? FIX : SCAN;
   let project = root; // the folder with the package.json and lockfile the weekly run uses
   let note = '';
+  let folderPath = '.'; // the folder the weekly fix's job is for
   if (!fix) ({ text, note } = onBranch(text, defaultBranch(root)));
   // What the weekly run would refuse, said before there is a file to commit.
   if (fix) {
@@ -320,6 +389,7 @@ export function init(dir, { fix = false } = {}) {
       return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${step}${folder ? '' : elsewhere(root, dir)}`, code: 2 };
     }
     const path = relative(realpathSync(root), realpathSync(project)).split(sep).join('/');
+    folderPath = path || '.';
     if (path) {
       const why = refused(path);
       if (why) return { out: `The weekly fix cannot use the folder ${JSON.stringify(path)}: ${why}. Rename it. No file was written.`, code: 2 };
@@ -337,13 +407,19 @@ export function init(dir, { fix = false } = {}) {
   }
 
   const path = join(root, file);
+  let added;
   mkdirSync(dirname(path), { recursive: true });
   try {
     writeFileSync(path, text, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    return existing(file, readFileSync(path, 'utf8'), text);
+    const yours = readFileSync(path, 'utf8');
+    if (!fix) return existing(file, yours, text);
+    const result = addJob(root, file, yours, text, folderPath);
+    if (!result.added) return result;
+    added = result.added;
   }
   const warn = fix ? noTest(project) : note;
-  return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
+  const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
+  return { out: `${did}\n${warn}${next}`, code: 0 };
 }

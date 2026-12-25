@@ -372089,6 +372089,12 @@ var summary = (env, text) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHU
 `);
 var notes = (listed, warnings) => listed.length || warnings.length ? `
 ${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?\n(?=## Not in this PR\n)/, "")}` : "";
+function warnMalware(warnings) {
+  const found = warnings.flatMap((p) => p.from.map((v) => `${p.name}@${v}`));
+  if (!found.length) return;
+  const more = found.length > 10 ? ` and ${found.length - 10} more` : "";
+  console.log(`::warning title=ringosec::${esc(`Known malware is installed and has no fixed version: ${found.slice(0, 10).join(", ")}${more}. Remove it, then change every password, token and key that the computers it was installed on could read.`)}`);
+}
 async function get(env, path2) {
   const response = await fetch(`${API}/repos/${need(env, "GITHUB_REPOSITORY")}${path2}`, {
     headers: { authorization: `Bearer ${need(env, "GITHUB_TOKEN")}`, accept: "application/vnd.github+json", "user-agent": "ringosec" },
@@ -372131,6 +372137,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
   const out = await planFix({ repo, path: path2, closed: await closedBodies(env) });
+  warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
     try {

@@ -26,6 +26,15 @@ const notes = (listed, warnings) => (listed.length || warnings.length
   ? `\n${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?\n(?=## Not in this PR\n)/, '')}`
   : '');
 
+// Malware with no fixed version gets no PR: one warning on the run page, or nobody is told.
+function warnMalware(warnings) {
+  const found = warnings.flatMap((p) => p.from.map((v) => `${p.name}@${v}`));
+  if (!found.length) return;
+  const more = found.length > 10 ? ` and ${found.length - 10} more` : '';
+  console.log(`::warning title=ringosec::${esc(`Known malware is installed and has no fixed version: ${found.slice(0, 10).join(', ')}${more}. `
+    + 'Remove it, then change every password, token and key that the computers it was installed on could read.')}`);
+}
+
 async function get(env, path) {
   const response = await fetch(`${API}/repos/${need(env, 'GITHUB_REPOSITORY')}${path}`, {
     headers: { authorization: `Bearer ${need(env, 'GITHUB_TOKEN')}`, accept: 'application/vnd.github+json', 'user-agent': 'ringosec' },
@@ -80,6 +89,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';
   const out = await planFix({ repo, path, closed: await closedBodies(env) });
+  warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
     try {

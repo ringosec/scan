@@ -1,9 +1,9 @@
 // `ringosec scan` ends with one next step (flows.md B, task G1), against a local OSV stub. Never the live API.
 import { execFile, execFileSync } from 'node:child_process';
-import { chmodSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -12,7 +12,10 @@ const made = [];
 const folder = (files, git = true) => {
   const dir = mkdtempSync(join(tmpdir(), 'next-step-'));
   made.push(dir);
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
+  for (const [name, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), body);
+  }
   if (git) {
     execFileSync('git', ['init', '-q'], { cwd: dir });
     execFileSync('git', ['add', '-A'], { cwd: dir });
@@ -44,8 +47,8 @@ after(() => {
   for (const d of made) rmSync(d, { recursive: true, force: true });
 });
 
-const scan = (dir, { args = [], api = url } = {}) => new Promise((done) => execFile('node', [CLI, 'scan', dir, ...args],
-  { env: { ...process.env, RINGOSEC_OSV_URL: api }, timeout: 60_000 },
+const scan = (dir, { args = [], api = url, cwd } = {}) => new Promise((done) => execFile('node', [CLI, 'scan', dir, ...args],
+  { cwd, env: { ...process.env, RINGOSEC_OSV_URL: api }, timeout: 60_000 },
   (err, stdout) => done({ code: err ? err.code : 0, stdout })));
 
 async function check(files, exit, step, options = {}) {
@@ -59,7 +62,46 @@ async function check(files, exit, step, options = {}) {
   assert.doesNotMatch(r.stdout, /ringosec fix/);
 }
 
-test('clean', () => check({ 'a.js': OK, 'package-lock.json': lock('clean') }, 0, /keep it that way: run `ringosec init`/));
+test('clean, npm lockfile', () => check({ 'a.js': OK, 'package-lock.json': lock('clean') }, 0, /keep it that way: run `ringosec init --fix`/));
+
+const PNPM = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
+const TODAY = /keep it that way: run `ringosec init` to scan the code on every pull request\.$/;
+
+test('clean, pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': PNPM }, 0, TODAY));
+
+test('clean, Yarn lockfile', () => check({ 'a.js': OK, 'package.json': '{}', 'yarn.lock': '# yarn lockfile v1\n' }, 0, TODAY));
+
+test('clean, npm lockfile the weekly fix refuses', () => check({ 'a.js': OK, 'package-lock.json': lock('clean'), 'npm-shrinkwrap.json': lock('clean') }, 0, TODAY));
+
+test('clean in a subfolder, no lockfile at the top of the repository', async () => {
+  const dir = folder({ 'web/a.js': OK, 'web/package-lock.json': lock('clean') });
+  const r = await scan(join(dir, 'web'));
+  assert.equal(r.code, 0, r.stdout);
+  assert.match(r.stdout.trimEnd().split('\n').at(-1), TODAY);
+});
+
+// Run from inside the folder, as a user does, so the command named is relative to it.
+async function below(files, last) {
+  const dir = folder({ 'a.js': OK, ...files });
+  const r = await scan('.', { cwd: dir });
+  assert.equal(r.code, 2, r.stdout);
+  assert.equal(r.stdout.trimEnd().split('\n').at(-1), last);
+  assert.equal(r.stdout.match(/^Next: /gm).length, 1);
+}
+
+test('a lockfile only in web/', () => below({ 'web/package-lock.json': lock('fix') },
+  'Next: run `ringosec scan web` to check the dependencies there.'));
+
+test('lockfiles in several folders, one we cannot read', () => below(
+  { 'web/package-lock.json': lock('clean'), 'api/pnpm-lock.yaml': PNPM, 'old/package-lock.json': '{"lockfileVersion":1}', 'x/y/package-lock.json': lock('clean') },
+  'Next: run `ringosec scan api` to check the dependencies there. 2 more folders have a lockfile.'));
+
+test('a folder name that needs quoting', () => below(
+  { "it's $(x)\u001b\u202e/package-lock.json": lock('clean'), 'web/package-lock.json': lock('clean') },
+  "Next: run `ringosec scan 'it'\\''s $(x)'` to check the dependencies there. 1 more folder has a lockfile."));
+
+test('a folder name that starts with a dash', () => below({ '-web/package-lock.json': lock('clean') },
+  'Next: run `ringosec scan ./-web` to check the dependencies there.'));
 
 test('advisories with a fix', () => check({ 'a.js': BAD, 'package-lock.json': lock('fix', 'nofix') }, 1, /upgrade .* "fixed in".*`ringosec init --fix`/));
 

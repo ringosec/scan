@@ -61,7 +61,8 @@ function readInside(root, file) {
 }
 
 // The folder that holds the lockfile npm would use for `path`, and the files npm needs from it.
-function readProject(repo, path) {
+// `init --fix` calls it too, so what planning would refuse is said before there is a file to commit.
+export function readProject(repo, path) {
   const top = realpathSync(repo);
   const wanted = resolve(top, path);
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path}" is outside the repo`);

@@ -1,0 +1,30 @@
+// `ringosec init --fix` on a lockfileVersion 1 repo gives the scan's next step. Real git repo in tmp. No network.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const made = [];
+after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
+
+test('init --fix with lockfileVersion 1: names the command that rewrites it, writes nothing, exit 2', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'init-old-lock-'));
+  made.push(dir);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  writeFileSync(join(dir, 'package.json'), '{"scripts":{"test":"node --test"}}');
+  writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":1}');
+  const r = spawnSync('node', [resolve('src/cli.mjs'), 'init', '--fix', dir], { encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stdout, /run `npm install --package-lock-only` next to package\.json, then `ringosec init --fix` again\./);
+  assert.match(r.stdout, /lockfileVersion 1 is not supported.*No file was written/);
+  assert.ok(!existsSync(join(dir, '.github')));
+});
+
+test('the README says init --fix writes the GitHub workflow only and GitLab is set up by hand', () => {
+  const readme = readFileSync('README.md', 'utf8');
+  assert.doesNotMatch(readme, /weekly fix runs on GitHub only/);
+  assert.match(readme, /`ringosec init --fix` writes the GitHub workflow only\. For GitLab, set it up by hand: see \[GitLab\]\(#gitlab\)\./);
+  assert.match(readme, /Not yet run on a real GitLab project/);
+});

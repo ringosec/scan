@@ -3,8 +3,9 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
-import { LOCKS, readLockfile } from './advisories.mjs';
+import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
+import { readProject } from './fix/resolve.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
 // RINGO is the commit the v1 tag points at.
@@ -196,6 +197,28 @@ It only proves that this command still passes, not that the project works.
 
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
+// The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
+function defaultBranch(root) {
+  const usual = ['heads', 'remotes/origin'].flatMap((d) => [`refs/${d}/main`, `refs/${d}/master`]);
+  for (const [ref, prefix] of [['refs/remotes/origin/HEAD', 'refs/remotes/origin/'], ['HEAD', 'refs/heads/']]) {
+    if (ref === 'HEAD' && git(root, ['for-each-ref', ...usual]).stdout) return;
+    const found = git(root, ['symbolic-ref', '-q', ref]).stdout.replace(/\n$/, '');
+    if (found.startsWith(prefix)) return found.slice(prefix.length);
+  }
+}
+
+const BY_HAND = 'Your default branch has a name this file cannot hold. Add it under `push:` > `branches:` by hand.\n\n';
+
+// The scan workflow with its push filter on the default branch. The name is untrusted: it is escaped for
+// GitHub's filter patterns, then for single-quoted YAML. main and master are in the file already.
+function onBranch(text, branch) {
+  if (!branch || branch === 'main' || branch === 'master') return { text, note: '' };
+  // GitHub reads ${{ as an expression, YAML takes no such characters, and U+FFFD is a byte that was not UTF-8.
+  if (/\$\{\{|[\p{Cc}\p{Cf}\u2028\u2029\uFFFD]/u.test(branch)) return { text, note: BY_HAND };
+  const pattern = branch.replace(/^!|[*?+[\]\\]/g, '\\$&').replaceAll("'", "''");
+  return { text: text.replace('[main, master]', () => `['${pattern}']`), note: '' };
+}
+
 const PROJECT = ['package.json', 'npm-shrinkwrap.json', ...LOCKS];
 
 /** Why the weekly workflow cannot take this folder as its `path`, or undefined. */
@@ -276,6 +299,8 @@ export function init(dir, { fix = false } = {}) {
 
   let { file, text, next } = fix ? FIX : SCAN;
   let project = root; // the folder with the package.json and lockfile the weekly run uses
+  let note = '';
+  if (!fix) ({ text, note } = onBranch(text, defaultBranch(root)));
   // What the weekly run would refuse, said before there is a file to commit.
   if (fix) {
     // The folder named, from the top. One with no package.json or lockfile of its own is not a project.
@@ -285,7 +310,8 @@ export function init(dir, { fix = false } = {}) {
       project = lockDir(root, folder || '.');
       readLockfile(project);
     } catch (e) {
-      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${folder ? '' : elsewhere(root, dir)}`, code: 2 };
+      const step = e.message.startsWith('lockfileVersion') ? ` To go on, ${RELOCK}, then \`ringosec init --fix\` again.` : '';
+      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${step}${folder ? '' : elsewhere(root, dir)}`, code: 2 };
     }
     const path = relative(realpathSync(root), realpathSync(project)).split(sep).join('/');
     if (path) {
@@ -293,6 +319,14 @@ export function init(dir, { fix = false } = {}) {
       if (why) return { out: `The weekly fix cannot use the folder ${JSON.stringify(path)}: ${why}. Rename it. No file was written.`, code: 2 };
       // Single-quoted YAML has one escape: a doubled quote. A function, so `$` in the name stays as it is.
       text = text.replace('    with:\n', (line) => `${line}      path: '${path.replaceAll("'", "''")}'\n`);
+    }
+    // Planning's own check, for git and file dependencies. Without a package.json, the warning below covers it.
+    if (has(project, 'package.json')) {
+      try {
+        readProject(root, path || '.');
+      } catch (e) {
+        return { out: `${e.message.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '')}. No file was written.`, code: 2 };
+      }
     }
   }
 
@@ -304,6 +338,6 @@ export function init(dir, { fix = false } = {}) {
     if (e.code !== 'EEXIST') throw e;
     return existing(file, readFileSync(path, 'utf8'), text);
   }
-  const warn = fix ? noTest(project) : '';
+  const warn = fix ? noTest(project) : note;
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

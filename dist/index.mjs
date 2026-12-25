@@ -371482,6 +371482,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
     ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
   ].join("\n");
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
+  const installed = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? "")).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run2, advisories)),
@@ -371489,6 +371490,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
     check(run2),
     notHere,
     TELL_US,
+    installed.length && `<!-- ringosec-installed ${installed.join(" ")} -->`,
     marker.length && `<!-- ringosec ${marker.join(" ")} -->`
   ].filter(Boolean).join("\n\n")}
 `;
@@ -372149,15 +372151,21 @@ function asInstalled({ upgrades, listed, warnings }, files2) {
     warnings: warnings.map(left)
   };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index, noInstall) {
   const n = Number(index);
   if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
+  const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? "") ? noInstall.split(",").filter((s) => s !== "none").map(Number) : void 0;
+  const what = (sets, tests) => {
+    const failed = broken && sets.filter((s) => broken.includes(s)).length;
+    if (failed === 0) return tests;
+    return failed === sets.length ? "npm ci failed" : "npm ci or the tests failed";
+  };
   const why = (u) => {
-    if (!set.without) return "left out: the tests failed with every larger set that was tried.";
-    return u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`;
+    if (!set.without) return `left out: ${what([...Array(n).keys()], "the tests failed")} with every larger set that was tried.`;
+    return u.name === set.without ? `left out: ${what([0], "the tests did not pass")} with every upgrade together.` : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
@@ -372275,7 +372283,7 @@ async function open2(env) {
   const repo = need(env, "GITHUB_REPOSITORY");
   const baseSha = need(env, "GITHUB_SHA");
   const files2 = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
-  const { title, body } = prBody(selectionFor(chosen, index), {
+  const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
     branch: branchFor(folderOf(Object.keys(files2))),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
     node: env.RINGOSEC_NODE,

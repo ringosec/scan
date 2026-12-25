@@ -13,6 +13,14 @@ import { outcomeOf, REPO, weeklyPrs } from './merge-rate.mjs';
 
 const LABELS = { unedited: 'merged unedited', updated: 'merged, updated from base', edited: 'merged after edits', closed: 'closed unmerged', open: 'still open' };
 
+// What was installed, from the comment next to the marker. A PR without it only has the planned version, the lowest fixed one.
+function packagesOf(body) {
+  const pairs = [...body.matchAll(/<!-- ringosec-installed ([^\n]*?) -->/g)].at(-1)?.[1].split(' ') ?? [];
+  const installed = new Map(pairs.map((pair) => pair.split('=')));
+  return [...packagesIn([body])].map((planned) => (installed.get(planned)
+    ? cell(`${planned.slice(0, planned.lastIndexOf('@'))}@${installed.get(planned)}`) : `${cell(planned)} (lowest fixed version)`));
+}
+
 /** Prints the report and returns the exit code. */
 export async function run(argv, { fetch = globalThis.fetch, now = new Date(), env = process.env, log = console.log, error = console.error } = {}) {
   try {
@@ -28,7 +36,7 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     const prs = [];
     for (const pr of await weeklyPrs(repo, { since, until, ...http })) {
       if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
-      prs.push({ number: pr.number, outcome: await outcomeOf(repo, pr, http), packages: [...packagesIn([pr.body ?? ''])] });
+      prs.push({ number: pr.number, outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? '') });
     }
     log(`## Weekly fix, ${month}: ${repo}\n`);
     if (!prs.length) {
@@ -39,7 +47,7 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     for (const [key, label] of Object.entries(LABELS)) {
       log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
     }
-    const names = (list) => list.map((name) => cell(name)).join(', ') || 'not recorded';
+    const names = (list) => list.join(', ') || 'not recorded';
     log('\n| Pull request | Outcome | Packages |\n|---|---|---|');
     for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
     const merged = prs.filter((p) => ['unedited', 'updated', 'edited'].includes(p.outcome));

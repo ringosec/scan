@@ -146,17 +146,26 @@ function asInstalled({ upgrades, listed, warnings }, files) {
   };
 }
 
-/** prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`. */
-export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
+/**
+ * prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`.
+ * `noInstall` is try.sh's list of the sets where `npm ci` failed ("0,2", or "none"); anything else counts as unknown.
+ */
+export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index, noInstall) {
   const n = Number(index);
   if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
+  const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? '') ? noInstall.split(',').filter((s) => s !== 'none').map(Number) : undefined;
+  const what = (sets, tests) => {
+    const failed = broken && sets.filter((s) => broken.includes(s)).length;
+    if (failed === 0) return tests;
+    return failed === sets.length ? 'npm ci failed' : 'npm ci or the tests failed';
+  };
   const why = (u) => {
-    if (!set.without) return 'left out: the tests failed with every larger set that was tried.';
+    if (!set.without) return `left out: ${what([...Array(n).keys()], 'the tests failed')} with every larger set that was tried.`;
     return u.name === set.without
-      ? 'left out: the tests did not pass with every upgrade together.'
+      ? `left out: ${what([0], 'the tests did not pass')} with every upgrade together.`
       : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));

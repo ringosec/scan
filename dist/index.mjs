@@ -371042,6 +371042,7 @@ import { dirname as dirname2 } from "node:path";
 
 // src/fix/body.mjs
 var LIMIT = 6e4;
+var TELL_US = "Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.";
 var VERDICTS = ["reachable", "unsure"];
 var NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -371159,6 +371160,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
     testRun(run2),
     check(run2),
     notHere,
+    TELL_US,
     marker.length && `<!-- ringosec ${marker.join(" ")} -->`
   ].filter(Boolean).join("\n\n")}
 `;

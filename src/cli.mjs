@@ -6,7 +6,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
-import { lockDir } from './fix/plan.mjs';
+import { weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -89,17 +89,6 @@ function report(c, d) {
     out.push(`  skipped: ${plural(workspace, 'workspace link')}, ${git} git, ${file} file, ${noVersion} without a version`);
   }
   return out.map(safe).join('\n');
-}
-
-// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
-function weeklyFixReads(dir) {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
-    readLockfile(lockDir(top, '.'));
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 // Tracked folders below dir with a lockfile we can read. They are only named, never scanned.

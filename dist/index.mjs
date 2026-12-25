@@ -65629,7 +65629,7 @@ var require_Obj = __commonJS({
 var require_Str = __commonJS({
   "node_modules/prelude-ls/lib/Str.js"(exports, module) {
     var split;
-    var join6;
+    var join7;
     var lines;
     var unlines;
     var words;
@@ -65644,7 +65644,7 @@ var require_Str = __commonJS({
     split = curry$(function(sep4, str) {
       return str.split(sep4);
     });
-    join6 = curry$(function(sep4, xs) {
+    join7 = curry$(function(sep4, xs) {
       return xs.join(sep4);
     });
     lines = function(str) {
@@ -65703,7 +65703,7 @@ var require_Str = __commonJS({
     };
     module.exports = {
       split,
-      join: join6,
+      join: join7,
       lines,
       unlines,
       words,
@@ -75018,7 +75018,7 @@ var require_posix = __commonJS({
       if (isAbsolute2) return `/${path2}`;
       return path2;
     }
-    function join6(path2, ...paths) {
+    function join7(path2, ...paths) {
       if (path2 === void 0) return ".";
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
@@ -75500,7 +75500,7 @@ var require_posix = __commonJS({
     function joinGlobs(globs, options = {}) {
       const { globstar = false } = options;
       if (!globstar || globs.length === 0) {
-        return join6(...globs);
+        return join7(...globs);
       }
       let joined;
       for (const glob of globs) {
@@ -75527,7 +75527,7 @@ var require_posix = __commonJS({
     exports.globToRegExp = globToRegExp;
     exports.isAbsolute = isAbsolute;
     exports.isGlob = isGlob;
-    exports.join = join6;
+    exports.join = join7;
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
@@ -75927,7 +75927,7 @@ var require_windows = __commonJS({
       }
       return device + tail;
     }
-    function join6(path2, ...paths) {
+    function join7(path2, ...paths) {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -76574,7 +76574,7 @@ var require_windows = __commonJS({
     function joinGlobs(globs, options = {}) {
       const { globstar = false } = options;
       if (!globstar || globs.length === 0) {
-        return join6(...globs);
+        return join7(...globs);
       }
       let joined;
       for (const glob of globs) {
@@ -76601,7 +76601,7 @@ var require_windows = __commonJS({
     exports.globToRegExp = globToRegExp;
     exports.isAbsolute = isAbsolute;
     exports.isGlob = isGlob;
-    exports.join = join6;
+    exports.join = join7;
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync: existsSync4, readFileSync: readFileSync5 } = __require("node:fs");
+    var { existsSync: existsSync4, readFileSync: readFileSync6 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102765,7 +102765,7 @@ var require_rule_tester = __commonJS({
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
           if (existsSync4(sourceFile)) {
-            let content = readFileSync5(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
+            let content = readFileSync6(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
               (l) => l.trim().replace(/\s*\/\/.*$(?<!,)/u, "")
@@ -339313,7 +339313,7 @@ var require_fs = __commonJS({
     })();
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.fileExistsSync = fileExistsSync;
-    exports.readFileSync = readFileSync5;
+    exports.readFileSync = readFileSync6;
     exports.readJsonFileSync = readJsonFileSync;
     exports.statSync = statSync;
     exports.mkdirSync = mkdirSync3;
@@ -339324,7 +339324,7 @@ var require_fs = __commonJS({
     function fileExistsSync(filePath) {
       return fs2.existsSync(filePath);
     }
-    function readFileSync5(filePath, encoding = "utf-8") {
+    function readFileSync6(filePath, encoding = "utf-8") {
       try {
         return fs2.readFileSync(filePath, encoding);
       } catch {
@@ -339332,7 +339332,7 @@ var require_fs = __commonJS({
       }
     }
     function readJsonFileSync(filePath) {
-      const content = readFileSync5(filePath);
+      const content = readFileSync6(filePath);
       if (content === null) {
         return null;
       }
@@ -370966,7 +370966,7 @@ var require_src5 = __commonJS({
 
 // src/index.mjs
 import { appendFileSync as appendFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join5, relative as relative3, resolve as resolve3 } from "node:path";
+import { join as join6, relative as relative3, resolve as resolve3 } from "node:path";
 
 // src/engine.mjs
 var import_eslint = __toESM(require_api(), 1);
@@ -371471,11 +371471,11 @@ function fence(text, info = "") {
 ${text}
 ${mark}`;
 }
-var cell = (value) => code(String(value).replaceAll("|", "\xA6"), 100);
-var some = (list, max, format, join6) => [
-  ...list.slice(0, max).map(format),
+var cell = (value, max = 100) => code(String(value).replaceAll("|", "\xA6"), max);
+var some = (list, max, format, join7) => [
+  ...list.slice(0, max).map((item) => format(item)),
   ...list.length > max ? [`+${list.length - max} more`] : []
-].join(join6);
+].join(join7);
 var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
 var unjudged = (v) => v.verdict === NO_VERDICT.verdict && v.why === NO_VERDICT.why;
 var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
@@ -371750,6 +371750,7 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
 }
 
 // src/fix/plan.mjs
+import { execFileSync as execFileSync2 } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
 import { join as join3, resolve as resolve2, sep as sep2 } from "node:path";
@@ -372003,6 +372004,15 @@ function lockDir(repo, path2) {
   const other = !existsSync3(lock) && ["pnpm-lock.yaml", "yarn.lock"].find((f) => existsSync3(join3(dir2, f)));
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other}`);
   return dir2;
+}
+function weeklyFixReads(dir2) {
+  try {
+    const top = execFileSync2("git", ["rev-parse", "--show-toplevel"], { cwd: dir2, encoding: "utf8" }).replace(/\n$/, "");
+    readLockfile(lockDir(top, "."));
+    return true;
+  } catch {
+    return false;
+  }
 }
 async function planFix({
   repo,
@@ -372260,6 +372270,39 @@ var toSarif = (findings2, extra = { rules: [], results: [] }) => JSON.stringify(
   }]
 }, null, 2);
 
+// src/summary.mjs
+import { readdirSync, readFileSync as readFileSync5 } from "node:fs";
+import { join as join5 } from "node:path";
+var LIMIT2 = 9e5;
+function hasWeeklyFix(root2) {
+  const dir2 = join5(root2, ".github/workflows");
+  try {
+    return readdirSync(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync5(join5(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
+  } catch {
+    return false;
+  }
+}
+function scanSummary(findings2, offerFix) {
+  const rules = /* @__PURE__ */ new Map();
+  for (const f of findings2) rules.set(f.rule, (rules.get(f.rule) ?? 0) + 1);
+  const out = [`### ringosec: ${findings2.length} finding${findings2.length === 1 ? "" : "s"}`, "", "| Rule | Findings |", "| --- | ---: |"];
+  for (const [rule, count] of [...rules].sort((a, b) => b[1] - a[1])) out.push(`| ${cell(rule)} | ${count} |`);
+  out.push("", "| Where | Rule | Message |", "| --- | --- | --- |");
+  let size = Buffer.byteLength(out.join("\n"));
+  let shown = 0;
+  for (const f of findings2) {
+    const row = `| ${cell(`${f.file}:${f.line}`, 5e3)} | ${cell(f.rule)} | ${cell(f.message, 500)} |`;
+    size += Buffer.byteLength(row) + 1;
+    if (size > LIMIT2) break;
+    out.push(row);
+    shown++;
+  }
+  if (shown < findings2.length) out.push("", `${findings2.length - shown} more did not fit here; the log and \`ringosec.sarif\` have all of them.`);
+  if (offerFix) out.push("", "Next: `ringosec init --fix` sets up a weekly pull request for dependency upgrades.");
+  return `${out.join("\n")}
+`;
+}
+
 // src/index.mjs
 if (process.env.RINGOSEC_MODE) {
   await runFix();
@@ -372275,13 +372318,16 @@ var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 var { files } = listFiles(dir);
 var r = await scan(dir, files);
-var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join5(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
+var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join6(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
-var sarifPath = join5(root, "ringosec.sarif");
+var sarifPath = join6(root, "ringosec.sarif");
 writeFileSync3(sarifPath, toSarif(findings));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);
+if (process.env.GITHUB_STEP_SUMMARY && findings.length) {
+  appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, weeklyFixReads(dir) && !hasWeeklyFix(root)));
+}
 if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);

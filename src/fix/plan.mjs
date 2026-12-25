@@ -1,5 +1,6 @@
 // Turns a repo's dependency advisories into the plan the weekly fix workflow runs: plan.json, its exact
 // text and sha256. There are no reachability verdicts yet, so every upgrade is marked unsure.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
@@ -24,6 +25,17 @@ export function lockDir(repo, path) {
   const other = !existsSync(lock) && ['pnpm-lock.yaml', 'yarn.lock'].find((f) => existsSync(join(dir, f)));
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
   return dir;
+}
+
+// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
+export function weeklyFixReads(dir) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+    readLockfile(lockDir(top, '.'));
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

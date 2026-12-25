@@ -113,6 +113,17 @@ function skipped(p, { projectUrl }, plain) {
     + `${projectUrl ? reason.replaceAll('pull request', 'merge request') : reason}${found}${unsure}${moved}`;
 }
 
+// One shell word, safe to paste.
+const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+// The command as it ran. try.sh gives all lines after `npm ci` to one bash, which stops at the first that fails.
+function asRun(command) {
+  const text = String(command).split('\n').map(clean).join('\n').trimEnd();
+  if (!text.includes('\n')) return text;
+  const [, install = '', lines] = /^(npm ci && )?([\s\S]*)$/.exec(text);
+  return `${install}bash -eo pipefail -c ${quoted(lines)}`;
+}
+
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
   const lines = String(log ?? '').split(/\r\n|\r|\n/);
@@ -120,9 +131,11 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl)
     : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
   const url = ours ? ` [Job log](${runUrl})` : '';
+  const shown = asRun(command);
+  const ran = shown.includes('\n') ? `${fence(shown, 'sh')}\nRan` : code(shown);
   return [
     '## Test run',
-    `${code(command)}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : 'No test output was captured.',
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : 'click **Approve workflows to run**.',
@@ -132,17 +145,19 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
 // A folder name as one shell word, safe to paste.
 function shellWord(folder) {
   const name = clean(folder).replace(/^-/, './-');
-  return /^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
+  return /^[\w./-]+$/.test(name) ? name : quoted(name);
 }
 
 function check(upgrades, run, max) {
   const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder } = run;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run)?.startsWith('[')));
+  const shown = asRun(command);
+  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
     folder && `cd ${shellWord(folder)}`,
-    String(command).split('\n').map(clean).join('\n'),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
+    // Joined, so that a failed line is still the result at the end.
+    ...(diff && shown.includes('\n') ? [`${shown} && ${diff}`] : [shown, diff]),
   ].filter(Boolean).join('\n');
   return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }

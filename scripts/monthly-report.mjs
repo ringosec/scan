@@ -39,7 +39,7 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     for (const [key, label] of Object.entries(LABELS)) {
       log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
     }
-    const names = (list) => list.map(cell).join(', ') || 'not recorded';
+    const names = (list) => list.map((name) => cell(name)).join(', ') || 'not recorded';
     log('\n| Pull request | Outcome | Packages |\n|---|---|---|');
     for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
     const merged = prs.filter((p) => ['unedited', 'edited'].includes(p.outcome));

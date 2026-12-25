@@ -16,13 +16,28 @@ export function hasWeeklyFix(root) {
   }
 }
 
+// What the scan left out, in the words the command line, the log and the summary share.
+export function skippedText(skipped, folders) {
+  if (!skipped) return `${skipped} build output or fixture files skipped`;
+  const more = folders.length > 10 ? ` and ${folders.length - 10} more folders` : '';
+  return `${skipped} build output or fixture file${skipped === 1 ? '' : 's'} skipped, in ${folders.slice(0, 10).join(', ')}${more}`;
+}
+export function heldBack(files, suppressed) {
+  return [
+    suppressed && `${suppressed} finding${suppressed === 1 ? '' : 's'} turned off by inline comments, not listed`,
+    !files && 'no JS or TS file was checked',
+  ].filter(Boolean);
+}
+
 // File names and messages come from the scanned repo: they only appear inside code spans.
-export function scanSummary(findings, offerFix) {
+export function scanSummary(findings, offerFix, notes = []) {
   const rules = new Map();
   for (const f of findings) rules.set(f.rule, (rules.get(f.rule) ?? 0) + 1);
-  const out = [`### ringosec: ${findings.length} finding${findings.length === 1 ? '' : 's'}`, '', '| Rule | Findings |', '| --- | ---: |'];
+  const out = [`### ringosec: ${findings.length} finding${findings.length === 1 ? '' : 's'}`, ''];
+  for (const note of notes) out.push(note, '');
+  if (findings.length) out.push('| Rule | Findings |', '| --- | ---: |');
   for (const [rule, count] of [...rules].sort((a, b) => b[1] - a[1])) out.push(`| ${cell(rule)} | ${count} |`);
-  out.push('', '| Where | Rule | Message |', '| --- | --- | --- |');
+  if (findings.length) out.push('', '| Where | Rule | Message |', '| --- | --- | --- |');
   let size = Buffer.byteLength(out.join('\n'));
   let shown = 0;
   for (const f of findings) {

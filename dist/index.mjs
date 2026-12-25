@@ -64013,7 +64013,7 @@ var require_code_path = __commonJS({
         let segment = null;
         const visited = /* @__PURE__ */ new Set();
         const stack = [[startSegment, 0]];
-        const skipped2 = /* @__PURE__ */ new Set();
+        const skipped3 = /* @__PURE__ */ new Set();
         let broken = false;
         const controller = {
           /**
@@ -64021,7 +64021,7 @@ var require_code_path = __commonJS({
            * @returns {void}
            */
           skip() {
-            skipped2.add(segment);
+            skipped3.add(segment);
           },
           /**
            * Stop traversal completely - do not traverse to any
@@ -64036,7 +64036,7 @@ var require_code_path = __commonJS({
           return visited.has(prevSegment) || segment.isLoopedPrevSegment(prevSegment);
         }
         function isSkipped(prevSegment) {
-          return skipped2.has(prevSegment) || segment.isLoopedPrevSegment(prevSegment);
+          return skipped3.has(prevSegment) || segment.isLoopedPrevSegment(prevSegment);
         }
         while (stack.length > 0) {
           record = stack.at(-1);
@@ -64052,7 +64052,7 @@ var require_code_path = __commonJS({
               continue;
             }
             visited.add(segment);
-            const shouldSkip = skipped2.size > 0 && segment.prevSegments.length > 0 && segment.prevSegments.every(isSkipped);
+            const shouldSkip = skipped3.size > 0 && segment.prevSegments.length > 0 && segment.prevSegments.every(isSkipped);
             if (!shouldSkip) {
               resolvedCallback.call(this, segment, controller);
               if (segment === lastSegment) {
@@ -64062,7 +64062,7 @@ var require_code_path = __commonJS({
                 break;
               }
             } else {
-              skipped2.add(segment);
+              skipped3.add(segment);
             }
           }
           end = segment.nextSegments.length - 1;
@@ -65629,7 +65629,7 @@ var require_Obj = __commonJS({
 var require_Str = __commonJS({
   "node_modules/prelude-ls/lib/Str.js"(exports, module) {
     var split;
-    var join7;
+    var join8;
     var lines;
     var unlines;
     var words;
@@ -65644,7 +65644,7 @@ var require_Str = __commonJS({
     split = curry$(function(sep4, str) {
       return str.split(sep4);
     });
-    join7 = curry$(function(sep4, xs) {
+    join8 = curry$(function(sep4, xs) {
       return xs.join(sep4);
     });
     lines = function(str) {
@@ -65703,7 +65703,7 @@ var require_Str = __commonJS({
     };
     module.exports = {
       split,
-      join: join7,
+      join: join8,
       lines,
       unlines,
       words,
@@ -75018,7 +75018,7 @@ var require_posix = __commonJS({
       if (isAbsolute2) return `/${path2}`;
       return path2;
     }
-    function join7(path2, ...paths) {
+    function join8(path2, ...paths) {
       if (path2 === void 0) return ".";
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
@@ -75500,7 +75500,7 @@ var require_posix = __commonJS({
     function joinGlobs(globs, options = {}) {
       const { globstar = false } = options;
       if (!globstar || globs.length === 0) {
-        return join7(...globs);
+        return join8(...globs);
       }
       let joined;
       for (const glob of globs) {
@@ -75527,7 +75527,7 @@ var require_posix = __commonJS({
     exports.globToRegExp = globToRegExp;
     exports.isAbsolute = isAbsolute;
     exports.isGlob = isGlob;
-    exports.join = join7;
+    exports.join = join8;
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
@@ -75927,7 +75927,7 @@ var require_windows = __commonJS({
       }
       return device + tail;
     }
-    function join7(path2, ...paths) {
+    function join8(path2, ...paths) {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -76574,7 +76574,7 @@ var require_windows = __commonJS({
     function joinGlobs(globs, options = {}) {
       const { globstar = false } = options;
       if (!globstar || globs.length === 0) {
-        return join7(...globs);
+        return join8(...globs);
       }
       let joined;
       for (const glob of globs) {
@@ -76601,7 +76601,7 @@ var require_windows = __commonJS({
     exports.globToRegExp = globToRegExp;
     exports.isAbsolute = isAbsolute;
     exports.isGlob = isGlob;
-    exports.join = join7;
+    exports.join = join8;
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
@@ -101426,7 +101426,7 @@ var require_relative_module_resolver = __commonJS({
 var require_eslint = __commonJS({
   "node_modules/eslint/lib/eslint/eslint.js"(exports, module) {
     "use strict";
-    var { existsSync: existsSync4 } = __require("node:fs");
+    var { existsSync: existsSync5 } = __require("node:fs");
     var fs2 = __require("node:fs/promises");
     var os = __require("node:os");
     var path2 = __require("node:path");
@@ -101887,7 +101887,7 @@ var require_eslint = __commonJS({
           suppressionsService,
           suppressionsSnapshot: options[suppressionsSnapshot]
         });
-        if (existsSync4(path2.resolve(processedOptions.cwd, ".eslintignore"))) {
+        if (existsSync5(path2.resolve(processedOptions.cwd, ".eslintignore"))) {
           warningService.emitESLintIgnoreWarning();
         }
       }
@@ -102061,11 +102061,11 @@ var require_eslint = __commonJS({
         if (!lintResultCache && cacheFilePath) {
           debug2("Deleting cache file at %s", cacheFilePath);
           try {
-            if (existsSync4(cacheFilePath)) {
+            if (existsSync5(cacheFilePath)) {
               await fs2.unlink(cacheFilePath);
             }
           } catch (error) {
-            if (existsSync4(cacheFilePath)) {
+            if (existsSync5(cacheFilePath)) {
               throw error;
             }
           }
@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync: existsSync4, readFileSync: readFileSync6 } = __require("node:fs");
+    var { existsSync: existsSync5, readFileSync: readFileSync6 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102764,7 +102764,7 @@ var require_rule_tester = __commonJS({
           testLocations = {
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
-          if (existsSync4(sourceFile)) {
+          if (existsSync5(sourceFile)) {
             let content = readFileSync6(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
@@ -128934,8 +128934,8 @@ ${lanes.join("\n")}
           return 0;
         }
         function parenthesizeBinaryOperand(binaryOperator, operand, isLeftSideOfBinary, leftOperand) {
-          const skipped2 = skipPartiallyEmittedExpressions(operand);
-          if (skipped2.kind === 218) {
+          const skipped3 = skipPartiallyEmittedExpressions(operand);
+          if (skipped3.kind === 218) {
             return operand;
           }
           return binaryOperandNeedsParentheses(binaryOperator, operand, isLeftSideOfBinary, leftOperand) ? factory2.createParenthesizedExpression(operand) : operand;
@@ -221915,9 +221915,9 @@ ${lanes.join("\n")}
             case 179:
             case 175:
             case 173: {
-              const named = node2;
-              if (isComputedPropertyName(named.name)) {
-                return !!forEachChild(named.name, containsSuperCall);
+              const named2 = node2;
+              if (isComputedPropertyName(named2.name)) {
+                return !!forEachChild(named2.name, containsSuperCall);
               }
               return false;
             }
@@ -222131,10 +222131,10 @@ ${lanes.join("\n")}
             case 179:
             case 175:
             case 173: {
-              const named = node2;
-              if (isComputedPropertyName(named.name)) {
-                return factory2.replacePropertyName(named, visitEachChild(
-                  named.name,
+              const named2 = node2;
+              if (isComputedPropertyName(named2.name)) {
+                return factory2.replacePropertyName(named2, visitEachChild(
+                  named2.name,
                   elideUnusedThisCaptureWorker,
                   /*context*/
                   void 0
@@ -222184,10 +222184,10 @@ ${lanes.join("\n")}
             case 179:
             case 175:
             case 173: {
-              const named = node2;
-              if (isComputedPropertyName(named.name)) {
-                return factory2.replacePropertyName(named, visitEachChild(
-                  named.name,
+              const named2 = node2;
+              if (isComputedPropertyName(named2.name)) {
+                return factory2.replacePropertyName(named2, visitEachChild(
+                  named2.name,
                   injectSuperPresenceCheckWorker,
                   /*context*/
                   void 0
@@ -273549,9 +273549,9 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
           if (defaultInfo && skipAlias(defaultInfo.symbol, checker) === symbol) {
             return { symbol: defaultInfo.symbol, moduleSymbol, moduleFileName: void 0, exportKind: defaultInfo.exportKind, targetFlags: skipAlias(symbol, checker).flags, isFromPackageJson };
           }
-          const named = checker.tryGetMemberInModuleExportsAndProperties(symbolName2, moduleSymbol);
-          if (named && skipAlias(named, checker) === symbol) {
-            return { symbol: named, moduleSymbol, moduleFileName: void 0, exportKind: 0, targetFlags: skipAlias(symbol, checker).flags, isFromPackageJson };
+          const named2 = checker.tryGetMemberInModuleExportsAndProperties(symbolName2, moduleSymbol);
+          if (named2 && skipAlias(named2, checker) === symbol) {
+            return { symbol: named2, moduleSymbol, moduleFileName: void 0, exportKind: 0, targetFlags: skipAlias(symbol, checker).flags, isFromPackageJson };
           }
         }
       }
@@ -337030,9 +337030,9 @@ var require_dist15 = __commonJS({
           return matcher(path3) && !ignore(path3);
         }],
         exclude: debug2 ? (_, p) => {
-          const skipped2 = excludePredicate(_, p);
-          log(`${skipped2 ? "skipped" : "crawling"} ${p}`);
-          return skipped2;
+          const skipped3 = excludePredicate(_, p);
+          log(`${skipped3 ? "skipped" : "crawling"} ${p}`);
+          return skipped3;
         } : excludePredicate,
         fs: options.fs,
         pathSeparator: "/",
@@ -351878,8 +351878,8 @@ var require_no_unsafe_buffer_alloc = __commonJS({
     function calleeName(callee) {
       if (callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) return callee.name;
       if (callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
-        const named = (0, eslint_devkit_1.propertyName)(callee);
-        if (named !== null) return named;
+        const named2 = (0, eslint_devkit_1.propertyName)(callee);
+        if (named2 !== null) return named2;
         const { property } = callee;
         return property.type === eslint_devkit_1.AST_NODE_TYPES.PrivateIdentifier ? property.name : null;
       }
@@ -352024,10 +352024,10 @@ var require_no_unsafe_buffer_alloc = __commonJS({
         const less = test.operator === "<" || test.operator === "<=";
         const greater = test.operator === ">" || test.operator === ">=";
         if (!less && !greater) return false;
-        const named = (operand) => operand.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && operand.name === name;
+        const named2 = (operand) => operand.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && operand.name === name;
         const left = test.left;
-        const nameBelow = named(left) ? less : greater;
-        const cap = named(left) ? test.right : named(test.right) ? left : null;
+        const nameBelow = named2(left) ? less : greater;
+        const cap = named2(left) ? test.right : named2(test.right) ? left : null;
         return cap !== null && nameBelow === (side === "below") && !readsWire(cap);
       }
       function allocationSize(node2) {
@@ -357279,8 +357279,8 @@ var require_no_weak_hash_algorithm = __commonJS({
         return null;
       }
       if ((parent.type === eslint_devkit_1.AST_NODE_TYPES.Property || parent.type === eslint_devkit_1.AST_NODE_TYPES.PropertyDefinition) && parent.value === current) {
-        const named = (0, eslint_devkit_1.objectKeyName)(parent);
-        if (named !== null) return named;
+        const named2 = (0, eslint_devkit_1.objectKeyName)(parent);
+        if (named2 !== null) return named2;
         const { key } = parent;
         return key.type === eslint_devkit_1.AST_NODE_TYPES.PrivateIdentifier ? key.name : null;
       }
@@ -357719,8 +357719,8 @@ var require_no_unbounded_decompression = __commonJS({
         let capped = false;
         for (const property of options_.properties) {
           if (property.type === eslint_devkit_1.AST_NODE_TYPES.SpreadElement) return "unknown";
-          const named = (0, eslint_devkit_1.objectKeyName)(property);
-          if (named === "maxOutputLength") capped = true;
+          const named2 = (0, eslint_devkit_1.objectKeyName)(property);
+          if (named2 === "maxOutputLength") capped = true;
         }
         return capped ? "capped" : "uncapped";
       }
@@ -360673,8 +360673,8 @@ var require_no_sql_injection = __commonJS({
     var TRANSPARENT_CALLS = ["String"];
     var QUERY_TEXT_PROPERTIES = ["text", "sql"];
     function invokedMethodName(callee, scope) {
-      const named = (0, eslint_devkit_1.propertyName)(callee);
-      if (named !== null) return named;
+      const named2 = (0, eslint_devkit_1.propertyName)(callee);
+      if (named2 !== null) return named2;
       if (callee.property.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier) return null;
       const variable = resolveVariable(callee.property.name, scope);
       if (variable === null) return null;
@@ -361198,8 +361198,8 @@ var require_no_log_injection = __commonJS({
         return receivers.has(object.name) ? object.name : null;
       }
       if (object.type === "MemberExpression") {
-        const held = (0, eslint_devkit_1.propertyName)(object);
-        return held !== null && receivers.has(held) ? held : null;
+        const held2 = (0, eslint_devkit_1.propertyName)(object);
+        return held2 !== null && receivers.has(held2) ? held2 : null;
       }
       return null;
     }
@@ -366189,8 +366189,8 @@ var require_detect_object_injection = __commonJS({
           value = (0, eslint_devkit_1.unwrapTypeSyntax)(value.arguments[0]);
         }
         if (value?.type !== eslint_devkit_1.AST_NODE_TYPES.ArrayExpression) return false;
-        const named = new Set(value.elements.map((element) => (0, eslint_devkit_1.staticString)(element)));
-        return [...POLLUTION_KEYS].every((key) => named.has(key));
+        const named2 = new Set(value.elements.map((element) => (0, eslint_devkit_1.staticString)(element)));
+        return [...POLLUTION_KEYS].every((key) => named2.has(key));
       };
       const isCopyLoopSourceOpaque = (source) => {
         if (isUntrustedExpression(source)) return true;
@@ -368583,13 +368583,13 @@ var require_no_hardcoded_credentials = __commonJS({
         case "VariableDeclarator":
           return parent.id.type === "Identifier" ? parent.id.name.toLowerCase() : "";
         case "Property": {
-          const named = (0, eslint_devkit_1.objectKeyName)(parent);
-          return named === null ? "" : named.toLowerCase();
+          const named2 = (0, eslint_devkit_1.objectKeyName)(parent);
+          return named2 === null ? "" : named2.toLowerCase();
         }
         case "AssignmentExpression": {
           const left = parent.left;
-          const named = left.type === "Identifier" ? left.name : left.type === "MemberExpression" ? (0, eslint_devkit_1.propertyName)(left) : null;
-          return named === null ? "" : named.toLowerCase();
+          const named2 = left.type === "Identifier" ? left.name : left.type === "MemberExpression" ? (0, eslint_devkit_1.propertyName)(left) : null;
+          return named2 === null ? "" : named2.toLowerCase();
         }
         default:
           return "";
@@ -368784,13 +368784,13 @@ var require_no_hardcoded_credentials = __commonJS({
         return null;
       }
       function isSessionSecretLiteral(node2, parent) {
-        let held = node2;
+        let held2 = node2;
         let property = parent;
         if (property?.type === "ArrayExpression") {
-          held = property;
+          held2 = property;
           property = property.parent;
         }
-        if (property?.type !== "Property" || property.value !== held) {
+        if (property?.type !== "Property" || property.value !== held2) {
           return false;
         }
         const key = (0, eslint_devkit_1.objectKeyName)(property);
@@ -369084,8 +369084,8 @@ var require_no_sensitive_data_exposure = __commonJS({
         if (value.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
           const pattern = identifierNamesSecret(value.name, sensitivePatterns, descriptors);
           if (pattern) {
-            const held = resolveBindingInit(value);
-            if (held && holdsAReference(held)) return null;
+            const held2 = resolveBindingInit(value);
+            if (held2 && holdsAReference(held2)) return null;
             return { node: value, pattern };
           }
           const init = resolveBindingInit(value);
@@ -369128,9 +369128,9 @@ var require_no_sensitive_data_exposure = __commonJS({
           if (identifierNamesSecret(subject, sensitivePatterns, descriptors)) {
             return false;
           }
-          const named = node2.consequent;
+          const named2 = node2.consequent;
           const passed = node2.alternate;
-          return named.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(named) === "name" && named.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && named.object.name === subject && passed.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && passed.name === subject;
+          return named2.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(named2) === "name" && named2.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && named2.object.name === subject && passed.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && passed.name === subject;
         }
         return false;
       }
@@ -370966,7 +370966,7 @@ var require_src5 = __commonJS({
 
 // src/index.mjs
 import { appendFileSync as appendFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join6, relative as relative3, resolve as resolve4 } from "node:path";
+import { join as join7, relative as relative3, resolve as resolve4 } from "node:path";
 
 // src/engine.mjs
 var import_eslint = __toESM(require_api(), 1);
@@ -370975,8 +370975,10 @@ var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
 var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
+import { join } from "node:path";
 var CODE = /\.(c|m)?(j|t)sx?$/;
-var SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
+var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next)\/|\.d\.(c|m)?ts$|\.min\.js$/;
 var configWithoutMcp = [
   { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
@@ -370990,10 +370992,22 @@ var mentionsMcp = (dir2) => {
   const r2 = spawnSync("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
   return r2.status !== 1 || r2.stderr !== "";
 };
+var OUTPUT = /(?<=^|\/)(build|coverage|out)\//g;
+var leftOut = (dir2, f) => {
+  const m = SKIP.exec(f);
+  if (m) return m[2] ? f.slice(0, m.index + m[0].length) : f.slice(0, f.lastIndexOf("/") + 1) || "./";
+  const built = [...f.matchAll(OUTPUT)].find((o) => existsSync(join(dir2, f.slice(0, o.index), "package.json")));
+  return built ? f.slice(0, built.index + built[0].length) : null;
+};
 var listFiles = (dir2) => {
   const all = execFileSync("git", ["ls-files", "-z"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
-  const files2 = all.filter((f) => !SKIP.test(f));
-  return { files: files2, skipped: all.length - files2.length };
+  const files2 = [], folders2 = /* @__PURE__ */ new Set();
+  for (const f of all) {
+    const folder = leftOut(dir2, f);
+    if (folder === null) files2.push(f);
+    else folders2.add(folder);
+  }
+  return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort() };
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
@@ -371032,31 +371046,32 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
   const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const suppressed = results.reduce((n, r2) => n + r2.suppressedMessages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).length, 0);
   const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }
 
 // src/fix/action.mjs
 import { createHash as createHash3, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join4, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
+import { dirname as dirname2, join as join5, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/advisories.mjs
 import * as fs from "node:fs";
-import { join } from "node:path";
+import { join as join2 } from "node:path";
 var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
 var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir2, file, only) {
-  const path2 = join(dir2, file);
+  const path2 = join2(dir2, file);
   if (!fs.existsSync(path2)) {
-    const other = OTHER.find((f) => fs.existsSync(join(dir2, f)));
+    const other = OTHER.find((f) => fs.existsSync(join2(dir2, f)));
     throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir2}; ${only}`);
   }
   let lock;
@@ -371092,7 +371107,7 @@ var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name)
 function readPnpm(dir2) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
-  const lines = fs.readFileSync(join(dir2, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
+  const lines = fs.readFileSync(join2(dir2, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
   const doc = lines.slice(lines.lastIndexOf("---") + 1);
   const version = unquote(/^lockfileVersion: *(.*?) *$/m.exec(doc.join("\n"))?.[1] ?? "");
   if (!version) throw bad("no lockfileVersion");
@@ -371127,37 +371142,37 @@ function readPnpm(dir2) {
   const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
   if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
   if (entries.size && !doc.includes("snapshots:")) throw bad('"snapshots" is missing');
-  const skipped2 = { workspace: links2.size, git: 0, file: 0, noVersion: 0 };
+  const skipped3 = { workspace: links2.size, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
   for (const [key, body] of entries) {
     const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];
     if (!pkg) throw bad(`bad entry "${key}"`);
     const text = body.join("\n");
     if (at.startsWith("file:")) {
-      skipped2.file++;
+      skipped3.file++;
       continue;
     }
     if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) {
-      skipped2.git++;
+      skipped3.git++;
       continue;
     }
     const version2 = /^\d/.test(at) ? at : unquote(/^ {4}version: *(.*)$/m.exec(text)?.[1] ?? "");
     if (!version2) {
-      skipped2.noVersion++;
+      skipped3.noVersion++;
       continue;
     }
     const id = `${pkg}@${version2}`;
     found.set(id, { name: pkg, version: version2, direct: direct.has(key) || found.get(id)?.direct === true });
   }
-  return { packages: sorted(found), skipped: skipped2 };
+  return { packages: sorted(found), skipped: skipped3 };
 }
 function manifests(dir2) {
   const read = (path2) => JSON.parse(fs.readFileSync(path2, "utf8"));
-  const root2 = read(join(dir2, "package.json"));
+  const root2 = read(join2(dir2, "package.json"));
   const globs = Array.isArray(root2.workspaces) ? root2.workspaces : root2.workspaces?.packages ?? [];
   const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir2, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
-  return [root2, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root2 ? p : read(join(dir2, p)));
+  return [root2, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root2 ? p : read(join2(dir2, p)));
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 function readYarn(dir2) {
@@ -371169,7 +371184,7 @@ function readYarn(dir2) {
       throw bad(`unexpected text ${s.slice(0, 60)}`);
     }
   };
-  const text = fs.readFileSync(join(dir2, "yarn.lock"), "utf8").replace(/\r\n/g, "\n").replace(/^\? (.+)\n:/gm, "$1:");
+  const text = fs.readFileSync(join2(dir2, "yarn.lock"), "utf8").replace(/\r\n/g, "\n").replace(/^\? (.+)\n:/gm, "$1:");
   const berry = /^__metadata:$/m.test(text);
   if (!berry && !/^# yarn lockfile v1$/m.test(text)) throw bad("not a file that Yarn wrote");
   const entries = [], at = /* @__PURE__ */ new Map();
@@ -371214,7 +371229,7 @@ function readYarn(dir2) {
   };
   for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
   const direct = new Set(wanted.flatMap(find));
-  const skipped2 = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
+  const skipped3 = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
   for (const e of entries) {
     if (own.includes(e)) continue;
@@ -371228,23 +371243,23 @@ function readYarn(dir2) {
       from = e.resolved ?? (/^(file|link):/.test(from) ? from : "");
     }
     if (/^(file|link|portal|exec):/.test(from)) {
-      skipped2.file++;
+      skipped3.file++;
       continue;
     }
     if (GIT.test(from)) {
-      skipped2.git++;
+      skipped3.git++;
       continue;
     }
     const id = `${name}@${e.version}`;
     found.set(id, { name, version: e.version, direct: direct.has(e) || found.get(id)?.direct === true });
   }
-  return { packages: sorted(found), skipped: skipped2 };
+  return { packages: sorted(found), skipped: skipped3 };
 }
 function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
   if (file === "pnpm-lock.yaml") return readPnpm(dir2);
   if (file === "yarn.lock") return readYarn(dir2);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2);
+  if (pnpm && !fs.existsSync(join2(dir2, "package-lock.json")) && fs.existsSync(join2(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2);
+  if (pnpm && !fs.existsSync(join2(dir2, "package-lock.json")) && fs.existsSync(join2(dir2, "yarn.lock"))) return readYarn(dir2);
   const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
@@ -371252,29 +371267,29 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
     }
   }
   const direct = directKeys(packages);
-  const skipped2 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
+  const skipped3 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
   for (const [key, entry] of Object.entries(packages)) {
     const at = key.lastIndexOf("node_modules/");
-    if (entry.link) skipped2.workspace++;
+    if (entry.link) skipped3.workspace++;
     if (entry.link || at < 0) continue;
     if (/^(git|github:)/.test(entry.resolved ?? "")) {
-      skipped2.git++;
+      skipped3.git++;
       continue;
     }
     if (entry.resolved?.startsWith("file:")) {
-      skipped2.file++;
+      skipped3.file++;
       continue;
     }
     if (!entry.version) {
-      skipped2.noVersion++;
+      skipped3.noVersion++;
       continue;
     }
     const name = entry.name ?? key.slice(at + "node_modules/".length);
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
   }
-  return { packages: sorted(found), skipped: skipped2 };
+  return { packages: sorted(found), skipped: skipped3 };
 }
 function compareVersions(a, b) {
   const split = (v) => {
@@ -371498,10 +371513,10 @@ ${text}
 ${mark}`;
 }
 var cell = (value, max = 100) => code(String(value).replaceAll("|", "\xA6"), max);
-var some = (list, max, format, join7) => [
+var some = (list, max, format, join8) => [
   ...list.slice(0, max).map((item) => format(item)),
   ...list.length > max ? [`+${list.length - max} more`] : []
-].join(join7);
+].join(join8);
 var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
 var unjudged = (v) => v.verdict === NO_VERDICT.verdict && v.why === NO_VERDICT.why;
 var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
@@ -371725,9 +371740,9 @@ var openPulls = (get2, repo, branch = BRANCH) => pullsOf(get2, repo, "open", bra
 async function sharedBranchPr(get2, repo, folder) {
   for (const pr of await openPulls(get2, repo)) {
     const files2 = await get2(`/pulls/${pr.number}/files?per_page=100`);
-    const folders = lockFolders(files2.map((f) => f.filename));
-    if (files2.length && !folders.length) refuse(`cannot tell which folder ${pr.html_url} is for; merge or close it to resume`);
-    if (folders.includes(folder)) return pr;
+    const folders2 = lockFolders(files2.map((f) => f.filename));
+    if (files2.length && !folders2.length) refuse(`cannot tell which folder ${pr.html_url} is for; merge or close it to resume`);
+    if (folders2.includes(folder)) return pr;
   }
 }
 async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
@@ -371754,8 +371769,8 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     const finished = async () => !pr && (await pullsOf(get2, repo, "closed", branch)).some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
     if (!diff.commits.every(isOurs) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
-      const folders = lockFolders(diff.files.map((f) => f.filename));
-      if (diff.files.length && (folders.length !== 1 || folders[0] !== folder)) {
+      const folders2 = lockFolders(diff.files.map((f) => f.filename));
+      if (diff.files.length && (folders2.length !== 1 || folders2[0] !== folder)) {
         refuse(`the open PR from ${branch} is not for this folder, or its folder cannot be told; merge or close it to resume`);
       }
       const same = diff.files.length === files2.length && files2.every(([path2, text]) => diff.files.some((f) => f.filename === path2 && f.sha === blobSha(text)));
@@ -371820,14 +371835,14 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
 // src/fix/plan.mjs
 import { execFileSync as execFileSync2 } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
-import { join as join3, resolve as resolve2, sep as sep2 } from "node:path";
+import { existsSync as existsSync4, readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
+import { join as join4, resolve as resolve2, sep as sep2 } from "node:path";
 
 // src/fix/resolve.mjs
 import { execFile } from "node:child_process";
-import { existsSync as existsSync2, mkdirSync, mkdtempSync, readFileSync as readFileSync2, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync2, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join as join2, relative, resolve, sep } from "node:path";
+import { basename, dirname, join as join3, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var MIN_AGE_DAYS = 7;
@@ -371873,7 +371888,7 @@ var overridesOf = (overrides, name, path2 = []) => Object.entries(overrides ?? {
   return own?.replace(/(?!^)@.*/, "") === name ? [{ path: at, value }] : [];
 });
 function readInside(root2, file) {
-  const real = realpathSync(join2(root2, file));
+  const real = realpathSync(join3(root2, file));
   if (!real.startsWith(root2 + sep)) throw new Error(`${file} points outside the repo`);
   return readFileSync2(real, "utf8");
 }
@@ -371881,13 +371896,13 @@ function readProject(repo, path2) {
   const top = realpathSync(repo);
   const wanted = resolve(top, path2);
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path2}" is outside the repo`);
-  const has = (dir3, file) => existsSync2(join2(dir3, file));
+  const has = (dir3, file) => existsSync3(join3(dir3, file));
   let dir2 = wanted;
   if (!has(dir2, LOCK) && !has(dir2, SHRINKWRAP) && has(top, "package.json") && json(readInside(top, "package.json"), "package.json").workspaces) dir2 = top;
   if (has(dir2, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path2}")`);
   if (!has(dir2, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path2}"`);
   const prefix = relative(top, dir2);
-  const read = (file) => readInside(top, join2(prefix, file));
+  const read = (file) => readInside(top, join3(prefix, file));
   const files2 = { [LOCK]: read(LOCK), "package.json": read("package.json") };
   const lock = json(files2[LOCK], LOCK);
   if (![2, 3].includes(lock.lockfileVersion) || !lock.packages) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; only 2 and 3`);
@@ -371900,30 +371915,30 @@ function readProject(repo, path2) {
   if (manifests2.some((f) => specs(json(files2[f], f)).some(([, spec]) => isGitOrFile(spec))) || outsideRegistry(lock.packages)) {
     throw new Error("the repo has a git or file dependency; only registry dependencies are supported");
   }
-  const npmrc = existsSync2(join2(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
+  const npmrc = existsSync3(join3(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
 }
 async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set() }) {
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
-  const temp = mkdtempSync(join2(tmpdir(), "ringosec-fix-"));
+  const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
   try {
-    const work = join2(temp, basename(project.dir));
+    const work = join3(temp, basename(project.dir));
     const put = (files2) => {
       for (const [file, content] of Object.entries(files2)) {
-        mkdirSync(dirname(join2(work, file)), { recursive: true });
-        writeFileSync(join2(work, file), content);
+        mkdirSync(dirname(join3(work, file)), { recursive: true });
+        writeFileSync(join3(work, file), content);
       }
     };
-    const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync2(join2(work, f), "utf8")]));
-    const manifestOf = (file) => json(readFileSync2(join2(work, file), "utf8"), file);
+    const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync2(join3(work, f), "utf8")]));
+    const manifestOf = (file) => json(readFileSync2(join3(work, file), "utf8"), file);
     const packagesNow = () => manifestOf(LOCK).packages;
     const ages = project.npmrc.map((l) => /^\s*min-release-age\s*=\s*(\d+)/.exec(l)?.[1]).filter(Boolean).map(Number);
     const days = Math.max(MIN_AGE_DAYS, ...ages);
     const cutoff = new Date(now.getTime() - days * 864e5);
     put({ ...project.files, ".npmrc": project.npmrc.filter((l) => !/^\s*min-release-age/.test(l)).join("\n") });
     const env = { PATH: process.env.PATH, HOME: process.env.HOME };
-    const noGit = join2(temp, "no-git");
+    const noGit = join3(temp, "no-git");
     const common = [
       "--ignore-scripts",
       "--audit=false",
@@ -371997,7 +372012,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const asWritten = [];
       for (const { file, spec } of declared) {
         const style = STYLE.exec(spec)?.[1];
-        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync2(join2(work, file), "utf8") });
+        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync2(join3(work, file), "utf8") });
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
@@ -372011,8 +372026,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
-      const kept = manifests2.map((f) => [f, readFileSync2(join2(work, f), "utf8")]);
-      const lock = readFileSync2(join2(work, LOCK), "utf8");
+      const kept = manifests2.map((f) => [f, readFileSync2(join3(work, f), "utf8")]);
+      const lock = readFileSync2(join3(work, LOCK), "utf8");
       const reached = async () => {
         await npm(["update", name, ...resolving]);
         put(Object.fromEntries(kept));
@@ -372031,8 +372046,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (entries.length && await reachedWithout(entries)) {
         const holding = [];
         for (const e of entries) if (entries.length === 1 || !await reachedWithout(entries.filter((x) => x !== e))) holding.push(e);
-        const named = holding.map(({ path: path3, value }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value)}`).join(", ");
-        if (named) return `the override ${named} in package.json holds it below the fixed version; it would need to allow ${target}`;
+        const named2 = holding.map(({ path: path3, value }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value)}`).join(", ");
+        if (named2) return `the override ${named2} in package.json holds it below the fixed version; it would need to allow ${target}`;
       }
       return "a parent's version range blocks the fixed version";
     }
@@ -372067,7 +372082,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
           failed.push([u, reason]);
         } else applied.push(u);
       }
-      const files2 = Object.fromEntries(Object.entries(current()).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join2(project.prefix, file).split(sep).join("/"), content]));
+      const files2 = Object.fromEntries(Object.entries(current()).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join3(project.prefix, file).split(sep).join("/"), content]));
       return { applied, failed, files: files2 };
     }
     const whole = await apply(candidates);
@@ -372104,11 +372119,11 @@ function lockDir(repo, path2) {
   const top = realpathSync2(repo);
   let dir2 = resolve2(top, path2);
   const inside = (p) => p === top || p.startsWith(top + sep2);
-  if (inside(dir2) && !existsSync3(join3(dir2, LOCK2)) && existsSync3(join3(top, "package.json")) && JSON.parse(readFileSync3(join3(top, "package.json"), "utf8")).workspaces) dir2 = top;
-  const lock = join3(dir2, LOCK2);
-  if (!inside(dir2) || existsSync3(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
-  if (existsSync3(join3(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
-  const other = !existsSync3(lock) && ["pnpm-lock.yaml", "yarn.lock"].find((f) => existsSync3(join3(dir2, f)));
+  if (inside(dir2) && !existsSync4(join4(dir2, LOCK2)) && existsSync4(join4(top, "package.json")) && JSON.parse(readFileSync3(join4(top, "package.json"), "utf8")).workspaces) dir2 = top;
+  const lock = join4(dir2, LOCK2);
+  if (!inside(dir2) || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
+  if (existsSync4(join4(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
+  const other = !existsSync4(lock) && ["pnpm-lock.yaml", "yarn.lock"].find((f) => existsSync4(join4(dir2, f)));
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other}`);
   return dir2;
 }
@@ -372239,7 +372254,7 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return response.json();
 }
-var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join4(dir2, "package-lock.json")).split(sep3).join("/");
+var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
 async function closedBodies(env, folder) {
   const repo = need(env, "GITHUB_REPOSITORY");
@@ -372410,22 +372425,35 @@ var toSarif = (findings2, extra = { rules: [], results: [] }) => JSON.stringify(
 
 // src/summary.mjs
 import { readdirSync, readFileSync as readFileSync5 } from "node:fs";
-import { join as join5 } from "node:path";
+import { join as join6 } from "node:path";
 var LIMIT2 = 9e5;
 function hasWeeklyFix(root2) {
-  const dir2 = join5(root2, ".github/workflows");
+  const dir2 = join6(root2, ".github/workflows");
   try {
-    return readdirSync(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync5(join5(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
+    return readdirSync(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync5(join6(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
   } catch {
     return false;
   }
 }
-function scanSummary(findings2, offerFix) {
+function skippedText(skipped3, folders2) {
+  if (!skipped3) return `${skipped3} build output or fixture files skipped`;
+  const more = folders2.length > 10 ? ` and ${folders2.length - 10} more folders` : "";
+  return `${skipped3} build output or fixture file${skipped3 === 1 ? "" : "s"} skipped, in ${folders2.slice(0, 10).join(", ")}${more}`;
+}
+function heldBack(files2, suppressed) {
+  return [
+    suppressed && `${suppressed} finding${suppressed === 1 ? "" : "s"} turned off by inline comments, not listed`,
+    !files2 && "no JS or TS file was checked"
+  ].filter(Boolean);
+}
+function scanSummary(findings2, offerFix, notes2 = []) {
   const rules = /* @__PURE__ */ new Map();
   for (const f of findings2) rules.set(f.rule, (rules.get(f.rule) ?? 0) + 1);
-  const out = [`### ringosec: ${findings2.length} finding${findings2.length === 1 ? "" : "s"}`, "", "| Rule | Findings |", "| --- | ---: |"];
+  const out = [`### ringosec: ${findings2.length} finding${findings2.length === 1 ? "" : "s"}`, ""];
+  for (const note of notes2) out.push(note, "");
+  if (findings2.length) out.push("| Rule | Findings |", "| --- | ---: |");
   for (const [rule, count] of [...rules].sort((a, b) => b[1] - a[1])) out.push(`| ${cell(rule)} | ${count} |`);
-  out.push("", "| Where | Rule | Message |", "| --- | --- | --- |");
+  if (findings2.length) out.push("", "| Where | Rule | Message |", "| --- | --- | --- |");
   let size = Buffer.byteLength(out.join("\n"));
   let shown = 0;
   for (const f of findings2) {
@@ -372454,18 +372482,23 @@ var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
-var { files } = listFiles(dir);
+var { files, skipped: skipped2, folders } = listFiles(dir);
 var r = await scan(dir, files);
-var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join6(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
+var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
-var sarifPath = join6(root, "ringosec.sarif");
+var sarifPath = join7(root, "ringosec.sarif");
 writeFileSync3(sarifPath, toSarif(findings));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);
-if (process.env.GITHUB_STEP_SUMMARY && findings.length) {
-  appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, weeklyFixReads(dir) && !hasWeeklyFix(root)));
+var held = heldBack(r.linted, r.suppressed);
+var named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " "));
+if (process.env.GITHUB_STEP_SUMMARY && (findings.length || skipped2 || held.length)) {
+  const notes2 = [...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...held];
+  appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, findings.length > 0 && weeklyFixReads(dir) && !hasWeeklyFix(root), notes2));
 }
+if (skipped2) console.log(`ringosec: ${skippedText(skipped2, named)}`);
+for (const note of held) console.log(`::warning title=ringosec::${note}`);
 if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);

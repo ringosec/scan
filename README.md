@@ -193,6 +193,12 @@ yet. One scan checks the lockfile of the folder you name. If other folders have 
 for each. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 
+Some code is left out: `node_modules`, `dist`, `.next`, fixtures, `*corpus` folders, `benchmarks/suites`, `.d.ts`
+and `.min.js` files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
+scanned). The scan says how many files it skipped and in which folders. Findings that an inline `eslint-disable`
+comment turns off are counted and not listed: the comment is your choice. While there are any, or when no file
+was checked, the scan never prints "clean". The exit status does not change.
+
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for
 example, OSV could not be reached).
 

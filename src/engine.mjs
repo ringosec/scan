@@ -1,5 +1,7 @@
 // Lint a local git repo, TS included, with the family's published security plugins.
 import { execFileSync, spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { ESLint } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
 import mcp from 'eslint-plugin-mcp-sdk-security';
@@ -8,7 +10,7 @@ import secure from 'eslint-plugin-secure-coding';
 
 const CODE = /\.(c|m)?(j|t)sx?$/;
 // ponytail: fixtures and build output are not the repo's own runtime code; counted as skipped, not linted.
-const SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
+const SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next)\/|\.d\.(c|m)?ts$|\.min\.js$/;
 
 const configWithoutMcp = [
   { files: ['**/*.{js,mjs,cjs,jsx}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
@@ -26,10 +28,25 @@ const mentionsMcp = (dir) => {
   return r.status !== 1 || r.stderr !== '';
 };
 
+// `build`, `coverage` and `out` are ordinary folder names too: build output only next to a package.json.
+const OUTPUT = /(?<=^|\/)(build|coverage|out)\//g;
+// The folder that leaves a file out, or null when it is scanned.
+const leftOut = (dir, f) => {
+  const m = SKIP.exec(f);
+  if (m) return m[2] ? f.slice(0, m.index + m[0].length) : f.slice(0, f.lastIndexOf('/') + 1) || './';
+  const built = [...f.matchAll(OUTPUT)].find((o) => existsSync(join(dir, f.slice(0, o.index), 'package.json')));
+  return built ? f.slice(0, built.index + built[0].length) : null;
+};
+
 export const listFiles = (dir) => {
   const all = execFileSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => CODE.test(f));
-  const files = all.filter((f) => !SKIP.test(f));
-  return { files, skipped: all.length - files.length };
+  const files = [], folders = new Set();
+  for (const f of all) {
+    const folder = leftOut(dir, f);
+    if (folder === null) files.push(f);
+    else folders.add(folder);
+  }
+  return { files, skipped: all.length - files.length, folders: [...folders].sort() };
 };
 
 // A `.js` file does not say which it is, so one that is not a valid ES module is tried again as CommonJS.
@@ -75,11 +92,13 @@ export async function scan(dir, files = listFiles(dir).files) {
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? '');
   const findings = results.flatMap((r) => r.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r)).map((m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  // What an `eslint-disable` comment turned off: the owner's choice, so it is counted and not listed.
+  const suppressed = results.reduce((n, r) => n + r.suppressedMessages.filter((m) => m.ruleId && own(m)).filter(reachable(r)).length, 0);
   const parseErrors = results.reduce((n, r) => n + r.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   // Guard: a scan that linted nothing is broken, not clean.
   if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
-  return { linted, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }

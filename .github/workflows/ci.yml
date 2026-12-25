@@ -18,6 +18,8 @@ jobs:
       - name: dist matches src
         run: npm run bundle && git diff --exit-code dist plugin/dist && git ls-files --error-unmatch plugin/dist/hook.mjs plugin/dist/cursor.mjs
       - run: npm test
+      - name: the scan has not got worse on bench/
+        run: node scripts/bench.mjs
       - name: run the Action itself on example/
         id: scan
         uses: ./

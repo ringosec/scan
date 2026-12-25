@@ -36,6 +36,15 @@ export const listFiles = (dir) => {
 const commonjs = { files: ['**/*.{js,jsx}'], languageOptions: { sourceType: 'commonjs' } };
 const unparsed = (r) => r.messages.some((m) => m.fatal);
 
+// A slow regex and a check-then-use need an attacker. A program its owner runs by hand has none: it starts with
+// `#!` or exports nothing, and it takes no requests. All other rules still check these files.
+// ponytail: decided per file from its text, so a script that hands outside input to its own slow regex is missed;
+// follow the value to the regex if that turns out to matter.
+const NEEDS_ATTACKER = new Set(['secure-coding/no-redos-vulnerable-regex', 'node-security/no-toctou-vulnerability']);
+const EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
+const TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
+const isLocalScript = (source) => (source.startsWith('#!') || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
+
 async function lint(cwd, overrideConfig, files) {
   const eslint = new ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
@@ -64,7 +73,8 @@ export async function scan(dir, files = listFiles(dir).files) {
   const crashes = [...first.crashes, ...again.crashes];
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
-  const findings = results.flatMap((r) => r.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const reachable = (r) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? '');
+  const findings = results.flatMap((r) => r.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r)).map((m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
   const parseErrors = results.reduce((n, r) => n + r.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;

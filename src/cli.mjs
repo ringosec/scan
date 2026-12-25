@@ -2,7 +2,7 @@
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
@@ -57,7 +57,19 @@ async function code(dir) {
   }
 }
 
+// Workspaces have their dependencies in other package.json files, so those still need a lockfile.
+function noDependencies(dir) {
+  try {
+    if (['pnpm-workspace.yaml', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    return !pkg.workspaces && ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every((f) => !Object.keys(pkg[f] ?? {}).length);
+  } catch {
+    return false;
+  }
+}
+
 async function dependencies(dir, fixes) {
+  if (noDependencies(dir)) return { ran: true, checked: 0, skipped: { workspace: 0, git: 0, file: 0, noVersion: 0 }, advisories: [] };
   try {
     const { packages, skipped } = readLockfile(dir, { pnpm: true });
     const advisories = await lookupAdvisories(packages, undefined, { fixes });
@@ -67,7 +79,7 @@ async function dependencies(dir, fixes) {
   }
 }
 
-function report(c, d, fixes) {
+function report(c, d, fixes, none) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
@@ -79,6 +91,7 @@ function report(c, d, fixes) {
   }
   out.push('');
   if (!d.ran) out.push(`Dependencies: the advisory check did not run: ${d.error}`);
+  else if (none) out.push('Dependencies: package.json lists none, so there is nothing to check');
   else {
     const n = d.advisories.length;
     out.push(`Dependencies: ${n === 1 ? '1 advisory' : `${n} advisories`} in ${plural(d.checked, 'package version')}`);
@@ -112,6 +125,21 @@ function weeklyFixReads(dir) {
   }
 }
 
+// The way up from a workspace member to the top of the repository, when the lockfile there lists the member.
+// ponytail: npm only, as lockDir is, and only a workspace root at the top of the repository.
+function rootAbove(dir) {
+  try {
+    const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, ''));
+    if (!up) return null;
+    const root = lockDir(top, prefix);
+    readLockfile(root);
+    const member = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
+    return member ? up : null;
+  } catch {
+    return null;
+  }
+}
+
 // Tracked folders below dir with a lockfile, and whether we can read it. They are only named, never scanned.
 function lockFolders(dir) {
   const listed = execFileSync('git', ['ls-files', '-z', '--', ...LOCKS.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
@@ -126,7 +154,7 @@ function lockFolders(dir) {
   });
 }
 
-const scanCommand = (dir, folder) => `ringosec scan ${shellWord(relative(process.cwd(), join(dir, folder)))}`;
+const scanCommand = (dir, folder) => `ringosec scan ${shellWord(relative(process.cwd(), join(dir, folder)) || '.')}`;
 
 function othersReport(others, dir) {
   if (!others.length) return '';
@@ -155,6 +183,8 @@ function nextStep(c, d, dir, others) {
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
     if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
+    const root = d.error.startsWith('no package-lock.json') && rootAbove(dir);
+    if (root) return `run \`${scanCommand(dir, root)}\`: the lockfile there covers this workspace.`;
     const [first, ...more] = d.error.startsWith('no package-lock.json') ? lockFolders(dir).filter((o) => o.readable) : [];
     if (first) {
       const others = more.length ? ` ${more.length === 1 ? '1 more folder has' : `${more.length} more folders have`} a lockfile.` : '';
@@ -223,7 +253,7 @@ async function main() {
     const others = c.ran && d.ran ? lockFolders(dir) : [];
     const limits = [c.parseErrors && 'unparsed files were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
     const clean = process.exitCode === 0 ? `\n\nclean: no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
-    console.log(`${report(c, d, fixes)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others))}`);
+    console.log(`${report(c, d, fixes, noDependencies(dir))}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others))}`);
   }
 }
 

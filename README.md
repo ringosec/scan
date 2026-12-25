@@ -106,6 +106,10 @@ npm ci
 node src/cli.mjs scan /path/to/your/repo          # add --json for machines
 ```
 
+Two rules, slow regular expressions and check-then-use on files, leave out scripts you run by hand: a file that
+starts with `#!` or exports nothing, and takes no requests. The scan reads the file's text to decide, so it can miss one
+that passes outside input along.
+
 Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 
 `ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It prints nothing when no package was added. The names of the added packages go to OSV, with their versions, and to registry.npmjs.org.

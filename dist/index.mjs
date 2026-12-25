@@ -370997,6 +370997,10 @@ var listFiles = (dir2) => {
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
+var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
+var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
+var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
+var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
@@ -371026,7 +371030,8 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
   const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
-  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
+  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
   const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;

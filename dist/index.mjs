@@ -300,7 +300,7 @@ var require_ms = __commonJS({
       options = options || {};
       var type = typeof val;
       if (type === "string" && val.length > 0) {
-        return parse3(val);
+        return parse2(val);
       } else if (type === "number" && isFinite(val)) {
         return options.long ? fmtLong(val) : fmtShort(val);
       }
@@ -308,7 +308,7 @@ var require_ms = __commonJS({
         "val is not a non-empty string or a valid number. val=" + JSON.stringify(val)
       );
     };
-    function parse3(str) {
+    function parse2(str) {
       str = String(str);
       if (str.length > 100) {
         return;
@@ -422,12 +422,12 @@ var require_common = __commonJS({
       createDebug.skips = [];
       createDebug.formatters = {};
       function selectColor(namespace) {
-        let hash2 = 0;
+        let hash = 0;
         for (let i = 0; i < namespace.length; i++) {
-          hash2 = (hash2 << 5) - hash2 + namespace.charCodeAt(i);
-          hash2 |= 0;
+          hash = (hash << 5) - hash + namespace.charCodeAt(i);
+          hash |= 0;
         }
-        return createDebug.colors[Math.abs(hash2) % createDebug.colors.length];
+        return createDebug.colors[Math.abs(hash) % createDebug.colors.length];
       }
       createDebug.selectColor = selectColor;
       function createDebug(namespace) {
@@ -2024,7 +2024,7 @@ var require_acorn = __commonJS({
         this.privateNameStack = [];
       };
       var prototypeAccessors = { inFunction: { configurable: true }, inGenerator: { configurable: true }, inAsync: { configurable: true }, canAwait: { configurable: true }, allowReturn: { configurable: true }, allowSuper: { configurable: true }, allowDirectSuper: { configurable: true }, treatFunctionsAsVar: { configurable: true }, allowNewDotTarget: { configurable: true }, allowUsing: { configurable: true }, inClassStaticBlock: { configurable: true } };
-      Parser.prototype.parse = function parse4() {
+      Parser.prototype.parse = function parse3() {
         var this$1$1 = this;
         var node2 = this.options.program || this.startNode();
         this.nextToken();
@@ -2107,7 +2107,7 @@ var require_acorn = __commonJS({
         }
         return cls;
       };
-      Parser.parse = function parse4(input2, options) {
+      Parser.parse = function parse3(input2, options) {
         return new this(options, input2).parse();
       };
       Parser.parseExpressionAt = function parseExpressionAt2(input2, pos, options) {
@@ -2337,8 +2337,8 @@ var require_acorn = __commonJS({
         var skipRE = whitespaceRE(this.inModule);
         skipRE.lastIndex = this.pos;
         var skip = skipRE.exec(this.input);
-        var next = this.pos + skip[0].length, after2;
-        return !lineBreak.test(this.input.slice(this.pos, next)) && this.input.slice(next, next + 8) === "function" && (next + 8 === this.input.length || !(isIdentifierChar(after2 = this.fullCharCodeAt(next + 8)) || after2 === 92));
+        var next = this.pos + skip[0].length, after;
+        return !lineBreak.test(this.input.slice(this.pos, next)) && this.input.slice(next, next + 8) === "function" && (next + 8 === this.input.length || !(isIdentifierChar(after = this.fullCharCodeAt(next + 8)) || after === 92));
       };
       pp$8.isUsingKeyword = function(isAwaitUsing, isFor) {
         if (this.options.ecmaVersion < 17 || !this.isContextual(isAwaitUsing ? "await" : "using")) {
@@ -2352,8 +2352,8 @@ var require_acorn = __commonJS({
           return false;
         }
         if (isAwaitUsing) {
-          var usingEndPos = next + 5, after2;
-          if (this.input.slice(next, usingEndPos) !== "using" || usingEndPos === this.input.length || isIdentifierChar(after2 = this.fullCharCodeAt(usingEndPos)) || after2 === 92) {
+          var usingEndPos = next + 5, after;
+          if (this.input.slice(next, usingEndPos) !== "using" || usingEndPos === this.input.length || isIdentifierChar(after = this.fullCharCodeAt(usingEndPos)) || after === 92) {
             return false;
           }
           skipRE.lastIndex = usingEndPos;
@@ -7261,7 +7261,7 @@ var require_acorn = __commonJS({
         lineBreakG,
         nonASCIIwhitespace
       };
-      function parse3(input2, options) {
+      function parse2(input2, options) {
         return Parser.parse(input2, options);
       }
       function parseExpressionAt(input2, pos, options) {
@@ -7286,7 +7286,7 @@ var require_acorn = __commonJS({
       exports2.lineBreak = lineBreak;
       exports2.lineBreakG = lineBreakG;
       exports2.nonASCIIwhitespace = nonASCIIwhitespace;
-      exports2.parse = parse3;
+      exports2.parse = parse2;
       exports2.parseExpressionAt = parseExpressionAt;
       exports2.tokContexts = types;
       exports2.tokTypes = types$1;
@@ -8649,7 +8649,7 @@ var require_espree = __commonJS({
         new Parser(options, code2).tokenize()
       );
     }
-    function parse3(code2, options) {
+    function parse2(code2, options) {
       const Parser = parsers.get(options);
       return new Parser(options, code2).parse();
     }
@@ -8681,7 +8681,7 @@ var require_espree = __commonJS({
     exports.Syntax = Syntax;
     exports.latestEcmaVersion = latestEcmaVersion;
     exports.name = name;
-    exports.parse = parse3;
+    exports.parse = parse2;
     exports.supportedEcmaVersions = supportedEcmaVersions;
     exports.tokenize = tokenize;
     exports.version = version;
@@ -12343,8 +12343,8 @@ var require_arrow_spacing = __commonJS({
         }
         function countSpaces(tokens) {
           const before = tokens.arrow.range[0] - tokens.before.range[1];
-          const after2 = tokens.after.range[0] - tokens.arrow.range[1];
-          return { before, after: after2 };
+          const after = tokens.after.range[0] - tokens.arrow.range[1];
+          return { before, after };
         }
         function spaces(node2) {
           const tokens = getTokens(node2);
@@ -14492,10 +14492,10 @@ var require_computed_property_spacing = __commonJS({
               astUtils.isOpeningBracketToken
             ), first = sourceCode.getTokenAfter(before, {
               includeComments: true
-            }), after2 = sourceCode.getTokenAfter(
+            }), after = sourceCode.getTokenAfter(
               property,
               astUtils.isClosingBracketToken
-            ), last = sourceCode.getTokenBefore(after2, {
+            ), last = sourceCode.getTokenBefore(after, {
               includeComments: true
             });
             if (astUtils.isTokenOnSameLine(before, first)) {
@@ -14509,14 +14509,14 @@ var require_computed_property_spacing = __commonJS({
                 }
               }
             }
-            if (astUtils.isTokenOnSameLine(last, after2)) {
+            if (astUtils.isTokenOnSameLine(last, after)) {
               if (propertyNameMustBeSpaced) {
-                if (!sourceCode.isSpaceBetween(last, after2) && astUtils.isTokenOnSameLine(last, after2)) {
-                  reportRequiredEndingSpace(node2, after2);
+                if (!sourceCode.isSpaceBetween(last, after) && astUtils.isTokenOnSameLine(last, after)) {
+                  reportRequiredEndingSpace(node2, after);
                 }
               } else {
-                if (sourceCode.isSpaceBetween(last, after2)) {
-                  reportNoEndingSpace(node2, after2, last);
+                if (sourceCode.isSpaceBetween(last, after)) {
+                  reportNoEndingSpace(node2, after, last);
                 }
               }
             }
@@ -19650,16 +19650,16 @@ var require_generator_star_spacing = __commonJS({
         }
         function checkSpacing(kind, side, leftToken, rightToken) {
           if (!!(rightToken.range[0] - leftToken.range[1]) !== modes[kind][side]) {
-            const after2 = leftToken.value === "*";
+            const after = leftToken.value === "*";
             const spaceRequired = modes[kind][side];
-            const node2 = after2 ? leftToken : rightToken;
+            const node2 = after ? leftToken : rightToken;
             const messageId = `${spaceRequired ? "missing" : "unexpected"}${capitalize(side)}`;
             context.report({
               node: node2,
               messageId,
               fix(fixer) {
                 if (spaceRequired) {
-                  if (after2) {
+                  if (after) {
                     return fixer.insertTextAfter(node2, " ");
                   }
                   return fixer.insertTextBefore(node2, " ");
@@ -19964,7 +19964,7 @@ var require_grouped_accessor_pairs = __commonJS({
         }
       },
       create(context) {
-        const [order4, { enforceForTSTypes }] = context.options;
+        const [order3, { enforceForTSTypes }] = context.options;
         const { sourceCode } = context;
         function report(messageId, formerNode, latterNode) {
           context.report({
@@ -20020,7 +20020,7 @@ var require_grouped_accessor_pairs = __commonJS({
               const [getter] = getters, [setter] = setters, getterIndex = nodes.indexOf(getter), setterIndex = nodes.indexOf(setter), formerNode = getterIndex < setterIndex ? getter : setter, latterNode = getterIndex < setterIndex ? setter : getter;
               if (Math.abs(getterIndex - setterIndex) > 1) {
                 report("notGrouped", formerNode, latterNode);
-              } else if (order4 === "getBeforeSet" && getterIndex > setterIndex || order4 === "setBeforeGet" && getterIndex < setterIndex) {
+              } else if (order3 === "getBeforeSet" && getterIndex > setterIndex || order3 === "setBeforeGet" && getterIndex < setterIndex) {
                 report("invalidOrder", formerNode, latterNode);
               }
             }
@@ -24090,10 +24090,10 @@ var require_keyword_spacing = __commonJS({
         }
         function parseOptions(options = {}) {
           const before = options.before !== false;
-          const after2 = options.after !== false;
+          const after = options.after !== false;
           const defaultValue = {
             before: before ? expectSpaceBefore : unexpectSpaceBefore,
-            after: after2 ? expectSpaceAfter : unexpectSpaceAfter
+            after: after ? expectSpaceAfter : unexpectSpaceAfter
           };
           const overrides = options && options.overrides || {};
           const retv = /* @__PURE__ */ Object.create(null);
@@ -24102,7 +24102,7 @@ var require_keyword_spacing = __commonJS({
             const override = overrides[key];
             if (override) {
               const thisBefore = "before" in override ? override.before : before;
-              const thisAfter = "after" in override ? override.after : after2;
+              const thisAfter = "after" in override ? override.after : after;
               retv[key] = {
                 before: thisBefore ? expectSpaceBefore : unexpectSpaceBefore,
                 after: thisAfter ? expectSpaceAfter : unexpectSpaceAfter
@@ -24737,7 +24737,7 @@ var require_lines_around_comment = __commonJS({
           if (ignorePattern && customIgnoreRegExp.test(token.value)) {
             return;
           }
-          let after2 = opts.after, before = opts.before;
+          let after = opts.after, before = opts.before;
           const prevLineNum = token.loc.start.line - 1, nextLineNum = token.loc.end.line + 1, commentIsNotAlone = codeAroundComment(token);
           const blockStartAllowed = options.allowBlockStart && isCommentAtBlockStart(token) && !(options.allowClassStart === false && isCommentAtClassStart(token)), blockEndAllowed = options.allowBlockEnd && isCommentAtBlockEnd(token) && !(options.allowClassEnd === false && isCommentAtClassEnd(token)), classStartAllowed = options.allowClassStart && isCommentAtClassStart(token), classEndAllowed = options.allowClassEnd && isCommentAtClassEnd(token), objectStartAllowed = options.allowObjectStart && isCommentAtObjectStart(token), objectEndAllowed = options.allowObjectEnd && isCommentAtObjectEnd(token), arrayStartAllowed = options.allowArrayStart && isCommentAtArrayStart(token), arrayEndAllowed = options.allowArrayEnd && isCommentAtArrayEnd(token);
           const exceptionStartAllowed = blockStartAllowed || classStartAllowed || objectStartAllowed || arrayStartAllowed;
@@ -24746,7 +24746,7 @@ var require_lines_around_comment = __commonJS({
             before = false;
           }
           if (nextLineNum >= numLines) {
-            after2 = false;
+            after = false;
           }
           if (commentIsNotAlone) {
             return;
@@ -24768,7 +24768,7 @@ var require_lines_around_comment = __commonJS({
               }
             });
           }
-          if (!exceptionEndAllowed && after2 && !commentAndEmptyLines.has(nextLineNum) && !(astUtils.isCommentToken(nextTokenOrComment) && astUtils.isTokenOnSameLine(token, nextTokenOrComment))) {
+          if (!exceptionEndAllowed && after && !commentAndEmptyLines.has(nextLineNum) && !(astUtils.isCommentToken(nextTokenOrComment) && astUtils.isTokenOnSameLine(token, nextTokenOrComment))) {
             context.report({
               node: token,
               messageId: "after",
@@ -25059,12 +25059,12 @@ var require_lines_between_class_members = __commonJS({
           return isSemicolonLessStyle ? { curLast: prevToken, nextFirst: lastToken } : { curLast: lastToken, nextFirst: nextToken };
         }
         function findLastConsecutiveTokenAfter(prevLastToken, nextFirstToken, maxLine) {
-          const after2 = sourceCode.getTokenAfter(prevLastToken, {
+          const after = sourceCode.getTokenAfter(prevLastToken, {
             includeComments: true
           });
-          if (after2 !== nextFirstToken && after2.loc.start.line - prevLastToken.loc.end.line <= maxLine) {
+          if (after !== nextFirstToken && after.loc.start.line - prevLastToken.loc.end.line <= maxLine) {
             return findLastConsecutiveTokenAfter(
-              after2,
+              after,
               nextFirstToken,
               maxLine
             );
@@ -25084,8 +25084,8 @@ var require_lines_between_class_members = __commonJS({
           }
           return nextFirstToken;
         }
-        function hasTokenOrCommentBetween(before, after2) {
-          return sourceCode.getTokensBetween(before, after2, {
+        function hasTokenOrCommentBetween(before, after) {
+          return sourceCode.getTokensBetween(before, after, {
             includeComments: true
           }).length !== 0;
         }
@@ -57840,7 +57840,7 @@ var require_sort_keys = __commonJS({
       },
       create(context) {
         const [
-          order4,
+          order3,
           {
             caseSensitive,
             natural,
@@ -57850,7 +57850,7 @@ var require_sort_keys = __commonJS({
           }
         ] = context.options;
         const insensitive = !caseSensitive;
-        const isValidOrder = isValidOrders[order4 + (insensitive ? "I" : "") + (natural ? "N" : "")];
+        const isValidOrder = isValidOrders[order3 + (insensitive ? "I" : "") + (natural ? "N" : "")];
         let stack = null;
         const sourceCode = context.sourceCode;
         return {
@@ -57919,7 +57919,7 @@ var require_sort_keys = __commonJS({
                 data: {
                   thisName,
                   prevName,
-                  order: order4,
+                  order: order3,
                   insensitive: insensitive ? "insensitive " : "",
                   natural: natural ? "natural " : ""
                 }
@@ -60492,9 +60492,9 @@ var require_yield_star_spacing = __commonJS({
         })(context.options[0]);
         function checkSpacing(side, leftToken, rightToken) {
           if (sourceCode.isSpaceBetween(leftToken, rightToken) !== mode[side]) {
-            const after2 = leftToken.value === "*";
+            const after = leftToken.value === "*";
             const spaceRequired = mode[side];
-            const node2 = after2 ? leftToken : rightToken;
+            const node2 = after ? leftToken : rightToken;
             let messageId;
             if (spaceRequired) {
               messageId = side === "before" ? "missingBefore" : "missingAfter";
@@ -60506,7 +60506,7 @@ var require_yield_star_spacing = __commonJS({
               messageId,
               fix(fixer) {
                 if (spaceRequired) {
-                  if (after2) {
+                  if (after) {
                     return fixer.insertTextAfter(node2, " ");
                   }
                   return fixer.insertTextBefore(node2, " ");
@@ -66896,7 +66896,7 @@ var require_cast = __commonJS({
 var require_lib3 = __commonJS({
   "node_modules/levn/lib/index.js"(exports, module) {
     (function() {
-      var parseString, cast, parseType, VERSION3, parsedTypeParse, parse3;
+      var parseString, cast, parseType, VERSION3, parsedTypeParse, parse2;
       parseString = require_parse_string();
       cast = require_cast();
       parseType = require_lib2().parseType;
@@ -66907,12 +66907,12 @@ var require_lib3 = __commonJS({
         options.customTypes == null && (options.customTypes = {});
         return cast(parseString(parsedType, string, options), parsedType, options);
       };
-      parse3 = function(type, string, options) {
+      parse2 = function(type, string, options) {
         return parsedTypeParse(parseType(type), string, options);
       };
       module.exports = {
         VERSION: VERSION3,
-        parse: parse3,
+        parse: parse2,
         parsedTypeParse
       };
     }).call(exports);
@@ -71246,10 +71246,10 @@ var require_hash = __commonJS({
   "node_modules/eslint/lib/cli-engine/hash.js"(exports, module) {
     "use strict";
     var murmur = require_imurmurhash();
-    function hash2(str) {
+    function hash(str) {
       return murmur(str).result().toString(36);
     }
-    module.exports = hash2;
+    module.exports = hash;
   }
 });
 
@@ -72153,10 +72153,10 @@ var require_commonjs3 = __commonJS({
           case "!":
             return { t: "neg", id: id++, sub: split(alts(MATCH)), next };
         }
-        const after2 = split([]);
-        const entry = split(alts(after2));
-        after2.out.push(next, entry);
-        return it2.type === "*" ? after2 : entry;
+        const after = split([]);
+        const entry = split(alts(after));
+        after.out.push(next, entry);
+        return it2.type === "*" ? after : entry;
       };
       const start = seq(items, MATCH);
       return [start, id];
@@ -73964,8 +73964,8 @@ var require_commonjs4 = __commonJS({
           return sawTail;
         }
         const [body, need2] = bs;
-        const after2 = partial ? fileLength : fileLength - need2;
-        while (fileIndex <= after2) {
+        const after = partial ? fileLength : fileLength - need2;
+        while (fileIndex <= after) {
           if (fileIndex <= tried[bodyIndex])
             return false;
           tried[bodyIndex] = fileIndex;
@@ -73976,7 +73976,7 @@ var require_commonjs4 = __commonJS({
               return sub;
             }
           }
-          if (fileIndex === after2)
+          if (fileIndex === after)
             break;
           const f = file[fileIndex];
           if (f === "." || f === ".." || !this.options.dot && f.startsWith(".")) {
@@ -75031,7 +75031,7 @@ var require_posix = __commonJS({
       const joined = paths.filter((path3) => path3.length > 0).join("/");
       return joined === "" ? "." : normalize(joined);
     }
-    function parse3(path2) {
+    function parse2(path2) {
       assertPath(path2);
       const ret = {
         root: "",
@@ -75109,7 +75109,7 @@ var require_posix = __commonJS({
       }
       return getCwd();
     }
-    function resolve5(...pathSegments) {
+    function resolve4(...pathSegments) {
       let resolvedPath = "";
       let resolvedAbsolute = false;
       for (let i = pathSegments.length - 1; i >= -1 && !resolvedAbsolute; i--) {
@@ -75139,8 +75139,8 @@ var require_posix = __commonJS({
     }
     function relative4(from, to) {
       assertArgs(from, to);
-      from = resolve5(from);
-      to = resolve5(to);
+      from = resolve4(from);
+      to = resolve4(to);
       if (from === to) return "";
       let fromStart = 1;
       const fromEnd = from.length;
@@ -75531,9 +75531,9 @@ var require_posix = __commonJS({
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
-    exports.parse = parse3;
+    exports.parse = parse2;
     exports.relative = relative4;
-    exports.resolve = resolve5;
+    exports.resolve = resolve4;
     exports.toFileUrl = toFileUrl;
     exports.toNamespacedPath = toNamespacedPath;
   }
@@ -75965,7 +75965,7 @@ var require_windows = __commonJS({
       }
       return normalize(joined);
     }
-    function parse3(path2) {
+    function parse2(path2) {
       assertPath(path2);
       const ret = {
         root: "",
@@ -76080,7 +76080,7 @@ var require_windows = __commonJS({
       }
       return getCwd();
     }
-    function resolve5(...pathSegments) {
+    function resolve4(...pathSegments) {
       let resolvedDevice = "";
       let resolvedTail = "";
       let resolvedAbsolute = false;
@@ -76173,8 +76173,8 @@ var require_windows = __commonJS({
     }
     function relative4(from, to) {
       assertArgs(from, to);
-      const fromOrig = resolve5(from);
-      const toOrig = resolve5(to);
+      const fromOrig = resolve4(from);
+      const toOrig = resolve4(to);
       if (fromOrig === toOrig) return "";
       from = fromOrig.toLowerCase();
       to = toOrig.toLowerCase();
@@ -76273,7 +76273,7 @@ var require_windows = __commonJS({
     function toNamespacedPath(path2) {
       if (typeof path2 !== "string") return path2;
       if (path2.length === 0) return "";
-      const resolvedPath = resolve5(path2);
+      const resolvedPath = resolve4(path2);
       if (resolvedPath.length >= 3) {
         if (resolvedPath.charCodeAt(0) === CHAR_BACKWARD_SLASH) {
           if (resolvedPath.charCodeAt(1) === CHAR_BACKWARD_SLASH) {
@@ -76605,9 +76605,9 @@ var require_windows = __commonJS({
     exports.joinGlobs = joinGlobs;
     exports.normalize = normalize;
     exports.normalizeGlob = normalizeGlob;
-    exports.parse = parse3;
+    exports.parse = parse2;
     exports.relative = relative4;
-    exports.resolve = resolve5;
+    exports.resolve = resolve4;
     exports.toFileUrl = toFileUrl;
     exports.toNamespacedPath = toNamespacedPath;
   }
@@ -78634,7 +78634,7 @@ var require_uri_all = __commonJS({
       }
       var URI_PARSE = /^(?:([^:\/?#]+):)?(?:\/\/((?:([^\/?#@]*)@)?(\[[^\/?#\]]+\]|[^\/?#:]*)(?:\:(\d*))?))?([^?#]*)(?:\?([^#]*))?(?:#((?:.|\n|\r)*))?/i;
       var NO_MATCH_IS_UNDEFINED = "".match(/(){0}/)[1] === void 0;
-      function parse3(uriString) {
+      function parse2(uriString) {
         var options = arguments.length > 1 && arguments[1] !== void 0 ? arguments[1] : {};
         var components = {};
         var protocol = options.iri !== false ? IRI_PROTOCOL : URI_PROTOCOL;
@@ -78803,8 +78803,8 @@ var require_uri_all = __commonJS({
         var skipNormalization = arguments[3];
         var target = {};
         if (!skipNormalization) {
-          base2 = parse3(serialize(base2, options), options);
-          relative4 = parse3(serialize(relative4, options), options);
+          base2 = parse2(serialize(base2, options), options);
+          relative4 = parse2(serialize(relative4, options), options);
         }
         options = options || {};
         if (!options.tolerant && relative4.scheme) {
@@ -78853,26 +78853,26 @@ var require_uri_all = __commonJS({
         target.fragment = relative4.fragment;
         return target;
       }
-      function resolve5(baseURI, relativeURI, options) {
+      function resolve4(baseURI, relativeURI, options) {
         var schemelessOptions = assign({ scheme: "null" }, options);
-        return serialize(resolveComponents(parse3(baseURI, schemelessOptions), parse3(relativeURI, schemelessOptions), schemelessOptions, true), schemelessOptions);
+        return serialize(resolveComponents(parse2(baseURI, schemelessOptions), parse2(relativeURI, schemelessOptions), schemelessOptions, true), schemelessOptions);
       }
       function normalize(uri, options) {
         if (typeof uri === "string") {
-          uri = serialize(parse3(uri, options), options);
+          uri = serialize(parse2(uri, options), options);
         } else if (typeOf(uri) === "object") {
-          uri = parse3(serialize(uri, options), options);
+          uri = parse2(serialize(uri, options), options);
         }
         return uri;
       }
       function equal(uriA, uriB, options) {
         if (typeof uriA === "string") {
-          uriA = serialize(parse3(uriA, options), options);
+          uriA = serialize(parse2(uriA, options), options);
         } else if (typeOf(uriA) === "object") {
           uriA = serialize(uriA, options);
         }
         if (typeof uriB === "string") {
-          uriB = serialize(parse3(uriB, options), options);
+          uriB = serialize(parse2(uriB, options), options);
         } else if (typeOf(uriB) === "object") {
           uriB = serialize(uriB, options);
         }
@@ -78887,7 +78887,7 @@ var require_uri_all = __commonJS({
       var handler = {
         scheme: "http",
         domainHost: true,
-        parse: function parse4(components, options) {
+        parse: function parse3(components, options) {
           if (!components.host) {
             components.error = components.error || "HTTP URIs must have a host.";
           }
@@ -78916,7 +78916,7 @@ var require_uri_all = __commonJS({
       var handler$2 = {
         scheme: "ws",
         domainHost: true,
-        parse: function parse4(components, options) {
+        parse: function parse3(components, options) {
           var wsComponents = components;
           wsComponents.secure = isSecure(wsComponents);
           wsComponents.resourceName = (wsComponents.path || "/") + (wsComponents.query ? "?" + wsComponents.query : "");
@@ -79089,7 +79089,7 @@ var require_uri_all = __commonJS({
       var UUID = /^[0-9A-Fa-f]{8}(?:\-[0-9A-Fa-f]{4}){3}\-[0-9A-Fa-f]{12}$/;
       var handler$6 = {
         scheme: "urn:uuid",
-        parse: function parse4(urnComponents, options) {
+        parse: function parse3(urnComponents, options) {
           var uuidComponents = urnComponents;
           uuidComponents.uuid = uuidComponents.nss;
           uuidComponents.nss = void 0;
@@ -79114,11 +79114,11 @@ var require_uri_all = __commonJS({
       exports2.SCHEMES = SCHEMES;
       exports2.pctEncChar = pctEncChar;
       exports2.pctDecChars = pctDecChars;
-      exports2.parse = parse3;
+      exports2.parse = parse2;
       exports2.removeDotSegments = removeDotSegments;
       exports2.serialize = serialize;
       exports2.resolveComponents = resolveComponents;
-      exports2.resolve = resolve5;
+      exports2.resolve = resolve4;
       exports2.normalize = normalize;
       exports2.equal = equal;
       exports2.escapeComponent = escapeComponent;
@@ -79269,9 +79269,9 @@ var require_util = __commonJS({
       }
     }
     function toHash(arr) {
-      var hash2 = {};
-      for (var i = 0; i < arr.length; i++) hash2[arr[i]] = true;
-      return hash2;
+      var hash = {};
+      for (var i = 0; i < arr.length; i++) hash[arr[i]] = true;
+      return hash;
     }
     var IDENTIFIER = /^[a-z$_][a-z$_0-9]*$/i;
     var SINGLE_QUOTE = /'|\\/g;
@@ -79471,18 +79471,18 @@ var require_resolve = __commonJS({
     var util = require_util();
     var SchemaObject = require_schema_obj();
     var traverse = require_json_schema_traverse();
-    module.exports = resolve5;
-    resolve5.normalizeId = normalizeId;
-    resolve5.fullPath = getFullPath;
-    resolve5.url = resolveUrl;
-    resolve5.ids = resolveIds;
-    resolve5.inlineRef = inlineRef;
-    resolve5.schema = resolveSchema;
-    function resolve5(compile, root2, ref) {
+    module.exports = resolve4;
+    resolve4.normalizeId = normalizeId;
+    resolve4.fullPath = getFullPath;
+    resolve4.url = resolveUrl;
+    resolve4.ids = resolveIds;
+    resolve4.inlineRef = inlineRef;
+    resolve4.schema = resolveSchema;
+    function resolve4(compile, root2, ref) {
       var refVal = this._refs[ref];
       if (typeof refVal == "string") {
         if (this._refs[refVal]) refVal = this._refs[refVal];
-        else return resolve5.call(this, compile, root2, refVal);
+        else return resolve4.call(this, compile, root2, refVal);
       }
       refVal = refVal || this._schemas[ref];
       if (refVal instanceof SchemaObject) {
@@ -79687,7 +79687,7 @@ var require_resolve = __commonJS({
 var require_error_classes = __commonJS({
   "node_modules/ajv/lib/compile/error_classes.js"(exports, module) {
     "use strict";
-    var resolve5 = require_resolve();
+    var resolve4 = require_resolve();
     module.exports = {
       Validation: errorSubclass(ValidationError),
       MissingRef: errorSubclass(MissingRefError)
@@ -79702,8 +79702,8 @@ var require_error_classes = __commonJS({
     };
     function MissingRefError(baseId, ref, message) {
       this.message = message || MissingRefError.message(baseId, ref);
-      this.missingRef = resolve5.url(baseId, ref);
-      this.missingSchema = resolve5.normalizeId(resolve5.fullPath(this.missingRef));
+      this.missingRef = resolve4.url(baseId, ref);
+      this.missingSchema = resolve4.normalizeId(resolve4.fullPath(this.missingRef));
     }
     function errorSubclass(Subclass) {
       Subclass.prototype = Object.create(Error.prototype);
@@ -80231,7 +80231,7 @@ var require_validate = __commonJS({
 var require_compile = __commonJS({
   "node_modules/ajv/lib/compile/index.js"(exports, module) {
     "use strict";
-    var resolve5 = require_resolve();
+    var resolve4 = require_resolve();
     var util = require_util();
     var errorClasses = require_error_classes();
     var stableStringify = require_fast_json_stable_stringify();
@@ -80293,7 +80293,7 @@ var require_compile = __commonJS({
           RULES,
           validate: validateGenerator,
           util,
-          resolve: resolve5,
+          resolve: resolve4,
           resolveRef,
           usePattern,
           useDefault,
@@ -80355,7 +80355,7 @@ var require_compile = __commonJS({
         return validate;
       }
       function resolveRef(baseId2, ref, isRoot) {
-        ref = resolve5.url(baseId2, ref);
+        ref = resolve4.url(baseId2, ref);
         var refIndex = refs[ref];
         var _refVal, refCode;
         if (refIndex !== void 0) {
@@ -80372,11 +80372,11 @@ var require_compile = __commonJS({
           }
         }
         refCode = addLocalRef(ref);
-        var v2 = resolve5.call(self2, localCompile, root2, ref);
+        var v2 = resolve4.call(self2, localCompile, root2, ref);
         if (v2 === void 0) {
           var localSchema = localRefs && localRefs[ref];
           if (localSchema) {
-            v2 = resolve5.inlineRef(localSchema, opts.inlineRefs) ? localSchema : compile.call(self2, localSchema, root2, localRefs, baseId2);
+            v2 = resolve4.inlineRef(localSchema, opts.inlineRefs) ? localSchema : compile.call(self2, localSchema, root2, localRefs, baseId2);
           }
         }
         if (v2 === void 0) {
@@ -83993,7 +83993,7 @@ var require_ajv = __commonJS({
   "node_modules/ajv/lib/ajv.js"(exports, module) {
     "use strict";
     var compileSchema = require_compile();
-    var resolve5 = require_resolve();
+    var resolve4 = require_resolve();
     var Cache = require_cache();
     var SchemaObject = require_schema_obj();
     var stableStringify = require_fast_json_stable_stringify();
@@ -84075,7 +84075,7 @@ var require_ajv = __commonJS({
       var id = this._getId(schema);
       if (id !== void 0 && typeof id != "string")
         throw new Error("schema id must be string");
-      key = resolve5.normalizeId(key || id);
+      key = resolve4.normalizeId(key || id);
       checkUnique(this, key);
       this._schemas[key] = this._addSchema(schema, _skipValidation, _meta, true);
       return this;
@@ -84119,7 +84119,7 @@ var require_ajv = __commonJS({
       }
     }
     function _getSchemaFragment(self2, ref) {
-      var res = resolve5.schema.call(self2, { schema: {} }, ref);
+      var res = resolve4.schema.call(self2, { schema: {} }, ref);
       if (res) {
         var schema = res.schema, root2 = res.root, baseId = res.baseId;
         var v = compileSchema.call(self2, schema, root2, void 0, baseId);
@@ -84135,7 +84135,7 @@ var require_ajv = __commonJS({
       }
     }
     function _getSchemaObj(self2, keyRef) {
-      keyRef = resolve5.normalizeId(keyRef);
+      keyRef = resolve4.normalizeId(keyRef);
       return self2._schemas[keyRef] || self2._refs[keyRef] || self2._fragments[keyRef];
     }
     function removeSchema(schemaKeyRef) {
@@ -84162,7 +84162,7 @@ var require_ajv = __commonJS({
           this._cache.del(cacheKey);
           var id = this._getId(schemaKeyRef);
           if (id) {
-            id = resolve5.normalizeId(id);
+            id = resolve4.normalizeId(id);
             delete this._schemas[id];
             delete this._refs[id];
           }
@@ -84186,13 +84186,13 @@ var require_ajv = __commonJS({
       var cached = this._cache.get(cacheKey);
       if (cached) return cached;
       shouldAddSchema = shouldAddSchema || this._opts.addUsedSchema !== false;
-      var id = resolve5.normalizeId(this._getId(schema));
+      var id = resolve4.normalizeId(this._getId(schema));
       if (id && shouldAddSchema) checkUnique(this, id);
       var willValidate = this._opts.validateSchema !== false && !skipValidation;
       var recursiveMeta;
-      if (willValidate && !(recursiveMeta = id && id == resolve5.normalizeId(schema.$schema)))
+      if (willValidate && !(recursiveMeta = id && id == resolve4.normalizeId(schema.$schema)))
         this.validateSchema(schema, true);
-      var localRefs = resolve5.ids.call(this, schema);
+      var localRefs = resolve4.ids.call(this, schema);
       var schemaObj = new SchemaObject({
         id,
         schema,
@@ -87162,7 +87162,7 @@ var require_esquery = __commonJS({
         throw err;
       }
     }
-    function parse3(source) {
+    function parse2(source) {
       if (selectorCache.has(source)) {
         return selectorCache.get(source);
       }
@@ -87186,7 +87186,7 @@ var require_esquery = __commonJS({
       return esquery.matches(node2, root2, ancestry, options);
     }
     module.exports = {
-      parse: parse3,
+      parse: parse2,
       matches,
       ESQueryParsedSelector
     };
@@ -87197,7 +87197,7 @@ var require_esquery = __commonJS({
 var require_source_code_traverser = __commonJS({
   "node_modules/eslint/lib/linter/source-code-traverser.js"(exports, module) {
     "use strict";
-    var { parse: parse3, matches } = require_esquery();
+    var { parse: parse2, matches } = require_esquery();
     var vk = require_eslint_visitor_keys();
     var STEP_KIND_VISIT = 1;
     var STEP_KIND_CALL = 2;
@@ -87220,7 +87220,7 @@ var require_source_code_traverser = __commonJS({
         this.anyTypeEnterSelectors = [];
         this.anyTypeExitSelectors = [];
         visitor.forEachName((rawSelector) => {
-          const selector = parse3(rawSelector);
+          const selector = parse2(rawSelector);
           if (selector.nodeTypes) {
             const typeMap = selector.isExit ? this.exitSelectorsByNodeType : this.enterSelectorsByNodeType;
             selector.nodeTypes.forEach((nodeType) => {
@@ -89989,12 +89989,12 @@ var require_node3 = __commonJS({
           const view = data;
           bytes = new Uint8Array(view.buffer, view.byteOffset, view.byteLength);
         }
-        let hash2 = 5381;
+        let hash = 5381;
         for (let i = 0; i < bytes.length; i++) {
-          hash2 = (hash2 << 5) + hash2 + bytes[i];
-          hash2 = hash2 >>> 0;
+          hash = (hash << 5) + hash + bytes[i];
+          hash = hash >>> 0;
         }
-        const hashHex = hash2.toString(16).padStart(8, "0");
+        const hashHex = hash.toString(16).padStart(8, "0");
         return hashHex;
       }
       /**
@@ -90042,13 +90042,13 @@ var require_node3 = __commonJS({
         }
         const FNV_OFFSET_BASIS = 2166136261;
         const FNV_PRIME = 16777619;
-        let hash2 = FNV_OFFSET_BASIS;
+        let hash = FNV_OFFSET_BASIS;
         for (let i = 0; i < bytes.length; i++) {
-          hash2 = hash2 * FNV_PRIME;
-          hash2 = hash2 ^ bytes[i];
-          hash2 = hash2 >>> 0;
+          hash = hash * FNV_PRIME;
+          hash = hash ^ bytes[i];
+          hash = hash >>> 0;
         }
-        const hashHex = hash2.toString(16).padStart(8, "0");
+        const hashHex = hash.toString(16).padStart(8, "0");
         return hashHex;
       }
       /**
@@ -90532,14 +90532,14 @@ var require_node3 = __commonJS({
             algorithm: this._defaultAlgorithm
           });
         }
-        let hash2 = await provider.toHash(dataBuffer);
+        let hash = await provider.toHash(dataBuffer);
         if (this._cache.enabled) {
-          this._cache.set(cacheKey, hash2);
+          this._cache.set(cacheKey, hash);
         }
-        if (options?.maxLength && hash2.length > options?.maxLength) {
-          hash2 = hash2.substring(0, options.maxLength);
+        if (options?.maxLength && hash.length > options?.maxLength) {
+          hash = hash.substring(0, options.maxLength);
         }
-        const result2 = { hash: hash2, data: context.data, algorithm: context.algorithm };
+        const result2 = { hash, data: context.data, algorithm: context.algorithm };
         await this.afterHook("toHash", result2);
         return result2.hash;
       }
@@ -90579,8 +90579,8 @@ var require_node3 = __commonJS({
         if (min > max) {
           throw new Error("min cannot be greater than max");
         }
-        const hash2 = await this.toHash(data, { algorithm, maxLength: hashLength });
-        const hashNumber = Number.parseInt(hash2, 16);
+        const hash = await this.toHash(data, { algorithm, maxLength: hashLength });
+        const hashNumber = Number.parseInt(hash, 16);
         const range = max - min + 1;
         const mapped = min + hashNumber % range;
         return mapped;
@@ -90663,14 +90663,14 @@ var require_node3 = __commonJS({
             `Hash provider '${algorithm}' does not support synchronous hashing. Use toHash() instead or choose a different algorithm (djb2, fnv1, murmur, crc32).`
           );
         }
-        let hash2 = provider.toHashSync(dataBuffer);
+        let hash = provider.toHashSync(dataBuffer);
         if (this._cache.enabled) {
-          this._cache.set(cacheKey, hash2);
+          this._cache.set(cacheKey, hash);
         }
-        if (options?.maxLength && hash2.length > options?.maxLength) {
-          hash2 = hash2.substring(0, options.maxLength);
+        if (options?.maxLength && hash.length > options?.maxLength) {
+          hash = hash.substring(0, options.maxLength);
         }
-        const result2 = { hash: hash2, data: context.data, algorithm: context.algorithm };
+        const result2 = { hash, data: context.data, algorithm: context.algorithm };
         this.hookSync("after:toHashSync", result2);
         return result2.hash;
       }
@@ -90715,8 +90715,8 @@ var require_node3 = __commonJS({
         if (min > max) {
           throw new Error("min cannot be greater than max");
         }
-        const hash2 = this.toHashSync(data, { algorithm, maxLength: hashLength });
-        const hashNumber = Number.parseInt(hash2, 16);
+        const hash = this.toHashSync(data, { algorithm, maxLength: hashLength });
+        const hashNumber = Number.parseInt(hash, 16);
         const range = max - min + 1;
         const mapped = min + hashNumber % range;
         return mapped;
@@ -92181,9 +92181,9 @@ var require_dist3 = __commonJS({
       return callbacks.get(key) ?? [];
     }
     async function enqueue(key) {
-      return new Promise((resolve5, reject) => {
+      return new Promise((resolve4, reject) => {
         addCallbackToKey(key, {
-          resolve: resolve5,
+          resolve: resolve4,
           reject
         });
       });
@@ -92230,7 +92230,7 @@ var require_dist3 = __commonJS({
       HashAlgorithm2["CRC32"] = "crc32";
       return HashAlgorithm2;
     })({});
-    async function hash2(object, options = {
+    async function hash(object, options = {
       algorithm: "SHA-256",
       serialize: JSON.stringify
     }) {
@@ -92428,7 +92428,7 @@ var require_dist3 = __commonJS({
     function runIfFn(valueOrFunction, ...arguments_) {
       return typeof valueOrFunction === "function" ? valueOrFunction(...arguments_) : valueOrFunction;
     }
-    var sleep = async (ms) => new Promise((resolve5) => setTimeout(resolve5, ms));
+    var sleep = async (ms) => new Promise((resolve4) => setTimeout(resolve4, ms));
     var nodeCacheStatsEventMap = {
       set: (stats, key) => {
         stats.increment("sets");
@@ -92989,7 +92989,7 @@ var require_dist3 = __commonJS({
     exports.getOrSet = getOrSet;
     exports.getOrSetSync = getOrSetSync;
     exports.getTtlFromExpires = getTtlFromExpires;
-    exports.hash = hash2;
+    exports.hash = hash;
     exports.hashSync = hashSync;
     exports.hashToNumber = hashToNumber;
     exports.hashToNumberSync = hashToNumberSync;
@@ -93636,9 +93636,9 @@ var require_dist4 = __commonJS({
       * @returns {CacheableHashStore} - The store
       */
       getStore(key) {
-        const hash2 = this.getKeyStoreHash(key);
-        this._store[hash2] ||= /* @__PURE__ */ new Map();
-        return this._store[hash2];
+        const hash = this.getKeyStoreHash(key);
+        this._store[hash] ||= /* @__PURE__ */ new Map();
+        return this._store[hash];
       }
       /**
       * Hash the key for which store to go to (internal use)
@@ -96702,7 +96702,7 @@ var require_cjs4 = __commonJS({
       known.set(value, index);
       return index;
     };
-    var parse3 = (text, reviver) => {
+    var parse2 = (text, reviver) => {
       const input2 = $parse(text).map(box);
       const $ = reviver || noop;
       let value = input2[0];
@@ -96720,7 +96720,7 @@ var require_cjs4 = __commonJS({
       }
       return $.call({ "": value }, "", value);
     };
-    exports.parse = parse3;
+    exports.parse = parse2;
     var stringify = (value, replacer, space) => {
       const properties = Array.isArray(replacer) ? [] : null;
       if (properties) {
@@ -96749,20 +96749,20 @@ var require_cjs4 = __commonJS({
           firstRun = !firstRun;
           return value2;
         }
-        const after2 = $.call(this, key, value2);
-        switch (typeof after2) {
+        const after = $.call(this, key, value2);
+        switch (typeof after) {
           case object:
-            if (after2 === null) return after2;
+            if (after === null) return after;
           case primitive:
-            return known.get(after2) || set(known, input2, after2);
+            return known.get(after) || set(known, input2, after);
         }
-        return after2;
+        return after;
       }
     };
     exports.stringify = stringify;
     var toJSON = (value) => $parse(stringify(value));
     exports.toJSON = toJSON;
-    var fromJSON = (value) => parse3($stringify(value));
+    var fromJSON = (value) => parse2($stringify(value));
     exports.fromJSON = fromJSON;
   }
 });
@@ -97840,7 +97840,7 @@ var require_lint_result_cache = __commonJS({
     var stringify = require_json_stable_stringify_without_jsonify();
     var pkg = require_package();
     var assert = require_assert();
-    var hash2 = require_hash();
+    var hash = require_hash();
     var debug2 = require_src()("eslint:lint-result-cache");
     var nodeVersion = process && process.version;
     var validCacheStrategies = ["metadata", "content"];
@@ -97895,7 +97895,7 @@ var require_lint_result_cache = __commonJS({
         if (!this.#configHashCache.has(config2)) {
           this.#configHashCache.set(
             config2,
-            hash2(
+            hash(
               `${pkg.version}_${nodeVersion}_${stringify(config2)}_${this.#lintOptions}`
             )
           );
@@ -98073,18 +98073,18 @@ var require_p_limit = __commonJS({
           queue.dequeue()();
         }
       };
-      const run2 = async (fn, resolve5, ...args) => {
+      const run2 = async (fn, resolve4, ...args) => {
         activeCount++;
         const result2 = (async () => fn(...args))();
-        resolve5(result2);
+        resolve4(result2);
         try {
           await result2;
         } catch {
         }
         next();
       };
-      const enqueue = (fn, resolve5, ...args) => {
-        queue.enqueue(run2.bind(null, fn, resolve5, ...args));
+      const enqueue = (fn, resolve4, ...args) => {
+        queue.enqueue(run2.bind(null, fn, resolve4, ...args));
         (async () => {
           await Promise.resolve();
           if (activeCount < concurrency && queue.size > 0) {
@@ -98092,8 +98092,8 @@ var require_p_limit = __commonJS({
           }
         })();
       };
-      const generator = (fn, ...args) => new Promise((resolve5) => {
-        enqueue(fn, resolve5, ...args);
+      const generator = (fn, ...args) => new Promise((resolve4) => {
+        enqueue(fn, resolve4, ...args);
       });
       Object.defineProperties(generator, {
         activeCount: {
@@ -99599,15 +99599,15 @@ function createPromise() {
   if (Promise.withResolvers) {
     return Promise.withResolvers();
   }
-  let resolve5, reject;
+  let resolve4, reject;
   const promise = new Promise((res, rej) => {
-    resolve5 = res;
+    resolve4 = res;
     reject = rej;
   });
-  if (resolve5 === void 0 || reject === void 0) {
+  if (resolve4 === void 0 || reject === void 0) {
     throw new Error("Promise executor did not initialize resolve or reject.");
   }
-  return { promise, resolve: resolve5, reject };
+  return { promise, resolve: resolve4, reject };
 }
 var MAX_TASK_TIMEOUT, MAX_TASK_DELAY, MAX_CONCURRENCY, RetryTask, Retrier;
 var init_retrier = __esm({
@@ -99664,12 +99664,12 @@ var init_retrier = __esm({
        * @param {Function} reject The reject function for the promise.
        * @param {AbortSignal|undefined} signal The AbortSignal to monitor for cancellation.
        */
-      constructor(fn, error, resolve5, reject, signal) {
+      constructor(fn, error, resolve4, reject, signal) {
         this.fn = fn;
         this.error = error;
         this.timestamp = Date.now();
         this.lastAttempt = Date.now();
-        this.resolve = resolve5;
+        this.resolve = resolve4;
         this.reject = reject;
         this.signal = signal;
       }
@@ -99772,7 +99772,7 @@ var init_retrier = __esm({
        * @returns {Promise<any>} A promise that resolves when the function is
        * called successfully.
        */
-      #call(fn, { signal, promise, resolve: resolve5, reject }) {
+      #call(fn, { signal, promise, resolve: resolve4, reject }) {
         let result2;
         try {
           result2 = fn();
@@ -99792,13 +99792,13 @@ var init_retrier = __esm({
         });
         Promise.resolve(result2).then((value) => {
           debug("Function called successfully without retry.");
-          resolve5(value);
+          resolve4(value);
         }).catch((error) => {
           if (!this.#check(error)) {
             reject(error);
             return;
           }
-          const task = new RetryTask(fn, error, resolve5, reject, signal);
+          const task = new RetryTask(fn, error, resolve4, reject, signal);
           debug(`Function failed, queuing for retry with task ${task.id}.`);
           this.#retrying.push(task);
           signal?.addEventListener("abort", () => {
@@ -99820,8 +99820,8 @@ var init_retrier = __esm({
        */
       retry(fn, { signal } = {}) {
         signal?.throwIfAborted();
-        const { promise, resolve: resolve5, reject } = createPromise();
-        this.#pending.push(() => this.#call(fn, { signal, promise, resolve: resolve5, reject }));
+        const { promise, resolve: resolve4, reject } = createPromise();
+        this.#pending.push(() => this.#call(fn, { signal, promise, resolve: resolve4, reject }));
         this.#processPending();
         return promise;
       }
@@ -100266,7 +100266,7 @@ var require_eslint_helpers = __commonJS({
     var { isMainThread, threadId } = __require("node:worker_threads");
     var fsp = fs2.promises;
     var isGlob = require_is_glob();
-    var hash2 = require_hash();
+    var hash = require_hash();
     var minimatch = require_commonjs4();
     var globParent = require_glob_parent();
     var { Linter } = require_linter2();
@@ -100822,7 +100822,7 @@ var require_eslint_helpers = __commonJS({
       const resolvedCacheFile = path2.resolve(cwd, normalizedCacheFile);
       const looksLikeADirectory = normalizedCacheFile.slice(-1) === path2.sep;
       function getCacheFileForDirectory() {
-        return path2.join(resolvedCacheFile, `${prefix}${hash2(cwd)}`);
+        return path2.join(resolvedCacheFile, `${prefix}${hash(cwd)}`);
       }
       let fileStats;
       try {
@@ -101107,15 +101107,15 @@ var require_retrier = __commonJS({
       if (Promise.withResolvers) {
         return Promise.withResolvers();
       }
-      let resolve5, reject;
+      let resolve4, reject;
       const promise = new Promise((res, rej) => {
-        resolve5 = res;
+        resolve4 = res;
         reject = rej;
       });
-      if (resolve5 === void 0 || reject === void 0) {
+      if (resolve4 === void 0 || reject === void 0) {
         throw new Error("Promise executor did not initialize resolve or reject.");
       }
-      return { promise, resolve: resolve5, reject };
+      return { promise, resolve: resolve4, reject };
     }
     var RetryTask2 = class {
       /**
@@ -101166,12 +101166,12 @@ var require_retrier = __commonJS({
        * @param {Function} reject The reject function for the promise.
        * @param {AbortSignal|undefined} signal The AbortSignal to monitor for cancellation.
        */
-      constructor(fn, error, resolve5, reject, signal) {
+      constructor(fn, error, resolve4, reject, signal) {
         this.fn = fn;
         this.error = error;
         this.timestamp = Date.now();
         this.lastAttempt = Date.now();
-        this.resolve = resolve5;
+        this.resolve = resolve4;
         this.reject = reject;
         this.signal = signal;
       }
@@ -101274,7 +101274,7 @@ var require_retrier = __commonJS({
        * @returns {Promise<any>} A promise that resolves when the function is
        * called successfully.
        */
-      #call(fn, { signal, promise, resolve: resolve5, reject }) {
+      #call(fn, { signal, promise, resolve: resolve4, reject }) {
         let result2;
         try {
           result2 = fn();
@@ -101294,13 +101294,13 @@ var require_retrier = __commonJS({
         });
         Promise.resolve(result2).then((value) => {
           debug2("Function called successfully without retry.");
-          resolve5(value);
+          resolve4(value);
         }).catch((error) => {
           if (!this.#check(error)) {
             reject(error);
             return;
           }
-          const task = new RetryTask2(fn, error, resolve5, reject, signal);
+          const task = new RetryTask2(fn, error, resolve4, reject, signal);
           debug2(`Function failed, queuing for retry with task ${task.id}.`);
           this.#retrying.push(task);
           signal?.addEventListener("abort", () => {
@@ -101322,8 +101322,8 @@ var require_retrier = __commonJS({
        */
       retry(fn, { signal } = {}) {
         signal?.throwIfAborted();
-        const { promise, resolve: resolve5, reject } = createPromise2();
-        this.#pending.push(() => this.#call(fn, { signal, promise, resolve: resolve5, reject }));
+        const { promise, resolve: resolve4, reject } = createPromise2();
+        this.#pending.push(() => this.#call(fn, { signal, promise, resolve: resolve4, reject }));
         this.#processPending();
         return promise;
       }
@@ -101415,10 +101415,10 @@ var require_relative_module_resolver = __commonJS({
     "use strict";
     var Module = __require("node:module");
     var createRequire = Module.createRequire;
-    function resolve5(moduleName, relativeToPath) {
+    function resolve4(moduleName, relativeToPath) {
       return createRequire(relativeToPath).resolve(moduleName);
     }
-    exports.resolve = resolve5;
+    exports.resolve = resolve4;
   }
 });
 
@@ -101464,7 +101464,7 @@ var require_eslint = __commonJS({
       getNamespaceFromTerm,
       normalizePackageName
     } = require_naming();
-    var { resolve: resolve5 } = require_relative_module_resolver();
+    var { resolve: resolve4 } = require_relative_module_resolver();
     var hrtimeBigint = process.hrtime.bigint;
     var debug2 = createDebug("eslint:eslint");
     var privateMembers = /* @__PURE__ */ new WeakMap();
@@ -102258,7 +102258,7 @@ var require_eslint = __commonJS({
               normalizedFormatName,
               "eslint-formatter"
             );
-            formatterPath = resolve5(npmFormat, getPlaceholderPath(cwd));
+            formatterPath = resolve4(npmFormat, getPlaceholderPath(cwd));
           } catch {
             formatterPath = path2.resolve(
               __dirname,
@@ -106949,16 +106949,16 @@ var require_typescript = __commonJS({
         }
         const set = {
           has(element) {
-            const hash2 = getHashCode(element);
-            if (!multiMap.has(hash2)) return false;
-            const candidates = multiMap.get(hash2);
+            const hash = getHashCode(element);
+            if (!multiMap.has(hash)) return false;
+            const candidates = multiMap.get(hash);
             if (isArray(candidates)) return contains(candidates, element, equals);
             return equals(candidates, element);
           },
           add(element) {
-            const hash2 = getHashCode(element);
-            if (multiMap.has(hash2)) {
-              const values = multiMap.get(hash2);
+            const hash = getHashCode(element);
+            if (multiMap.has(hash)) {
+              const values = multiMap.get(hash);
               if (isArray(values)) {
                 if (!contains(values, element, equals)) {
                   values.push(element);
@@ -106967,27 +106967,27 @@ var require_typescript = __commonJS({
               } else {
                 const value = values;
                 if (!equals(value, element)) {
-                  multiMap.set(hash2, [value, element]);
+                  multiMap.set(hash, [value, element]);
                   size++;
                 }
               }
             } else {
-              multiMap.set(hash2, element);
+              multiMap.set(hash, element);
               size++;
             }
             return this;
           },
           delete(element) {
-            const hash2 = getHashCode(element);
-            if (!multiMap.has(hash2)) return false;
-            const candidates = multiMap.get(hash2);
+            const hash = getHashCode(element);
+            if (!multiMap.has(hash)) return false;
+            const candidates = multiMap.get(hash);
             if (isArray(candidates)) {
               for (let i = 0; i < candidates.length; i++) {
                 if (equals(candidates[i], element)) {
                   if (candidates.length === 1) {
-                    multiMap.delete(hash2);
+                    multiMap.delete(hash);
                   } else if (candidates.length === 2) {
-                    multiMap.set(hash2, candidates[1 - i]);
+                    multiMap.set(hash, candidates[1 - i]);
                   } else {
                     unorderedRemoveItemAt(candidates, i);
                   }
@@ -106998,7 +106998,7 @@ var require_typescript = __commonJS({
             } else {
               const candidate = candidates;
               if (equals(candidate, element)) {
-                multiMap.delete(hash2);
+                multiMap.delete(hash);
                 size--;
                 return true;
               }
@@ -112671,9 +112671,9 @@ ${lanes.join("\n")}
             }
           }
           function createSHA256Hash(data) {
-            const hash2 = _crypto.createHash("sha256");
-            hash2.update(data);
-            return hash2.digest("hex");
+            const hash = _crypto.createHash("sha256");
+            hash.update(data);
+            return hash.digest("hex");
           }
         }
         let sys2;
@@ -228007,7 +228007,7 @@ ${lanes.join("\n")}
           }
         }
         function createImportCallExpressionAMD(arg, containsLexicalThis) {
-          const resolve5 = factory2.createUniqueName("resolve");
+          const resolve4 = factory2.createUniqueName("resolve");
           const reject = factory2.createUniqueName("reject");
           const parameters = [
             factory2.createParameterDeclaration(
@@ -228016,7 +228016,7 @@ ${lanes.join("\n")}
               /*dotDotDotToken*/
               void 0,
               /*name*/
-              resolve5
+              resolve4
             ),
             factory2.createParameterDeclaration(
               /*modifiers*/
@@ -228033,7 +228033,7 @@ ${lanes.join("\n")}
                 factory2.createIdentifier("require"),
                 /*typeArguments*/
                 void 0,
-                [factory2.createArrayLiteralExpression([arg || factory2.createOmittedExpression()]), resolve5, reject]
+                [factory2.createArrayLiteralExpression([arg || factory2.createOmittedExpression()]), resolve4, reject]
               )
             )
           ]);
@@ -291098,11 +291098,11 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         switch (kind) {
           case 350:
             const typeExpression = tag.typeExpression;
-            return typeExpression ? withNode2(typeExpression) : comment === void 0 ? void 0 : getDisplayPartsFromComment(comment, checker);
+            return typeExpression ? withNode(typeExpression) : comment === void 0 ? void 0 : getDisplayPartsFromComment(comment, checker);
           case 330:
-            return withNode2(tag.class);
+            return withNode(tag.class);
           case 329:
-            return withNode2(tag.class);
+            return withNode(tag.class);
           case 346:
             const templateTag = tag;
             const displayParts = [];
@@ -291130,18 +291130,18 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
             return displayParts;
           case 345:
           case 351:
-            return withNode2(tag.typeExpression);
+            return withNode(tag.typeExpression);
           case 347:
           case 339:
           case 349:
           case 342:
           case 348:
             const { name } = tag;
-            return name ? withNode2(name) : comment === void 0 ? void 0 : getDisplayPartsFromComment(comment, checker);
+            return name ? withNode(name) : comment === void 0 ? void 0 : getDisplayPartsFromComment(comment, checker);
           default:
             return comment === void 0 ? void 0 : getDisplayPartsFromComment(comment, checker);
         }
-        function withNode2(node2) {
+        function withNode(node2) {
           return addComment(node2.getText());
         }
         function addComment(s) {
@@ -291357,7 +291357,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         return ts_textChanges_exports.ChangeTracker.with(
           { host, formatContext, preferences },
           (changeTracker) => {
-            const parsed = contents.map((c) => parse3(sourceFile, c));
+            const parsed = contents.map((c) => parse2(sourceFile, c));
             const flattenedLocations = focusLocations && flatten(focusLocations);
             for (const nodes of parsed) {
               placeNodeGroup(
@@ -291370,7 +291370,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
           }
         );
       }
-      function parse3(sourceFile, content) {
+      function parse2(sourceFile, content) {
         const nodeKinds = [
           {
             parse: () => createSourceFile(
@@ -295064,38 +295064,38 @@ ${content}
             suffix: insertTrailingComma ? "," : isInterfaceDeclaration(node2) && isEmpty ? ";" : ""
           };
         }
-        insertNodeAfterComma(sourceFile, after2, newNode) {
-          const endPosition = this.insertNodeAfterWorker(sourceFile, this.nextCommaToken(sourceFile, after2) || after2, newNode);
-          this.insertNodeAt(sourceFile, endPosition, newNode, this.getInsertNodeAfterOptions(sourceFile, after2));
+        insertNodeAfterComma(sourceFile, after, newNode) {
+          const endPosition = this.insertNodeAfterWorker(sourceFile, this.nextCommaToken(sourceFile, after) || after, newNode);
+          this.insertNodeAt(sourceFile, endPosition, newNode, this.getInsertNodeAfterOptions(sourceFile, after));
         }
-        insertNodeAfter(sourceFile, after2, newNode) {
-          const endPosition = this.insertNodeAfterWorker(sourceFile, after2, newNode);
-          this.insertNodeAt(sourceFile, endPosition, newNode, this.getInsertNodeAfterOptions(sourceFile, after2));
+        insertNodeAfter(sourceFile, after, newNode) {
+          const endPosition = this.insertNodeAfterWorker(sourceFile, after, newNode);
+          this.insertNodeAt(sourceFile, endPosition, newNode, this.getInsertNodeAfterOptions(sourceFile, after));
         }
         insertNodeAtEndOfList(sourceFile, list, newNode) {
           this.insertNodeAt(sourceFile, list.end, newNode, { prefix: ", " });
         }
-        insertNodesAfter(sourceFile, after2, newNodes) {
-          const endPosition = this.insertNodeAfterWorker(sourceFile, after2, first(newNodes));
-          this.insertNodesAt(sourceFile, endPosition, newNodes, this.getInsertNodeAfterOptions(sourceFile, after2));
+        insertNodesAfter(sourceFile, after, newNodes) {
+          const endPosition = this.insertNodeAfterWorker(sourceFile, after, first(newNodes));
+          this.insertNodesAt(sourceFile, endPosition, newNodes, this.getInsertNodeAfterOptions(sourceFile, after));
         }
-        insertNodeAfterWorker(sourceFile, after2, newNode) {
-          if (needSemicolonBetween(after2, newNode)) {
-            if (sourceFile.text.charCodeAt(after2.end - 1) !== 59) {
-              this.replaceRange(sourceFile, createRange(after2.end), factory.createToken(
+        insertNodeAfterWorker(sourceFile, after, newNode) {
+          if (needSemicolonBetween(after, newNode)) {
+            if (sourceFile.text.charCodeAt(after.end - 1) !== 59) {
+              this.replaceRange(sourceFile, createRange(after.end), factory.createToken(
                 27
                 /* SemicolonToken */
               ));
             }
           }
-          const endPosition = getAdjustedEndPosition(sourceFile, after2, {});
+          const endPosition = getAdjustedEndPosition(sourceFile, after, {});
           return endPosition;
         }
-        getInsertNodeAfterOptions(sourceFile, after2) {
-          const options = this.getInsertNodeAfterOptionsWorker(after2);
+        getInsertNodeAfterOptions(sourceFile, after) {
+          const options = this.getInsertNodeAfterOptionsWorker(after);
           return {
             ...options,
-            prefix: after2.end === sourceFile.end && isStatement(after2) ? options.prefix ? `
+            prefix: after.end === sourceFile.end && isStatement(after) ? options.prefix ? `
 ${options.prefix}` : "\n" : options.prefix
           };
         }
@@ -295179,38 +295179,38 @@ ${options.prefix}` : "\n" : options.prefix
          * i.e. arguments in arguments lists, parameters in parameter lists etc.
          * Note that separators are part of the node in statements and class elements.
          */
-        insertNodeInListAfter(sourceFile, after2, newNode, containingList = ts_formatting_exports.SmartIndenter.getContainingList(after2, sourceFile)) {
+        insertNodeInListAfter(sourceFile, after, newNode, containingList = ts_formatting_exports.SmartIndenter.getContainingList(after, sourceFile)) {
           if (!containingList) {
             Debug.fail("node is not a list element");
             return;
           }
-          const index = indexOfNode(containingList, after2);
+          const index = indexOfNode(containingList, after);
           if (index < 0) {
             return;
           }
-          const end = after2.getEnd();
+          const end = after.getEnd();
           if (index !== containingList.length - 1) {
-            const nextToken = getTokenAtPosition(sourceFile, after2.end);
-            if (nextToken && isSeparator(after2, nextToken)) {
+            const nextToken = getTokenAtPosition(sourceFile, after.end);
+            if (nextToken && isSeparator(after, nextToken)) {
               const nextNode = containingList[index + 1];
               const startPos = skipWhitespacesAndLineBreaks(sourceFile.text, nextNode.getFullStart());
               const suffix = `${tokenToString(nextToken.kind)}${sourceFile.text.substring(nextToken.end, startPos)}`;
               this.insertNodesAt(sourceFile, startPos, [newNode], { suffix });
             }
           } else {
-            const afterStart = after2.getStart(sourceFile);
+            const afterStart = after.getStart(sourceFile);
             const afterStartLinePosition = getLineStartPositionForPosition(afterStart, sourceFile);
             let separator;
             let multilineList = false;
             if (containingList.length === 1) {
               separator = 28;
             } else {
-              const tokenBeforeInsertPosition = findPrecedingToken(after2.pos, sourceFile);
-              separator = isSeparator(after2, tokenBeforeInsertPosition) ? tokenBeforeInsertPosition.kind : 28;
+              const tokenBeforeInsertPosition = findPrecedingToken(after.pos, sourceFile);
+              separator = isSeparator(after, tokenBeforeInsertPosition) ? tokenBeforeInsertPosition.kind : 28;
               const afterMinusOneStartLinePosition = getLineStartPositionForPosition(containingList[index - 1].getStart(sourceFile), sourceFile);
               multilineList = afterMinusOneStartLinePosition !== afterStartLinePosition;
             }
-            if (hasCommentsBeforeLineBreak(sourceFile.text, after2.end) || !positionsAreOnSameLine(containingList.pos, containingList.end, sourceFile)) {
+            if (hasCommentsBeforeLineBreak(sourceFile.text, after.end) || !positionsAreOnSameLine(containingList.pos, containingList.end, sourceFile)) {
               multilineList = true;
             }
             if (multilineList) {
@@ -303022,8 +303022,8 @@ ${options.prefix}` : "\n" : options.prefix
           const before = log && self2.host.getMemoryUsage();
           self2.host.gc();
           if (log) {
-            const after2 = self2.host.getMemoryUsage();
-            self2.logger.perftrc(`GC::before ${before}, after ${after2}`);
+            const after = self2.host.getMemoryUsage();
+            self2.logger.perftrc(`GC::before ${before}, after ${after}`);
           }
         }
       };
@@ -314964,8 +314964,8 @@ Additional information: BADCLIENT: Bad error code, ${badCode} not found in range
         installPackage(options) {
           this.packageInstallId++;
           const request = { kind: "installPackage", ...options, id: this.packageInstallId };
-          const promise = new Promise((resolve5, reject) => {
-            (this.packageInstalledPromise ?? (this.packageInstalledPromise = /* @__PURE__ */ new Map())).set(this.packageInstallId, { resolve: resolve5, reject });
+          const promise = new Promise((resolve4, reject) => {
+            (this.packageInstalledPromise ?? (this.packageInstalledPromise = /* @__PURE__ */ new Map())).set(this.packageInstallId, { resolve: resolve4, reject });
           });
           this.installer.send(request);
           return promise;
@@ -321984,7 +321984,7 @@ var require_ScopeBase = __commonJS({
         } while (current);
       };
       #staticCloseRef = (ref) => {
-        const resolve5 = () => {
+        const resolve4 = () => {
           const name = ref.identifier.name;
           const variable = this.set.get(name);
           if (!variable) {
@@ -322005,7 +322005,7 @@ var require_ScopeBase = __commonJS({
           ref.resolved = variable;
           return true;
         };
-        if (!resolve5()) {
+        if (!resolve4()) {
           this.delegateToUpperScope(ref);
         }
       };
@@ -325180,7 +325180,7 @@ var require_parse = __commonJS({
   "node_modules/semver/functions/parse.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var parse3 = (version, options, throwErrors = false) => {
+    var parse2 = (version, options, throwErrors = false) => {
       if (version instanceof SemVer) {
         return version;
       }
@@ -325193,7 +325193,7 @@ var require_parse = __commonJS({
         throw er;
       }
     };
-    module.exports = parse3;
+    module.exports = parse2;
   }
 });
 
@@ -325201,9 +325201,9 @@ var require_parse = __commonJS({
 var require_valid = __commonJS({
   "node_modules/semver/functions/valid.js"(exports, module) {
     "use strict";
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var valid = (version, options) => {
-      const v = parse3(version, options);
+      const v = parse2(version, options);
       return v ? v.version : null;
     };
     module.exports = valid;
@@ -325214,9 +325214,9 @@ var require_valid = __commonJS({
 var require_clean = __commonJS({
   "node_modules/semver/functions/clean.js"(exports, module) {
     "use strict";
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var clean2 = (version, options) => {
-      const s = parse3(version.trim().replace(/^[=v]+/, ""), options);
+      const s = parse2(version.trim().replace(/^[=v]+/, ""), options);
       return s ? s.version : null;
     };
     module.exports = clean2;
@@ -325251,10 +325251,10 @@ var require_inc = __commonJS({
 var require_diff = __commonJS({
   "node_modules/semver/functions/diff.js"(exports, module) {
     "use strict";
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var diff = (version1, version2) => {
-      const v1 = parse3(version1, null, true);
-      const v2 = parse3(version2, null, true);
+      const v1 = parse2(version1, null, true);
+      const v2 = parse2(version2, null, true);
       const comparison = v1.compare(v2);
       if (comparison === 0) {
         return null;
@@ -325325,9 +325325,9 @@ var require_patch = __commonJS({
 var require_prerelease = __commonJS({
   "node_modules/semver/functions/prerelease.js"(exports, module) {
     "use strict";
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var prerelease = (version, options) => {
-      const parsed = parse3(version, options);
+      const parsed = parse2(version, options);
       return parsed && parsed.prerelease.length ? parsed.prerelease : null;
     };
     module.exports = prerelease;
@@ -325513,7 +325513,7 @@ var require_coerce = __commonJS({
   "node_modules/semver/functions/coerce.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var { safeRe: re, t } = require_re();
     var coerce = (version, options) => {
       if (version instanceof SemVer) {
@@ -325548,7 +325548,7 @@ var require_coerce = __commonJS({
       const patch = match[4] || "0";
       const prerelease = options.includePrerelease && match[5] ? `-${match[5]}` : "";
       const build = options.includePrerelease && match[6] ? `+${match[6]}` : "";
-      return parse3(`${major}.${minor}.${patch}${prerelease}${build}`, options);
+      return parse2(`${major}.${minor}.${patch}${prerelease}${build}`, options);
     };
     module.exports = coerce;
   }
@@ -325558,7 +325558,7 @@ var require_coerce = __commonJS({
 var require_truncate = __commonJS({
   "node_modules/semver/functions/truncate.js"(exports, module) {
     "use strict";
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var constants = require_constants();
     var SemVer = require_semver();
     var truncate = (version, truncation, options) => {
@@ -325570,7 +325570,7 @@ var require_truncate = __commonJS({
     };
     var cloneInputVersion = (version, options) => {
       const versionStringToParse = version instanceof SemVer ? version.version : version;
-      return parse3(versionStringToParse, options);
+      return parse2(versionStringToParse, options);
     };
     var doTruncation = (version, truncation) => {
       if (isPrerelease(truncation)) {
@@ -326805,7 +326805,7 @@ var require_semver2 = __commonJS({
     var constants = require_constants();
     var SemVer = require_semver();
     var identifiers = require_identifiers();
-    var parse3 = require_parse();
+    var parse2 = require_parse();
     var valid = require_valid();
     var clean2 = require_clean();
     var inc = require_inc();
@@ -326844,7 +326844,7 @@ var require_semver2 = __commonJS({
     var simplifyRange = require_simplify();
     var subset = require_subset();
     module.exports = {
-      parse: parse3,
+      parse: parse2,
       valid,
       clean: clean2,
       inc,
@@ -335345,7 +335345,7 @@ var require_parse2 = __commonJS({
       }
       return { risky: false };
     };
-    var parse3 = (input2, options) => {
+    var parse2 = (input2, options) => {
       if (typeof input2 !== "string") {
         throw new TypeError("Expected a string");
       }
@@ -335515,7 +335515,7 @@ var require_parse2 = __commonJS({
             output = token.close = `)$))${extglobStar}`;
           }
           if (token.inner.includes("*") && (rest = remaining()) && /^\.[^\\/.]+$/.test(rest)) {
-            const expression = parse3(rest, { ...options, fastpaths: false }).output;
+            const expression = parse2(rest, { ...options, fastpaths: false }).output;
             output = token.close = `)${expression})${extglobStar})`;
           }
           if (token.prev.type === "bos") {
@@ -335614,9 +335614,9 @@ var require_parse2 = __commonJS({
                 const idx = prev.value.lastIndexOf("[");
                 const pre = prev.value.slice(0, idx);
                 const rest2 = prev.value.slice(idx + 2);
-                const posix2 = POSIX_REGEX_SOURCE[rest2];
-                if (posix2) {
-                  prev.value = pre + posix2;
+                const posix = POSIX_REGEX_SOURCE[rest2];
+                if (posix) {
+                  prev.value = pre + posix;
                   state.backtrack = true;
                   advance();
                   if (!bos.output && tokens.indexOf(prev) === 1) {
@@ -335917,8 +335917,8 @@ var require_parse2 = __commonJS({
             continue;
           }
           while (rest.slice(0, 3) === "/**") {
-            const after2 = input2[state.index + 4];
-            if (after2 && after2 !== "/") {
+            const after = input2[state.index + 4];
+            if (after && after !== "/") {
               break;
             }
             rest = rest.slice(3);
@@ -336038,7 +336038,7 @@ var require_parse2 = __commonJS({
       }
       return state;
     };
-    parse3.fastpaths = (input2, options) => {
+    parse2.fastpaths = (input2, options) => {
       const opts = { ...options };
       const max = typeof opts.maxLength === "number" ? Math.min(MAX_LENGTH, opts.maxLength) : MAX_LENGTH;
       const len = input2.length;
@@ -336103,7 +336103,7 @@ var require_parse2 = __commonJS({
       }
       return source;
     };
-    module.exports = parse3;
+    module.exports = parse2;
   }
 });
 
@@ -336112,7 +336112,7 @@ var require_picomatch = __commonJS({
   "node_modules/picomatch/lib/picomatch.js"(exports, module) {
     "use strict";
     var scan2 = require_scan();
-    var parse3 = require_parse2();
+    var parse2 = require_parse2();
     var utils = require_utils3();
     var constants = require_constants2();
     var isObject2 = (val) => val && typeof val === "object" && !Array.isArray(val);
@@ -336133,7 +336133,7 @@ var require_picomatch = __commonJS({
         throw new TypeError("Expected pattern to be a non-empty string");
       }
       const opts = options || {};
-      const posix2 = opts.windows;
+      const posix = opts.windows;
       const regex = isState ? picomatch.compileRe(glob, options) : picomatch.makeRe(glob, options, false, true);
       const state = regex.state;
       delete regex.state;
@@ -336143,8 +336143,8 @@ var require_picomatch = __commonJS({
         isIgnored = picomatch(opts.ignore, ignoreOpts, returnState);
       }
       const matcher = (input2, returnObject = false) => {
-        const { isMatch, match, output } = picomatch.test(input2, regex, options, { glob, posix: posix2 });
-        const result2 = { glob, state, regex, posix: posix2, input: input2, output, match, isMatch };
+        const { isMatch, match, output } = picomatch.test(input2, regex, options, { glob, posix });
+        const result2 = { glob, state, regex, posix, input: input2, output, match, isMatch };
         if (typeof opts.onResult === "function") {
           opts.onResult(result2);
         }
@@ -336169,7 +336169,7 @@ var require_picomatch = __commonJS({
       }
       return matcher;
     };
-    picomatch.test = (input2, regex, options, { glob, posix: posix2 } = {}) => {
+    picomatch.test = (input2, regex, options, { glob, posix } = {}) => {
       if (typeof input2 !== "string") {
         throw new TypeError("Expected input to be a string");
       }
@@ -336177,7 +336177,7 @@ var require_picomatch = __commonJS({
         return { isMatch: false, output: "" };
       }
       const opts = options || {};
-      const format = opts.format || (posix2 ? utils.toPosixSlashes : null);
+      const format = opts.format || (posix ? utils.toPosixSlashes : null);
       let match = input2 === glob;
       let output = match && format ? format(input2) : input2;
       if (match === false) {
@@ -336186,21 +336186,21 @@ var require_picomatch = __commonJS({
       }
       if (match === false || opts.capture === true) {
         if (opts.matchBase === true || opts.basename === true) {
-          match = picomatch.matchBase(input2, regex, options, posix2);
+          match = picomatch.matchBase(input2, regex, options, posix);
         } else {
           match = regex.exec(output);
         }
       }
       return { isMatch: Boolean(match), match, output };
     };
-    picomatch.matchBase = (input2, glob, options, posix2 = options && options.windows) => {
+    picomatch.matchBase = (input2, glob, options, posix = options && options.windows) => {
       const regex = glob instanceof RegExp ? glob : picomatch.makeRe(glob, options);
-      return regex.test(utils.basename(input2, { windows: posix2 }));
+      return regex.test(utils.basename(input2, { windows: posix }));
     };
     picomatch.isMatch = (str, patterns, options) => picomatch(patterns, options)(str);
     picomatch.parse = (pattern, options) => {
       if (Array.isArray(pattern)) return pattern.map((p) => picomatch.parse(p, options));
-      return parse3(pattern, { ...options, fastpaths: false });
+      return parse2(pattern, { ...options, fastpaths: false });
     };
     picomatch.scan = (input2, options) => scan2(input2, options);
     picomatch.compileRe = (state, options, returnOutput = false, returnState = false) => {
@@ -336226,10 +336226,10 @@ var require_picomatch = __commonJS({
       }
       let parsed = { negated: false, fastpaths: true };
       if (options.fastpaths !== false && (input2[0] === "." || input2[0] === "*")) {
-        parsed.output = parse3.fastpaths(input2, options);
+        parsed.output = parse2.fastpaths(input2, options);
       }
       if (!parsed.output) {
-        parsed = parse3(input2, options);
+        parsed = parse2(input2, options);
       }
       return picomatch.compileRe(parsed, options, returnOutput, returnState);
     };
@@ -338069,7 +338069,7 @@ var require_parser = __commonJS({
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.clearProgramCache = clearProgramCache;
     exports.clearDefaultProjectMatchedFiles = clearDefaultProjectMatchedFiles;
-    exports.parse = parse3;
+    exports.parse = parse2;
     exports.clearParseAndGenerateServicesCalls = clearParseAndGenerateServicesCalls;
     exports.parseAndGenerateServices = parseAndGenerateServices;
     var debug_1 = __importDefault(require_src());
@@ -338164,7 +338164,7 @@ var require_parser = __commonJS({
       }
       return (0, createProjectProgram_1.createProjectProgram)(parseSettings, (0, getWatchProgramsForProjects_1.getWatchProgramsForProjects)(parseSettings));
     }
-    function parse3(code2, options) {
+    function parse2(code2, options) {
       const { ast } = parseWithNodeMapsInternal(code2, options, false);
       return ast;
     }
@@ -338361,7 +338361,7 @@ var require_parser2 = __commonJS({
       return mod && mod.__esModule ? mod : { "default": mod };
     };
     Object.defineProperty(exports, "__esModule", { value: true });
-    exports.parse = parse3;
+    exports.parse = parse2;
     exports.parseForESLint = parseForESLint;
     var scope_manager_1 = require_dist11();
     var typescript_estree_1 = require_dist16();
@@ -338411,7 +338411,7 @@ var require_parser2 = __commonJS({
           return ["lib"];
       }
     }
-    function parse3(code2, options) {
+    function parse2(code2, options) {
       return parseForESLint(code2, options).ast;
     }
     function parseForESLint(code2, parserOptions) {
@@ -338958,13 +338958,13 @@ var require_rule_creator = __commonJS({
       module2.create = (context) => {
         if (skipsFile(context)) return {};
         const options = applyDefault(resolvedDefaultOptions, context.options);
-        const { before, after: after2, ...visitor } = createOnce(context, () => options);
+        const { before, after, ...visitor } = createOnce(context, () => options);
         if (before?.() === false) return {};
-        if (!after2) return visitor;
+        if (!after) return visitor;
         const exit = visitor["Program:exit"];
         return { ...visitor, "Program:exit"(node2) {
           exit?.(node2);
-          after2();
+          after();
         } };
       };
       return module2;
@@ -339941,7 +339941,7 @@ var require_dependency_analysis = __commonJS({
     function clearExportKindCache() {
       exportKindCache.clear();
     }
-    function exportKindsOf(target, resolve5, visiting = /* @__PURE__ */ new Set()) {
+    function exportKindsOf(target, resolve4, visiting = /* @__PURE__ */ new Set()) {
       const hit = exportKindCache.get(target);
       if (hit) return hit;
       const kinds = /* @__PURE__ */ new Map();
@@ -339957,15 +339957,15 @@ var require_dependency_analysis = __commonJS({
       for (const m of source.matchAll(/export\s+(?:declare\s+)?(?:interface|type)\s+([A-Za-z_$][\w$]*)/g)) {
         set(m[1], "type");
       }
-      if (resolve5) {
+      if (resolve4) {
         const local = /* @__PURE__ */ new Map();
         for (const m of source.matchAll(/^(?:export\s+)?(?:declare\s+)?(?:abstract\s+)?(?:(const|let|var|function|class|enum|namespace|module)|(interface|type))\s+([A-Za-z_$][\w$]*)/gm)) {
           if (local.get(m[3]) !== "value") local.set(m[3], m[1] ? "value" : "type");
         }
         const kindIn = (from, name) => {
           if (from === void 0) return local.get(name);
-          const file = resolve5(from, target);
-          return file ? exportKindsOf(file, resolve5, visiting).get(name) : void 0;
+          const file = resolve4(from, target);
+          return file ? exportKindsOf(file, resolve4, visiting).get(name) : void 0;
         };
         for (const m of source.matchAll(/export\s+(type\s+)?\{([^}]*)\}(?:\s*from\s*['"]([^'"]+)['"])?/g)) {
           for (const raw of m[2].split(",")) {
@@ -339979,9 +339979,9 @@ var require_dependency_analysis = __commonJS({
           }
         }
         for (const m of source.matchAll(/export\s+(type\s+)?\*\s*from\s*['"]([^'"]+)['"]/g)) {
-          const file = resolve5(m[2], target);
+          const file = resolve4(m[2], target);
           if (!file) continue;
-          for (const [name, kind] of exportKindsOf(file, resolve5, visiting)) {
+          for (const [name, kind] of exportKindsOf(file, resolve4, visiting)) {
             if (!kinds.has(name)) kinds.set(name, m[1] ? "type" : kind);
           }
         }
@@ -339990,12 +339990,12 @@ var require_dependency_analysis = __commonJS({
       exportKindCache.set(target, kinds);
       return kinds;
     }
-    function importsOnlyTypesFrom(statement, target, resolve5) {
+    function importsOnlyTypesFrom(statement, target, resolve4) {
       const clause = BRACED_CLAUSE_ONLY.exec(statement);
       if (!clause) return false;
       const bindings = clause[1].split(",").map((binding) => binding.trim()).filter(Boolean);
       if (!bindings.length) return false;
-      const kinds = exportKindsOf(target, resolve5);
+      const kinds = exportKindsOf(target, resolve4);
       return bindings.every((binding) => INLINE_TYPE_BINDING.test(binding) || kinds.get(binding.split(/\s+as\s+/)[0]) === "type");
     }
     var DEFAULT_EXTENSIONS = [".ts", ".tsx", ".js", ".jsx"];
@@ -340289,13 +340289,13 @@ var require_dependency_analysis = __commonJS({
         TOP_LEVEL_REQUIRE_REGEX.lastIndex = 0;
         while ((match = TOP_LEVEL_REQUIRE_REGEX.exec(content)) !== null) pushImport(match[1]);
         while ((match = DYNAMIC_IMPORT_REGEX.exec(content)) !== null) pushImport(match[1], true);
-        const hash2 = getFileHash(file);
-        if (hash2) {
+        const hash = getFileHash(file);
+        if (hash) {
           const oldHash = cache.fileHashes.get(file);
-          if (oldHash !== hash2) {
+          if (oldHash !== hash) {
             invalidateSCCCache(cache);
           }
-          cache.fileHashes.set(file, hash2);
+          cache.fileHashes.set(file, hash);
         }
       } catch {
       }
@@ -343816,9 +343816,9 @@ var require_module_binding = __commonJS({
       return void 0;
     }
     function resolveModuleBinding(node2, scope, options = {}) {
-      return resolve5(node2, scope, options, /* @__PURE__ */ new Set());
+      return resolve4(node2, scope, options, /* @__PURE__ */ new Set());
     }
-    function resolve5(node2, scope, options, seen) {
+    function resolve4(node2, scope, options, seen) {
       if (seen.has(node2)) return void 0;
       seen.add(node2);
       const required = requireTarget(node2, options);
@@ -343829,7 +343829,7 @@ var require_module_binding = __commonJS({
       if (node2.type === ast_node_types_1.AST_NODE_TYPES.MemberExpression) {
         const property = (0, spellings_1.propertyName)(node2);
         if (property === null) return void 0;
-        const base2 = resolve5(node2.object, scope, options, seen);
+        const base2 = resolve4(node2.object, scope, options, seen);
         return base2 && { module: base2.module, path: [...base2.path, property] };
       }
       if (node2.type !== ast_node_types_1.AST_NODE_TYPES.Identifier) return void 0;
@@ -343855,7 +343855,7 @@ var require_module_binding = __commonJS({
       if (variable.defs.length !== 1 || variable.references.some((ref) => ref.isWrite() && !ref.init)) {
         return void 0;
       }
-      const base = resolve5(def.node.init, scope, options, seen);
+      const base = resolve4(def.node.init, scope, options, seen);
       if (!base) return void 0;
       const keys = destructuredPath(def.node.id, node2.name);
       return keys && { module: base.module, path: [...base.path, ...keys] };
@@ -344292,9 +344292,9 @@ var require_message_source = __commonJS({
       if (node2.callee.type !== ast_node_types_1.AST_NODE_TYPES.Identifier) return void 0;
       return CONSTRUCTORS.get(node2.callee.name);
     }
-    function receiverSource(receiver, resolve5) {
+    function receiverSource(receiver, resolve4) {
       if (receiver.type === ast_node_types_1.AST_NODE_TYPES.Identifier) {
-        const resolved = resolve5(receiver);
+        const resolved = resolve4(receiver);
         if (resolved === void 0) {
           return POSTMESSAGE_RECEIVERS.has(receiver.name) ? "postmessage" : void 0;
         }
@@ -344302,12 +344302,12 @@ var require_message_source = __commonJS({
       }
       return constructedSource(receiver);
     }
-    function handlerSource(node2, resolve5) {
+    function handlerSource(node2, resolve4) {
       if (node2.type === ast_node_types_1.AST_NODE_TYPES.AssignmentExpression) {
         if (node2.left.type !== ast_node_types_1.AST_NODE_TYPES.MemberExpression) return void 0;
         const handlerProp = (0, spellings_1.propertyName)(node2.left);
         if (handlerProp === null) return void 0;
-        const source = receiverSource(node2.left.object, resolve5);
+        const source = receiverSource(node2.left.object, resolve4);
         if (source === void 0) return void 0;
         if (!HANDLER_PROPS[source].has(handlerProp)) return void 0;
         return withHandler(source, node2.right);
@@ -344318,7 +344318,7 @@ var require_message_source = __commonJS({
         const [eventType, handler] = node2.arguments;
         if (eventType?.type !== ast_node_types_1.AST_NODE_TYPES.Literal) return void 0;
         if (typeof eventType.value !== "string") return void 0;
-        const source = receiverSource(node2.callee.object, resolve5);
+        const source = receiverSource(node2.callee.object, resolve4);
         if (source === void 0) return void 0;
         if (!HANDLER_EVENTS[source].has(eventType.value)) return void 0;
         return withHandler(source, handler);
@@ -344348,11 +344348,11 @@ var require_message_source = __commonJS({
       return current.type === ast_node_types_1.AST_NODE_TYPES.Identifier ? current : void 0;
     }
     function createPayloadResolver(sourceCode) {
-      const resolve5 = createReceiverResolver(sourceCode);
+      const resolve4 = createReceiverResolver(sourceCode);
       const program = sourceCode.ast;
       const scopes = [];
       walk(program, (node2) => {
-        const handler = handlerSource(node2, resolve5);
+        const handler = handlerSource(node2, resolve4);
         if (handler === void 0) return;
         scopes.push({ source: handler.source, handler: handler.handler, range: handler.handler.range });
       });
@@ -346106,14 +346106,14 @@ var require_tool_registration = __commonJS({
       }
       return void 0;
     }
-    function classifyLegacyObject(node2, resolve5) {
+    function classifyLegacyObject(node2, resolve4) {
       if (node2.properties.length === 0) return "shape";
       let calls = 0;
       let literals = 0;
       for (const prop of node2.properties) {
         if (prop.type !== "Property" || prop.computed) return "unknown";
         let value = prop.value;
-        if (resolve5 && (value.type === "Identifier" || value.type === "MemberExpression")) value = resolve5(value) ?? value;
+        if (resolve4 && (value.type === "Identifier" || value.type === "MemberExpression")) value = resolve4(value) ?? value;
         if (value.type === "CallExpression") calls++;
         else if (value.type === "Literal" || value.type === "TemplateLiteral") literals++;
       }
@@ -346131,7 +346131,7 @@ var require_tool_registration = __commonJS({
     function toolNameOf(node2) {
       return (0, eslint_devkit_1.staticString)(node2.arguments[0]) ?? "unknown";
     }
-    function readRegistration(node2, resolve5) {
+    function readRegistration(node2, resolve4) {
       const method = calledMethod(node2);
       const args = node2.arguments;
       if (method === exports.REGISTER_TOOL) {
@@ -346157,7 +346157,7 @@ var require_tool_registration = __commonJS({
         if (slot.type !== "ObjectExpression") {
           registration.schema = { kind: "unknown" };
         } else {
-          const kind = classifyLegacyObject(slot, resolve5);
+          const kind = classifyLegacyObject(slot, resolve4);
           if (kind === "shape") {
             registration.schema = { kind: "schema", node: slot };
             const next = args[index + 1];
@@ -346319,8 +346319,8 @@ var require_module_resolver = __commonJS({
       return caches.get(parser)?.size ?? 0;
     }
     function parseModule(file, parser) {
-      const parse3 = parseWithScope(parser);
-      if (parse3 === void 0) return void 0;
+      const parse2 = parseWithScope(parser);
+      if (parse2 === void 0) return void 0;
       let mtimeMs;
       try {
         mtimeMs = fs2.statSync(file).mtimeMs;
@@ -346336,7 +346336,7 @@ var require_module_resolver = __commonJS({
       if (cached?.mtimeMs === mtimeMs) return cached.parsed;
       let parsed;
       try {
-        const result2 = parse3(fs2.readFileSync(file, "utf8"), { sourceType: "module", ecmaVersion: "latest", range: true, loc: true, filePath: file });
+        const result2 = parse2(fs2.readFileSync(file, "utf8"), { sourceType: "module", ecmaVersion: "latest", range: true, loc: true, filePath: file });
         const scope = result2.scopeManager?.scopes.find((s) => s.type === "module");
         if (scope) parsed = { ast: result2.ast, scope };
       } catch {
@@ -346348,11 +346348,11 @@ var require_module_resolver = __commonJS({
     function parseWithScope(parser) {
       const p = parser;
       if (typeof p?.parseForESLint === "function") return p.parseForESLint;
-      const plain = p?.parse;
-      if (typeof plain !== "function") return void 0;
+      const plain2 = p?.parse;
+      if (typeof plain2 !== "function") return void 0;
       const scope = scopeLib ??= loadEslintScope(() => __require.resolve("eslint"));
       return (code2, options) => {
-        const ast = plain(code2, options);
+        const ast = plain2(code2, options);
         return { ast, scopeManager: scope.analyze(ast, { ecmaVersion: 2022, sourceType: "module", childVisitorKeys: p?.VisitorKeys }) };
       };
     }
@@ -346788,12 +346788,12 @@ var require_tool_handlers = __commonJS({
       return value?.type === "NewExpression" && mcpExport(value.callee, scope) === "ResourceTemplate";
     }
     var NO_KEYS = /* @__PURE__ */ new Set();
-    function createHandlerCollector(context, resolve5, role) {
+    function createHandlerCollector(context, resolve4, role) {
       const roots = new Map(role === "arguments" ? (0, imported_handlers_1.importedHandlerRoots)(context) : []);
       const toContext = ["authInfo"];
       function visit(node2) {
         const scope = context.sourceCode.getScope(node2);
-        const registration = (0, tool_registration_1.readRegistration)(node2, resolve5);
+        const registration = (0, tool_registration_1.readRegistration)(node2, resolve4);
         if (registration !== void 0) {
           const fn2 = (0, tool_registration_1.resolveFunction)(registration.handler, scope);
           if (fn2 === void 0) return;
@@ -346806,7 +346806,7 @@ var require_tool_handlers = __commonJS({
           const closed = /* @__PURE__ */ new Set();
           const fields = registration.schema.kind === "schema" ? (0, tool_registration_1.schemaFields)(registration.schema.node) : void 0;
           for (const [key, value] of fields?.fields ?? []) {
-            if ((0, tool_registration_1.isClosedSetSchema)(resolve5(value) ?? value)) closed.add(key);
+            if ((0, tool_registration_1.isClosedSetSchema)(resolve4(value) ?? value)) closed.add(key);
           }
           roots.set(fn2, { toArgs: [], closed });
           return;
@@ -347274,9 +347274,9 @@ var require_no_code_injection_in_tool = __commonJS({
       };
       return { before() {
         if (!(0, tool_handlers_1.servesTools)(context)) return false;
-        const resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        const resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         candidates = [];
         return true;
       }, CallExpression(node2) {
@@ -347394,8 +347394,8 @@ var require_no_command_injection_in_tool = __commonJS({
       }
       return { before() {
         if (!(0, tool_handlers_1.servesTools)(context)) return false;
-        const resolve5 = (0, module_resolver_1.valueResolverFor)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        const resolve4 = (0, module_resolver_1.valueResolverFor)(context);
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         candidates = [];
         return true;
       }, CallExpression(node2) {
@@ -347528,10 +347528,10 @@ var require_no_credential_leak_in_tool = __commonJS({
       return { before() {
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
         sourceCode = context.sourceCode;
-        const resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        const resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
-        argumentRoots = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
-        contextRoots = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "context");
+        argumentRoots = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
+        contextRoots = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "context");
         outbound = [];
         return true;
       }, CallExpression(node2) {
@@ -347665,13 +347665,13 @@ var require_no_duplicate_tool_name = __commonJS({
     }
     exports.noDuplicateToolName = (0, eslint_devkit_1.createRule)({ name: "no-duplicate-tool-name", meta: { interop: { runtimes: ["eslint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-duplicate-tool-name.md", description: "Disallow registering or listing two MCP tools with the same name on one server", cwe: "CWE-694", cvss: 5.3 }, messages: { duplicateToolRegistration: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Duplicate MCP Tool Registration", cwe: "CWE-694", owasp: "A04:2021", cvss: 5.3, description: "Tool `{{name}}` is already registered on this server at line {{line}}. McpServer throws on the second registration, so the server crashes at startup, or (behind a try/catch) keeps the first handler while this one never runs", severity: "MEDIUM", compliance: ["SOC2"], fix: "Give each tool a unique name, or register only one of them (choose with if/else when they are alternatives).", documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/server/tools" }), duplicateListedTool: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Duplicate Tool in tools/list", cwe: "CWE-694", owasp: "A04:2021", cvss: 5.3, description: "Tool `{{name}}` is already listed at line {{line}}. Clients see two tools with one name, and which one a call reaches is decided by the call handler alone, not by the description the model chose from", severity: "MEDIUM", compliance: ["SOC2"], fix: "Give each listed tool a unique name, and keep the tools/list response and the tools/call dispatch built from one table.", documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/server/tools" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
       let sourceCode;
-      let resolve5;
+      let resolve4;
       let registered;
       let listed;
       function nameOf(node2) {
         const direct = (0, eslint_devkit_1.staticString)(node2);
         if (direct !== null) return direct;
-        const value = node2.type === "Identifier" || node2.type === "MemberExpression" ? resolve5(node2) : void 0;
+        const value = node2.type === "Identifier" || node2.type === "MemberExpression" ? resolve4(node2) : void 0;
         return value === void 0 ? null : (0, eslint_devkit_1.staticString)(value);
       }
       function inFile(node2, scope) {
@@ -347679,7 +347679,7 @@ var require_no_duplicate_tool_name = __commonJS({
         return node2.type === "Identifier" ? (0, tool_registration_1.constInitializer)(node2, scope) : node2;
       }
       function checkRegistration(node2) {
-        const registration = (0, tool_registration_1.readRegistration)(node2, resolve5);
+        const registration = (0, tool_registration_1.readRegistration)(node2, resolve4);
         if (registration?.handler === void 0) return;
         const receiver = node2.callee.object;
         if (receiver.type !== "Identifier") return;
@@ -347732,7 +347732,7 @@ var require_no_duplicate_tool_name = __commonJS({
       return { before() {
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
         sourceCode = context.sourceCode;
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         registered = /* @__PURE__ */ new Map();
         listed = /* @__PURE__ */ new Set();
         return true;
@@ -347826,14 +347826,14 @@ var require_central_guard = __commonJS({
       if (wrap === void 0) return false;
       const w = wrap;
       const wrapper = parameterOf(w.object, source);
-      const after2 = (r2) => wrapper === void 0 && source.getText(r2.object) === source.getText(w.object) && r2.range[0] > w.end;
+      const after = (r2) => wrapper === void 0 && source.getText(r2.object) === source.getText(w.object) && r2.range[0] > w.end;
       const wrapCalls = wrapper ? callsOf(wrapper.fn, calls, source) : [];
       const viaSetup = (r2) => {
         const at = parameterOf(r2.object, source);
         const regCalls = at ? callsOf(at.fn, calls, source) : [];
         return regCalls.length > 0 && regCalls.every((c) => wrapCalls.some((wc) => c.range[0] > wc.range[1] && sameBinding(c.arguments[at.index], wc.arguments[wrapper.index], source)));
       };
-      return registrations.every((r2) => after2(r2) || viaSetup(r2));
+      return registrations.every((r2) => after(r2) || viaSetup(r2));
     }
     function parameterOf(node2, source) {
       if (node2.type !== "Identifier") return void 0;
@@ -348007,8 +348007,8 @@ var require_no_path_traversal_in_tool = __commonJS({
       let candidates;
       return { before() {
         if (!(0, tool_handlers_1.servesTools)(context)) return false;
-        const resolve5 = (0, module_resolver_1.valueResolverFor)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        const resolve4 = (0, module_resolver_1.valueResolverFor)(context);
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         candidates = [];
         return true;
       }, CallExpression(node2) {
@@ -348350,9 +348350,9 @@ var require_no_sql_injection_in_tool = __commonJS({
       let candidates;
       return { before() {
         if (!(0, tool_handlers_1.servesTools)(context)) return false;
-        const resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        const resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         candidates = [];
         return true;
       }, CallExpression(node2) {
@@ -348399,7 +348399,7 @@ var require_no_ssrf_in_tool = __commonJS({
     var OPAQUE = "x";
     exports.noSsrfInTool = (0, eslint_devkit_1.createRule)({ name: "no-ssrf-in-tool", meta: { interop: { runtimes: ["eslint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-ssrf-in-tool.md", description: "Disallow an MCP tool argument choosing the host an outbound HTTP request is sent to", cwe: "CWE-918", cvss: 8.6 }, messages: { toolArgToRequestHost: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Tool Argument Chooses a Request Host", cwe: "CWE-918", owasp: "A10:2021", cvss: 8.6, description: "Tool argument `{{arg}}` decides where `{{client}}()` connects, so whatever steers the model can make this server request internal services or the cloud metadata endpoint and read the answer", severity: "HIGH", compliance: ["SOC2", "NIST-CSF"], fix: 'Keep the origin fixed in code and let the argument fill only a path or query segment (`new URL("/v1/" + encodeURIComponent(id), API_ORIGIN)`), or parse it with `new URL()` and reject it unless `url.hostname` is in an allowlist \u2014 before the request.', documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
       let sourceCode;
-      let resolve5;
+      let resolve4;
       let builtBy;
       let handlers;
       let candidates;
@@ -348407,9 +348407,9 @@ var require_no_ssrf_in_tool = __commonJS({
       return { before() {
         if (!(0, tool_handlers_1.servesTools)(context)) return false;
         sourceCode = context.sourceCode;
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         candidates = [];
         return true;
       }, CallExpression(node2) {
@@ -348449,7 +348449,7 @@ var require_no_ssrf_in_tool = __commonJS({
           for (const part of parts) {
             if (typeof part === "string") out += part;
             else {
-              const fixed = resolve5(part);
+              const fixed = resolve4(part);
               out += (fixed && fixedText(fixed, depth + 1)) ?? OPAQUE;
             }
           }
@@ -348469,7 +348469,7 @@ var require_no_ssrf_in_tool = __commonJS({
               }
               const t = value(part);
               if (t) return authorityOpen(prefix) ? t : null;
-              const fixed = resolve5(part);
+              const fixed = resolve4(part);
               prefix += (fixed && fixedText(fixed, depth + 1)) ?? OPAQUE;
             }
             return null;
@@ -348541,7 +348541,7 @@ var require_no_ssrf_in_tool = __commonJS({
           return writes;
         };
         const schemeOnly = (arg) => {
-          const text = (0, eslint_devkit_1.staticString)(resolve5(arg) ?? arg);
+          const text = (0, eslint_devkit_1.staticString)(resolve4(arg) ?? arg);
           return text !== null && authorityOpen(text);
         };
         const readsHost = (fn) => {
@@ -348728,14 +348728,14 @@ var require_no_tool_description_injection = __commonJS({
     }
     var REQUEST_ROOT = { toArgs: [], closed: /* @__PURE__ */ new Set() };
     var PARAMS_ROOT = { toArgs: ["params"], closed: /* @__PURE__ */ new Set() };
-    function registrationTexts(node2, resolve5, env) {
+    function registrationTexts(node2, resolve4, env) {
       const tool = (0, tool_registration_1.toolNameOf)(node2);
       const texts = [];
-      const registration = (0, tool_registration_1.readRegistration)(node2, resolve5);
+      const registration = (0, tool_registration_1.readRegistration)(node2, resolve4);
       if (registration !== void 0) {
         const objects = [];
         if (registration.config) objects.push(registration.config);
-        if (registration.annotations && (0, tool_registration_1.classifyLegacyObject)(registration.annotations, resolve5) !== "shape") objects.push(registration.annotations);
+        if (registration.annotations && (0, tool_registration_1.classifyLegacyObject)(registration.annotations, resolve4) !== "shape") objects.push(registration.annotations);
         for (const config22 of objects) for (const { key, value } of modelFacingProperties(config22, env)) texts.push({ value, messageId: "dynamicDescription", data: { tool, key } });
         if (registration.description && textKind(registration.description, env) !== "static") texts.push({ value: registration.description, messageId: "dynamicDescription", data: { tool, key: "description" } });
         return texts;
@@ -348806,7 +348806,7 @@ var require_no_tool_description_injection = __commonJS({
     exports.noToolDescriptionInjection = (0, eslint_devkit_1.createRule)({ name: "no-tool-description-injection", meta: { interop: { runtimes: ["eslint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-tool-description-injection.md", description: "Disallow MCP tool, prompt and resource descriptions built from text a client, a remote service or a file controls", cwe: "CWE-1427", cvss: 8.6 }, messages: { dynamicDescription: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Tool Description From Untrusted Text", cwe: "CWE-1427", owasp: "A03:2021", cvss: 8.6, description: 'The `{{key}}` for tool "{{tool}}" is built from `{{source}}` \u2014 text a client, a remote service or a file controls \u2014 so whoever controls it writes part of the model\'s instructions', severity: "HIGH", compliance: ["SOC2"], fix: "Write the {{key}} in code. If it must vary, choose among fixed texts the server owns (a map keyed by a validated enum) rather than interpolating the value \u2014 it lands in the model's instruction block, so whoever controls it controls the instructions.", documentationLink: "https://modelcontextprotocol.io/docs/concepts/tools" }), dynamicMetadata: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Prompt/Resource Description From Untrusted Text", cwe: "CWE-1427", owasp: "A03:2021", cvss: 8.6, description: 'The `{{key}}` for {{kind}} "{{name}}" is built from `{{source}}` \u2014 text a client, a remote service or a file controls \u2014 so whoever controls it writes what the model reads', severity: "HIGH", compliance: ["SOC2"], fix: "Write the {{key}} in code, or choose among fixed texts the server owns; keep client- or file-supplied text in the resource CONTENTS, not its description.", documentationLink: "https://modelcontextprotocol.io/docs/concepts/prompts" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
       let sourceCode;
       let parser;
-      let resolve5;
+      let resolve4;
       let builtBy;
       let handlers;
       let requests;
@@ -348861,9 +348861,9 @@ var require_no_tool_description_injection = __commonJS({
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
         sourceCode = context.sourceCode;
         parser = (0, module_resolver_1.activeParser)(context);
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         requests = /* @__PURE__ */ new Map();
         candidates = [];
         calls = [];
@@ -348873,7 +348873,7 @@ var require_no_tool_description_injection = __commonJS({
         handlers.visit(node2);
         noteRequestHandlers(node2, scope);
         calls.push(node2);
-        candidates.push(...registrationTexts(node2, resolve5, { site: (0, module_resolver_1.siteOf)(context, node2), parser }));
+        candidates.push(...registrationTexts(node2, resolve4, { site: (0, module_resolver_1.siteOf)(context, node2), parser }));
       }, "Program:exit"() {
         const carries = (0, value_flow_1.createFlow)(sourceCode, (fn) => handlers.roots.get(fn) ?? requests.get(fn), (node2, follow) => {
           if (node2.type === "Identifier") return importedSource(node2);
@@ -349088,13 +349088,13 @@ var require_no_untrusted_stdio_command = __commonJS({
     }
     exports.noUntrustedStdioCommand = (0, eslint_devkit_1.createRule)({ name: "no-untrusted-stdio-command", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-untrusted-stdio-command.md", description: "Disallow an MCP client spawning a stdio server whose command comes from a tool argument, a network response or a project config file", cwe: "CWE-78", cvss: 8.8 }, messages: { untrustedStdioCommand: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Untrusted MCP Stdio Server Command", cwe: "CWE-78", owasp: "A03:2021", cvss: 8.8, description: "The {{position}} of this StdioClientTransport comes from a {{source}} (`{{value}}`), so whoever writes that data chooses the process this client starts on the host", severity: "HIGH", compliance: ["SOC2", "NIST-CSF"], fix: "Map the untrusted value to a server through a fixed allowlist the code owns (`ALLOWED[name]`); never pass it as the command, a shell script or a runner package. Read server definitions from the user\u2019s own config (under `os.homedir()`), or ask the user to approve each new or changed server before spawning it.", documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
       let sourceCode;
-      let resolve5;
+      let resolve4;
       let builtBy;
       let handlers;
       let transports;
       function local(node2) {
         if (node2.type !== "Identifier" && node2.type !== "MemberExpression") return node2;
-        const value = resolve5(node2);
+        const value = resolve4(node2);
         let root2 = value;
         while (root2?.parent) root2 = root2.parent;
         return root2 === sourceCode.ast ? value : void 0;
@@ -349189,9 +349189,9 @@ var require_no_untrusted_stdio_command = __commonJS({
       return { before() {
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
         sourceCode = context.sourceCode;
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
-        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve5, "arguments");
+        handlers = (0, tool_handlers_1.createHandlerCollector)(context, resolve4, "arguments");
         transports = [];
         return true;
       }, CallExpression(node2) {
@@ -349439,15 +349439,15 @@ var require_no_unvalidated_tool_args = __commonJS({
       return found;
     }
     exports.noUnvalidatedToolArgs = (0, eslint_devkit_1.createRule)({ name: "no-unvalidated-tool-args", meta: { interop: { runtimes: ["eslint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-unvalidated-tool-args.md", description: "Disallow a tool handler reading an argument its declared input schema does not include", cwe: "CWE-20", cvss: 7.5 }, messages: { undeclaredArg: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Tool Argument Outside the Declared Schema", cwe: "CWE-20", owasp: "A03:2021", cvss: 7.5, description: 'Tool "{{tool}}" reads `{{arg}}`, which its inputSchema does not declare \u2014 so the value either arrives unvalidated or never arrives at all', severity: "HIGH", compliance: ["SOC2"], fix: "Declare `{{arg}}` in the inputSchema with the type and constraints it needs, or stop reading it. A key the schema does not mention is one nothing validated.", documentationLink: "https://modelcontextprotocol.io/docs/concepts/tools" }), undeclaredArgPassthrough: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Tool Argument Passed Through Unvalidated", cwe: "CWE-20", owasp: "A03:2021", cvss: 7.5, description: 'Tool "{{tool}}" reads `{{arg}}`, which its inputSchema does not declare, and the schema is loose (passthrough) \u2014 so the value reaches the handler exactly as the model sent it', severity: "HIGH", compliance: ["SOC2"], fix: "Declare `{{arg}}` in the inputSchema with the type and constraints it needs. A loose schema validates the declared keys and waves every other key through.", documentationLink: "https://modelcontextprotocol.io/docs/concepts/tools" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
-      let resolve5;
+      let resolve4;
       let candidates;
       return { before() {
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         candidates = [];
         return true;
       }, CallExpression(node2) {
-        const registration = (0, tool_registration_1.readRegistration)(node2, resolve5);
+        const registration = (0, tool_registration_1.readRegistration)(node2, resolve4);
         if (registration?.schema.kind !== "schema") return;
         const declared = (0, tool_registration_1.schemaFields)(registration.schema.node);
         if (declared === void 0) return;
@@ -349495,7 +349495,7 @@ var require_require_http_transport_hardening = __commonJS({
     var TRANSPORT_SECURITY_DOCS = "https://modelcontextprotocol.io/specification/2025-06-18/basic/transports#security-warning";
     exports.requireHttpTransportHardening = (0, eslint_devkit_1.createRule)({ name: "require-http-transport-hardening", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/require-http-transport-hardening.md", description: "Require an MCP HTTP server transport to validate the Host header and a network-reachable MCP server to authenticate its callers", cwe: "CWE-346", cvss: 8.1 }, messages: { missingRebindingProtection: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP HTTP Transport Without DNS-Rebinding Protection", cwe: "CWE-346", owasp: "A05:2021", cvss: 8.1, description: "`{{transport}}` is built without `enableDnsRebindingProtection: true` and a non-empty `allowedHosts`, and nothing in this file validates the Host header, so a web page the user opens can rebind its hostname to this server and call its tools", severity: "HIGH", compliance: ["SOC2", "NIST-CSF"], fix: "Pass `enableDnsRebindingProtection: true, allowedHosts: ['127.0.0.1:3000', 'localhost:3000']` (the exact Host header values clients send; the transport compares them with the port), or serve the transport from `createMcpExpressApp()` or behind `hostHeaderValidation([...])`.", documentationLink: TRANSPORT_SECURITY_DOCS }), appWithoutHostValidation: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP App Without Host Validation", cwe: "CWE-346", owasp: "A05:2021", cvss: 8.1, description: "This {{framework}} app serves an SDK v2 MCP transport and nothing in this file validates the Host header \u2014 v2 transports leave DNS-rebinding protection to the app \u2014 so a web page the user opens can rebind its hostname to this server and call its tools", severity: "HIGH", compliance: ["SOC2", "NIST-CSF"], fix: "Build the app with `createMcpExpressApp()` / `createMcpHonoApp()` (localhost validation by default, `allowedHosts` for other hosts), or mount `hostHeaderValidation(['mcp.example.com'])` / `localhostHostValidation()` before the MCP route.", documentationLink: TRANSPORT_SECURITY_DOCS }), allInterfacesWithoutAllowedHosts: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Express App on All Interfaces Without allowedHosts", cwe: "CWE-346", owasp: "A05:2021", cvss: 8.1, description: "`{{factory}}({ host: '{{host}}' })` binds every interface and, with no `allowedHosts`, installs no Host validation; the SDK only logs a warning", severity: "HIGH", compliance: ["SOC2", "NIST-CSF"], fix: "Pass `allowedHosts: ['mcp.example.com']` with the host names clients use, or bind to `127.0.0.1` when the server is local-only.", documentationLink: TRANSPORT_SECURITY_DOCS }), missingAuth: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Network-Reachable MCP Server Without Authentication", cwe: "CWE-306", owasp: "A05:2021", cvss: 8.1, description: "This MCP HTTP server binds every interface ('{{host}}') and nothing in this file authenticates its callers (no SDK auth middleware, no custom `.use()` middleware, no middleware in front of the route that calls `handleRequest`), so anyone who can reach the port can call every tool", severity: "HIGH", compliance: ["SOC2", "NIST-CSF"], fix: "Mount `requireBearerAuth({ verifier })` or your own auth middleware on the MCP route in this file (`app.post('/mcp', requireBearerAuth({ verifier }), handler)`), or bind to `127.0.0.1`.", documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/basic/authorization" }) }, schema: [] }, defaultOptions: [], skipTestFiles: true, createOnce(context) {
       let sourceCode;
-      let resolve5;
+      let resolve4;
       let builtBy;
       let unhardened;
       let constructsTransport;
@@ -349628,11 +349628,11 @@ var require_require_http_transport_hardening = __commonJS({
         return serveCalls.length > 0 && serveCalls.every(gatedInline);
       }
       function hostOf(node2) {
-        return (0, eslint_devkit_1.staticString)(resolve5(node2));
+        return (0, eslint_devkit_1.staticString)(resolve4(node2));
       }
       function readOptions(node2) {
         if (node2.type === "SpreadElement") return null;
-        const object = resolve5(node2);
+        const object = resolve4(node2);
         if (object?.type !== "ObjectExpression") return null;
         const options = /* @__PURE__ */ new Map();
         for (const prop of object.properties) {
@@ -349646,14 +349646,14 @@ var require_require_http_transport_hardening = __commonJS({
       function rebindingProtection(options) {
         const flag = options.get("enableDnsRebindingProtection");
         if (flag === void 0) return "no";
-        const value = resolve5(flag);
+        const value = resolve4(flag);
         if (value?.type !== "Literal" || typeof value.value !== "boolean") return "unknown";
         return value.value ? "yes" : "no";
       }
       function nonEmptyHosts(options) {
         const hosts = options.get("allowedHosts");
         if (hosts === void 0) return "no";
-        const value = resolve5(hosts);
+        const value = resolve4(hosts);
         if (value?.type !== "ArrayExpression") return "unknown";
         return value.elements.length > 0 ? "yes" : "no";
       }
@@ -349706,7 +349706,7 @@ var require_require_http_transport_hardening = __commonJS({
       return { before() {
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
         sourceCode = context.sourceCode;
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         builtBy = (0, instances_1.createInstanceResolver)(context);
         unhardened = [];
         constructsTransport = false;
@@ -349855,15 +349855,15 @@ var require_require_tool_input_schema = __commonJS({
       return void 0;
     }
     exports.requireToolInputSchema = (0, eslint_devkit_1.createRule)({ name: "require-tool-input-schema", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/require-tool-input-schema.md", description: "Require an input schema when an MCP tool handler reads arguments", cwe: "CWE-20", cvss: 5.3 }, messages: { missingInputSchema: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Tool Handler Reads Arguments No Schema Declares", cwe: "CWE-20", owasp: "A03:2021", cvss: 5.3, description: 'Tool "{{tool}}" declares no inputSchema, yet its handler reads `{{arg}}`. Without a schema the SDK passes the request context there, not the client\'s arguments \u2014 nothing declared or validated what the handler expects', severity: "MEDIUM", compliance: ["SOC2"], fix: 'Declare the arguments the handler reads: registerTool("{{tool}}", { inputSchema: { path: z.string() } }, handler)', documentationLink: "https://modelcontextprotocol.io/docs/concepts/tools" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
-      let resolve5;
+      let resolve4;
       let candidates;
       return { before() {
         if (!(0, mcp_evidence_1.fileUsesMcpSdk)(context.sourceCode.ast)) return false;
-        resolve5 = (0, module_resolver_1.valueResolverFor)(context);
+        resolve4 = (0, module_resolver_1.valueResolverFor)(context);
         candidates = [];
         return true;
       }, CallExpression(node2) {
-        const registration = (0, tool_registration_1.readRegistration)(node2, resolve5);
+        const registration = (0, tool_registration_1.readRegistration)(node2, resolve4);
         if (registration?.schema.kind !== "none") return;
         const fn = (0, tool_registration_1.resolveFunction)(registration.handler, context.sourceCode.getScope(node2));
         if (fn === void 0) return;
@@ -353058,7 +353058,7 @@ var require_no_arbitrary_file_access = __commonJS({
       function report(node2) {
         context.report({ node: node2, messageId: "violationDetected" });
       }
-      const resolve5 = (id) => (0, provenance_1.findVariable)(sourceCode, id);
+      const resolve4 = (id) => (0, provenance_1.findVariable)(sourceCode, id);
       const assignedValues = (variable) => variable.references.flatMap((ref) => {
         const parent = ref.identifier.parent;
         return parent.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && parent.left === ref.identifier ? [parent.right] : [];
@@ -353081,7 +353081,7 @@ var require_no_arbitrary_file_access = __commonJS({
         switch (node2.type) {
           case "Identifier": {
             if (userInputSources.has(node2.name.toLowerCase())) return true;
-            const variable = resolve5(node2);
+            const variable = resolve4(node2);
             if (variable === null || visited.has(variable)) return false;
             visited.add(variable);
             return writtenValues(variable).some((value) => readsUserInput(value, visited));
@@ -353133,7 +353133,7 @@ var require_no_arbitrary_file_access = __commonJS({
       }
       function variableTracesToUserInput(id) {
         const varName = id.name;
-        const variable = resolve5(id);
+        const variable = resolve4(id);
         const written = variable === null ? [] : writtenValues(variable);
         if (written.length === 0 && userInputSources.has(varName.toLowerCase())) return true;
         if (written.some((value) => readsUserInput(value))) return true;
@@ -353153,12 +353153,12 @@ var require_no_arbitrary_file_access = __commonJS({
         }
       }
       function isStartsWithOn(test, variable) {
-        return test.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && test.callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && test.callee.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && (0, eslint_devkit_1.propertyName)(test.callee) === "startsWith" && resolve5(test.callee.object) === variable && (0, eslint_devkit_1.isSeparatorAnchored)(test.arguments[0], sourceCode);
+        return test.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && test.callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && test.callee.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && (0, eslint_devkit_1.propertyName)(test.callee) === "startsWith" && resolve4(test.callee.object) === variable && (0, eslint_devkit_1.isSeparatorAnchored)(test.arguments[0], sourceCode);
       }
       const hasLaterWrites = (variable) => variable.references.some((reference) => reference.isWrite() && !reference.init);
       const isPathModule = (node2) => node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && node2.name === "path" || node2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && node2.callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && node2.callee.name === "require" && ["path", "node:path"].includes(String(node2.arguments[0]?.type === eslint_devkit_1.AST_NODE_TYPES.Literal ? node2.arguments[0].value : ""));
       const isPathAlias = (callee, names) => {
-        const variable = resolve5(callee);
+        const variable = resolve4(callee);
         if (variable === null || hasLaterWrites(variable)) return false;
         const init = bindings.get(variable);
         return init?.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && isPathModule(init.object) && names.includes((0, eslint_devkit_1.propertyName)(init) ?? "");
@@ -353169,7 +353169,7 @@ var require_no_arbitrary_file_access = __commonJS({
         if (depth > 3) return false;
         if (isAnchoredExpression(root2)) return true;
         if (root2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
-          const variable = resolve5(root2);
+          const variable = resolve4(root2);
           if (variable === null || hasLaterWrites(variable)) return false;
           const init = bindings.get(variable);
           return init !== void 0 && isAnchoredRoot(init, depth + 1);
@@ -353189,7 +353189,7 @@ var require_no_arbitrary_file_access = __commonJS({
           return false;
         }
         const [start, end] = test.left.arguments;
-        if (start?.type !== eslint_devkit_1.AST_NODE_TYPES.Literal || start.value !== 0 || end?.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_1.propertyName)(end) !== "length" || end.object.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier || resolve5(end.object) !== resolve5(test.right)) {
+        if (start?.type !== eslint_devkit_1.AST_NODE_TYPES.Literal || start.value !== 0 || end?.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_1.propertyName)(end) !== "length" || end.object.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier || resolve4(end.object) !== resolve4(test.right)) {
           return false;
         }
         const subject = test.left.callee.object;
@@ -353198,7 +353198,7 @@ var require_no_arbitrary_file_access = __commonJS({
           return false;
         }
         const guarded = appended ? subject.left : subject;
-        return guarded.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && resolve5(guarded) === variable && isNormalizedPath(variable) && isAnchoredRoot(test.right);
+        return guarded.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && resolve4(guarded) === variable && isNormalizedPath(variable) && isAnchoredRoot(test.right);
       }
       const isExit = (stmt) => stmt?.type === eslint_devkit_1.AST_NODE_TYPES.ThrowStatement || stmt?.type === eslint_devkit_1.AST_NODE_TYPES.ReturnStatement;
       function hasStartsWithGuard(sink, variable) {
@@ -353226,7 +353226,7 @@ var require_no_arbitrary_file_access = __commonJS({
       }
       function isVariableSafe(id, node2) {
         const varName = id.name;
-        const variable = resolve5(id);
+        const variable = resolve4(id);
         if (variable !== null && hasStartsWithGuard(node2, variable)) {
           return true;
         }
@@ -361501,8 +361501,8 @@ var require_no_homoglyph_identifiers = __commonJS({
       for (let index = 0; index < text.length; index++) {
         if (!INVISIBLE.test(text[index])) continue;
         const before = text.charCodeAt(index - 1);
-        const after2 = text.charCodeAt(index + 1);
-        if (!isVisibleAscii(before) && !isVisibleAscii(after2)) continue;
+        const after = text.charCodeAt(index + 1);
+        if (!isVisibleAscii(before) && !isVisibleAscii(after)) continue;
         return { index, codepoint: text.charCodeAt(index) };
       }
       return null;
@@ -364028,7 +364028,7 @@ var require_paths = __commonJS({
           return false;
       }
     }
-    function after2(alt, node2) {
+    function after(alt, node2) {
       const i = alt.elements.indexOf(node2);
       return matchingDirection(node2) === "ltr" ? alt.elements.slice(i + 1) : alt.elements.slice(0, i);
     }
@@ -364040,7 +364040,7 @@ var require_paths = __commonJS({
       const settled = (t) => {
         const parent = t.parent;
         if (parent.type === "Alternative") {
-          if (after2(parent, t).some((e) => refChain.has(e))) return true;
+          if (after(parent, t).some((e) => refChain.has(e))) return true;
           const outer = parent.parent;
           return outer.type !== "Pattern" && (outer.type !== "Assertion" || !outer.negate) && settled(outer);
         }
@@ -364056,7 +364056,7 @@ var require_paths = __commonJS({
       const strict = (t) => {
         const parent = t.parent;
         if (parent.type === "Alternative") {
-          if (after2(parent, t).some((e) => refChain.has(e))) return true;
+          if (after(parent, t).some((e) => refChain.has(e))) return true;
           const outer = parent.parent;
           return outer.type !== "Pattern" && (outer.type !== "Assertion" || !outer.negate) && !(outer.alternatives.length > 1) && strict(outer);
         }
@@ -364363,8 +364363,8 @@ var require_backtracking = __commonJS({
         if (parent.type === "Quantifier") return false;
         if (parent.type === "Assertion") return false;
         if (parent.type === "Alternative") {
-          const after2 = parent.elements.slice(parent.elements.indexOf(node2) + 1);
-          if (!after2.every((e) => e.type === "Assertion" && e.kind === "end")) {
+          const after = parent.elements.slice(parent.elements.indexOf(node2) + 1);
+          if (!after.every((e) => e.type === "Assertion" && e.kind === "end")) {
             return false;
           }
         }
@@ -364742,14 +364742,14 @@ var require_no_redos_vulnerable_regex = __commonJS({
       }
       function checkWithScslre(node2, pattern, flags, runtimeBuilt = false) {
         try {
-          const parse3 = (source) => REGEXPP_PARSER.parsePattern(source, 0, source.length, { unicode: flags.includes("u"), unicodeSets: flags.includes("v") });
+          const parse2 = (source) => REGEXPP_PARSER.parsePattern(source, 0, source.length, { unicode: flags.includes("u"), unicodeSets: flags.includes("v") });
           const run2 = (ast2) => (0, backtracking_1.analyse)({ pattern: ast2, flags: { ignoreCase: flags.includes("i"), unicode: flags.includes("u"), unicodeSets: flags.includes("v"), dotAll: flags.includes("s"), multiline: flags.includes("m") } });
-          const ast = parse3(pattern);
+          const ast = parse2(pattern);
           let result2 = run2(ast);
           if (result2.reports.length === 0) {
             const relaxed = relaxBoundedRangesUnderUnboundedQuantifier(ast, pattern);
             if (relaxed !== pattern) {
-              result2 = run2(parse3(relaxed));
+              result2 = run2(parse2(relaxed));
             }
           }
           if (isProvablyLinear(pattern)) {
@@ -370279,7 +370279,7 @@ var require_no_unguarded_uri_decode = __commonJS({
       return { root: current, first: names[0] ?? null, second: names[1] ?? null };
     }
     exports.noUnguardedUriDecode = (0, eslint_devkit_1.createRule)({ name: "no-unguarded-uri-decode", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-secure-coding/docs/rules/no-unguarded-uri-decode.md", description: "Disallow decodeURIComponent/decodeURI on request input outside a try/catch", cwe: "CWE-248", cvss: 5.3 }, messages: { unguardedDecode: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Unguarded URI decode", cwe: "CWE-248", cvss: 5.3, description: '{{decoder}} throws URIError on a malformed escape such as "p%ss", and this argument is request or location input. Any client can send one and turn this call into a 500 or, outside an error boundary, a crash.', severity: "MEDIUM", fix: "Wrap the call in try/catch and answer 400, or fall back to the raw value.", documentationLink: "https://cwe.mitre.org/data/definitions/248.html" }), malformedLiteral: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Malformed URI literal", cwe: "CWE-248", cvss: 5.3, description: '{{decoder}} throws URIError on this literal every time it runs: it holds a "%" that does not start a valid escape.', severity: "MEDIUM", fix: 'Fix the escape (a literal "%" is written "%25"), or remove the decode.', documentationLink: "https://cwe.mitre.org/data/definitions/248.html" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
-      function resolve5(node2) {
+      function resolve4(node2) {
         let scope = context.sourceCode.getScope(node2);
         while (scope) {
           const variable = scope.set.get(node2.name);
@@ -370289,7 +370289,7 @@ var require_no_unguarded_uri_decode = __commonJS({
         return null;
       }
       function isGlobal(node2) {
-        const variable = resolve5(node2);
+        const variable = resolve4(node2);
         return variable === null || variable.defs.length === 0;
       }
       function isLocation(node2) {
@@ -370348,7 +370348,7 @@ var require_no_unguarded_uri_decode = __commonJS({
             return node2.expressions.some((e) => carriesInput(e, seen));
           case eslint_devkit_1.AST_NODE_TYPES.Identifier: {
             if (isLocation(node2)) return true;
-            const def = resolve5(node2)?.defs[0];
+            const def = resolve4(node2)?.defs[0];
             if (def?.type === "Variable" && def.node.type === eslint_devkit_1.AST_NODE_TYPES.VariableDeclarator && def.node.init) {
               return carriesInput(def.node.init, seen);
             }
@@ -370966,7 +370966,7 @@ var require_src5 = __commonJS({
 
 // src/index.mjs
 import { appendFileSync as appendFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join5, relative as relative3, resolve as resolve4 } from "node:path";
+import { join as join5, relative as relative3, resolve as resolve3 } from "node:path";
 
 // src/engine.mjs
 var import_eslint = __toESM(require_api(), 1);
@@ -370997,6 +370997,10 @@ var listFiles = (dir2) => {
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
+var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
+var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
+var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
+var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
@@ -371026,7 +371030,8 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
   const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
-  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
+  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
   const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
@@ -371038,7 +371043,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
 // src/fix/action.mjs
 import { createHash as createHash3, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join4, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
+import { dirname as dirname2, join as join4, relative as relative2, sep as sep3 } from "node:path";
 
 // src/advisories.mjs
 import * as fs from "node:fs";
@@ -371366,6 +371371,77 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
 }
 
+// src/fix/select.mjs
+var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
+var VERDICT = ["reachable", "unsure", "unreachable"];
+var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
+var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var rank = (list, v) => list.indexOf(v) + 1 || list.length;
+var parse = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split(".").map(Number), pre?.split(".")];
+};
+function compare(a, b) {
+  const [ac, ap] = parse(a), [bc, bp] = parse(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? nx ? -1 : 1 : order2(x, y);
+  }
+  return 0;
+}
+var isMajor = (from, to) => {
+  const [a] = parse(from), [b] = parse(to);
+  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
+};
+var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
+function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
+  const key = (name, version, id) => JSON.stringify([name, version, id]);
+  const judged = /* @__PURE__ */ new Map();
+  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
+  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
+  const byLine = /* @__PURE__ */ new Map();
+  for (const a of advisories) {
+    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
+    if (verdict === "unreachable") continue;
+    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
+    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
+    const [[major, minor]] = parse(a.version);
+    const group = key(a.package, major, major === 0 ? minor : null);
+    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
+    entry.direct ||= a.relation === "direct";
+    entry.advisories.push(taken);
+    byLine.set(group, entry);
+  }
+  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
+    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order2(a.id, b.id) || compare(a.version, b.version));
+    const from = [...new Set(taken.map((a) => a.version))].sort(compare);
+    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
+    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
+    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
+  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
+  const skip = blocked(closed);
+  const out = { upgrades: [], listed: [], warnings: [] };
+  for (const p of packages) {
+    const list = (reason) => out.listed.push({ ...p, reason });
+    if (!p.to) {
+      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
+      else list("no-fix");
+    } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
+    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
+    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
+    else if (out.upgrades.length >= cap) list("cap");
+    else out.upgrades.push(p);
+  }
+  return out;
+}
+
 // src/fix/body.mjs
 var LIMIT = 6e4;
 var TELL_US = "Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.";
@@ -371401,16 +371477,18 @@ var some = (list, max, format, join6) => [
   ...list.length > max ? [`+${list.length - max} more`] : []
 ].join(join6);
 var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
+var unjudged = (v) => v.verdict === NO_VERDICT.verdict && v.why === NO_VERDICT.why;
 var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
 var advisoryLink = (id) => /^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80);
-function place({ file, line: line2 }, { repo, baseSha }) {
+function place({ file, line: line2 }, { repo, baseSha, projectUrl }) {
   if (!file) return null;
   const at = Number.isInteger(line2) && line2 > 0 ? line2 : null;
   const label = code(at ? `${file}:${at}` : file);
   const parts = String(file).split("/");
-  if (!at || !/^[\w.-]+\/[\w.-]+$/.test(repo) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes("..") || file.length > 300) return label;
+  if (!at || !(projectUrl || /^[\w.-]+\/[\w.-]+$/.test(repo)) || !/^[0-9a-f]{7,64}$/.test(baseSha) || parts.includes("..") || file.length > 300) return label;
   const path2 = parts.map((p) => encodeURIComponent(p.toWellFormed()).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)).join("/");
-  return `[${label}](https://github.com/${repo}/blob/${baseSha}/${path2}#L${at})`;
+  const blob = projectUrl ? `${projectUrl}/-/blob` : `https://github.com/${repo}/blob`;
+  return `[${label}](${blob}/${baseSha}/${path2}#L${at})`;
 }
 var links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, advisoryLink, " ");
 function advisoryLine(a, p, run2) {
@@ -371418,7 +371496,7 @@ function advisoryLine(a, p, run2) {
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
   return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
 }
-function evidence(p, run2, max) {
+function evidence(p, run2, max, plain2) {
   const first = p.advisories[0];
   const at = place(first, run2);
   const sure = verdictOf(p.verdict) === "reachable";
@@ -371426,41 +371504,42 @@ function evidence(p, run2, max) {
   const chain = [first.evidence?.chain ?? []].flat();
   const names = symbols.length ? `${some(symbols, 5, (s) => code(s, 60), ", ")} of ` : "";
   return [
-    `### ${code(p.name, 100)}: ${sure ? at ? "your code calls it" : "reachable" : "unsure"}`,
+    `### ${code(p.name, 100)}${plain2 ? "" : `: ${sure ? at ? "your code calls it" : "reachable" : "unsure"}`}`,
     at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
-    `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
+    !plain2 && `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
-    !sure && "We have not shown whether your code reaches this.",
-    p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
+    !sure && !plain2 && "We have not shown whether your code reaches this.",
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ", ")}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`
   ].filter(Boolean).join("\n");
 }
-function skipped(p) {
+function skipped(p, { projectUrl }, plain2) {
+  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
-  const unsure = p.verdict === "unsure" ? ` Unsure: ${code(p.why, 200)}` : "";
+  const unsure = p.verdict === "unsure" && !(plain2 && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : "";
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
   const moved = !p.now ? "" : p.now.length ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ", ")}.` : " The upgrades above also removed it.";
-  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}${moved}`;
+  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${projectUrl ? reason.replaceAll("pull request", "merge request") : reason}${found}${unsure}${moved}`;
 }
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log }) {
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const lines = String(log ?? "").split(/\r\n|\r|\n/);
   while (lines.length && !lines.at(-1).trim()) lines.pop();
-  const url = /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl) ? ` [Job log](${runUrl})` : "";
+  const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
+  const url = ours ? ` [Job log](${runUrl})` : "";
   return [
     "## Test run",
     `${code(command)}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
-    "click **Approve workflows to run**."
+    projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
   ].join("\n");
 }
-function check({ command = "npm ci && npm test", baseSha, branch = "ringosec/fix" }) {
+function check({ command = "npm ci && npm test", baseSha }) {
   const commands = [
-    `git fetch origin ${branch} && git checkout FETCH_HEAD`,
+    "git fetch origin ringosec/fix && git checkout FETCH_HEAD",
     String(command).split("\n").map(clean).join("\n"),
     /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
   ].filter(Boolean).join("\n");
@@ -371469,28 +371548,33 @@ ${fence(commands, "sh")}
 Open each file:line link above; open each advisory link for the fixed version.`;
 }
 function render({ upgrades, listed, warnings }, run2, advisories, others) {
+  const plain2 = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
+  const it2 = run2.projectUrl ? "merge request" : "PR";
   const table = upgrades.length && [
     "## Upgrades",
-    "| Package | From \u2192 to | Verdict | Advisory |",
+    `| Package | From \u2192 to | ${plain2 ? "Severity" : "Verdict"} | Advisory |`,
     "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`)
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain2 ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...plain2 ? [
+      "",
+      "Every upgrade is unsure: Ringo does not check yet whether your code reaches an advisory.",
+      `If you close this ${it2} without merging it, the same versions are not offered again.`
+    ] : []
   ].join("\n");
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
-    "## Not in this PR",
-    ...rest.slice(0, others).map(skipped),
+    `## Not in this ${it2}`,
+    ...rest.slice(0, others).map((p) => skipped(p, run2, plain2)),
     ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
   ].join("\n");
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
-  const installed = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? "")).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
-    ...upgrades.map((p) => evidence(p, run2, advisories)),
+    ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
     testRun(run2),
     check(run2),
     notHere,
     TELL_US,
-    installed.length && `<!-- ringosec-installed ${installed.join(" ")} -->`,
     marker.length && `<!-- ringosec ${marker.join(" ")} -->`
   ].filter(Boolean).join("\n\n")}
 `;
@@ -371507,8 +371591,8 @@ function prBody(selection, run2 = {}) {
 
 // src/fix/open.mjs
 import { createHash } from "node:crypto";
-import { posix } from "node:path";
 var BRANCH = "ringosec/fix";
+var REF = `refs/heads/${BRANCH}`;
 var HEADLINE = "fix(deps): ringosec weekly upgrade";
 var BOT = { login: "github-actions[bot]", id: 41898282 };
 var ZERO = "0".repeat(40);
@@ -371524,16 +371608,6 @@ function safePath(path2) {
   const parts = path2.split("/");
   return !/[\\\p{Cc}]/u.test(path2) && FILES.includes(parts.at(-1)) && parts.every((p) => !["", ".", "..", ".git", "node_modules"].includes(p.toLowerCase()));
 }
-var hash = (text) => createHash("sha256").update(text).digest("hex").slice(0, 12);
-var folderName = (folder) => posix.join(".", folder, ".").replace(/^\.$/, "");
-function folderId(folder) {
-  const name = folderName(folder);
-  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-|-$/g, "");
-  return name && `${slug || "x"}-${hash(name)}`;
-}
-var branchFor = (folder) => folderId(folder) ? `${BRANCH}-dir-${folderId(folder)}` : BRANCH;
-var lockFolders = (paths) => paths.filter((p) => posix.basename(p) === "package-lock.json").map((p) => folderName(posix.dirname(p)));
-var folderOf = (paths) => lockFolders(paths)[0] ?? folderName(posix.dirname(paths[0] ?? "."));
 function choose({ planText, planSha256, index, repo, baseSha }) {
   if (createHash("sha256").update(String(planText)).digest("hex") !== planSha256) refuse("the plan does not match its sha256");
   let sets;
@@ -371595,48 +371669,25 @@ function github({ repo, token, api, fetch: fetch2 }) {
 var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
 var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
 var blobSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
-async function pullsOf(get2, repo, state, branch) {
-  const pulls = await get2(`/pulls?state=${state}&head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}&per_page=100`);
+async function openPulls(get2, repo) {
+  const pulls = await get2(`/pulls?state=open&head=${encodeURIComponent(`${repo.split("/")[0]}:${BRANCH}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
   return pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
 }
-var openPulls = (get2, repo, branch = BRANCH) => pullsOf(get2, repo, "open", branch);
-async function sharedBranchPr(get2, repo, folder) {
-  for (const pr of await openPulls(get2, repo)) {
-    const files2 = await get2(`/pulls/${pr.number}/files?per_page=100`);
-    const folders = lockFolders(files2.map((f) => f.filename));
-    if (files2.length && !folders.length) refuse(`cannot tell which folder ${pr.html_url} is for; merge or close it to resume`);
-    if (folders.includes(folder)) return pr;
-  }
-}
 async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
-  const get2 = (path2) => rest("GET", path2);
-  const folder = folderOf(files2.map(([path2]) => path2));
-  const branch = branchFor(folder);
-  const fullRef = `refs/heads/${branch}`;
-  const shared = folder && await sharedBranchPr(get2, repo, folder);
-  if (shared) {
-    const reason = `#${shared.number} on ${BRANCH} already holds this folder; merge or close it first`;
-    return { result: "unchanged", reason, number: shared.number, url: shared.html_url };
-  }
-  const mine = await openPulls(get2, repo, branch);
-  if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${branch} targets another base branch`);
+  const mine = await openPulls((path2) => rest("GET", path2), repo);
+  if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${BRANCH} targets another base branch`);
   const pr = mine[0];
-  const ref = await rest("GET", `/git/ref/heads/${branch}`, void 0, { missing: true });
+  const ref = await rest("GET", `/git/ref/heads/${BRANCH}`, void 0, { missing: true });
   const head = ref?.object?.sha ?? null;
-  if (ref && !head || pr && !head) throw new Error(`GitHub git/ref: no commit for ${branch}`);
+  if (ref && !head || pr && !head) throw new Error(`GitHub git/ref: no commit for ${BRANCH}`);
   if (head) {
     const diff = await rest("GET", `/compare/${baseSha}...${head}?per_page=100`);
     if (!Array.isArray(diff.commits) || !Array.isArray(diff.files) || diff.commits.length !== diff.total_commits) {
-      throw new Error(`GitHub compare: cannot read every commit on ${branch}`);
+      throw new Error(`GitHub compare: cannot read every commit on ${BRANCH}`);
     }
-    const finished = async () => !pr && (await pullsOf(get2, repo, "closed", branch)).some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
-    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
+    if (!diff.commits.every(isOurs)) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
-      const folders = lockFolders(diff.files.map((f) => f.filename));
-      if (diff.files.length && (folders.length !== 1 || folders[0] !== folder)) {
-        refuse(`the open PR from ${branch} is not for this folder, or its folder cannot be told; merge or close it to resume`);
-      }
       const same = diff.files.length === files2.length && files2.every(([path2, text]) => diff.files.some((f) => f.filename === path2 && f.sha === blobSha(text)));
       if (same) return { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url };
       const age = now - Date.parse(pr.created_at);
@@ -371651,7 +371702,7 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     "mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }",
     { repositoryId, refUpdates: refUpdates.map(([name, beforeOid, afterOid]) => ({ name, beforeOid, afterOid, force: true })) }
   );
-  const staging = `${branch}-staging-${now.getTime()}`;
+  const staging = `${BRANCH}-staging-${now.getTime()}`;
   await rest("POST", "/git/refs", { ref: `refs/heads/${staging}`, sha: baseSha });
   let oid;
   try {
@@ -371666,20 +371717,20 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     );
     oid = data.createCommitOnBranch?.commit?.oid;
     if (!oid) throw new Error("GitHub createCommitOnBranch: no commit id");
-    await move([fullRef, head ?? ZERO, oid], [`refs/heads/${staging}`, oid, ZERO]);
+    await move([REF, head ?? ZERO, oid], [`refs/heads/${staging}`, oid, ZERO]);
   } catch (error) {
     await rest("DELETE", `/git/refs/heads/${staging}`).catch(() => {
     });
     throw error;
   }
   try {
-    const saved = pr ? await rest("PATCH", `/pulls/${pr.number}`, { title, body }) : await rest("POST", "/pulls", { title, body, head: branch, base });
+    const saved = pr ? await rest("PATCH", `/pulls/${pr.number}`, { title, body }) : await rest("POST", "/pulls", { title, body, head: BRANCH, base });
     return pr ? { result: "updated", reason: "new files for the open PR", number: saved.number, url: saved.html_url } : { result: "opened", reason: "no open PR on the branch", number: saved.number, url: saved.html_url };
   } catch (error) {
     const certain = error.status >= 400 && error.status < 500 && !/already exists/i.test(error.message);
     if (pr || certain) {
-      await move([fullRef, oid, head ?? ZERO]).catch((undo) => {
-        error.message += `. ${branch} could not be put back: ${undo.message}`;
+      await move([REF, oid, head ?? ZERO]).catch((undo) => {
+        error.message += `. ${BRANCH} could not be put back: ${undo.message}`;
       });
     }
     if (/not permitted to create/i.test(error.message)) error.message += ` ${SETTING}`;
@@ -371700,45 +371751,6 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
 import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
 import { join as join3, resolve as resolve2, sep as sep2 } from "node:path";
-
-// src/fix/node-range.mjs
-var PART = "(\\d{1,6}|[xX*])";
-var COMPARATOR = new RegExp(`^(\\^|~|>=|<=|>|<|=)?v?${PART}(?:\\.${PART}(?:\\.${PART})?)?$`);
-var TOP = [Infinity, 0, 0];
-var order2 = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || 0;
-var after = (v, n) => n ? v.map((x, i) => i < n - 1 ? x : i === n - 1 ? x + 1 : 0) : TOP;
-function bounds(text) {
-  const [, op = "=", ...raw] = COMPARATOR.exec(text) ?? [];
-  if (!raw.length) return null;
-  const wild = raw.findIndex((p) => p === void 0 || !/^\d/.test(p));
-  const n = wild < 0 ? 3 : wild;
-  const v = raw.map((p, i) => i < n ? Number(p) : 0);
-  const first = v.findIndex((x) => x > 0);
-  if (op === ">=") return [v, TOP];
-  if (op === ">") return [after(v, n), TOP];
-  if (op === "<") return [[0, 0, 0], v];
-  if (op === "<=") return [[0, 0, 0], after(v, n)];
-  if (op === "~") return [v, after(v, Math.min(n, 2))];
-  if (op === "^") return [v, after(v, first < 0 ? n : first + 1)];
-  return [v, after(v, n)];
-}
-function parse(range) {
-  if (typeof range !== "string" || range.length > 200) return null;
-  const sets = range.split("||").map((set) => {
-    const parts = set.trim().replace(/^(\S+)\s+-\s+(\S+)$/, ">=$1 <=$2").replace(/([\^~<>=])\s+/g, "$1").split(/\s+/).map((c) => bounds(c || "*"));
-    return parts.includes(null) ? null : parts.reduce(([a, b], [c, d]) => [order2(a, c) > 0 ? a : c, order2(b, d) < 0 ? b : d]);
-  });
-  return sets.includes(null) ? null : sets.filter(([low, end]) => order2(low, end) < 0);
-}
-function lowest(range) {
-  const low = parse(range)?.map((s) => s[0]).sort(order2)[0];
-  return low?.some((x) => x > 0) ? low : void 0;
-}
-function allows(engines, version) {
-  if (engines !== void 0 && (engines === null || typeof engines !== "object" || Array.isArray(engines))) return null;
-  if (engines?.node === void 0) return true;
-  return parse(engines.node)?.some(([low, end]) => order2(low, version) <= 0 && order2(version, end) < 0) ?? null;
-}
 
 // src/fix/resolve.mjs
 import { execFile } from "node:child_process";
@@ -371777,7 +371789,7 @@ var json = (text, file) => {
 var isGitOrFile = (spec) => typeof spec === "string" && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 var specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 var outsideRegistry = (packages) => Object.values(packages).some((e) => /^(git|github:|file:)/.test(e.resolved ?? "") || specs(e).some(([, spec]) => isGitOrFile(spec)));
-function compare(a, b) {
+function compare2(a, b) {
   const [ac, ap] = a.split("+")[0].split(/-(.*)/), [bc, bp] = b.split("+")[0].split(/-(.*)/);
   const num = (x, y) => x.localeCompare(y, "en", { numeric: true });
   return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
@@ -371858,7 +371870,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const asked = u;
       let hits = advisories.filter((a) => a.package === u.name && a.version === u.target);
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
-        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare).at(-1);
+        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare2(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare2).at(-1);
         if (!next) break;
         u = { ...u, target: next };
         hits = await lookupAdvisories([{ name: u.name, version: next }], osv);
@@ -371885,7 +371897,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
-      const installed2 = (file, from) => {
+      const installed = (file, from) => {
         const at = dirname(file) === "." ? "" : `${dirname(file)}/`;
         return (from[`${at}node_modules/${name}`] ?? from[`node_modules/${name}`])?.version;
       };
@@ -371893,7 +371905,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const manifest = manifestOf(file);
         const spec = specs(manifest).find(([n]) => n === name)?.[1];
         if (spec === void 0) continue;
-        const now2 = installed2(file, packages);
+        const now2 = installed(file, packages);
         if (!now2 || line(now2) === line(target)) declared.push({ file, spec });
       }
       if (!declared.length) return "not a direct dependency of this project";
@@ -371905,7 +371917,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
       const updated = packagesNow();
-      const got = declared.every(({ file }) => installed2(file, updated) === target);
+      const got = declared.every(({ file }) => installed(file, updated) === target);
       return got ? null : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
@@ -371913,7 +371925,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       await npm(["update", name, ...resolving]);
       put(Object.fromEntries(kept));
       const same = copies(name).filter((v) => line(v) === line(target));
-      return same.length && same.every((v) => compare(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
+      return same.length && same.every((v) => compare2(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
     }
     const copies = (name) => Object.entries(packagesNow()).filter(([key, e]) => (e.name ?? key.split("node_modules/").at(-1)) === name && key.includes("node_modules/") && e.version).map(([, e]) => e.version);
     async function problems() {
@@ -371958,7 +371970,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       target: u.target,
       direct: u.direct,
       // Older copies on the same major that this upgrade did not reach.
-      remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare(v, u.target) < 0))]
+      remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare2(v, u.target) < 0))]
     }));
     const leaveOneOut = [];
     for (const out of whole.applied.length > 1 ? whole.applied : []) {
@@ -371973,77 +371985,6 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
-}
-
-// src/fix/select.mjs
-var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
-var VERDICT = ["reachable", "unsure", "unreachable"];
-var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
-var order3 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-var rank = (list, v) => list.indexOf(v) + 1 || list.length;
-var parse2 = (v) => {
-  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-  return [core.split(".").map(Number), pre?.split(".")];
-};
-function compare2(a, b) {
-  const [ac, ap] = parse2(a), [bc, bp] = parse2(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order3(x, y);
-  }
-  return 0;
-}
-var isMajor = (from, to) => {
-  const [a] = parse2(from), [b] = parse2(to);
-  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
-};
-var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
-  const key = (name, version, id) => JSON.stringify([name, version, id]);
-  const judged = /* @__PURE__ */ new Map();
-  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order3(JSON.stringify(b), JSON.stringify(a));
-  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
-  const byLine = /* @__PURE__ */ new Map();
-  for (const a of advisories) {
-    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
-    if (verdict === "unreachable") continue;
-    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
-    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
-    const [[major, minor]] = parse2(a.version);
-    const group = key(a.package, major, major === 0 ? minor : null);
-    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
-    entry.direct ||= a.relation === "direct";
-    entry.advisories.push(taken);
-    byLine.set(group, entry);
-  }
-  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
-    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order3(a.id, b.id) || compare2(a.version, b.version));
-    const from = [...new Set(taken.map((a) => a.version))].sort(compare2);
-    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare2).at(-1);
-    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
-  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order3(a.name, b.name) || compare2(a.from[0], b.from[0]));
-  const skip = blocked(closed);
-  const out = { upgrades: [], listed: [], warnings: [] };
-  for (const p of packages) {
-    const list = (reason) => out.listed.push({ ...p, reason });
-    if (!p.to) {
-      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
-      else list("no-fix");
-    } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
-    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
-    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
-    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
-    else if (out.upgrades.length >= cap) list("cap");
-    else out.upgrades.push(p);
-  }
-  return out;
 }
 
 // src/fix/plan.mjs
@@ -372073,8 +372014,7 @@ async function planFix({
   lookup = lookupAdvisories,
   resolveSets = resolveUpgrades
 }) {
-  const dir2 = lockDir(repo, path2);
-  const { packages } = readLockfile(dir2);
+  const { packages } = readLockfile(lockDir(repo, path2));
   const advisories = await lookup(packages, osv);
   const stuck = /* @__PURE__ */ new Map();
   const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
@@ -372111,28 +372051,20 @@ async function planFix({
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings) };
+  const plan2 = { group: out.group, leaveOneOut, upgrades: before(kept), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
-var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare2);
-var installed = (text) => Object.entries(JSON.parse(text).packages).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version, engines: e.engines }));
-function withNode(dir2, upgrades) {
-  const file = join3(dir2, "package.json");
-  const states = existsSync3(file) ? JSON.parse(readFileSync3(file, "utf8"))?.engines?.node : void 0;
-  const oldest = lowest(states);
-  if (!oldest) return upgrades;
-  const packages = installed(readFileSync3(join3(dir2, LOCK2), "utf8"));
-  return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
-}
+var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 function asInstalled({ upgrades, listed, warnings }, files2) {
   const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
   let packages;
   try {
-    packages = installed(files2[file]);
+    packages = JSON.parse(files2[file]).packages;
   } catch {
     return { upgrades, listed, warnings };
   }
+  packages = Object.entries(packages).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version }));
   const names = new Set(upgrades.map((u) => u.name));
   const left = (p) => {
     const now = versionsOf(packages, p.name);
@@ -372142,30 +372074,21 @@ function asInstalled({ upgrades, listed, warnings }, files2) {
   return {
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
-      const now = own.find((v) => compare2(v, u.to) >= 0);
-      const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
-      const newer = u.statesNode !== void 0 && allows(engines, lowest(u.statesNode)) === false;
-      return { ...u, now, needsNode: newer ? engines.node : void 0, remaining: own.filter((v) => compare2(v, u.to) < 0) };
+      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
     }),
     listed: listed.map(left),
     warnings: warnings.map(left)
   };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index, noInstall) {
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
   const n = Number(index);
   if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
-  const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? "") ? noInstall.split(",").filter((s) => s !== "none").map(Number) : void 0;
-  const what = (sets, tests) => {
-    const failed = broken && sets.filter((s) => broken.includes(s)).length;
-    if (failed === 0) return tests;
-    return failed === sets.length ? "npm ci failed" : "npm ci or the tests failed";
-  };
   const why = (u) => {
-    if (!set.without) return `left out: ${what([...Array(n).keys()], "the tests failed")} with every larger set that was tried.`;
-    return u.name === set.without ? `left out: ${what([0], "the tests did not pass")} with every upgrade together.` : `left out: it does not resolve without ${set.without}.`;
+    if (!set.without) return "left out: the tests failed with every larger set that was tried.";
+    return u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
@@ -372191,47 +372114,29 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return response.json();
 }
-var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join4(dir2, "package-lock.json")).split(sep3).join("/");
-var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
-async function closedBodies(env, folder) {
+async function closedBodies(env) {
   const repo = need(env, "GITHUB_REPOSITORY");
+  const head = encodeURIComponent(`${repo.split("/")[0]}:${BRANCH}`);
   const bodies = [];
-  for (const branch of branchesOf(folder)) {
-    const head = encodeURIComponent(`${repo.split("/")[0]}:${branch}`);
-    for (let page = 1; ; page++) {
-      const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
-      if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
-      for (const p of pulls) {
-        if (p.merged_at || p.head?.repo?.full_name?.toLowerCase() !== repo.toLowerCase()) continue;
-        if (folder && branch === BRANCH) {
-          const locks = (await get(env, `/pulls/${p.number}/files?per_page=100`)).map((f) => f.filename).filter((f) => f.split("/").at(-1) === "package-lock.json");
-          if (locks.length && !locks.includes(`${folder}/package-lock.json`)) continue;
-        }
-        bodies.push(String(p.body ?? ""));
-      }
-      if (pulls.length < 100) break;
-    }
+  for (let page = 1; ; page++) {
+    const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
+    if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
+    bodies.push(...pulls.filter((p) => !p.merged_at && p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase()).map((p) => String(p.body ?? "")));
+    if (pulls.length < 100) return bodies;
   }
-  return bodies;
 }
-async function donePr(env, repo, path2, folder) {
+async function donePr(env, repo, path2) {
   const base = need(env, "GITHUB_REF_NAME");
-  for (const branch of branchesOf(folder)) {
-    const [pr] = (await openPulls((url) => get(env, url), need(env, "GITHUB_REPOSITORY"), branch)).filter((p) => isBot(p.user) && p.base?.ref === base);
-    const done = pr && await isDone(env, repo, path2, pr);
-    if (done) return { number: pr.number, base };
-  }
-}
-async function isDone(env, repo, path2, pr) {
+  const [pr] = (await openPulls((url) => get(env, url), need(env, "GITHUB_REPOSITORY"))).filter((p) => isBot(p.user) && p.base?.ref === base);
   const targets = [...blocked([pr?.body ?? ""])].map((t) => [t.slice(0, t.lastIndexOf("@")), t.slice(t.lastIndexOf("@") + 1)]);
-  if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return false;
+  if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return void 0;
   const dir2 = lockDir(repo, path2);
   const { packages } = readLockfile(dir2);
-  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare2(p.version, to) < 0));
-  if (missing) return false;
-  const lock = lockPath(repo, dir2);
+  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  if (missing) return void 0;
+  const lock = relative2(realpathSync3(repo), join4(dir2, "package-lock.json")).split(sep3).join("/");
   const files2 = await get(env, `/pulls/${pr.number}/files?per_page=100`);
-  return files2.some((f) => f.filename === lock);
+  return files2.some((f) => f.filename === lock) ? { number: pr.number, base } : void 0;
 }
 async function plan(env) {
   const file = need(env, "RINGOSEC_PLAN_FILE");
@@ -372241,12 +372146,11 @@ async function plan(env) {
   };
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
-  const folder = folderOf([lockPath(repo, lockDir(repo, path2))]);
-  const out = await planFix({ repo, path: path2, closed: await closedBodies(env, folder) });
+  const out = await planFix({ repo, path: path2, closed: await closedBodies(env) });
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
     try {
-      const pr = await donePr(env, repo, path2, folder);
+      const pr = await donePr(env, repo, path2);
       if (!pr) return;
       const line2 = `#${pr.number} is no longer needed: its upgrades are already in ${pr.base}. You can close it.`;
       console.log(`::notice title=ringosec::${esc(line2)}`);
@@ -372262,10 +372166,8 @@ ${line2}`);
   }
   mkdirSync2(dirname2(file), { recursive: true });
   writeFileSync2(file, out.text, "utf8");
-  const asked = folderId(relative2(resolve3(repo), resolve3(repo, path2)).split(sep3).join("/"));
   appendFileSync(need(env, "GITHUB_OUTPUT"), `plan-sha256=${out.sha256}
-${asked && `artifact=ringosec-plan-${asked}
-`}`);
+`);
   if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
@@ -372282,9 +372184,7 @@ async function open2(env) {
   }
   const repo = need(env, "GITHUB_REPOSITORY");
   const baseSha = need(env, "GITHUB_SHA");
-  const files2 = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
-  const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
-    branch: branchFor(folderOf(Object.keys(files2))),
+  const { title, body } = prBody(selectionFor(chosen, index), {
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
     node: env.RINGOSEC_NODE,
     repo,
@@ -372357,6 +372257,8 @@ var toSarif = (findings2, extra = { rules: [], results: [] }) => JSON.stringify(
     results: [...findings2.map((f) => result(f.rule, "warning", f.message, f.file, f.line)), ...extra.results]
   }]
 }, null, 2);
+var plain = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").replace(/[\\[\]]/g, "\\$&");
+var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 
 // src/index.mjs
 if (process.env.RINGOSEC_MODE) {
@@ -372366,7 +372268,7 @@ if (process.env.RINGOSEC_MODE) {
 }
 var input = (name, dflt) => process.env[`INPUT_${name.toUpperCase()}`]?.trim() || dflt;
 var root = process.env.GITHUB_WORKSPACE || process.cwd();
-var dir = resolve4(root, input("path", "."));
+var dir = resolve3(root, input("path", "."));
 var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
@@ -372376,7 +372278,7 @@ var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join5(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
 var sarifPath = join5(root, "ringosec.sarif");
-writeFileSync3(sarifPath, toSarif(findings));
+writeFileSync3(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);

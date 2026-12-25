@@ -32,14 +32,24 @@ scan runs on your runner and makes no network request:
 ## Code scanning (optional)
 
 ```yaml
-- uses: ringosec/scan@v1
-  id: scan
-- uses: github/codeql-action/upload-sarif@v4
-  with:
-    sarif_file: ${{ steps.scan.outputs.sarif }}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # for private repositories
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ringosec/scan@v1
+        id: scan
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() && steps.scan.outputs.sarif }}
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
 ```
 
-That step needs `security-events: write`.
+The `if:` line uploads the findings also when `fail-on: finding` fails the scan.
 
 ## Weekly fix PR
 

@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prBody } from './body.mjs';
-import { BRANCH, choose } from './open.mjs';
+import { BRANCH, choose, folderOf } from './open.mjs';
 import { planFix, selectionFor } from './plan.mjs';
 
 const REF = `refs/heads/${BRANCH}`;
@@ -274,7 +274,11 @@ async function open(env) {
 
   const projectUrl = need(env, 'CI_PROJECT_URL');
   const baseSha = need(env, 'CI_COMMIT_SHA');
-  const { title, body: quoted } = prBody(selectionFor(JSON.parse(text), tried.index), {
+  const chosen = JSON.parse(text);
+  const selection = selectionFor(chosen, tried.index);
+  const files = Number(tried.index) ? chosen.leaveOneOut[Number(tried.index) - 1].files : chosen.group;
+  const { title, body: quoted } = prBody(selection, {
+    folder: folderOf(Object.keys(files)),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: tried.node,
     projectUrl,

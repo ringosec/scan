@@ -238,6 +238,15 @@ test('open step: a dry run unless told "false", with links from CI_PROJECT_URL a
   }
 });
 
+test('open step: the commands to check it run in the project folder of the plan', async () => {
+  const repo = project(), server = await gitlab({ artifact: result });
+  const plan = JSON.parse(PLAN);
+  plan.group = Object.fromEntries(Object.entries(plan.group).map(([path, text]) => [`web/${path}`, text]));
+  const r = await cli(['open'], planned(repo, JSON.stringify(plan)), env(repo, server, { RINGOSEC_TOKEN: TOKEN }));
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /^cd web$/m);
+});
+
 test('open step: with "false" it opens the merge request from the test job\'s result', async () => {
   const repo = project(), server = await gitlab({ artifact: result });
   const r = await cli(['open'], planned(repo), env(repo, server, { RINGOSEC_TOKEN: TOKEN, RINGOSEC_DRY_RUN: 'false' }));

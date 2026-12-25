@@ -371567,15 +371567,22 @@ function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExi
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
   ].join("\n");
 }
-function check({ command = "npm ci && npm test", baseSha, branch = "ringosec/fix" }) {
+function shellWord(folder) {
+  const name = clean(folder).replace(/^-/, "./-");
+  return /^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
+}
+function check(upgrades, run2, max) {
+  const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder } = run2;
+  const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run2)?.startsWith("[")));
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
+    folder && `cd ${shellWord(folder)}`,
     String(command).split("\n").map(clean).join("\n"),
     /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
   ].filter(Boolean).join("\n");
   return `## Check it yourself
 ${fence(commands, "sh")}
-Open each file:line link above; open each advisory link for the fixed version.`;
+Open each ${linked ? "file:line link above; open each " : ""}advisory link for the fixed version.`;
 }
 function render({ upgrades, listed, warnings }, run2, advisories, others) {
   const plain = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
@@ -371602,7 +371609,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
     table,
     ...upgrades.map((p) => evidence(p, run2, advisories, plain)),
     testRun(run2),
-    check(run2),
+    check(upgrades, run2, advisories),
     notHere,
     TELL_US,
     marker.length && `<!-- ringosec ${marker.join(" ")} -->`
@@ -372293,6 +372300,7 @@ async function open2(env) {
   const files2 = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
   const { title, body } = prBody(selectionFor(chosen, index), {
     branch: branchFor(folderOf(Object.keys(files2))),
+    folder: folderOf(Object.keys(files2)),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
     node: env.RINGOSEC_NODE,
     repo,

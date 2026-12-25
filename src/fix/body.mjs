@@ -127,13 +127,22 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   ].join('\n');
 }
 
-function check({ command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix' }) {
+// A folder name as one shell word, safe to paste.
+function shellWord(folder) {
+  const name = clean(folder).replace(/^-/, './-');
+  return /^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
+}
+
+function check(upgrades, run, max) {
+  const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder } = run;
+  const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run)?.startsWith('[')));
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
+    folder && `cd ${shellWord(folder)}`,
     String(command).split('\n').map(clean).join('\n'),
     /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
   ].filter(Boolean).join('\n');
-  return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each file:line link above; open each advisory link for the fixed version.`;
+  return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }
 
 function render({ upgrades, listed, warnings }, run, advisories, others) {
@@ -163,7 +172,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     table,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
     testRun(run),
-    check(run),
+    check(upgrades, run, advisories),
     notHere,
     TELL_US,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
@@ -182,6 +191,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {number} [run.exit] exit code with these upgrades
  * @param {string} [run.runUrl] https://github.com/… job log
  * @param {string} [run.branch] the PR's branch, default "ringosec/fix"
+ * @param {string} [run.folder] the project's folder in the repo, default the root
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
  * @returns {{title: string, body: string}}
  */

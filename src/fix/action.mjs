@@ -156,6 +156,7 @@ async function open(env) {
   const files = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
   const { title, body } = prBody(selectionFor(chosen, index), {
     branch: branchFor(folderOf(Object.keys(files))),
+    folder: folderOf(Object.keys(files)),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: env.RINGOSEC_NODE,
     repo,

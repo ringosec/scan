@@ -341128,12 +341128,12 @@ var require_request_source = __commonJS({
     }
     function isRequestHolder(node2, env, depth) {
       if (depth > value_follow_1.MAX_FOLLOW_DEPTH) return false;
-      const holder = (0, type_syntax_1.unwrapTypeSyntax)(node2);
-      if (holder.type === ast_node_types_1.AST_NODE_TYPES.MemberExpression) {
-        return (0, spellings_1.propertyName)(holder) === "request" && isRequestHolder(holder.object, env, depth + 1);
+      const holder2 = (0, type_syntax_1.unwrapTypeSyntax)(node2);
+      if (holder2.type === ast_node_types_1.AST_NODE_TYPES.MemberExpression) {
+        return (0, spellings_1.propertyName)(holder2) === "request" && isRequestHolder(holder2.object, env, depth + 1);
       }
-      if (holder.type !== ast_node_types_1.AST_NODE_TYPES.Identifier) return false;
-      const variable = (0, value_follow_1.lookup)(holder.name, env.scopeOf(holder));
+      if (holder2.type !== ast_node_types_1.AST_NODE_TYPES.Identifier) return false;
+      const variable = (0, value_follow_1.lookup)(holder2.name, env.scopeOf(holder2));
       if (variable === null) return true;
       if (variable.defs[0]?.type === "Parameter") return true;
       const written = (0, value_follow_1.singleWrite)(variable);
@@ -341618,8 +341618,8 @@ var require_driver_origin = __commonJS({
       return node2.type === ast_node_types_1.AST_NODE_TYPES.FunctionDeclaration || node2.type === ast_node_types_1.AST_NODE_TYPES.FunctionExpression || node2.type === ast_node_types_1.AST_NODE_TYPES.ArrowFunctionExpression;
     }
     function writtenAnnotation(identifier) {
-      const holder = identifier;
-      return holder.typeAnnotation?.typeAnnotation;
+      const holder2 = identifier;
+      return holder2.typeAnnotation?.typeAnnotation;
     }
     function enclosingClass(node2) {
       for (let n = node2.parent; n; n = n.parent) {
@@ -355787,11 +355787,11 @@ var require_no_modulo_biased_random = __commonJS({
           return path2.length === 1 && path2[0] === name || path2.length === 2 && path2[0] === "webcrypto" && path2[1] === name;
         }
         if (callee.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression) return false;
-        const holder = callee.object;
-        if (holder.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
-          return holder.name === "crypto" && ((0, provenance_1.findVariable)(context.sourceCode, holder)?.defs.length ?? 0) === 0;
+        const holder2 = callee.object;
+        if (holder2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
+          return holder2.name === "crypto" && ((0, provenance_1.findVariable)(context.sourceCode, holder2)?.defs.length ?? 0) === 0;
         }
-        return holder.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(holder) === "crypto" && holder.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && GLOBAL_OBJECTS.has(holder.object.name) && ((0, provenance_1.findVariable)(context.sourceCode, holder.object)?.defs.length ?? 0) === 0;
+        return holder2.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(holder2) === "crypto" && holder2.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && GLOBAL_OBJECTS.has(holder2.object.name) && ((0, provenance_1.findVariable)(context.sourceCode, holder2.object)?.defs.length ?? 0) === 0;
       }
       function typedArrayRange(node2, depth = 0) {
         if (depth > 4) return null;
@@ -357831,8 +357831,8 @@ var require_require_stream_error_handler = __commonJS({
         fn = parent;
       }
       if (!fn) return false;
-      const holder = fn.parent;
-      return !((holder.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression || holder.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression) && holder.arguments.includes(fn));
+      const holder2 = fn.parent;
+      return !((holder2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression || holder2.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression) && holder2.arguments.includes(fn));
     }
     function isErrorEvent(node2) {
       return (0, eslint_devkit_1.staticString)(node2) === "error";
@@ -357947,8 +357947,8 @@ var require_require_stream_error_handler = __commonJS({
         while (owner && owner.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration && owner.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionExpression && owner.type !== eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression) {
           owner = owner.parent;
         }
-        const holder = owner?.parent;
-        const isCallback = (holder?.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression || holder?.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression) && holder.arguments.includes(owner);
+        const holder2 = owner?.parent;
+        const isCallback = (holder2?.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression || holder2?.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression) && holder2.arguments.includes(owner);
         if (!isCallback && owner === variable.scope.variableScope.block && variable.references.filter((reference) => reference.isWrite()).length <= 1) {
           returned.add(variable);
         }
@@ -358284,10 +358284,10 @@ var require_no_unanchored_ws_origin_check = __commonJS({
         return init !== null && isHandshakeOrigin(sourceCode, init, depth + 1);
       }
       if (bare.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_1.propertyName)(bare) !== "origin") return false;
-      const holder = bare.object;
-      if (holder.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) return handshakeRole(sourceCode, holder) === "info";
-      if (holder.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_1.propertyName)(holder) !== "headers") return false;
-      const req = holder.object;
+      const holder2 = bare.object;
+      if (holder2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) return handshakeRole(sourceCode, holder2) === "info";
+      if (holder2.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_1.propertyName)(holder2) !== "headers") return false;
+      const req = holder2.object;
       if (req.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) return handshakeRole(sourceCode, req) === "request";
       return req.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(req) === "req" && req.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && handshakeRole(sourceCode, req.object) === "info";
     }
@@ -359153,12 +359153,12 @@ var require_no_xxe_injection = __commonJS({
         while (fn && fn.type !== eslint_devkit_3.AST_NODE_TYPES.FunctionExpression && fn.type !== eslint_devkit_3.AST_NODE_TYPES.FunctionDeclaration) {
           fn = fn.parent;
         }
-        const holder = fn?.parent;
-        if (holder?.type === eslint_devkit_3.AST_NODE_TYPES.MethodDefinition) {
-          return sourceCode.getDeclaredVariables(holder.parent.parent);
+        const holder2 = fn?.parent;
+        if (holder2?.type === eslint_devkit_3.AST_NODE_TYPES.MethodDefinition) {
+          return sourceCode.getDeclaredVariables(holder2.parent.parent);
         }
-        if (holder?.type === eslint_devkit_3.AST_NODE_TYPES.AssignmentExpression && holder.left.type === eslint_devkit_3.AST_NODE_TYPES.MemberExpression && holder.left.object.type === eslint_devkit_3.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(holder.left.object) === "prototype" && holder.left.object.object.type === eslint_devkit_3.AST_NODE_TYPES.Identifier) {
-          const owner = variableOf(holder.left.object.object);
+        if (holder2?.type === eslint_devkit_3.AST_NODE_TYPES.AssignmentExpression && holder2.left.type === eslint_devkit_3.AST_NODE_TYPES.MemberExpression && holder2.left.object.type === eslint_devkit_3.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(holder2.left.object) === "prototype" && holder2.left.object.object.type === eslint_devkit_3.AST_NODE_TYPES.Identifier) {
+          const owner = variableOf(holder2.left.object.object);
           return owner === null ? [] : [owner];
         }
         return [];
@@ -366074,12 +366074,12 @@ var require_detect_object_injection = __commonJS({
           return;
         }
         let target = node2;
-        let holder = parent;
-        while (holder && isTsTypeWrapper(holder) && holder.expression === target) {
-          target = holder;
-          holder = holder.parent;
+        let holder2 = parent;
+        while (holder2 && isTsTypeWrapper(holder2) && holder2.expression === target) {
+          target = holder2;
+          holder2 = holder2.parent;
         }
-        if (holder && holder.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && holder.left === target) {
+        if (holder2 && holder2.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && holder2.left === target) {
           return;
         }
         reportInjection(node2, node2.property, false);
@@ -366813,11 +366813,11 @@ var require_no_insecure_comparison = __commonJS({
           while (top.parent.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && top.parent.object === top) {
             top = top.parent;
           }
-          const holder = top.parent;
+          const holder2 = top.parent;
           if (top === ref.identifier) {
-            return !(holder.type === eslint_devkit_1.AST_NODE_TYPES.UnaryExpression && (holder.operator === "!" || holder.operator === "typeof") || holder.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && ["===", "!==", "==", "!="].includes(holder.operator));
+            return !(holder2.type === eslint_devkit_1.AST_NODE_TYPES.UnaryExpression && (holder2.operator === "!" || holder2.operator === "typeof") || holder2.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && ["===", "!==", "==", "!="].includes(holder2.operator));
           }
-          return holder.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && holder.left === top || holder.type === eslint_devkit_1.AST_NODE_TYPES.UpdateExpression || holder.type === eslint_devkit_1.AST_NODE_TYPES.UnaryExpression && holder.operator === "delete";
+          return holder2.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && holder2.left === top || holder2.type === eslint_devkit_1.AST_NODE_TYPES.UpdateExpression || holder2.type === eslint_devkit_1.AST_NODE_TYPES.UnaryExpression && holder2.operator === "delete";
         });
         const isStableValue = (expr, readThrough = false) => {
           switch (expr.type) {
@@ -367182,9 +367182,9 @@ var require_no_improper_sanitization = __commonJS({
         return pattern !== void 0 && replacement !== void 0 && replacement.type !== eslint_devkit_1.AST_NODE_TYPES.Literal && pattern.includes("<") && pattern.includes(">") && !pattern.includes(quote) && !/\\[xu]/.test(pattern);
       };
       const isTextEscaperBesideAttributeEscaper = (chain) => {
-        const holder = chain.parent;
-        if (holder === void 0) return false;
-        const fn = holder.type === eslint_devkit_1.AST_NODE_TYPES.ReturnStatement ? holder.parent?.parent : holder;
+        const holder2 = chain.parent;
+        if (holder2 === void 0) return false;
+        const fn = holder2.type === eslint_devkit_1.AST_NODE_TYPES.ReturnStatement ? holder2.parent?.parent : holder2;
         if (fn === void 0 || fn.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration && fn.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionExpression && fn.type !== eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression) {
           return false;
         }
@@ -368754,20 +368754,20 @@ var require_no_hardcoded_credentials = __commonJS({
         return null;
       }
       function sessionPackageOfOptions(options) {
-        const holder = options.parent;
-        if (holder?.type === "CallExpression") {
-          if (holder.arguments[0] === options) {
-            return sessionPackageOf(holder.callee, holder);
+        const holder2 = options.parent;
+        if (holder2?.type === "CallExpression") {
+          if (holder2.arguments[0] === options) {
+            return sessionPackageOf(holder2.callee, holder2);
           }
-          const plugin = holder.arguments[0];
-          if (holder.arguments[1] === options && plugin?.type === "Identifier" && holder.callee.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(holder.callee) === "register") {
-            const pkg = sessionPackageOf(plugin, holder);
+          const plugin = holder2.arguments[0];
+          if (holder2.arguments[1] === options && plugin?.type === "Identifier" && holder2.callee.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(holder2.callee) === "register") {
+            const pkg = sessionPackageOf(plugin, holder2);
             return pkg !== null && REGISTERED_SESSION_PACKAGES.has(pkg) ? pkg : null;
           }
           return null;
         }
-        if (holder?.type === "VariableDeclarator" && holder.init === options && holder.id.type === "Identifier" && holder.parent.kind === "const") {
-          const [variable] = context.sourceCode.getDeclaredVariables(holder);
+        if (holder2?.type === "VariableDeclarator" && holder2.init === options && holder2.id.type === "Identifier" && holder2.parent.kind === "const") {
+          const [variable] = context.sourceCode.getDeclaredVariables(holder2);
           const replaced = variable.references.some((reference) => {
             const member = reference.identifier.parent;
             return member?.type === "MemberExpression" && member.object === reference.identifier && member.parent?.type === "AssignmentExpression" && member.parent.left === member;
@@ -369785,9 +369785,9 @@ var require_no_unlimited_resource_allocation = __commonJS({
           return call2?.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && call2.range[0] >= createdAt && call2.arguments.some((argument) => argument === reference.identifier) && call2.arguments.some((argument) => argument !== reference.identifier && carriesLimit(argument));
         });
         const limitedDownstream = () => {
-          const holder = holderOf(node2);
-          if (holder !== null) {
-            return handedToLimitedConsumer(holder, node2.range[1]);
+          const holder2 = holderOf(node2);
+          if (holder2 !== null) {
+            return handedToLimitedConsumer(holder2, node2.range[1]);
           }
           if (node2.parent?.type !== eslint_devkit_1.AST_NODE_TYPES.ReturnStatement) return false;
           const factory = context.sourceCode.getScope(node2).variableScope.block;
@@ -371536,7 +371536,7 @@ function evidence(p, run2, max, plain) {
     !plain && `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
     !sure && !plain && "We have not shown whether your code reaches this.",
-    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ", ")}`,
+    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ", ")}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
     // A blank line, so that it is not read as part of the last list item. Named in full unless the body is too long.
@@ -371866,6 +371866,17 @@ function compare2(a, b) {
   return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
 }
 var line = (v) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
+var nameAt = (key, e) => e.name ?? key.split("node_modules/").at(-1);
+function holder(key, packages) {
+  if (!packages[key].inBundle) return void 0;
+  for (let at = key, i; (i = at.lastIndexOf("/node_modules/")) > 0; ) {
+    at = at.slice(0, i);
+    if (at.includes("node_modules/") && packages[at] && !packages[at].inBundle) return nameAt(at, packages[at]);
+  }
+  return void 0;
+}
+var sameLine = (packages, name, target) => Object.entries(packages).filter(([key, e]) => key.includes("node_modules/") && e.version && nameAt(key, e) === name && line(e.version) === line(target)).map(([key, e]) => ({ version: e.version, inside: holder(key, packages) }));
+var olderCopies = (packages, name, target) => [...new Set(sameLine(packages, name, target).filter((c) => compare2(c.version, target) < 0).sort((a, b) => compare2(a.version, b.version)).map((c) => c.inside ? `${c.version} inside ${c.inside}` : c.version))];
 var overridesOf = (overrides, name, path2 = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
   const own = key === "." ? path2.at(-1) : key;
   const at = [...path2, key];
@@ -372011,13 +372022,18 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
+      const old = sameLine(json(project.files[LOCK], LOCK).packages, name, target).filter((c) => compare2(c.version, target) < 0);
+      if (old.length && old.every((c) => c.inside)) {
+        const names = [...new Set(old.map((c) => c.inside))].join(", ");
+        return `it is bundled inside ${names}, so ${names} has to be upgraded`;
+      }
       const kept = manifests2.map((f) => [f, readFileSync2(join2(work, f), "utf8")]);
       const lock = readFileSync2(join2(work, LOCK), "utf8");
       const reached = async () => {
         await npm(["update", name, ...resolving]);
         put(Object.fromEntries(kept));
-        const same = copies(name).filter((v) => line(v) === line(target));
-        return same.length > 0 && same.every((v) => compare2(v, target) >= 0);
+        const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
+        return same.length > 0 && same.every((c) => compare2(c.version, target) >= 0);
       };
       if (await reached()) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
@@ -372036,7 +372052,6 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       return "a parent's version range blocks the fixed version";
     }
-    const copies = (name) => Object.entries(packagesNow()).filter(([key, e]) => (e.name ?? key.split("node_modules/").at(-1)) === name && key.includes("node_modules/") && e.version).map(([, e]) => e.version);
     async function problems() {
       if (project.npmrc.some((l) => /^\s*(legacy-peer-deps|force)\s*=\s*true/.test(l))) return [];
       const { stdout } = await npm(["ls", "--all", "--json", "--package-lock-only"]).catch((e) => {
@@ -372080,7 +372095,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       direct: u.direct,
       ...u.open && { open: u.open },
       // Older copies on the same major that this upgrade did not reach.
-      remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare2(v, u.target) < 0))]
+      remaining: olderCopies(packagesNow(), u.name, u.target)
     }));
     const leaveOneOut = [];
     for (const out of whole.applied.length > 1 ? whole.applied : []) {
@@ -372177,13 +372192,13 @@ async function planFix({
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 function asInstalled({ upgrades, listed, warnings }, files2) {
   const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
-  let packages;
+  let locked;
   try {
-    packages = JSON.parse(files2[file]).packages;
+    locked = JSON.parse(files2[file]).packages;
   } catch {
     return { upgrades, listed, warnings };
   }
-  packages = Object.entries(packages).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version }));
+  const packages = Object.entries(locked).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version }));
   const names = new Set(upgrades.map((u) => u.name));
   const left = (p) => {
     const now = versionsOf(packages, p.name);
@@ -372193,7 +372208,7 @@ function asInstalled({ upgrades, listed, warnings }, files2) {
   return {
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
-      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
+      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: olderCopies(locked, u.name, u.to) };
     }),
     listed: listed.map(left),
     warnings: warnings.map(left)

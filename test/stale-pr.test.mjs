@@ -22,7 +22,7 @@ async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], pnpm = fal
   try {
     const [top, nested] = alpha;
     writeFileSync(join(dir, 'package.json'), '{"name":"app"}');
-    if (pnpm) writeFileSync(join(dir, 'pnpm-lock.yaml'), `lockfileVersion: '9.0'\n\npackages:\n\n${alpha.map((v) => `  alpha@${v}:\n    resolution: {integrity: sha512-x}\n`).join('\n')}`);
+    if (pnpm) writeFileSync(join(dir, 'pnpm-lock.yaml'), `lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\npackages:\n\n${alpha.map((v) => `  alpha@${v}:\n    resolution: {integrity: sha512-x}\n`).join('\n')}\nsnapshots:\n`);
     else writeFileSync(join(dir, 'package-lock.json'), JSON.stringify({ lockfileVersion: 3, packages: {
       '': { name: 'app' },
       'node_modules/alpha': { version: top },

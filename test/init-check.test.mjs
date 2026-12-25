@@ -1,6 +1,6 @@
 // `ringosec init --fix` says up front when a repo cannot get a fix PR. Real git repos in tmp. No network.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -53,4 +53,29 @@ test('init --fix in a good repo: writes the file with no warning', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.ok(existsSync(join(r.dir, FIX)));
   assert.doesNotMatch(r.stdout, /no test script|No file was written/);
+});
+
+test('init --fix with no test script names a command the repo already has', () => {
+  for (const [scripts, line] of [
+    [{ build: 'x' }, 'test-command: npm run build'],
+    [{ typecheck: 'x', build: 'x' }, 'test-command: npm run build'],
+    [{ check: 'x', typecheck: 'x' }, 'test-command: npm run typecheck'],
+    [{ check: 'x', test: 'echo "Error: no test specified" && exit 1' }, 'test-command: npm run check'],
+  ]) {
+    const r = initFix({ 'package.json': JSON.stringify({ scripts }), 'package-lock.json': LOCK });
+    assert.equal(r.status, 0, r.stderr);
+    assert.ok(r.stdout.includes(`\n  ${line}\n`), r.stdout);
+    assert.match(r.stdout, /only proves that this command still passes, not that the project works/);
+    assert.doesNotMatch(readFileSync(join(r.dir, FIX), 'utf8'), /^\s*test-command:/m);
+  }
+});
+
+test('init --fix names no command when there is none, or when there are tests', () => {
+  for (const scripts of [{}, { build: '' }, { build: 1 }, { 'build:evil`x`': 'x', lint: 'x' }]) {
+    const r = initFix({ 'package.json': JSON.stringify({ scripts }), 'package-lock.json': LOCK });
+    assert.match(r.stdout, /no test script.*Set test-command/);
+    assert.doesNotMatch(r.stdout, /npm run|evil/);
+  }
+  const r = initFix({ 'package.json': JSON.stringify({ scripts: { test: 'node --test', build: 'x' } }), 'package-lock.json': LOCK });
+  assert.doesNotMatch(r.stdout, /npm run/);
 });

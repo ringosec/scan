@@ -82,14 +82,24 @@ const RECIPE = `This repository's origin is not on GitHub, so no file was writte
 
 const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';
 
-// The same rule as try/try.sh.
-function hasTest(root) {
+// The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.
+function noTest(root) {
+  let scripts;
   try {
-    const t = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts?.test;
-    return Boolean(t) && !t.includes('no test specified');
+    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    if (scripts?.test && !scripts.test.includes('no test specified')) return '';
   } catch {
-    return false;
+    return `${NO_TEST}\n\n`;
   }
+  const other = ['build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string');
+  if (!other) return `${NO_TEST}\n\n`;
+  return `${NO_TEST} For example:
+
+  test-command: npm run ${other}
+
+It only proves that this command still passes, not that the project works.
+
+`;
 }
 
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
@@ -163,6 +173,6 @@ export function init(dir, { fix = false } = {}) {
     const diff = git(root, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', file, '-'], text).stdout;
     return { out: `${file} already exists, so nothing was written. Yours (-) against what init writes (+):\n\n${diff}`, code: 2 };
   }
-  const warn = fix && !hasTest(project) ? `${NO_TEST}\n\n` : '';
+  const warn = fix ? noTest(project) : '';
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

@@ -1,4 +1,4 @@
-// The README's opening names the weekly fix setup, and its fix.yml pins match what `init --fix` writes.
+// The README's opening names the weekly fix setup, its fix.yml pins match what `init --fix` writes, and it says when GitHub stops the weekly run.
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,4 +14,9 @@ test('every fix.yml commit pinned in the README is the one init writes', () => {
   const pins = [...readme.matchAll(/fix\.yml@([^\s`)]+)/g)].map((m) => m[1]);
   assert.ok(ringo && pins.length, 'no RINGO in src/init.mjs, or no fix.yml pin in the README');
   for (const pin of pins) assert.equal(pin, ringo);
+});
+
+test('the weekly fix section says GitHub can stop it in a quiet public repository', () => {
+  const section = readme.split(/^## /m).find((s) => s.startsWith('Weekly fix PR'));
+  assert.match(section, /public repository[^.]*60 days[\s\S]*Actions tab[\s\S]*https:\/\/docs\.github\.com\//);
 });

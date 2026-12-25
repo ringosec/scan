@@ -72,7 +72,11 @@ Change one setting: repository Settings > Actions > General > turn on
 organization owner has to turn it on.
 
 Then commit the file to your default branch, start the workflow by hand (Actions > ringosec fix >
-Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.`,
+Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.
+
+In a public repository, GitHub turns off scheduled workflows after 60 days without repository
+activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
+https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows`,
 };
 
 const RECIPE = `This repository's origin is not on GitHub, so no file was written. Run these in your CI instead:

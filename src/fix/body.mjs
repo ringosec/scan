@@ -1,6 +1,6 @@
 // The weekly fix PR's title and body. Pure: no network, no files, no clock.
 // Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
-// span or a fence, where GitHub makes no links, mentions, issue references or HTML.
+// span or a fence, where GitHub and GitLab make no links, mentions, issue references or HTML.
 const LIMIT = 60_000; // characters
 const VERDICTS = ['reachable', 'unsure'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
@@ -89,13 +89,14 @@ function evidence(p, run, max) {
 }
 
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
-function skipped(p) {
+function skipped(p, { projectUrl }) {
+  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
+    + `${projectUrl ? reason.replaceAll('pull request', 'merge request') : reason}${found}${unsure}`;
 }
 
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
@@ -132,8 +133,8 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
   ].join('\n');
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
-    '## Not in this PR',
-    ...rest.slice(0, others).map(skipped),
+    `## Not in this ${run.projectUrl ? 'merge request' : 'PR'}`,
+    ...rest.slice(0, others).map((p) => skipped(p, run)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
   ].join('\n');
   // select.mjs reads this back from closed PRs. It is the only comment in the body and stays last.

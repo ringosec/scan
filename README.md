@@ -66,6 +66,28 @@ jobs:
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
 
+### GitLab
+
+The same weekly fix as a merge request. **Not yet run on a real GitLab project**: start with the dry run,
+which prints the merge request and writes nothing. Add this to `.gitlab-ci.yml`, with the full commit sha
+of this repo you want to run in both places:
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/ringosec/scan/<sha>/templates/gitlab-fix.yml
+    inputs:
+      ref: <sha>
+      dry-run: true
+```
+
+- Create an access token with the `api` and `write_repository` scopes and the Developer role. Add it as the
+  CI/CD variable `RINGOSEC_TOKEN`: Protected, Masked, environment scope `ringosec-open`. The scope is what
+  keeps it from the job that runs your tests; that job stops if it can see the token.
+- Add a weekly pipeline schedule on the default branch with the description `ringosec-fix`.
+- The other setup steps and inputs are at the top of [the template](templates/gitlab-fix.yml).
+- The limits above on npm, upgrades and hostile packages apply here too. Package names and versions go to
+  `api.osv.dev` and the npm registry, and the jobs fetch this repo from GitHub.
+
 ## New packages in a pull request (optional)
 
 This writes the packages a pull request adds to the job summary: name, age and known advisories. It

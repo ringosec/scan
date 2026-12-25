@@ -34,14 +34,15 @@ async function call(api, token, path, { method = 'GET', data, text = false } = {
   try {
     response = await fetch(`${api}${path}`, {
       method,
-      headers: { ...token, ...(data && { 'content-type': 'application/json' }), 'user-agent': 'ringosec' },
+      // git blocks this process for seconds between calls, and a server may close an idle connection meanwhile.
+      headers: { ...token, ...(data && { 'content-type': 'application/json' }), 'user-agent': 'ringosec', connection: 'close' },
       body: data && JSON.stringify(data),
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
     body = await response.text();
   } catch (error) {
-    throw new Error(hide(`${what} failed: ${error.message}`));
+    throw new Error(hide(`${what} failed: ${error.cause?.message || error.message}`));
   }
   let value;
   try {

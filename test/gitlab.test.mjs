@@ -55,9 +55,10 @@ function project() {
 }
 
 // A fake GitLab API for project 42. `state.mrs` are the merge requests; `fail` maps "METHOD path" to [status, message].
-async function gitlab({ mrs = [], fail = {}, artifact, jobs, onCall = () => {} } = {}) {
+async function gitlab({ mrs = [], fail = {}, artifact, jobs, dropIdle = false, onCall = () => {} } = {}) {
   const state = { mrs, calls: [] };
   const server = createServer(async (req, res) => {
+    if (dropIdle) res.on('finish', () => setTimeout(() => req.socket.destroy(), 20));
     let body = '';
     for await (const c of req) body += c;
     const url = new URL(req.url, 'http://x');
@@ -258,6 +259,13 @@ test('open step: test output cannot run a GitLab quick action such as /merge', a
   assert.doesNotMatch(description, /^\s*\//m);
 });
 
+test('open step: a server that closes idle connections while git runs does not break the next call', async () => {
+  const repo = project(), server = await gitlab({ artifact: result, dropIdle: true });
+  const r = await cli(['open'], planned(repo), env(repo, server, { RINGOSEC_TOKEN: TOKEN, RINGOSEC_DRY_RUN: 'false' }));
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /ringosec: opened/);
+});
+
 test('open step: nothing is written unless the test job says green with a set the plan has', async () => {
   for (const [artifact, status, said] of [
     ['result=none\nindex=\nreason=no PR: the tests fail\n', 0, /no merge request/],
@@ -305,6 +313,29 @@ test('the body links to the GitLab project, and the GitHub body is unchanged', (
   assert.ok(body.includes(`[Job log](${projectUrl}/-/jobs/11)`), body);
   assert.doesNotMatch(body, /github\.com|Approve workflows/);
   assert.match(prBody(selection, { repo: 'o/r', baseSha: 'b'.repeat(40) }).body, /github\.com\/o\/r\/blob[\s\S]*Approve workflows to run/);
+});
+
+test('the GitLab body never says pull request, and package text stays inside code', () => {
+  const NASTY = 'x` @octocat #12 !7 [a](http://evil.example)\n/merge';
+  const reasons = ['closed', 'other-major', 'cap'];
+  const selection = { upgrades: [], warnings: [], listed: reasons.map((reason) => ({ name: NASTY, reason, verdict: 'unsure', why: NASTY })) };
+  const { body } = prBody(selection, { projectUrl: 'https://gitlab.example.com/g/r', log: NASTY });
+  assert.doesNotMatch(body, /pull request|\bPR\b/i);
+  assert.equal(body.match(/merge request/g).length, 5);
+  // GitLab makes no mention, reference or link inside code (ignore_ancestor_query in its reference_filter.rb).
+  const outside = body.replace(/^(`{3,})[\s\S]*?^\1$/gm, '').replace(/(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)/g, '');
+  assert.doesNotMatch(outside, /@|#\d|!\d|evil/);
+  assert.match(prBody(selection, { repo: 'o/r' }).body, /## Not in this PR\n[\s\S]*for one pull request/);
+});
+
+test('README: the GitLab example uses inputs the template has, and says what is not proven', () => {
+  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const section = /\n### GitLab\n([\s\S]*?)\n##+ /.exec(readme)[1];
+  assert.match(section, /not yet run on a real GitLab project/i);
+  assert.match(section, /ringosec-open/);
+  const used = [...section.matchAll(/^ {6}([a-z-]+):/gm)].map((m) => m[1]);
+  assert.ok(used.includes('ref') && used.includes('dry-run'), used.join());
+  for (const name of used) assert.match(yaml(), new RegExp(`^ {4}${name}:`, 'm'));
 });
 
 // The template, read as text (no YAML parser here).

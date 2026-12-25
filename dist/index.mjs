@@ -371110,12 +371110,13 @@ function evidence(p, run2, max) {
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`
   ].filter(Boolean).join("\n");
 }
-function skipped(p) {
+function skipped(p, { projectUrl }) {
+  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
   const unsure = p.verdict === "unsure" ? ` Unsure: ${code(p.why, 200)}` : "";
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
-  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
+  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${projectUrl ? reason.replaceAll("pull request", "merge request") : reason}${found}${unsure}`;
 }
 function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
@@ -371150,8 +371151,8 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
   ].join("\n");
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
-    "## Not in this PR",
-    ...rest.slice(0, others).map(skipped),
+    `## Not in this ${run2.projectUrl ? "merge request" : "PR"}`,
+    ...rest.slice(0, others).map((p) => skipped(p, run2)),
     ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
   ].join("\n");
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);

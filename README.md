@@ -125,6 +125,8 @@ needs a new version, so ignore fields you do not know.
 `ringosec init [path]` writes `.github/workflows/ringosec.yml`, which scans the code on every pull
 request, pinned to a full commit SHA. It commits nothing and never overwrites a file.
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
+If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the
+command inside it: the workflow still goes to `.github/workflows` at the top, with `path: 'web'`.
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read

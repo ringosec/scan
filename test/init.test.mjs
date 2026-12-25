@@ -154,6 +154,71 @@ test('both workflows pin the same commit of this Action, and it runs on Node 24'
   if (action.status === 0) assert.match(action.stdout, /using: node24/);
 });
 
+// The project in web/, nothing at the top.
+const sub = (folder, files = NPM) => Object.fromEntries(Object.entries(files).map(([f, body]) => [`${folder}/${f}`, body]));
+const fixWith = (dir) => yaml(read(dir, FIX)).jobs.fix.with;
+
+test('init --fix with a folder named writes its path, and the file at the top', () => {
+  const dir = repo(sub('web'));
+  const r = run('init', '--fix', join(dir, 'web'));
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual(fixWith(dir), { path: 'web', 'dry-run': true });
+  assert.ok(!existsSync(join(dir, 'web', FIX)));
+  assert.doesNotMatch(r.stdout, /no test script/);
+});
+
+test('init --fix run from inside the folder does the same', () => {
+  const dir = repo(sub('apps/web'));
+  const r = spawnSync('node', [CLI, 'init', '--fix'], { cwd: join(dir, 'apps/web'), encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout);
+  assert.deepEqual(fixWith(dir), { path: 'apps/web', 'dry-run': true });
+});
+
+test('init --fix for a workspace member, or a folder that is no project, uses the top lockfile and no path', () => {
+  const root = { ...NPM, 'package.json': '{"workspaces":["pkg/*"],"scripts":{"test":"node --test"}}' };
+  for (const [files, folder] of [[{ ...root, 'pkg/a/package.json': '{}' }, 'pkg/a'], [{ ...NPM, 'src/a.js': '' }, 'src']]) {
+    const dir = repo(files);
+    const r = run('init', '--fix', join(dir, folder));
+    assert.equal(r.status, 0, r.stdout);
+    assert.deepEqual(fixWith(dir), { 'dry-run': true });
+    assert.doesNotMatch(r.stdout, /no test script/);
+  }
+});
+
+test('init --fix quotes an odd folder name for YAML', () => {
+  for (const folder of ['my app', "it's", 'say "hi"', 'a: b #c', '-x', '[1]', 'true']) {
+    const dir = repo(sub(folder));
+    const r = run('init', '--fix', join(dir, folder));
+    assert.equal(r.status, 0, `${folder}: ${r.stdout}${r.stderr}`);
+    assert.equal(fixWith(dir).path, folder);
+  }
+});
+
+test('init --fix refuses a folder name the weekly workflow cannot take, and says why', () => {
+  for (const [folder, why] of [['a\\b', /backslash/], ['a\nb', /control character/], ['web ', /space at/], ['${{ github.token }}', /\$\{\{/]]) {
+    const dir = repo(sub(folder));
+    const r = run('init', '--fix', join(dir, folder));
+    assert.equal(r.status, 2, `${folder}: ${r.stdout}${r.stderr}`);
+    assert.match(r.stdout, why);
+    assert.match(r.stdout, /No file was written/);
+    assert.ok(!existsSync(join(dir, '.github')));
+  }
+});
+
+test('init --fix with nothing named and no top lockfile names up to 3 tracked folders', () => {
+  const dir = repo({ ...sub("a'; echo x"), ...sub('b'), ...sub('c'), ...sub('d'), ...sub('untracked'), ...sub('x/node_modules/y') });
+  git(dir, 'add', "a'; echo x", 'b', 'c', 'd', 'x');
+  const r = spawnSync('node', [CLI, 'init', '--fix'], { cwd: dir, encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stdout, /No file was written/);
+  assert.ok(r.stdout.includes("  a'; echo x\n  b\n  c\n"), r.stdout);
+  assert.doesNotMatch(r.stdout, /untracked|node_modules|^  d$/m);
+  assert.ok(!existsSync(join(dir, '.github')));
+  // The command shown works when pasted into a shell.
+  const [, args] = r.stdout.match(/ringosec init --fix (.+)$/m);
+  assert.equal(execFileSync('sh', ['-c', `printf %s ${args}`], { encoding: 'utf8' }), "a'; echo x");
+});
+
 test('init --fix never overwrites, and keeps a second run quiet', () => {
   const dir = repo({ ...NPM, [FIX]: 'name: mine\n' });
   const r = run('init', '--fix', dir);

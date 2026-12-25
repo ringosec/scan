@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { prBody } from './body.mjs';
-import { BRANCH, openFixPr } from './open.mjs';
+import { BRANCH, openFixPr, SETTING } from './open.mjs';
 import { planFix, selectionFor } from './plan.mjs';
 
 const API = 'https://api.github.com';
@@ -103,7 +103,7 @@ async function open(env) {
     const stop = `ringosec_${randomBytes(16).toString('hex')}`;
     const printed = env.GITHUB_TOKEN ? `${title}\n\n${body}`.replaceAll(env.GITHUB_TOKEN, '***') : `${title}\n\n${body}`;
     console.log(`ringosec: dry run, nothing is opened\n::stop-commands::${stop}\n${printed}\n::${stop}::`);
-    summary(env, `ringosec: dry run, nothing is opened\n\n${printed}`);
+    summary(env, `ringosec: dry run, nothing is opened\n\nSet \`dry-run: false\` in the workflow file that calls the weekly fix.\n\n${SETTING}\n\n${printed}`);
     return;
   }
   const out = await openFixPr({

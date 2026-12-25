@@ -63,6 +63,19 @@ test('dropped by resolve moves to listed with its reason', async () => {
   assert.equal(plan.listed[1].to, '1.0.1');
 });
 
+test('open advisories go to resolve, and only the ones that cover the target stay open', async () => {
+  const seen = [];
+  const { plan } = await make({
+    lookup: async () => [advisory('alpha'), advisory('alpha', { id: 'GHSA-stays', fixed: null }), advisory('alpha', { id: 'GHSA-gone', fixed: '2.0.0' })],
+    resolveSets: async ({ upgrades }) => {
+      seen.push(...upgrades);
+      return { upgraded: upgrades.map((u) => ({ ...u, remaining: [], open: ['GHSA-stays'] })), group: files('group'), leaveOneOut: [], dropped: [] };
+    },
+  });
+  assert.deepEqual(seen, [{ name: 'alpha', target: '1.0.1', direct: true, open: ['GHSA-gone', 'GHSA-stays'] }]);
+  assert.deepEqual(plan.upgrades[0].open.map((a) => a.id), ['GHSA-stays']);
+});
+
 test('the plan names the version resolve installed, and resolve gets the closed pairs', async () => {
   const seen = [];
   const { plan } = await make({ closed: ['<!-- ringosec alpha@1.0.2 -->'], resolveSets: async (input) => {

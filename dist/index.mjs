@@ -371115,7 +371115,8 @@ function skipped(p) {
   const to = p.to ?? p.target;
   const unsure = p.verdict === "unsure" ? ` Unsure: ${code(p.why, 200)}` : "";
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
-  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}`;
+  const moved = !p.now ? "" : p.now.length ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ", ")}.` : " The upgrades above also removed it.";
+  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason)}${found}${unsure}${moved}`;
 }
 function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
@@ -371145,7 +371146,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
     "## Upgrades",
     "| Package | From \u2192 to | Verdict | Advisory |",
     "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`)
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${verdictOf(p.verdict)} | ${links(p.advisories)} |`)
   ].join("\n");
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
@@ -371995,7 +371996,8 @@ async function planFix({
   lookup = lookupAdvisories,
   resolveSets = resolveUpgrades
 }) {
-  const advisories = await lookup(readLockfile(lockDir(repo, path2)).packages, osv);
+  const { packages } = readLockfile(lockDir(repo, path2));
+  const advisories = await lookup(packages, osv);
   const stuck = /* @__PURE__ */ new Map();
   const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
   let { upgrades, listed, warnings } = pick();
@@ -372030,13 +372032,39 @@ async function planFix({
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
-  const plan2 = { group: out.group, leaveOneOut, upgrades: kept, listed, warnings };
+  const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
+  const plan2 = { group: out.group, leaveOneOut, upgrades: before(kept), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
+var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare2);
+function asInstalled({ upgrades, listed, warnings }, files2) {
+  const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
+  let packages;
+  try {
+    packages = JSON.parse(files2[file]).packages;
+  } catch {
+    return { upgrades, listed, warnings };
+  }
+  packages = Object.entries(packages).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version }));
+  const names = new Set(upgrades.map((u) => u.name));
+  const left = (p) => {
+    const now = versionsOf(packages, p.name);
+    const same = names.has(p.name) ? p.from.every((v) => now.includes(v)) : now.join() === p.before.join();
+    return same ? p : { ...p, now };
+  };
+  return {
+    upgrades: upgrades.map((u) => {
+      const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
+      return { ...u, now: own.find((v) => compare2(v, u.to) >= 0), remaining: own.filter((v) => compare2(v, u.to) < 0) };
+    }),
+    listed: listed.map(left),
+    warnings: warnings.map(left)
+  };
+}
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
   const n = Number(index);
-  if (n === 0) return { upgrades, listed, warnings };
+  if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -372045,7 +372073,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
     return u.name === set.without ? "left out: the tests did not pass with every upgrade together." : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
-  return { upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings };
+  return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
 }
 
 // src/fix/action.mjs

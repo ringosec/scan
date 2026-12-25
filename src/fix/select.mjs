@@ -11,7 +11,7 @@ const parse = (v) => {
 };
 
 // Semver precedence, as in ../advisories.mjs.
-function compare(a, b) {
+export function compare(a, b) {
   const [ac, ap] = parse(a), [bc, bp] = parse(b);
   for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
   if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
@@ -26,7 +26,7 @@ function compare(a, b) {
   return 0;
 }
 
-const isMajor = (from, to) => {
+export const isMajor = (from, to) => {
   const [a] = parse(from), [b] = parse(to);
   return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1]);
 };

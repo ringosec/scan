@@ -5,7 +5,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { resolveUpgrades } from './resolve.mjs';
-import { blocked, select } from './select.mjs';
+import { blocked, compare, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
 const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
@@ -41,7 +41,8 @@ export async function planFix({
   repo, path = '.', closed, cap, registry, cache, osv, now,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
-  const advisories = await lookup(readLockfile(lockDir(repo, path)).packages, osv);
+  const { packages } = readLockfile(lockDir(repo, path));
+  const advisories = await lookup(packages, osv);
   const stuck = new Map();
   const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
   let { upgrades, listed, warnings } = pick();
@@ -75,15 +76,42 @@ export async function planFix({
 
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files))
     .map(({ without, includes, files }) => ({ without, includes, files }));
-  const plan = { group: out.group, leaveOneOut, upgrades: kept, listed, warnings };
+  const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
+  const plan = { group: out.group, leaveOneOut, upgrades: before(kept), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
 }
 
+const versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
+
+// What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
+function asInstalled({ upgrades, listed, warnings }, files) {
+  const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
+  let packages;
+  try { packages = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
+  packages = Object.entries(packages).filter(([key]) => key.includes('node_modules/'))
+    .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version }));
+  const names = new Set(upgrades.map((u) => u.name));
+  const left = (p) => {
+    const now = versionsOf(packages, p.name);
+    // Another major of an upgraded package: only its own versions count.
+    const same = names.has(p.name) ? p.from.every((v) => now.includes(v)) : now.join() === p.before.join();
+    return same ? p : { ...p, now };
+  };
+  return {
+    upgrades: upgrades.map((u) => {
+      const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
+      // The lowest one at or past the target; `to` stays the target, which the marker of a closed PR is compared with.
+      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
+    }),
+    listed: listed.map(left), warnings: warnings.map(left),
+  };
+}
+
 /** prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`. */
-export function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index) {
+export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
   const n = Number(index);
-  if (n === 0) return { upgrades, listed, warnings };
+  if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -94,5 +122,5 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut }, index)
       : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
-  return { upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings };
+  return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
 }

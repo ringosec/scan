@@ -91,10 +91,11 @@ function readProject(repo, path) {
 }
 
 /**
- * @param upgrades [{ name, target, direct }] in the order to try them; a target with its own advisory
- *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used
+ * @param upgrades [{ name, target, direct, open? }] in the order to try them; a target with its own advisory
+ *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used.
+ *        `open`: advisory ids the plan already lists as not fixed; the target may have those
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
- * @returns { upgraded: [{name,target,direct,remaining}], group: {file: content},
+ * @returns { upgraded: [{name,target,direct,remaining,open?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
@@ -140,17 +141,21 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const candidates = [];
     for (let u of valid) {
       const asked = u;
-      let hits = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      let all = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      const added = () => all.filter((a) => !asked.open?.includes(a.id));
+      let hits = added();
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
         // The lowest version past every advisory on this one; one with no fix ends the search.
         const next = hits.every((a) => VERSION.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0)
           && hits.map((a) => a.fixed).sort(compare).at(-1);
         if (!next) break;
         u = { ...u, target: next };
-        hits = await lookupAdvisories([{ name: u.name, version: next }], osv);
+        all = await lookupAdvisories([{ name: u.name, version: next }], osv);
+        hits = added();
       }
+      if (asked.open) u = { ...u, open: all.map((a) => a.id) };
       if (hits.length) { drop(asked, `the target has its own advisory, ${hits[0].id}`); continue; }
-      if (u !== asked && skip.has(`${u.name}@${u.target}`)) { drop(u, 'closed'); continue; }
+      if (u.target !== asked.target && skip.has(`${u.name}@${u.target}`)) { drop(u, 'closed'); continue; }
       let times;
       try { times = json((await npm(['view', u.name, 'time', '--json'])).stdout, 'npm view'); }
       catch (e) {
@@ -246,7 +251,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
-      name: u.name, target: u.target, direct: u.direct,
+      name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: [...new Set(copies(u.name).filter((v) => line(v) === line(u.target) && compare(v, u.target) < 0))],
     }));

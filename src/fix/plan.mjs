@@ -64,7 +64,7 @@ export async function planFix({
 
   const resolveAll = () => resolveSets({
     repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
-    upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct })),
+    upgrades: upgrades.map(({ name, to, direct, open }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }) })),
   });
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
@@ -79,7 +79,8 @@ export async function planFix({
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
+    // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.

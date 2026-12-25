@@ -182,7 +182,8 @@ command inside it: the workflow still goes to `.github/workflows` at the top, wi
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
-yet. Workspace links and git or file dependencies are skipped and
+yet. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
+for each. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for

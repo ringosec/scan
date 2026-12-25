@@ -372191,6 +372191,10 @@ ${printed}
 ::${stop}::`);
     summary(env, `ringosec: dry run, nothing is opened
 
+Set \`dry-run: false\` in the workflow file that calls the weekly fix.
+
+${SETTING}
+
 ${printed}`);
     return;
   }

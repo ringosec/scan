@@ -51,9 +51,9 @@ test('a file name from the repo stays text', () => {
   assert.doesNotMatch(text, /<!--/);
 });
 
-test('no variable, or no finding: nothing is written', () => {
+test('no variable, or no finding and no lockfile: nothing is written', () => {
   assert.equal(action({ 'a.js': BAD }, { summary: false }).text, null);
-  assert.equal(action({ 'a.js': 'export const a = 1;\n', 'package-lock.json': LOCK }).text, null);
+  assert.equal(action({ 'a.js': 'export const a = 1;\n' }).text, null);
 });
 
 test('the weekly fix is named once, and only where it is not set up', () => {
@@ -64,7 +64,7 @@ test('the weekly fix is named once, and only where it is not set up', () => {
 test('a table over the size limit says how many findings it left out', async () => {
   const { scanSummary } = await import('../src/summary.mjs');
   const findings = Array.from({ length: 9000 }, (_, i) => ({ file: `${'é'.repeat(90)}.js`, line: i + 1, rule: 'r', message: 'm'.repeat(300) }));
-  const text = scanSummary(findings, false);
+  const text = scanSummary(findings, '');
   assert.ok(Buffer.byteLength(text) < 1024 * 1024);
   const left = Number(/(\d+) more/.exec(text)[1]);
   assert.equal(rows(text).length + left, 9000);

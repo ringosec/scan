@@ -1,12 +1,13 @@
 // ringosec/scan: lint the checked-out repo, report findings as annotations and SARIF.
 // The scan makes no network request. Code never leaves the runner.
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { LOCKS } from './advisories.mjs';
 import { listFiles, scan } from './engine.mjs';
 import { runFix } from './fix/action.mjs';
 import { weeklyFixReads } from './fix/plan.mjs';
 import { plain, toSarif, toUri } from './sarif.mjs';
-import { hasWeeklyFix, scanSummary } from './summary.mjs';
+import { dependencyNote, hasWeeklyFix, scanSummary } from './summary.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
 if (process.env.RINGOSEC_MODE) {
@@ -36,12 +37,12 @@ for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${
 const sarifPath = join(root, 'ringosec.sarif');
 writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
-if (process.env.GITHUB_STEP_SUMMARY && findings.length) {
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, weeklyFixReads(dir) && !hasWeeklyFix(root)));
-}
+const note = LOCKS.some((f) => existsSync(join(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : '';
+if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note)) appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note));
 
 if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
+if (note) console.log(note);
 if (failOn === 'finding' && findings.length) process.exit(1);

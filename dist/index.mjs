@@ -101426,7 +101426,7 @@ var require_relative_module_resolver = __commonJS({
 var require_eslint = __commonJS({
   "node_modules/eslint/lib/eslint/eslint.js"(exports, module) {
     "use strict";
-    var { existsSync: existsSync4 } = __require("node:fs");
+    var { existsSync: existsSync5 } = __require("node:fs");
     var fs2 = __require("node:fs/promises");
     var os = __require("node:os");
     var path2 = __require("node:path");
@@ -101887,7 +101887,7 @@ var require_eslint = __commonJS({
           suppressionsService,
           suppressionsSnapshot: options[suppressionsSnapshot]
         });
-        if (existsSync4(path2.resolve(processedOptions.cwd, ".eslintignore"))) {
+        if (existsSync5(path2.resolve(processedOptions.cwd, ".eslintignore"))) {
           warningService.emitESLintIgnoreWarning();
         }
       }
@@ -102061,11 +102061,11 @@ var require_eslint = __commonJS({
         if (!lintResultCache && cacheFilePath) {
           debug2("Deleting cache file at %s", cacheFilePath);
           try {
-            if (existsSync4(cacheFilePath)) {
+            if (existsSync5(cacheFilePath)) {
               await fs2.unlink(cacheFilePath);
             }
           } catch (error) {
-            if (existsSync4(cacheFilePath)) {
+            if (existsSync5(cacheFilePath)) {
               throw error;
             }
           }
@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync: existsSync4, readFileSync: readFileSync6 } = __require("node:fs");
+    var { existsSync: existsSync5, readFileSync: readFileSync6 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102764,7 +102764,7 @@ var require_rule_tester = __commonJS({
           testLocations = {
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
-          if (existsSync4(sourceFile)) {
+          if (existsSync5(sourceFile)) {
             let content = readFileSync6(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
@@ -370965,85 +370965,8 @@ var require_src5 = __commonJS({
 });
 
 // src/index.mjs
-import { appendFileSync as appendFileSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { appendFileSync as appendFileSync2, existsSync as existsSync4, writeFileSync as writeFileSync3 } from "node:fs";
 import { join as join6, relative as relative3, resolve as resolve4 } from "node:path";
-
-// src/engine.mjs
-var import_eslint = __toESM(require_api(), 1);
-var import_parser = __toESM(require_dist17(), 1);
-var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
-var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
-var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
-import { execFileSync, spawnSync } from "node:child_process";
-var CODE = /\.(c|m)?(j|t)sx?$/;
-var SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
-var configWithoutMcp = [
-  { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
-  { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
-  { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
-  { linterOptions: { reportUnusedDisableDirectives: "off" } },
-  import_eslint_plugin_node_security.default.configs.recommended,
-  import_eslint_plugin_secure_coding.default.configs.recommended
-];
-var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
-var mentionsMcp = (dir2) => {
-  const r2 = spawnSync("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
-  return r2.status !== 1 || r2.stderr !== "";
-};
-var listFiles = (dir2) => {
-  const all = execFileSync("git", ["ls-files", "-z"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
-  const files2 = all.filter((f) => !SKIP.test(f));
-  return { files: files2, skipped: all.length - files2.length };
-};
-var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
-var unparsed = (r2) => r2.messages.some((m) => m.fatal);
-var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
-var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
-var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
-var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
-async function lint(cwd, overrideConfig, files2) {
-  const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
-  const results = [], crashes = [];
-  for (let i = 0; i < files2.length; i += 200) {
-    const batch = files2.slice(i, i + 200);
-    try {
-      results.push(...await eslint.lintFiles(batch));
-    } catch {
-      for (const f of batch) {
-        try {
-          results.push(...await eslint.lintFiles([f]));
-        } catch (e) {
-          crashes.push({ file: f, error: String(e.message).split("\n")[0] });
-        }
-      }
-    }
-  }
-  return { results, crashes };
-}
-async function scan(dir2, files2 = listFiles(dir2).files) {
-  const t0 = performance.now();
-  const mcpRules = mentionsMcp(dir2);
-  const rules = mcpRules ? config : configWithoutMcp;
-  const first = await lint(dir2, rules, files2);
-  const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
-  const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
-  const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
-  const crashes = [...first.crashes, ...again.crashes];
-  const own = (m) => !/^Definition for rule /.test(m.message);
-  const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
-  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
-  const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
-  const byRule = {};
-  for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
-  const linted = results.length;
-  if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
-}
-
-// src/fix/action.mjs
-import { createHash as createHash3, randomBytes } from "node:crypto";
-import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
-import { dirname as dirname2, join as join4, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/advisories.mjs
 import * as fs from "node:fs";
@@ -371240,6 +371163,7 @@ function readYarn(dir2) {
   }
   return { packages: sorted(found), skipped: skipped2 };
 }
+var LOCKS = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
 function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
   if (file === "pnpm-lock.yaml") return readPnpm(dir2);
   if (file === "yarn.lock") return readYarn(dir2);
@@ -371392,6 +371316,83 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   const rank2 = (s) => RANK.indexOf(s) + 1 || RANK.length;
   return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
 }
+
+// src/engine.mjs
+var import_eslint = __toESM(require_api(), 1);
+var import_parser = __toESM(require_dist17(), 1);
+var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
+var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
+var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
+import { execFileSync, spawnSync } from "node:child_process";
+var CODE = /\.(c|m)?(j|t)sx?$/;
+var SKIP = /(^|\/)(node_modules|dist|build|coverage|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|out)\/|\.d\.(c|m)?ts$|\.min\.js$/;
+var configWithoutMcp = [
+  { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
+  { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
+  { linterOptions: { reportUnusedDisableDirectives: "off" } },
+  import_eslint_plugin_node_security.default.configs.recommended,
+  import_eslint_plugin_secure_coding.default.configs.recommended
+];
+var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
+var mentionsMcp = (dir2) => {
+  const r2 = spawnSync("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
+  return r2.status !== 1 || r2.stderr !== "";
+};
+var listFiles = (dir2) => {
+  const all = execFileSync("git", ["ls-files", "-z"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
+  const files2 = all.filter((f) => !SKIP.test(f));
+  return { files: files2, skipped: all.length - files2.length };
+};
+var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
+var unparsed = (r2) => r2.messages.some((m) => m.fatal);
+var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
+var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
+var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
+var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
+async function lint(cwd, overrideConfig, files2) {
+  const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
+  const results = [], crashes = [];
+  for (let i = 0; i < files2.length; i += 200) {
+    const batch = files2.slice(i, i + 200);
+    try {
+      results.push(...await eslint.lintFiles(batch));
+    } catch {
+      for (const f of batch) {
+        try {
+          results.push(...await eslint.lintFiles([f]));
+        } catch (e) {
+          crashes.push({ file: f, error: String(e.message).split("\n")[0] });
+        }
+      }
+    }
+  }
+  return { results, crashes };
+}
+async function scan(dir2, files2 = listFiles(dir2).files) {
+  const t0 = performance.now();
+  const mcpRules = mentionsMcp(dir2);
+  const rules = mcpRules ? config : configWithoutMcp;
+  const first = await lint(dir2, rules, files2);
+  const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
+  const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
+  const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
+  const crashes = [...first.crashes, ...again.crashes];
+  const own = (m) => !/^Definition for rule /.test(m.message);
+  const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
+  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
+  const byRule = {};
+  for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
+  const linted = results.length;
+  if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
+  return { linted, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+}
+
+// src/fix/action.mjs
+import { createHash as createHash3, randomBytes } from "node:crypto";
+import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { dirname as dirname2, join as join4, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/fix/select.mjs
 var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
@@ -372515,7 +372516,14 @@ function hasWeeklyFix(root2) {
     return false;
   }
 }
-function scanSummary(findings2, offerFix) {
+function dependencyNote(offerFix) {
+  return "This is for your code only: your dependencies were not checked for known advisories. Run `ringosec scan` to check them." + (offerFix ? " `ringosec init --fix` sets up a weekly pull request for dependency upgrades." : "");
+}
+function scanSummary(findings2, note2) {
+  if (!findings2.length) return `### ringosec: 0 findings
+
+${note2}
+`;
   const rules = /* @__PURE__ */ new Map();
   for (const f of findings2) rules.set(f.rule, (rules.get(f.rule) ?? 0) + 1);
   const out = [`### ringosec: ${findings2.length} finding${findings2.length === 1 ? "" : "s"}`, "", "| Rule | Findings |", "| --- | ---: |"];
@@ -372531,7 +372539,7 @@ function scanSummary(findings2, offerFix) {
     shown++;
   }
   if (shown < findings2.length) out.push("", `${findings2.length - shown} more did not fit here; the log and \`ringosec.sarif\` have all of them.`);
-  if (offerFix) out.push("", "Next: `ringosec init --fix` sets up a weekly pull request for dependency upgrades.");
+  if (note2) out.push("", note2);
   return `${out.join("\n")}
 `;
 }
@@ -372558,13 +372566,13 @@ writeFileSync3(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.fil
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);
-if (process.env.GITHUB_STEP_SUMMARY && findings.length) {
-  appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, weeklyFixReads(dir) && !hasWeeklyFix(root)));
-}
+var note = LOCKS.some((f) => existsSync4(join6(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : "";
+if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note)) appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note));
 if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
+if (note) console.log(note);
 if (failOn === "finding" && findings.length) process.exit(1);
 /*! Bundled license information:
 

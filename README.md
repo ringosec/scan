@@ -15,7 +15,8 @@ branch. It starts as a dry run: go to Actions > ringosec fix > Run workflow, the
 summary shows the pull request it would open, or why there is none.
 
 It also scans your JavaScript and TypeScript for security bugs and marks them on the pull request. The
-scan runs on your runner and makes no network request:
+scan runs on your runner and makes no network request. It does not check your dependencies for known
+advisories; the weekly fix and `ringosec scan` do. To add it:
 
 ```yaml
 - uses: actions/checkout@v5

@@ -16,8 +16,15 @@ export function hasWeeklyFix(root) {
   }
 }
 
+/** What a green run does not cover. The Action makes no request, so it cannot know if there are advisories. */
+export function dependencyNote(offerFix) {
+  return 'This is for your code only: your dependencies were not checked for known advisories. Run `ringosec scan` to check them.'
+    + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for dependency upgrades.' : '');
+}
+
 // File names and messages come from the scanned repo: they only appear inside code spans.
-export function scanSummary(findings, offerFix) {
+export function scanSummary(findings, note) {
+  if (!findings.length) return `### ringosec: 0 findings\n\n${note}\n`;
   const rules = new Map();
   for (const f of findings) rules.set(f.rule, (rules.get(f.rule) ?? 0) + 1);
   const out = [`### ringosec: ${findings.length} finding${findings.length === 1 ? '' : 's'}`, '', '| Rule | Findings |', '| --- | ---: |'];
@@ -33,6 +40,6 @@ export function scanSummary(findings, offerFix) {
     shown++;
   }
   if (shown < findings.length) out.push('', `${findings.length - shown} more did not fit here; the log and \`ringosec.sarif\` have all of them.`);
-  if (offerFix) out.push('', 'Next: `ringosec init --fix` sets up a weekly pull request for dependency upgrades.');
+  if (note) out.push('', note);
   return `${out.join('\n')}\n`;
 }

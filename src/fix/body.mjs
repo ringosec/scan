@@ -74,6 +74,9 @@ function advisoryLine(a, p, run) {
     + (elsewhere ? ` At ${place(a, run)}.` : '');
 }
 
+const openLine = (open, max) => `Still open after this upgrade: ${some(open, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, `
+  + (a.fixed ? `fixed only in ${code(a.fixed, 60)}` : 'no fixed version is published'), '; ')}`;
+
 function evidence(p, run, max, plain) {
   const first = p.advisories[0];
   const at = place(first, run);
@@ -90,6 +93,8 @@ function evidence(p, run, max, plain) {
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
+    // A blank line, so that it is not read as part of the last list item. Named in full unless the body is too long.
+    p.open?.length && `\n${openLine(p.open, max * 40)}`,
   ].filter(Boolean).join('\n');
 }
 
@@ -99,7 +104,7 @@ function skipped(p, { projectUrl }, plain) {
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : '';
-  const found = p.advisories?.length ? ` ${links(p.advisories)}` : '';
+  const found = p.advisories?.length ? ` ${links([...p.advisories, ...(p.open ?? [])])}` : '';
   const moved = !p.now ? '' : p.now.length
     ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `

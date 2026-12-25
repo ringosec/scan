@@ -46,6 +46,7 @@ const hidden = (text) => /\+\d+ more/.test(text.replace(/(`+).*?\1/g, ''));
 const table = new Map(); // name -> { from, to }
 const advisories = []; // { id, name, old: [versions], to?, fixed? }
 const leftOut = []; // { name, from, now?: [versions] }, `now` when the body says it changed anyway
+const open = []; // { id, name }, named as still open after the upgrade
 const older = new Map(); // name -> versions the body says are still installed
 let section = '', heading;
 for (const line of lines) {
@@ -61,6 +62,10 @@ for (const line of lines) {
     for (const id of linked(links)) advisories.push({ id, name, old: from, to: to[0] });
   } else if (section === 'Upgrades' && heading !== undefined) {
     if (line.startsWith('Older copies still installed')) older.set(heading, spans(line));
+    if (line.startsWith('Still open after this upgrade: ')) {
+      for (const id of linked(line)) open.push({ id, name: heading });
+      if (hidden(line)) say(null, `${heading}: the open advisories the body does not show`);
+    }
     const [id] = line.startsWith('- [') ? linked(line) : [];
     // "- [id](url), SEVERITY, `old` fixed in `new`: `summary`"
     const found = id && /, `+ ?([^`]+?) ?`+ fixed in `+ ?([^`]+?) ?`+: /.exec(line);
@@ -121,6 +126,11 @@ for (const { id, name, old, to, fixed } of advisories) {
   // OSV lists one "fixed" per affected range; a version it does not cover has none to compare.
   if (fixed && covered) claims.push([covered.fixed === fixed, `${id}: ${name} ${covered.version} is fixed in ${fixed}`]);
   for (const [ok, claim] of claims) if (!said.has(claim)) { said.add(claim); say(ok, claim); }
+}
+
+for (const { id, name } of open) {
+  const to = table.get(name)?.to;
+  say(Boolean(hit(id, name, to)), `${id} still covers ${name} ${to}`);
 }
 
 say(null, "the test run: it ran on the repository's CI");

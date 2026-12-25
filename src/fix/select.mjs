@@ -64,13 +64,19 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     byLine.set(group, entry);
   }
 
-  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
-    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
+  const packages = [...byLine.values()].map(({ name, direct, advisories: all }) => {
+    all.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
       || order(a.id, b.id) || compare(a.version, b.version));
+    // One advisory with no fix, or only a major one, does not hold back the others: it is named as still open.
+    // Malware does: the package is never upgraded to a version that still has it.
+    const fixable = (a) => a.fixed && !isMajor(a.version, a.fixed);
+    const partly = all.some(fixable) && !all.some((a) => !fixable(a) && a.severity === 'MALWARE');
+    const taken = partly ? all.filter(fixable) : all;
+    const open = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
     const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
     const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
+    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken, ...(open.length && { open }) };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
     || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
 

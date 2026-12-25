@@ -265,14 +265,14 @@ export const isMalware = (record) => !record.withdrawn && (
   [record.id, ...(record.aliases ?? [])].some((id) => String(id).startsWith('MAL-'))
   || (record.database_specific?.cwe_ids ?? []).includes('CWE-506'));
 
-// Waits before the second and third try. Only 429, 5xx and a timeout are tried again.
+// Waits before the second and third try. Only 429, 5xx, a timeout and a failed connection are tried again.
 const WAITS = [1000, 3000];
 
 async function call(url, body, ms = 20_000, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
-        .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === 'TimeoutError' }); });
+        .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: true }); });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => { throw Object.assign(new Error('OSV sent a response that is not JSON'), { again: e.name === 'TimeoutError' }); });
     } catch (e) {

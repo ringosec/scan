@@ -41,6 +41,8 @@ jobs:
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         # No code scanning, or a pull request from a fork: the upload fails, the job must not.
         continue-on-error: true
+        # Upload also when fail-on: finding fails the scan step.
+        if: \${{ !cancelled() && steps.scan.outputs.sarif }}
         with:
           sarif_file: \${{ steps.scan.outputs.sarif }}
 `,
@@ -251,7 +253,7 @@ function shared(text) {
   return text.replaceAll('\r\n', '\n').split('\n').filter((line) => {
     const indent = line.search(/\S/);
     if (inside >= 0 && (indent > inside || indent < 0)) return false;
-    inside = /^\s*(dry-run|path|test-command):/.test(line) ? indent : -1;
+    inside = /^\s*(dry-run|path|test-command|fail-on):/.test(line) ? indent : -1;
     return inside < 0 && !/^( {4}with:\s*$|\s*#)/.test(line);
   }).join('\n').trimEnd() + '\n';
 }

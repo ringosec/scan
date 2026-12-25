@@ -4,7 +4,7 @@ import { appendFileSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
 import { listFiles, scan } from './engine.mjs';
 import { runFix } from './fix/action.mjs';
-import { toSarif } from './sarif.mjs';
+import { plain, toSarif, toUri } from './sarif.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
 if (process.env.RINGOSEC_MODE) {
@@ -32,7 +32,7 @@ const findings = r.findings
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc(f.message)}`);
 
 const sarifPath = join(root, 'ringosec.sarif');
-writeFileSync(sarifPath, toSarif(findings));
+writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
 
 if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');

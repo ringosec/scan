@@ -346348,11 +346348,11 @@ var require_module_resolver = __commonJS({
     function parseWithScope(parser) {
       const p = parser;
       if (typeof p?.parseForESLint === "function") return p.parseForESLint;
-      const plain = p?.parse;
-      if (typeof plain !== "function") return void 0;
+      const plain2 = p?.parse;
+      if (typeof plain2 !== "function") return void 0;
       const scope = scopeLib ??= loadEslintScope(() => __require.resolve("eslint"));
       return (code2, options) => {
-        const ast = plain(code2, options);
+        const ast = plain2(code2, options);
         return { ast, scopeManager: scope.analyze(ast, { ecmaVersion: 2022, sourceType: "module", childVisitorKeys: p?.VisitorKeys }) };
       };
     }
@@ -371496,7 +371496,7 @@ function advisoryLine(a, p, run2) {
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
   return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
 }
-function evidence(p, run2, max, plain) {
+function evidence(p, run2, max, plain2) {
   const first = p.advisories[0];
   const at = place(first, run2);
   const sure = verdictOf(p.verdict) === "reachable";
@@ -371504,21 +371504,21 @@ function evidence(p, run2, max, plain) {
   const chain = [first.evidence?.chain ?? []].flat();
   const names = symbols.length ? `${some(symbols, 5, (s) => code(s, 60), ", ")} of ` : "";
   return [
-    `### ${code(p.name, 100)}${plain ? "" : `: ${sure ? at ? "your code calls it" : "reachable" : "unsure"}`}`,
+    `### ${code(p.name, 100)}${plain2 ? "" : `: ${sure ? at ? "your code calls it" : "reachable" : "unsure"}`}`,
     at && (sure ? `${at} references ${names}${code(p.name, 100)}.` : `See ${at}.`),
-    !plain && `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
+    !plain2 && `Why: ${p.why ? code(p.why, 300) : "no reason was given."}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
-    !sure && !plain && "We have not shown whether your code reaches this.",
+    !sure && !plain2 && "We have not shown whether your code reaches this.",
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ", ")}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`
   ].filter(Boolean).join("\n");
 }
-function skipped(p, { projectUrl }, plain) {
+function skipped(p, { projectUrl }, plain2) {
   const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
-  const unsure = p.verdict === "unsure" && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : "";
+  const unsure = p.verdict === "unsure" && !(plain2 && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : "";
   const found = p.advisories?.length ? ` ${links(p.advisories)}` : "";
   const moved = !p.now ? "" : p.now.length ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ", ")}.` : " The upgrades above also removed it.";
   return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${projectUrl ? reason.replaceAll("pull request", "merge request") : reason}${found}${unsure}${moved}`;
@@ -371548,14 +371548,14 @@ ${fence(commands, "sh")}
 Open each file:line link above; open each advisory link for the fixed version.`;
 }
 function render({ upgrades, listed, warnings }, run2, advisories, others) {
-  const plain = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
+  const plain2 = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it2 = run2.projectUrl ? "merge request" : "PR";
   const table = upgrades.length && [
     "## Upgrades",
-    `| Package | From \u2192 to | ${plain ? "Severity" : "Verdict"} | Advisory |`,
+    `| Package | From \u2192 to | ${plain2 ? "Severity" : "Verdict"} | Advisory |`,
     "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
-    ...plain ? [
+    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain2 ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...plain2 ? [
       "",
       "Every upgrade is unsure: Ringo does not check yet whether your code reaches an advisory.",
       `If you close this ${it2} without merging it, the same versions are not offered again.`
@@ -371564,13 +371564,13 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
   const rest = [...warnings, ...listed];
   const notHere = rest.length && [
     `## Not in this ${it2}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run2, plain)),
+    ...rest.slice(0, others).map((p) => skipped(p, run2, plain2)),
     ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
   ].join("\n");
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   return `${[
     table,
-    ...upgrades.map((p) => evidence(p, run2, advisories, plain)),
+    ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
     testRun(run2),
     check(run2),
     notHere,
@@ -372257,6 +372257,8 @@ var toSarif = (findings2, extra = { rules: [], results: [] }) => JSON.stringify(
     results: [...findings2.map((f) => result(f.rule, "warning", f.message, f.file, f.line)), ...extra.results]
   }]
 }, null, 2);
+var plain = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").replace(/[\\[\]]/g, "\\$&");
+var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 
 // src/index.mjs
 if (process.env.RINGOSEC_MODE) {
@@ -372276,7 +372278,7 @@ var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join5(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
 var sarifPath = join5(root, "ringosec.sarif");
-writeFileSync3(sarifPath, toSarif(findings));
+writeFileSync3(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);

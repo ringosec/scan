@@ -371582,11 +371582,12 @@ function github({ repo, token, api, fetch: fetch2 }) {
 var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
 var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
 var blobSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
-async function openPulls(get2, repo) {
-  const pulls = await get2(`/pulls?state=open&head=${encodeURIComponent(`${repo.split("/")[0]}:${BRANCH}`)}&per_page=100`);
+async function pullsOf(get2, repo, state) {
+  const pulls = await get2(`/pulls?state=${state}&head=${encodeURIComponent(`${repo.split("/")[0]}:${BRANCH}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error("GitHub pulls: not a list");
   return pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
 }
+var openPulls = (get2, repo) => pullsOf(get2, repo, "open");
 async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
   const mine = await openPulls((path2) => rest("GET", path2), repo);
   if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${BRANCH} targets another base branch`);
@@ -371599,7 +371600,8 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     if (!Array.isArray(diff.commits) || !Array.isArray(diff.files) || diff.commits.length !== diff.total_commits) {
       throw new Error(`GitHub compare: cannot read every commit on ${BRANCH}`);
     }
-    if (!diff.commits.every(isOurs)) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
+    const finished = async () => !pr && (await pullsOf((path2) => rest("GET", path2), repo, "closed")).some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
+    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
       const same = diff.files.length === files2.length && files2.every(([path2, text]) => diff.files.some((f) => f.filename === path2 && f.sha === blobSha(text)));
       if (same) return { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url };

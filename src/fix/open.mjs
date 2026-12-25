@@ -94,12 +94,13 @@ export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
-// The open PRs from this repo's own BRANCH, not a fork's. `get` answers a path under /repos/{repo}.
-export async function openPulls(get, repo) {
-  const pulls = await get(`/pulls?state=open&head=${encodeURIComponent(`${repo.split('/')[0]}:${BRANCH}`)}&per_page=100`);
+// The PRs from this repo's own BRANCH, not a fork's. `get` answers a path under /repos/{repo}.
+async function pullsOf(get, repo, state) {
+  const pulls = await get(`/pulls?state=${state}&head=${encodeURIComponent(`${repo.split('/')[0]}:${BRANCH}`)}&per_page=100`);
   if (!Array.isArray(pulls)) throw new Error('GitHub pulls: not a list');
   return pulls.filter((p) => p.head?.repo?.full_name?.toLowerCase() === repo.toLowerCase());
 }
+export const openPulls = (get, repo) => pullsOf(get, repo, 'open');
 
 async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now }) {
   const mine = await openPulls((path) => rest('GET', path), repo);
@@ -115,7 +116,10 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     if (!Array.isArray(diff.commits) || !Array.isArray(diff.files) || diff.commits.length !== diff.total_commits) {
       throw new Error(`GitHub compare: cannot read every commit on ${BRANCH}`);
     }
-    if (!diff.commits.every(isOurs)) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
+    // Someone else's commit is only replaced once it was merged: exactly this head, into this base.
+    const finished = async () => !pr && (await pullsOf((path) => rest('GET', path), repo, 'closed'))
+      .some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
+    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${BRANCH} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
       const same = diff.files.length === files.length
         && files.every(([path, text]) => diff.files.some((f) => f.filename === path && f.sha === blobSha(text)));

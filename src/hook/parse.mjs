@@ -81,12 +81,14 @@ const NPM_VALUE_FLAGS = ['-c', '-L', '-m', '-w', '--filter', ...`_auth access al
 const VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
   npx: NPM_VALUE_FLAGS,
-  pnpm: ['--registry', '--filter', '-F', '--tag', '--reporter'],
-  yarn: ['--registry'],
-  bun: ['--registry', '--filter'],
+  pnpm: ['--registry', '--filter', '-F', '--tag', '--reporter', '--loglevel'],
+  yarn: ['--registry', '--mode'],
+  bun: ['--registry', '--filter', '--backend'],
   bunx: [],
 };
 const DIR_FLAGS = { npm: ['--prefix', '-C'], npx: ['--prefix'], pnpm: ['--prefix', '--dir', '-C'], yarn: ['--prefix', '--cwd'], bun: ['--prefix', '--cwd'], bunx: [] };
+// pnpm's `--color` may stand alone, so the next word is its value only when it is a colour setting.
+const takesValue = (tool, flag, next) => VALUE_FLAGS[tool].includes(flag) || (tool === 'pnpm' && flag === '--color' && /^(always|auto|never)$/.test(next));
 // Words that may stand before a command, each with its own flags that take a value.
 const PREFIXES = {
   sudo: ['-u', '--user', '-g', '--group', '-h', '--host', '-p', '--prompt', '-C', '--close-from', '-D', '--chdir', '-U', '--other-user',
@@ -139,7 +141,7 @@ function readArgs(args, tool, run) {
       const v = value();
       if (v !== undefined) packages.push(v);
     } else if (DIR_FLAGS[tool].includes(flag)) dir = value() ?? null;
-    else if (VALUE_FLAGS[tool].includes(flag)) value();
+    else if (takesValue(tool, flag, args[i + 1])) value();
     else if (flag === '-g' || flag === '--global') global = true;
     else if (['-v', '--version', '-h', '--help'].includes(flag)) info = true;
   }
@@ -150,7 +152,7 @@ function readArgs(args, tool, run) {
 function subcommand(args, tool) {
   for (let i = 0; i < args.length; i++) {
     if (!args[i].startsWith('-')) return i;
-    if (VALUE_FLAGS[tool].includes(args[i]) || DIR_FLAGS[tool].includes(args[i])) i++;
+    if (takesValue(tool, args[i], args[i + 1]) || DIR_FLAGS[tool].includes(args[i])) i++;
   }
   return -1;
 }
@@ -165,8 +167,9 @@ function isLocalBin(name, cwd) {
   return false;
 }
 
-const NPM_INSTALL = ['in', 'ins', 'inst', 'isntall', 'it', 'install-test'];
-const NPM_CI = ['ci', 'cit', 'ic', 'install-clean', 'clean-install'];
+// The aliases in npm's own lib/utils/cmd-list.js.
+const NPM_INSTALL = ['in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall', 'it', 'install-test'];
+const NPM_CI = ['ci', 'ic', 'install-clean', 'isntall-clean', 'clean-install', 'install-ci-test', 'cit', 'clean-install-test', 'sit'];
 
 // What one tool invocation does: { run: words } runs packages, { add: words } adds them, { lock: true } installs a lockfile.
 function classify(tool, args) {

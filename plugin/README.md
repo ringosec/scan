@@ -62,7 +62,7 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 
 ## Which commands are checked
 
-- `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `isntall`, `it`, `install-test`, `cit`, `ic`, `install-clean`, `clean-install`
+- `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `insta`, `instal`, `isnt`, `isnta`, `isntal`, `isntall`, `it`, `install-test`, `ic`, `install-clean`, `isntall-clean`, `clean-install`, `install-ci-test`, `cit`, `clean-install-test`, `sit`
 - `npx`, `bunx` (a program already in `node_modules/.bin` is skipped)
 - `pnpm add`, `install`, `i`, `dlx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`

@@ -434,12 +434,13 @@ var NPM_VALUE_FLAGS = ["-c", "-L", "-m", "-w", "--filter", ...`_auth access allo
 var VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
   npx: NPM_VALUE_FLAGS,
-  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter"],
-  yarn: ["--registry"],
-  bun: ["--registry", "--filter"],
+  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter", "--loglevel"],
+  yarn: ["--registry", "--mode"],
+  bun: ["--registry", "--filter", "--backend"],
   bunx: []
 };
 var DIR_FLAGS = { npm: ["--prefix", "-C"], npx: ["--prefix"], pnpm: ["--prefix", "--dir", "-C"], yarn: ["--prefix", "--cwd"], bun: ["--prefix", "--cwd"], bunx: [] };
+var takesValue = (tool, flag, next) => VALUE_FLAGS[tool].includes(flag) || tool === "pnpm" && flag === "--color" && /^(always|auto|never)$/.test(next);
 var PREFIXES = {
   sudo: [
     "-u",
@@ -508,7 +509,7 @@ function readArgs(args, tool, run) {
       const v = value();
       if (v !== void 0) packages.push(v);
     } else if (DIR_FLAGS[tool].includes(flag)) dir = value() ?? null;
-    else if (VALUE_FLAGS[tool].includes(flag)) value();
+    else if (takesValue(tool, flag, args[i + 1])) value();
     else if (flag === "-g" || flag === "--global") global = true;
     else if (["-v", "--version", "-h", "--help"].includes(flag)) info = true;
   }
@@ -517,7 +518,7 @@ function readArgs(args, tool, run) {
 function subcommand(args, tool) {
   for (let i = 0; i < args.length; i++) {
     if (!args[i].startsWith("-")) return i;
-    if (VALUE_FLAGS[tool].includes(args[i]) || DIR_FLAGS[tool].includes(args[i])) i++;
+    if (takesValue(tool, args[i], args[i + 1]) || DIR_FLAGS[tool].includes(args[i])) i++;
   }
   return -1;
 }
@@ -528,8 +529,8 @@ function isLocalBin(name, cwd) {
   }
   return false;
 }
-var NPM_INSTALL = ["in", "ins", "inst", "isntall", "it", "install-test"];
-var NPM_CI = ["ci", "cit", "ic", "install-clean", "clean-install"];
+var NPM_INSTALL = ["in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall", "it", "install-test"];
+var NPM_CI = ["ci", "ic", "install-clean", "isntall-clean", "clean-install", "install-ci-test", "cit", "clean-install-test", "sit"];
 function classify(tool, args) {
   if (tool === "npx" || tool === "bunx") return { kind: "run", args, local: true };
   const at = subcommand(args, tool);

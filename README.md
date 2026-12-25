@@ -1,8 +1,21 @@
 # Ringo Security scan
 
-Finds security bugs in your JavaScript and TypeScript (injection, eval, unsafe MCP tool handlers)
-and shows them as annotations on the pull request. It runs on your runner and your code never leaves it.
-The scan makes no network request.
+Once a week, it opens one pull request that upgrades npm dependencies with advisories, only if your
+tests pass with them. It has opened one real PR on our own repo.
+
+In your repository (npm and github.com only, Node 20.19 or later):
+
+```sh
+npm install -g github:ringosec/scan
+ringosec init --fix
+```
+
+`init --fix` writes the workflow file and names the one setting to change. Commit the file to your default
+branch. It starts as a dry run: go to Actions > ringosec fix > Run workflow, then open that run. Its
+summary shows the pull request it would open, or why there is none.
+
+It also scans your JavaScript and TypeScript for security bugs and marks them on the pull request. The
+scan runs on your runner and makes no network request:
 
 ```yaml
 - uses: actions/checkout@v5

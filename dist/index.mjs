@@ -255418,8 +255418,8 @@ ${lanes.join("\n")}
       }
       function quote(sourceFile, preferences, text) {
         const quotePreference = getQuotePreference(sourceFile, preferences);
-        const quoted = JSON.stringify(text);
-        return quotePreference === 0 ? `'${stripQuotes(quoted).replace(/'/g, () => "\\'").replace(/\\"/g, '"')}'` : quoted;
+        const quoted2 = JSON.stringify(text);
+        return quotePreference === 0 ? `'${stripQuotes(quoted2).replace(/'/g, () => "\\'").replace(/\\"/g, '"')}'` : quoted2;
       }
       function isEqualityOperatorKind(kind) {
         switch (kind) {
@@ -341878,8 +341878,8 @@ var require_sql_safety = __commonJS({
     }
     function createSqlSafety(options) {
       const { origin, escapers, fragmentFactories, modules } = options;
-      let quoted = false;
-      const escaped = (call2, value, depth, seen) => !quoted || call2.arguments.every((a) => isSafe(at(a, value), depth + 1, seen));
+      let quoted2 = false;
+      const escaped = (call2, value, depth, seen) => !quoted2 || call2.arguments.every((a) => isSafe(at(a, value), depth + 1, seen));
       const escaperOrigin = (0, driver_origin_1.createOriginClassifier)([...modules, ...options.escaperModules ?? []]);
       const escaperSources = [...modules, ...options.escaperModules ?? []];
       const at = (node2, value) => (0, value_follow_1.valueAt)(node2, value.env);
@@ -342144,11 +342144,11 @@ var require_sql_safety = __commonJS({
         }
       }
       return { isSafe: (value, inQuotes = false) => {
-        quoted = inQuotes;
+        quoted2 = inQuotes;
         try {
           return isSafe(value);
         } finally {
-          quoted = false;
+          quoted2 = false;
         }
       } };
     }
@@ -354426,8 +354426,8 @@ var require_require_dependency_integrity = __commonJS({
       const attributes = /* @__PURE__ */ new Map();
       for (const match of tag.matchAll(TAG_ATTRIBUTE)) {
         const raw = match[2];
-        const quoted = raw.startsWith('"') || raw.startsWith("'");
-        attributes.set(match[1].toLowerCase(), quoted ? raw.slice(1, -1) : raw);
+        const quoted2 = raw.startsWith('"') || raw.startsWith("'");
+        attributes.set(match[1].toLowerCase(), quoted2 ? raw.slice(1, -1) : raw);
       }
       return attributes;
     }
@@ -371553,15 +371553,25 @@ function skipped(p, { projectUrl }, plain) {
   const moved = !p.now ? "" : p.now.length ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ", ")}.` : " The upgrades above also removed it.";
   return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${projectUrl ? reason.replaceAll("pull request", "merge request") : reason}${found}${unsure}${moved}`;
 }
+var quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+function asRun(command) {
+  const text = String(command).split("\n").map(clean).join("\n").trimEnd();
+  if (!text.includes("\n")) return text;
+  const [, install = "", lines] = /^(npm ci && )?([\s\S]*)$/.exec(text);
+  return `${install}bash -eo pipefail -c ${quoted(lines)}`;
+}
 function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const lines = String(log ?? "").split(/\r\n|\r|\n/);
   while (lines.length && !lines.at(-1).trim()) lines.pop();
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
   const url = ours ? ` [Job log](${runUrl})` : "";
+  const shown = asRun(command);
+  const ran = shown.includes("\n") ? `${fence(shown, "sh")}
+Ran` : code(shown);
   return [
     "## Test run",
-    `${code(command)}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
@@ -371569,16 +371579,18 @@ function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExi
 }
 function shellWord(folder) {
   const name = clean(folder).replace(/^-/, "./-");
-  return /^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
+  return /^[\w./-]+$/.test(name) ? name : quoted(name);
 }
 function check(upgrades, run2, max) {
   const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder } = run2;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run2)?.startsWith("[")));
+  const shown = asRun(command);
+  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
     folder && `cd ${shellWord(folder)}`,
-    String(command).split("\n").map(clean).join("\n"),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`
+    // Joined, so that a failed line is still the result at the end.
+    ...diff && shown.includes("\n") ? [`${shown} && ${diff}`] : [shown, diff]
   ].filter(Boolean).join("\n");
   return `## Check it yourself
 ${fence(commands, "sh")}

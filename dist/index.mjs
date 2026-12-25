@@ -371866,6 +371866,12 @@ function compare2(a, b) {
   return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
 }
 var line = (v) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
+var overridesOf = (overrides, name, path2 = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
+  const own = key === "." ? path2.at(-1) : key;
+  const at = [...path2, key];
+  if (typeof value === "object") return overridesOf(value, name, at);
+  return own?.replace(/(?!^)@.*/, "") === name ? [{ path: at, value }] : [];
+});
 function readInside(root2, file) {
   const real = realpathSync(join2(root2, file));
   if (!real.startsWith(root2 + sep)) throw new Error(`${file} points outside the repo`);
@@ -371983,24 +371989,52 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const now2 = installed(file, packages);
         if (!now2 || line(now2) === line(target)) declared.push({ file, spec });
       }
+      const alias = (spec) => String(spec).startsWith("npm:");
+      if (declared.some((d) => alias(d.spec)) || !declared.length && manifests2.some((f) => specs(manifestOf(f)).some(([, spec]) => String(spec).startsWith(`npm:${name}@`)))) {
+        return "aliases are not supported yet";
+      }
       if (!declared.length) return "not a direct dependency of this project";
-      const odd = declared.find((d) => !STYLE.test(d.spec));
-      if (odd) return `cannot keep the version range style "${odd.spec}"`;
+      const asWritten = [];
       for (const { file, spec } of declared) {
-        const style = STYLE.exec(spec)[1];
+        const style = STYLE.exec(spec)?.[1];
+        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync2(join2(work, file), "utf8") });
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
+      if (asWritten.length) {
+        put(Object.fromEntries(asWritten.map((d) => [d.file, d.text])));
+        await npm(["install", ...resolving]);
+      }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
-      return got ? null : "npm did not install the target version";
+      if (got) return null;
+      return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
       const kept = manifests2.map((f) => [f, readFileSync2(join2(work, f), "utf8")]);
-      await npm(["update", name, ...resolving]);
-      put(Object.fromEntries(kept));
-      const same = copies(name).filter((v) => line(v) === line(target));
-      return same.length && same.every((v) => compare2(v, target) >= 0) ? null : "a parent's version range blocks the fixed version";
+      const lock = readFileSync2(join2(work, LOCK), "utf8");
+      const reached = async () => {
+        await npm(["update", name, ...resolving]);
+        put(Object.fromEntries(kept));
+        const same = copies(name).filter((v) => line(v) === line(target));
+        return same.length > 0 && same.every((v) => compare2(v, target) >= 0);
+      };
+      if (await reached()) return null;
+      const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
+      const entries = overridesOf(manifest.overrides, name);
+      const reachedWithout = (gone) => {
+        const copy = structuredClone(manifest);
+        for (const { path: path3 } of gone) delete path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)];
+        put({ "package.json": JSON.stringify(copy), [LOCK]: lock });
+        return reached();
+      };
+      if (entries.length && await reachedWithout(entries)) {
+        const holding = [];
+        for (const e of entries) if (entries.length === 1 || !await reachedWithout(entries.filter((x) => x !== e))) holding.push(e);
+        const named = holding.map(({ path: path3, value }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value)}`).join(", ");
+        if (named) return `the override ${named} in package.json holds it below the fixed version; it would need to allow ${target}`;
+      }
+      return "a parent's version range blocks the fixed version";
     }
     const copies = (name) => Object.entries(packagesNow()).filter(([key, e]) => (e.name ?? key.split("node_modules/").at(-1)) === name && key.includes("node_modules/") && e.version).map(([, e]) => e.version);
     async function problems() {

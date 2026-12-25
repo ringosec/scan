@@ -1,4 +1,4 @@
-// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. No commit, no push, no overwrite, no network.
+// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite, no network.
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
@@ -75,10 +75,101 @@ Then commit the file to your default branch, start the workflow by hand (Actions
 Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.`,
 };
 
-const RECIPE = `This repository's origin is not on GitHub, so no file was written. Run these in your CI instead:
+// Other CI tools run the CLI. CLI is a commit on main whose scan reads pnpm and Yarn lockfiles too. Bump by hand.
+const CLI = 'bd01f682c1a7b5d43382ce79035b40479d02bfc4';
+const PACKAGE = `"github:ringosec/scan#${CLI}"`;
+// A failed npm install exits 1, the same as findings, so the install and the scan are told apart.
+const RUN = `npm install -g ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
+const ABOUT = `Written by \`ringosec init\`. Scans the JS and TS code, and checks the packages in the lockfile for advisories.
+# Package names and versions go to api.osv.dev; your source code does not leave the job.`;
+const SHOWN = 'Findings do not fail the job; a check that could not run does.';
+const NEXT = 'Nothing was committed. Commit the file and push it; the next run scans your code.';
 
-  npm install -g github:ringosec/scan
-  ringosec scan || [ $? -eq 1 ]   # findings do not fail the job; a check that could not run does`;
+// `at` finds the CI from the origin's host, `add` is what to paste into a file that is already there.
+const GITLAB_JOB = `ringosec:
+  image: node:24
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "merge_request_event"
+    - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+  script:
+    - npm install -g ${PACKAGE} || exit 2
+    - ringosec scan
+  allow_failure:
+    exit_codes: 1 # findings show as a warning; a check that could not run fails the job
+`;
+const BITBUCKET_STEP = `- step:
+    name: ringosec
+    image: node:24
+    script:
+      - ${RUN}
+`;
+const AZURE_STEPS = `- task: UseNode@1
+  inputs:
+    version: 24.x
+- script: ${RUN}
+  displayName: ringosec
+`;
+const JENKINS_STAGE = `stage('ringosec') {
+  steps {
+    script {
+      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --prefix "$d" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
+      if (code == 1) unstable('ringosec: findings, see the log')
+      if (code > 1) error('ringosec: a check did not run or did not finish')
+    }
+  }
+}
+`;
+const indent = (text, by) => text.replace(/^(?=.)/gm, ' '.repeat(by));
+const OTHER = [
+  {
+    file: '.gitlab-ci.yml',
+    at: /(^|[@/.])gitlab\./,
+    text: `# ${ABOUT}\n# ${SHOWN}\n${GITLAB_JOB}`,
+    add: GITLAB_JOB,
+    where: 'Add this job to it. If the file lists `stages:` without `test`, give the job a `stage:` from your list',
+  },
+  {
+    file: 'bitbucket-pipelines.yml',
+    at: /(^|[@/.])bitbucket\.org[:/]/,
+    text: `# ${ABOUT}\n# ${SHOWN}\npipelines:\n  pull-requests:\n    '**':\n${indent(BITBUCKET_STEP, 6)}`,
+    add: BITBUCKET_STEP,
+    where: "Add this step under `pull-requests:`, `'**':`",
+  },
+  {
+    file: 'azure-pipelines.yml',
+    at: /(^|[@/.])(dev\.azure\.com|visualstudio\.com)[:/]/,
+    text: `# ${ABOUT}\n# ${SHOWN}\ntrigger: [main, master]\npool:\n  vmImage: ubuntu-latest\nsteps:\n${AZURE_STEPS}`,
+    add: AZURE_STEPS,
+    where: 'Add these steps to it',
+    next: `${NEXT}\n\nIn Azure DevOps, create a pipeline from the file (Pipelines > New pipeline). To scan pull requests in\nAzure Repos, add that pipeline as a build validation policy on your main branch.`,
+  },
+];
+
+const RECIPE = `No CI file was written: this repository's origin is not one \`ringosec init\` knows. Run this in your CI, with
+Node 20.19 or later and git:
+
+  ${RUN}
+
+${SHOWN}`;
+
+const has = (root, f) => existsSync(join(root, f));
+
+// The CI file for the host, or what to paste when the repository already has one.
+function otherCi(root, remote) {
+  const found = OTHER.find((c) => has(root, c.file));
+  if (!found && has(root, 'Jenkinsfile')) return { out: `Add this stage to your Jenkinsfile. The agent needs Node 20.19 or later and git:\n\n${JENKINS_STAGE}\nFindings mark the build unstable; a check that could not run fails it. No file was written.`, code: 0 };
+  const ci = found ?? OTHER.find((c) => c.at.test(remote));
+  if (!ci) return { out: RECIPE, code: 0 };
+  const path = join(root, ci.file);
+  try {
+    writeFileSync(path, ci.text, { flag: 'wx' });
+  } catch (e) {
+    if (e.code !== 'EEXIST') throw e;
+    if (readFileSync(path, 'utf8').includes('github:ringosec/scan')) return { out: `${ci.file} already runs ringosec. Nothing was changed.`, code: 0 };
+    return { out: `${ci.file} already exists, so nothing was written. ${ci.where}:\n\n${ci.add}\n${SHOWN}`, code: 0 };
+  }
+  return { out: `Wrote ${ci.file}:\n\n${ci.text}\n${ci.next ?? NEXT}`, code: 0 };
+}
 
 const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';
 
@@ -127,9 +218,12 @@ export function init(dir, { fix = false } = {}) {
   const remote = git(root, ['remote', 'get-url', 'origin']);
   // An SSH host alias hides github.com, so a .github folder counts too.
   if (remote.status === 0 && !/(^|[@/.])github\.com[:/]/.test(remote.stdout) && !existsSync(join(root, '.github'))) {
-    if (fix) return { out: "The weekly fix runs on github.com only, and this repository's origin is elsewhere. No file was written.", code: 2 };
-    return { out: RECIPE, code: 0 };
+    if (fix) return { out: "The weekly fix runs on github.com only for now, and this repository's origin is elsewhere. No file was written. `ringosec init` sets up the scan here.", code: 2 };
+    return otherCi(root, remote.stdout.trim());
   }
+
+  // On GitHub, but built by Jenkins.
+  if (!fix && has(root, 'Jenkinsfile') && !has(root, '.github')) return otherCi(root, '');
 
   let { file, text, next } = fix ? FIX : SCAN;
   let project = root; // the folder with the package.json and lockfile the weekly run uses

@@ -2,38 +2,22 @@
 // Usage: node scripts/plan-yield.mjs <repo>... [--min-repos 15]
 // Calls OSV and the npm registry only. Writes nothing in the repos. Exits 1 if fewer than --min-repos
 // get a plan or a reason from planFix; a repo with no npm lockfile or an error does not count.
-import { execFileSync } from 'node:child_process';
-import { copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { planFix } from '../src/fix/plan.mjs';
+import { copy } from './copy-repo.mjs';
 
 const { values, positionals: repos } = parseArgs({ allowPositionals: true, options: { 'min-repos': { type: 'string', default: '1' } } });
 const AT_ONCE = 3;
 const tmp = mkdtempSync(join(tmpdir(), 'plan-yield-'));
-const isFile = (path) => existsSync(path) && lstatSync(path).isFile(); // never follow a link out of the repo
-
-function copy(repo) {
-  const to = mkdtempSync(join(tmp, 'repo-'));
-  const tracked = execFileSync('git', ['-C', repo, 'ls-files', '-z', '--', 'package.json', '**/package.json', 'package-lock.json', 'npm-shrinkwrap.json'], { encoding: 'utf8', maxBuffer: 1e8 });
-  for (const file of new Set([...tracked.split('\0'), 'package-lock.json'])) {
-    if (!file || file.split('/').includes('node_modules') || !isFile(join(repo, file))) continue;
-    mkdirSync(dirname(join(to, file)), { recursive: true });
-    copyFileSync(join(repo, file), join(to, file));
-  }
-  if (isFile(join(repo, '.npmrc'))) {
-    const safe = readFileSync(join(repo, '.npmrc'), 'utf8').split('\n').filter((l) => !/auth|password|username|email|cert|key|token|\$\{/i.test(l));
-    writeFileSync(join(to, '.npmrc'), safe.join('\n'));
-  }
-  return to;
-}
 
 async function measure(repo) {
   const name = basename(repo);
   try {
     if (!existsSync(join(repo, 'package-lock.json'))) return { name, result: 'no package-lock.json' };
-    const out = await planFix({ repo: copy(repo), cache: join(tmp, 'cache') });
+    const out = await planFix({ repo: copy(repo, tmp), cache: join(tmp, 'cache') });
     const { upgrades, listed } = out.plan ?? { upgrades: [], listed: out.listed };
     return { name, counted: true, result: out.nothing ?? 'plan', upgrades, listed };
   } catch (error) {

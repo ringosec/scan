@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } 
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { prBody } from './body.mjs';
-import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, SETTING } from './open.mjs';
+import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
 
@@ -43,6 +43,12 @@ async function get(env, path) {
   });
   if (!response.ok) throw new Error(`GitHub GET ${path}: ${response.status}`);
   return response.json();
+}
+
+// Some events, such as a schedule, may leave the repository out of the payload.
+async function defaultBranch(env) {
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
+  return event.repository?.default_branch ?? (await get(env, '')).default_branch;
 }
 
 const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
@@ -100,12 +106,33 @@ async function isDone(env, repo, path, pr) {
   return files.some((f) => f.filename === lock);
 }
 
+// A repository rule can refuse our branch after an hour of tests. Only a warning: the token may be allowed to
+// pass the rule. A rules call that fails says nothing.
+async function warnRules(env, folder) {
+  const branch = branchFor(folder);
+  try {
+    for (const name of [branch, `${branch}-staging-0`]) {
+      const rules = await get(env, `/rules/branches/${name}?per_page=100`);
+      if (!rules.some((r) => ['creation', 'update', 'non_fast_forward'].includes(r.type))) continue;
+      console.log(`::warning title=ringosec::${esc(RULE)}`);
+      summary(env, `\n${RULE}`);
+      return;
+    }
+  } catch {}
+}
+
 async function plan(env) {
   const file = need(env, 'RINGOSEC_PLAN_FILE');
   const nothing = (reason, rest = '') => {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
+
+  // The PR targets the branch the run started from. Only "false" writes, as in open: a dry run may start anywhere.
+  if (env.RINGOSEC_DRY_RUN === 'false') {
+    const main = await defaultBranch(env);
+    if (need(env, 'GITHUB_REF_NAME') !== main) return nothing(`it was not started from the default branch. Start it from ${main}.`);
+  }
 
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';
@@ -134,6 +161,7 @@ async function plan(env) {
   const asked = folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
   if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
 

@@ -371702,6 +371702,7 @@ var ZERO = "0".repeat(40);
 var MIN_DAYS = 6;
 var FILES = ["package.json", "package-lock.json"];
 var SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" (repository Settings > Actions > General > Workflow permissions).';
+var RULE = "A rule in Settings > Rules stops GitHub Actions from creating or updating branches that start with ringosec/: leave those branches out of that rule.";
 var Refused = class extends Error {
 };
 var refuse = (reason) => {
@@ -371807,7 +371808,8 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     return { result: "unchanged", reason, number: shared.number, url: shared.html_url };
   }
   const mine = await openPulls(get2, repo, branch);
-  if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${branch} targets another base branch`);
+  const other = mine.find((p) => p.base?.ref !== base) ?? mine[1];
+  if (other) refuse(`#${other.number} from ${branch} targets another base branch: ${other.html_url} (close or merge it first)`);
   const pr = mine[0];
   const ref = await rest("GET", `/git/ref/heads/${branch}`, void 0, { missing: true });
   const head = ref?.object?.sha ?? null;
@@ -371879,6 +371881,7 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
     return await open(github({ ...input2, api, fetch: fetch2 }), files2, { ...input2, now });
   } catch (error) {
     if (error instanceof Refused) return { result: "refused", reason: error.message };
+    if ([403, 422, void 0].includes(error.status) && /repository rule/i.test(error.message)) error.message += ` ${RULE}`;
     throw error;
   }
 }
@@ -372409,6 +372412,10 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return response.json();
 }
+async function defaultBranch(env) {
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync4(env.GITHUB_EVENT_PATH, "utf8")) : {};
+  return event.repository?.default_branch ?? (await get(env, "")).default_branch;
+}
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
 async function closedPrs(env, folder) {
@@ -372451,12 +372458,30 @@ async function isDone(env, repo, path2, pr) {
   const files2 = await get(env, `/pulls/${pr.number}/files?per_page=100`);
   return files2.some((f) => f.filename === lock);
 }
+async function warnRules(env, folder) {
+  const branch = branchFor(folder);
+  try {
+    for (const name of [branch, `${branch}-staging-0`]) {
+      const rules = await get(env, `/rules/branches/${name}?per_page=100`);
+      if (!rules.some((r2) => ["creation", "update", "non_fast_forward"].includes(r2.type))) continue;
+      console.log(`::warning title=ringosec::${esc(RULE)}`);
+      summary(env, `
+${RULE}`);
+      return;
+    }
+  } catch {
+  }
+}
 async function plan(env) {
   const file = need(env, "RINGOSEC_PLAN_FILE");
   const nothing = (reason, rest = "") => {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
+  if (env.RINGOSEC_DRY_RUN === "false") {
+    const main = await defaultBranch(env);
+    if (need(env, "GITHUB_REF_NAME") !== main) return nothing(`it was not started from the default branch. Start it from ${main}.`);
+  }
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
   const folder = folderOf([lockPath(repo, lockDir(repo, path2))]);
@@ -372486,6 +372511,7 @@ ${line2}`);
 ${asked && `artifact=ringosec-plan-${asked}
 `}`);
   if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
 var integer = (value) => /^-?\d+$/.test(value ?? "") ? Number(value) : void 0;

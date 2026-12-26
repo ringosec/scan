@@ -114,6 +114,9 @@ ringosec-plan:
 ringosec-try:
   extends: .ringosec
   timeout: 1h
+  variables:
+    # Your tests may read tags or older commits.
+    GIT_DEPTH: 0
   needs:
     - job: ringosec-plan
   script:

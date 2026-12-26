@@ -66,20 +66,40 @@ export function choose({ planText, planSha256, index, repo, baseSha }) {
   return sets[Number(index)];
 }
 
+// One request to GitHub, and its text. A GET is tried twice more after a short failure. A write is never repeated:
+// it may have worked although the answer was lost.
+export async function askGitHub(fetch, url, init) {
+  const waits = init.method === 'GET' ? [1000, 3000] : [];
+  for (let i = 0; ; i++) {
+    let response, text, failure;
+    try {
+      response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+      text = await response.text();
+    } catch (error) {
+      failure = error;
+    }
+    const asked = failure ? 0 : (Number(response.headers.get('retry-after')) || 0) * 1000;
+    const again = failure || response.status === 429 || response.status >= 500;
+    if (again && i < waits.length && asked <= 10_000) {
+      await new Promise((done) => setTimeout(done, Math.max(waits[i], asked)));
+      continue;
+    }
+    if (failure) throw failure;
+    return { response, text };
+  }
+}
+
 function github({ repo, token, api, fetch }) {
   const hide = (text) => (token ? String(text).replaceAll(token, '***') : String(text));
   async function send(method, url, data, { missing = false } = {}) {
     const what = `GitHub ${method} ${url}`;
     let response, text, value;
     try {
-      response = await fetch(`${api}${url}`, {
+      ({ response, text } = await askGitHub(fetch, `${api}${url}`, {
         method,
         headers: { authorization: `Bearer ${token}`, accept: 'application/vnd.github+json', 'user-agent': 'ringosec' },
         body: data && JSON.stringify(data),
-        redirect: 'error',
-        signal: AbortSignal.timeout(30_000),
-      });
-      text = await response.text();
+      }));
     } catch (error) {
       throw new Error(hide(`${what} failed: ${error.message}`));
     }

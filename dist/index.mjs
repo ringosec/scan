@@ -371861,20 +371861,37 @@ function choose({ planText, planSha256, index, repo, baseSha }) {
   if (!/^[\w-][\w.-]*\/(?!\.\.?$)[\w.-]+$/.test(repo) || !/^[0-9a-f]{40}$/.test(baseSha)) refuse("bad repository or base sha");
   return sets[Number(index)];
 }
+async function askGitHub(fetch2, url, init) {
+  const waits = init.method === "GET" ? [1e3, 3e3] : [];
+  for (let i = 0; ; i++) {
+    let response, text, failure;
+    try {
+      response = await fetch2(url, { ...init, redirect: "error", signal: AbortSignal.timeout(3e4) });
+      text = await response.text();
+    } catch (error) {
+      failure = error;
+    }
+    const asked = failure ? 0 : (Number(response.headers.get("retry-after")) || 0) * 1e3;
+    const again = failure || response.status === 429 || response.status >= 500;
+    if (again && i < waits.length && asked <= 1e4) {
+      await new Promise((done) => setTimeout(done, Math.max(waits[i], asked)));
+      continue;
+    }
+    if (failure) throw failure;
+    return { response, text };
+  }
+}
 function github({ repo, token, api, fetch: fetch2 }) {
   const hide = (text) => token ? String(text).replaceAll(token, "***") : String(text);
   async function send(method, url, data, { missing = false } = {}) {
     const what = `GitHub ${method} ${url}`;
     let response, text, value;
     try {
-      response = await fetch2(`${api}${url}`, {
+      ({ response, text } = await askGitHub(fetch2, `${api}${url}`, {
         method,
         headers: { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "user-agent": "ringosec" },
-        body: data && JSON.stringify(data),
-        redirect: "error",
-        signal: AbortSignal.timeout(3e4)
-      });
-      text = await response.text();
+        body: data && JSON.stringify(data)
+      }));
     } catch (error) {
       throw new Error(hide(`${what} failed: ${error.message}`));
     }
@@ -372862,13 +372879,12 @@ function warnMalware(warnings) {
   console.log(`::warning title=ringosec::${esc(`Known malware is installed and has no fixed version: ${found.slice(0, 10).join(", ")}${more}. Remove it, then change every password, token and key that the computers it was installed on could read.`)}`);
 }
 async function get(env, path2) {
-  const response = await fetch(`${API}/repos/${need(env, "GITHUB_REPOSITORY")}${path2}`, {
-    headers: { authorization: `Bearer ${need(env, "GITHUB_TOKEN")}`, accept: "application/vnd.github+json", "user-agent": "ringosec" },
-    redirect: "error",
-    signal: AbortSignal.timeout(3e4)
+  const { response, text } = await askGitHub(fetch, `${API}/repos/${need(env, "GITHUB_REPOSITORY")}${path2}`, {
+    method: "GET",
+    headers: { authorization: `Bearer ${need(env, "GITHUB_TOKEN")}`, accept: "application/vnd.github+json", "user-agent": "ringosec" }
   });
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
-  return response.json();
+  return JSON.parse(text);
 }
 async function defaultBranch(env) {
   const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(env.GITHUB_EVENT_PATH, "utf8")) : {};

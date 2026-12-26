@@ -76,7 +76,9 @@ function advisoryLine(a, p, run) {
 }
 
 const openLine = (open, max) => `Still open after this upgrade: ${some(open, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, `
-  + (a.fixed ? `fixed only in ${code(a.fixed, 60)}` : 'no fixed version is published'), '; ')}`;
+  + (Number.isInteger(a.tooNew) ? `fixed in ${code(a.fixed, 60)}, which was published less than ${a.tooNew} days ago`
+    : a.ownAdvisory ? `fixed in ${code(a.fixed, 60)}, which has the advisory ${advisoryLink(a.ownAdvisory)}`
+    : a.fixed ? `fixed only in ${code(a.fixed, 60)}` : 'no fixed version is published'), '; ')}`;
 
 function evidence(p, run, max, plain) {
   const first = p.advisories[0];
@@ -92,6 +94,8 @@ function evidence(p, run, max, plain) {
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
     !sure && !plain && 'We have not shown whether your code reaches this.',
     p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
+    p.peerRange !== undefined && `peerDependencies keeps ${code(p.peerRange, 100)}: where no other section lists this package, only the lockfile changes. `
+      + 'People who install your package can still install an affected version.',
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,

@@ -7,7 +7,7 @@ import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { olderCopies, resolveUpgrades } from './resolve.mjs';
-import { blocked, compare, isMajor, select } from './select.mjs';
+import { blocked, compare, headline, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
 const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
@@ -68,12 +68,14 @@ export async function planFix({
 
   const resolveAll = () => resolveSets({
     repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
-    upgrades: upgrades.map(({ name, to, direct, open }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }) })),
+    upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
+      // Only a package with a fix below its target can take an older version.
+      ...(all.some((a) => a.fixed !== to) && { fixes: all.map(({ id, fixed }) => ({ id, fixed })) }) })),
   });
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
   const waits = (p) => p.reason === 'cap' || (p.reason === 'other-major' && out.dropped.some((d) => d.name === p.name));
-  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
+  for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
@@ -81,11 +83,12 @@ export async function planFix({
     ({ upgrades, listed, warnings } = pick());
     out = await resolveAll();
   }
+  if (out.blocked) return nothing(out.blocked);
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
     // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   listed = otherMajor(listed, kept);
@@ -99,6 +102,16 @@ export async function planFix({
   const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
+}
+
+// The target was too new and an older version is used: what that one does not fix is open, and says why.
+function lateFixes(u, { open, late }) {
+  const left = (a) => open.includes(a.id);
+  const advisories = u.advisories.filter((a) => !left(a));
+  return {
+    ...headline(advisories), advisories,
+    open: [...u.advisories.map((a) => ({ ...a, ...late[a.id] })), ...(u.open ?? [])].filter(left),
+  };
 }
 
 const versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);

@@ -31,6 +31,8 @@ const REASONS = {
   EBADENGINE: 'does not support this Node version (EBADENGINE)',
 };
 
+const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
+
 const json = (text, file) => {
   try { return JSON.parse(text); }
   catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
@@ -123,12 +125,15 @@ export function readProject(repo, path) {
 }
 
 /**
- * @param upgrades [{ name, target, direct, open? }] in the order to try them; a target with its own advisory
+ * @param upgrades [{ name, target, direct, open?, fixes? }] in the order to try them; a target with its own advisory
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used.
  *        `open`: advisory ids the plan already lists as not fixed; the target may have those
+ *        `fixes`: [{ id, fixed }] what the target fixes; when it is too new, an older version that fixes some is
+ *        used, and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
- * @returns { upgraded: [{name,target,direct,remaining,open?}], group: {file: content},
- *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
+ * @returns { upgraded: [{name,target,direct,remaining,open?,late?}], group: {file: content},
+ *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
+ *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
   const project = readProject(repo, path);
@@ -170,6 +175,31 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     // Checks that do not depend on the other upgrades.
     const valid = upgrades.filter((u) => (NAME.test(u.name) && VERSION.test(u.target)) || drop(u, 'not a valid package name and exact version') === 0);
     const advisories = valid.length ? await lookupAdvisories(valid.map((u) => ({ name: u.name, version: u.target })), osv) : [];
+    // The highest version that is old enough, fixes at least one of the advisories and has none that is new here.
+    // Never below an installed copy, and never one that still has malware.
+    async function older({ name, target, fixes = [], open = [] }, times) {
+      const installed = sameLine(json(project.files[LOCK], LOCK).packages, name, target);
+      const young = (v) => new Date(times[v]) > cutoff;
+      const published = fixes.length ? [json((await npm(['view', name, 'versions', '--json'])).stdout, 'npm view')].flat() : [];
+      const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v)
+        && !skip.has(`${name}@${v}`) && installed.every((c) => compare(c.version, v) <= 0)
+        && fixes.some((a) => compare(a.fixed, v) <= 0)).sort(compare).reverse();
+      const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
+      const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
+      const known = [...open, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith('MAL-'));
+      for (const version of fits) {
+        const left = idsAt(version);
+        if (left.every((id) => known.includes(id)) && fixes.some((a) => !left.includes(a.id))) {
+          const late = Object.fromEntries(fixes.filter((a) => left.includes(a.id)).map((a) => {
+            const own = idsAt(a.fixed).find((id) => !known.includes(id));
+            return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
+          }));
+          return { target: version, open: left, late };
+        }
+      }
+      return undefined;
+    }
+
     const candidates = [];
     for (let u of valid) {
       const asked = u;
@@ -195,9 +225,21 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         times = {};
       }
       if (!Object.hasOwn(times, u.target)) drop(u, 'not published in the registry');
-      else if (new Date(times[u.target]) > cutoff) drop(u, `published less than ${days} days ago`);
+      else if (new Date(times[u.target]) > cutoff) {
+        const instead = await older(asked, times);
+        if (instead) candidates.push({ ...asked, ...instead });
+        else drop(u, `published less than ${days} days ago`);
+      }
       else candidates.push(u);
     }
+
+    // A spec with an upgrade's version, in the style it had. Other styles are left as they are.
+    const restyled = (spec, target) => (STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ''}${target}` : spec);
+    const allows = async (name, range, target) => {
+      const { stdout } = await npm(['view', `${name}@${range}`, 'version', '--json']);
+      return [json(stdout || '[]', 'npm view')].flat().includes(target);
+    };
+    const peerOnly = new Map(); // upgrade name -> the peer range kept where no other section names it
 
     async function addDirect({ name, target }) {
       const declared = [];
@@ -212,7 +254,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         if (spec === undefined) continue;
         // A workspace on another major keeps it: installing the target there would move it across majors.
         const now = installed(file, packages);
-        if (!now || line(now) === line(target)) declared.push({ file, spec });
+        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest });
       }
       // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
       const alias = (spec) => String(spec).startsWith('npm:');
@@ -221,23 +263,47 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         return 'aliases are not supported yet';
       }
       if (!declared.length) return 'not a direct dependency of this project';
+      // A peer range is what the project's users may install, so it is never rewritten. devDependencies
+      // override it for npm here, so beside those alone it is not checked either.
+      let kept;
+      for (const { manifest } of declared) {
+        const range = manifest.peerDependencies?.[name];
+        if (range === undefined) continue;
+        const others = SECTIONS.filter((s) => s !== 'peerDependencies' && manifest[s]?.[name] !== undefined);
+        if (others.length === 1 && others[0] === 'devDependencies') continue;
+        if (!await allows(name, range, target)) return `the peerDependencies range "${range}" does not allow ${target}`;
+        if (!others.length) kept = range;
+      }
       // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
       // and let npm say whether the lockfile may keep it.
-      const asWritten = [];
-      for (const { file, spec } of declared) {
+      const restore = {};
+      for (const { file, spec, manifest } of declared) {
         const style = STYLE.exec(spec)?.[1];
-        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync(join(work, file), 'utf8') });
+        const text = readFileSync(join(work, file), 'utf8');
+        const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== undefined);
+        // `npm install name@version` moves the entry into one section, or rewrites a lone peer range:
+        // package.json is then written from the original instead.
+        if (sections.length > 1 || sections[0] === 'peerDependencies') {
+          for (const s of sections) if (s !== 'peerDependencies') manifest[s][name] = restyled(manifest[s][name], target);
+          const eol = text.includes('\r\n') ? '\r\n' : '\n';
+          const indent = /^[ \t]+/m.exec(text)?.[0];
+          restore[file] = `${JSON.stringify(manifest, null, indent).replaceAll('\n', eol)}${text.endsWith('\n') ? eol : ''}`;
+        } else if (!STYLE.test(spec)) restore[file] = text;
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }
-      if (asWritten.length) {
-        put(Object.fromEntries(asWritten.map((d) => [d.file, d.text])));
+      if (Object.keys(restore).length) {
+        put(restore);
         await npm(['install', ...resolving]);
       }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
-      if (got) return null;
-      return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : 'npm did not install the target version';
+      if (got) {
+        if (kept !== undefined) peerOnly.set(name, kept);
+        return null;
+      }
+      const asWritten = declared.find((d) => !STYLE.test(d.spec));
+      return asWritten ? `cannot keep the version range style "${asWritten.spec}"` : 'npm did not install the target version';
     }
 
     async function updateTransitive({ name, target }) {
@@ -288,6 +354,28 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     }
     let known;
 
+    // Packages an upgrade brings in are checked like its target. OSV is asked about each name and version once.
+    const pairsIn = (lock) => Object.entries(json(lock, LOCK).packages)
+      .filter(([key, e]) => key.includes('node_modules/') && e.version).map(([key, e]) => ({ name: nameAt(key, e), version: e.version }));
+    const asked = new Map(); // name@version -> its advisories
+    async function advisoriesOf(pairs) {
+      const fresh = [...new Map(pairs.map((p) => [`${p.name}@${p.version}`, p])).entries()].filter(([id]) => !asked.has(id));
+      const found = fresh.length ? await lookupAdvisories(fresh.map(([, p]) => p), osv) : [];
+      for (const [id, p] of fresh) asked.set(id, found.filter((a) => a.package === p.name && a.version === p.version));
+      return pairs.flatMap((p) => asked.get(`${p.name}@${p.version}`));
+    }
+    async function broughtIn(u, lockBefore) {
+      const had = new Set(pairsIn(lockBefore).map((p) => `${p.name}@${p.version}`));
+      const hits = await advisoriesOf(pairsIn(current()[LOCK])
+        .filter((p) => !had.has(`${p.name}@${p.version}`) && !(p.name === u.name && p.version === u.target)));
+      if (!hits.length) return undefined;
+      // An advisory the project already had is not something this upgrade adds.
+      const names = new Set(hits.map((a) => a.package));
+      const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
+      const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
+      return bad && `brings in ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+    }
+
     // One at a time, in order; a failing one is undone and reported.
     async function apply(list) {
       put(project.files);
@@ -300,6 +388,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
           reason = await (u.direct ? addDirect(u) : updateTransitive(u));
           if (!reason && outsideRegistry(packagesNow())) reason = REASONS.EALLOWGIT;
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS.ERESOLVE;
+          if (!reason) reason = await broughtIn(u, before[LOCK]);
         } catch (e) {
           // Older npm has no --allow-git: it fails trying to spawn the git that is not there.
           const code = e.stderr?.includes(noGit) ? 'EALLOWGIT' : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
@@ -315,12 +404,22 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       return { applied, failed, files };
     }
 
+    // A project locked with --legacy-peer-deps and no .npmrc fails every upgrade; no upgrade is to blame.
+    async function installs() {
+      put(project.files);
+      return npm(['ci', '--dry-run']).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+    }
+
     const whole = await apply(candidates);
+    if (whole.failed.some(([, reason]) => reason === REASONS.ERESOLVE) && !await installs()) {
+      return { upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: LEGACY };
+    }
     for (const [u, reason] of whole.failed) drop(u, reason);
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
-      name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }),
+      name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }), ...(u.late && { late: u.late }),
+      ...(peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target),
     }));

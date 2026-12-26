@@ -35,6 +35,11 @@ export const isMajor = (from, to) => {
 export const blocked = (bodies) => new Set(bodies.flatMap((body) =>
   [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(' ') ?? []));
 
+// What a package's upgrade says about it, from the advisories it fixes, most important first.
+export const headline = (taken) => ({
+  verdict: taken[0].verdict, why: taken[0].why, severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))],
+});
+
 /**
  * @param {object} input
  * @param {object[]} input.advisories as returned by lookupAdvisories
@@ -75,8 +80,8 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     const open = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
     const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
-    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken, ...(open.length && { open }) };
+    const { verdict, why, severity } = headline(taken);
+    return { name, from, to, verdict, severity, direct, why, advisories: taken, ...(open.length && { open }) };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
     || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
 

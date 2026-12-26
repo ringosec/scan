@@ -21,9 +21,9 @@ function need(env, name) {
 
 const summary = (env, text) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
-// What is not upgraded, escaped as in a PR body: its "Not in this PR" section.
+// What is not upgraded, escaped as in a PR body: its "Not in this PR" section, renamed, as no PR may come.
 const notes = (listed, warnings) => (listed.length || warnings.length
-  ? `\n${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?\n(?=## Not in this PR\n)/, '')}`
+  ? `\n${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, '## Not tested this week\n')}`
   : '');
 
 // Malware with no fixed version gets no PR: one warning on the run page, or nobody is told.
@@ -160,7 +160,9 @@ async function plan(env) {
   // Two calls of the workflow in one run need two artifact names. By the folder asked for: workspaces share a lockfile.
   const asked = folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
-  if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  // There may be no PR after the tests, so what was left out is said here too.
+  const left = notes(out.plan.listed, out.plan.warnings);
+  if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }

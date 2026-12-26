@@ -372736,7 +372736,7 @@ function need(env, name) {
 var summary = (env, text) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}
 `);
 var notes = (listed, warnings) => listed.length || warnings.length ? `
-${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?\n(?=## Not in this PR\n)/, "")}` : "";
+${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, "## Not tested this week\n")}` : "";
 function warnMalware(warnings) {
   const found = warnings.flatMap((p) => p.from.map((v) => `${p.name}@${v}`));
   if (!found.length) return;
@@ -372850,7 +372850,8 @@ ${line2}`);
   appendFileSync(need(env, "GITHUB_OUTPUT"), `plan-sha256=${out.sha256}
 ${asked && `artifact=ringosec-plan-${asked}
 `}`);
-  if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  const left = notes(out.plan.listed, out.plan.warnings);
+  if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }

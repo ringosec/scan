@@ -6,10 +6,11 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
-import { lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
+import { LATE, lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, headline, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
+const MINUTES = 12; // for the whole plan: the workflow stops the job, with nothing to read, at 15
 const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
 
 // The folder with the lockfile for `path`, as resolve.mjs picks it.
@@ -47,13 +48,17 @@ export function weeklyFixReads(dir) {
  * @param {number} [input.cap] most packages in one PR
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {Date} [input.now] for the release age cutoff
- * @returns {Promise<{plan: object, text: string, sha256: string}
+ * @param {number} [input.minutes] most time for the plan; also RINGOSEC_PLAN_MINUTES
+ * @returns {Promise<{plan: object, text: string, sha256: string, late?: string}
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
   repo, path = '.', closed, cap, registry, cache, osv, now,
-  lookup = lookupAdvisories, resolveSets = resolveUpgrades,
+  lookup = lookupAdvisories, resolveSets = resolveUpgrades, minutes = Number(process.env.RINGOSEC_PLAN_MINUTES),
 }) {
+  const started = Date.now();
+  const limit = minutes > 0 && Number.isFinite(minutes) ? minutes : MINUTES;
+  const deadline = started + limit * 60_000;
   const dir = lockDir(repo, path);
   const { packages } = readLockfile(dir);
   const advisories = await lookup(packages, osv);
@@ -74,24 +79,47 @@ export async function planFix({
   if (!advisories.length) return nothing('no known advisories in package-lock.json');
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
-  const resolveAll = () => resolveSets({
-    repo, path, registry, cache, osv, now, skip: blocked(bodies),
-    upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
-      fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
-  });
+  let longest = 0;
+  // Undefined when the time ran out first.
+  const resolveAll = async () => {
+    const from = Date.now();
+    const found = await resolveSets({
+      repo, path, registry, cache, osv, now, deadline, skip: blocked(bodies),
+      upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
+        fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
+    }).catch((e) => { if (e.message !== LATE) throw e; });
+    longest = Math.max(longest, Date.now() - from);
+    return found;
+  };
   let out = await resolveAll();
+  if (!out) {
+    listed.push(...upgrades.map((u) => ({ ...u, reason: `not checked: ${LATE}` })));
+    const used = Number(((Date.now() - started) / 60_000).toFixed(1));
+    return nothing(`${LATE} after ${used} minute${used === 1 ? '' : 's'}, before any upgrade was ready; run the workflow again later`);
+  }
+  let late = out.late;
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
   const waits = (p) => p.reason === 'cap' || (p.reason === 'other-major' && out.dropped.some((d) => d.name === p.name));
   for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
+    late ||= deadline - Date.now() < longest;
+    if (late) break;
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
       if (gone?.reason === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
+    const last = { upgrades, listed, warnings };
     ({ upgrades, listed, warnings } = pick());
-    out = await resolveAll();
+    const next = await resolveAll();
+    late = !next || next.late;
+    if (!next) {
+      ({ upgrades, listed, warnings } = last); // the round before this one is complete
+      break;
+    }
+    out = next;
   }
   if (out.blocked) return nothing(out.blocked);
+  const cut = late ? `planning reached its limit of ${limit} minute${limit === 1 ? '' : 's'}, so not everything was tried` : undefined;
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
@@ -110,7 +138,7 @@ export async function planFix({
     const why = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
     return nothing(why.length && why.every((r) => r === REFUSED)
       ? 'the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages'
-      : 'every upgrade could not be resolved; each is listed with its reason');
+      : `every upgrade could not be resolved; each is listed with its reason${cut ? `; ${cut}` : ''}`);
   }
 
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files))
@@ -121,7 +149,7 @@ export async function planFix({
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan);
-  return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
+  return { plan, text, sha256: createHash('sha256').update(text).digest('hex'), ...(cut && { late: cut }) };
 }
 
 // The target was too new and an older version is used: what that one does not fix is open, and says why.

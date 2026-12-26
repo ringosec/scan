@@ -4,9 +4,10 @@ import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
-import { prBody } from './body.mjs';
+import { cell, prBody } from './body.mjs';
 import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING, stopsPr } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
+import { monthlyReport } from './report.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
 
 const API = 'https://api.github.com';
@@ -176,7 +177,8 @@ async function plan(env) {
   }
 
   // After the plan, not before: its malware warning must come every week.
-  const left = notes(out.plan.listed, out.plan.warnings);
+  const left = `${out.late ? `\nringosec: ${out.late}.\n` : ''}${notes(out.plan.listed, out.plan.warnings)}`;
+  if (out.late) console.log(`ringosec: ${out.late}`);
   if (await stopped(env, out.plan.group, left)) return;
 
   mkdirSync(dirname(file), { recursive: true });
@@ -188,6 +190,25 @@ async function plan(env) {
   if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
+}
+
+// Last month's report, on the first scheduled run of a month: the weekly one falls on day 1 to 7. It never stops the plan.
+async function report(env) {
+  const now = new Date();
+  if (env.GITHUB_EVENT_NAME !== 'schedule' || now.getUTCDate() > 7) return;
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1)).toISOString().slice(0, 7);
+  const limit = AbortSignal.timeout((Number(env.RINGOSEC_REPORT_SECONDS) || 60) * 1000);
+  try {
+    const text = await monthlyReport(need(env, 'GITHUB_REPOSITORY'), month, {
+      token: need(env, 'GITHUB_TOKEN'),
+      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.any([init.signal, limit]) }),
+    });
+    if (text) summary(env, `\n${text}`);
+  } catch (error) {
+    const line = "ringosec: last month's report is missing:";
+    console.log(esc(`${line} ${error.message}`));
+    summary(env, `\n${line} ${cell(error.message, 300)}`);
+  }
 }
 
 // An empty or odd value stays unrecorded: Number('') would claim exit 0.
@@ -247,6 +268,7 @@ export async function runFix(env = process.env) {
     const mode = { plan, open }[env.RINGOSEC_MODE];
     if (!mode) throw new Error(`RINGOSEC_MODE must be plan or open, got ${env.RINGOSEC_MODE}`);
     await mode(env);
+    if (mode === plan) await report(env);
   } catch (error) {
     const message = String(error?.message ?? error);
     console.log(`::error title=ringosec::${esc(env.GITHUB_TOKEN ? message.replaceAll(env.GITHUB_TOKEN, '***') : message)}`);

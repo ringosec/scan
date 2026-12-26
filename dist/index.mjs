@@ -10740,7 +10740,7 @@ var require_accessor_pairs = __commonJS({
           }
         ] = context.options;
         const sourceCode = context.sourceCode;
-        function report(node2, messageKind) {
+        function report2(node2, messageKind) {
           if (node2.type === "Property") {
             context.report({
               node: node2,
@@ -10777,7 +10777,7 @@ var require_accessor_pairs = __commonJS({
         }
         function reportList(nodes, messageKind) {
           for (const node2 of nodes) {
-            report(node2, messageKind);
+            report2(node2, messageKind);
           }
         }
         function checkList(nodes) {
@@ -10830,10 +10830,10 @@ var require_accessor_pairs = __commonJS({
           const hasGetter = namesToCheck.has("get");
           const hasSetter = namesToCheck.has("set");
           if (checkSetWithoutGet && hasSetter && !hasGetter) {
-            report(node2, "missingGetter");
+            report2(node2, "missingGetter");
           }
           if (checkGetWithoutSet && hasGetter && !hasSetter) {
-            report(node2, "missingSetter");
+            report2(node2, "missingSetter");
           }
         }
         function checkObjectExpression(node2) {
@@ -12432,7 +12432,7 @@ var require_block_scoped_var = __commonJS({
         function exitScope() {
           stack.pop();
         }
-        function report(reference, definition) {
+        function report2(reference, definition) {
           const identifier = reference.identifier;
           const definitionPosition = definition.name.loc.start;
           context.report({
@@ -12457,7 +12457,7 @@ var require_block_scoped_var = __commonJS({
           const variables = sourceCode.getDeclaredVariables(node2);
           for (let i = 0; i < variables.length; ++i) {
             variables[i].references.filter(isOutsideOfScope).forEach(
-              (ref) => report(
+              (ref) => report2(
                 ref,
                 variables[i].defs.find((def) => def.parent === node2)
               )
@@ -13050,7 +13050,7 @@ var require_camelcase = __commonJS({
               return false;
           }
         }
-        function report(node2) {
+        function report2(node2) {
           if (reported.has(node2.range[0])) {
             return;
           }
@@ -13074,7 +13074,7 @@ var require_camelcase = __commonJS({
           if (astUtils.isImportAttributeKey(node2)) {
             return;
           }
-          report(node2);
+          report2(node2);
         }
         return {
           // Report camelcase of global variable references ------------------
@@ -13114,7 +13114,7 @@ var require_camelcase = __commonJS({
               }
               const id = variable.identifiers[0];
               if (!(ignoreDestructuring && equalsToOriginalName(id))) {
-                report(id);
+                report2(id);
               }
               for (const reference of variable.references) {
                 if (reference.init) {
@@ -13135,14 +13135,14 @@ var require_camelcase = __commonJS({
             if (properties === "never" || astUtils.isImportAttributeKey(node2) || isGoodName(node2.name)) {
               return;
             }
-            report(node2);
+            report2(node2);
           },
           "MemberExpression[computed!=true] > Identifier.property"(node2) {
             if (properties === "never" || !isAssignmentTarget(node2.parent) || // ← ignore read-only references.
             isGoodName(node2.name)) {
               return;
             }
-            report(node2);
+            report2(node2);
           },
           // Report camelcase in import --------------------------------------
           ImportDeclaration(node2) {
@@ -13152,7 +13152,7 @@ var require_camelcase = __commonJS({
               }
               const id = variable.identifiers[0];
               if (!(ignoreImports && equalsToOriginalName(id))) {
-                report(id);
+                report2(id);
               }
               for (const reference of variable.references) {
                 reportReferenceId(reference.identifier);
@@ -13167,7 +13167,7 @@ var require_camelcase = __commonJS({
             if (isGoodName(node2.name)) {
               return;
             }
-            report(node2);
+            report2(node2);
           },
           // Report camelcase in labels --------------------------------------
           [[
@@ -13182,7 +13182,7 @@ var require_camelcase = __commonJS({
             if (isGoodName(node2.name)) {
               return;
             }
-            report(node2);
+            report2(node2);
           }
         };
       }
@@ -13867,7 +13867,7 @@ var require_comma_spacing = __commonJS({
           after: context.options[0] ? context.options[0].after : true
         };
         const commaTokensToIgnore = [];
-        function report(node2, loc, otherNode) {
+        function report2(node2, loc, otherNode) {
           context.report({
             node: node2,
             fix(fixer) {
@@ -13930,7 +13930,7 @@ var require_comma_spacing = __commonJS({
                *                          ^
                */
               !commaTokensToIgnore.includes(token) && astUtils.isTokenOnSameLine(previousToken, token) && options.before !== sourceCode.isSpaceBetween(previousToken, token)) {
-                report(token, "before", previousToken);
+                report2(token, "before", previousToken);
               }
               if (nextToken && !astUtils.isCommaToken(nextToken) && // ignore spacing between two commas
               !astUtils.isClosingParenToken(nextToken) && // controlled by space-in-parens
@@ -13938,7 +13938,7 @@ var require_comma_spacing = __commonJS({
               !astUtils.isClosingBraceToken(nextToken) && // controlled by object-curly-spacing
               !(!options.after && nextToken.type === "Line") && // special case, allow space before line comment
               astUtils.isTokenOnSameLine(token, nextToken) && options.after !== sourceCode.isSpaceBetween(token, nextToken)) {
-                report(token, "after", nextToken);
+                report2(token, "after", nextToken);
               }
             });
           },
@@ -16021,7 +16021,7 @@ var require_eqeqeq = __commonJS({
         function isNullCheck(node2) {
           return astUtils.isNullLiteral(node2.right) || astUtils.isNullLiteral(node2.left);
         }
-        function report(node2, expectedOperator) {
+        function report2(node2, expectedOperator) {
           const operatorToken = sourceCode.getFirstTokenBetween(
             node2.left,
             node2.right,
@@ -16078,7 +16078,7 @@ var require_eqeqeq = __commonJS({
             const isNull = isNullCheck(node2);
             if (node2.operator !== "==" && node2.operator !== "!=") {
               if (enforceInverseRuleForNull && isNull && (node2.operator === "===" || node2.operator === "!==")) {
-                report(node2, node2.operator.slice(0, -1));
+                report2(node2, node2.operator.slice(0, -1));
               }
               return;
             }
@@ -16088,7 +16088,7 @@ var require_eqeqeq = __commonJS({
             if (!enforceRuleForNull && isNull) {
               return;
             }
-            report(node2, `${node2.operator}=`);
+            report2(node2, `${node2.operator}=`);
           }
         };
       }
@@ -18074,10 +18074,10 @@ var require_eslint_utils = __commonJS({
               if (esm) {
                 yield* it2;
               } else {
-                for (const report of it2) {
-                  report.path = report.path.filter(exceptDefault);
-                  if (report.path.length >= 2 || report.type !== READ) {
-                    yield report;
+                for (const report2 of it2) {
+                  report2.path = report2.path.filter(exceptDefault);
+                  if (report2.path.length >= 2 || report2.type !== READ) {
+                    yield report2;
                   }
                 }
               }
@@ -18444,7 +18444,7 @@ var require_for_direction = __commonJS({
       },
       create(context) {
         const { sourceCode } = context;
-        function report(node2) {
+        function report2(node2) {
           context.report({
             loc: {
               start: node2.loc.start,
@@ -18537,7 +18537,7 @@ var require_for_direction = __commonJS({
                   mutatingExpressions[0],
                   counter
                 ) === wrongDirection) {
-                  report(node2);
+                  report2(node2);
                 }
               }
             }
@@ -18830,7 +18830,7 @@ var require_func_name_matching = __commonJS({
         function shouldWarn(x, y) {
           return nameMatches === "always" && x !== y || nameMatches === "never" && x === y;
         }
-        function report(node2, name, funcName, isProp) {
+        function report2(node2, name, funcName, isProp) {
           let messageId;
           if (nameMatches === "always" && isProp) {
             messageId = "matchProperty";
@@ -18856,7 +18856,7 @@ var require_func_name_matching = __commonJS({
               return;
             }
             if (node2.init.id && shouldWarn(node2.id.name, node2.init.id.name)) {
-              report(node2, node2.id.name, node2.init.id.name, false);
+              report2(node2, node2.id.name, node2.init.id.name, false);
             }
           },
           AssignmentExpression(node2) {
@@ -18866,7 +18866,7 @@ var require_func_name_matching = __commonJS({
             const isProp = node2.left.type === "MemberExpression";
             const name = isProp ? astUtils.getStaticPropertyName(node2.left) : node2.left.name;
             if (node2.right.id && name && isIdentifier(name, ecmaVersion) && shouldWarn(name, node2.right.id.name)) {
-              report(node2, name, node2.right.id.name, isProp);
+              report2(node2, name, node2.right.id.name, isProp);
             }
           },
           "Property, PropertyDefinition[value]"(node2) {
@@ -18888,7 +18888,7 @@ var require_func_name_matching = __commonJS({
               }
             }
             if (propertyName !== null && shouldWarn(propertyName, functionName)) {
-              report(node2, propertyName, functionName, true);
+              report2(node2, propertyName, functionName, true);
             }
           }
         };
@@ -19966,7 +19966,7 @@ var require_grouped_accessor_pairs = __commonJS({
       create(context) {
         const [order4, { enforceForTSTypes }] = context.options;
         const { sourceCode } = context;
-        function report(messageId, formerNode, latterNode) {
+        function report2(messageId, formerNode, latterNode) {
           context.report({
             node: latterNode,
             messageId,
@@ -20019,9 +20019,9 @@ var require_grouped_accessor_pairs = __commonJS({
             if (getters.length === 1 && setters.length === 1) {
               const [getter] = getters, [setter] = setters, getterIndex = nodes.indexOf(getter), setterIndex = nodes.indexOf(setter), formerNode = getterIndex < setterIndex ? getter : setter, latterNode = getterIndex < setterIndex ? setter : getter;
               if (Math.abs(getterIndex - setterIndex) > 1) {
-                report("notGrouped", formerNode, latterNode);
+                report2("notGrouped", formerNode, latterNode);
               } else if (order4 === "getBeforeSet" && getterIndex > setterIndex || order4 === "setBeforeGet" && getterIndex < setterIndex) {
-                report("invalidOrder", formerNode, latterNode);
+                report2("invalidOrder", formerNode, latterNode);
               }
             }
           }
@@ -20258,7 +20258,7 @@ var require_id_blacklist = __commonJS({
           }
           return parent.type !== "CallExpression" && parent.type !== "NewExpression" && !isRenamedImport(node2) && !isRenamedInDestructuring(node2) && !(isReferenceToGlobalVariable(node2) && !isShorthandPropertyDefinition(node2));
         }
-        function report(node2) {
+        function report2(node2) {
           if (!reportedNodes.has(node2.range.toString())) {
             context.report({
               node: node2,
@@ -20276,7 +20276,7 @@ var require_id_blacklist = __commonJS({
           },
           Identifier(node2) {
             if (isRestricted(node2.name) && shouldCheck(node2)) {
-              report(node2);
+              report2(node2);
             }
           }
         };
@@ -20354,7 +20354,7 @@ var require_id_denylist = __commonJS({
           }
           return parent.type !== "CallExpression" && parent.type !== "NewExpression" && !isRenamedImport(node2) && !isPropertyNameInDestructuring(node2) && !isReferenceToGlobalVariable(node2);
         }
-        function report(node2) {
+        function report2(node2) {
           if (!reportedNodes.has(node2.range.toString())) {
             const isPrivate = node2.type === "PrivateIdentifier";
             context.report({
@@ -20373,7 +20373,7 @@ var require_id_denylist = __commonJS({
           },
           [["Identifier", "PrivateIdentifier"]](node2) {
             if (isRestricted(node2.name) && shouldCheck(node2)) {
-              report(node2);
+              report2(node2);
             }
           }
         };
@@ -20620,7 +20620,7 @@ var require_id_match = __commonJS({
         function shouldReport(effectiveParent, name) {
           return (!onlyDeclarations || DECLARATION_TYPES.has(effectiveParent.type)) && !ALLOWED_PARENT_TYPES.has(effectiveParent.type) && isInvalid(name);
         }
-        function report(node2) {
+        function report2(node2) {
           if (!reportedNodes.has(node2.range.toString())) {
             const messageId = node2.type === "PrivateIdentifier" ? "notMatchPrivate" : "notMatch";
             context.report({
@@ -20649,25 +20649,25 @@ var require_id_match = __commonJS({
               }
               if (parent.object.type === "Identifier" && parent.object.name === name) {
                 if (isInvalid(name)) {
-                  report(node2);
+                  report2(node2);
                 }
               } else if (effectiveParent.type === "AssignmentExpression" && effectiveParent.left.type === "MemberExpression" && effectiveParent.left.property.name === node2.name) {
                 if (isInvalid(name)) {
-                  report(node2);
+                  report2(node2);
                 }
               } else if (effectiveParent.type === "AssignmentExpression" && effectiveParent.right.type !== "MemberExpression") {
                 if (isInvalid(name)) {
-                  report(node2);
+                  report2(node2);
                 }
               }
             } else if (parent.type === "Property" && parent.parent.type === "ObjectExpression" && parent.key === node2 && !parent.computed) {
               if (checkProperties && isInvalid(name)) {
-                report(node2);
+                report2(node2);
               }
             } else if (parent.type === "Property" || parent.type === "AssignmentPattern") {
               if (parent.parent && parent.parent.type === "ObjectPattern") {
                 if (!ignoreDestructuring && parent.shorthand && parent.value.left && isInvalid(name)) {
-                  report(node2);
+                  report2(node2);
                 }
                 const assignmentKeyEqualsValue = parent.key.name === parent.value.name;
                 if (!assignmentKeyEqualsValue && parent.key === node2) {
@@ -20675,25 +20675,25 @@ var require_id_match = __commonJS({
                 }
                 const valueIsInvalid = parent.value.name && isInvalid(name);
                 if (valueIsInvalid && !(assignmentKeyEqualsValue && ignoreDestructuring)) {
-                  report(node2);
+                  report2(node2);
                 }
               }
               if (!checkProperties && !parent.computed || ignoreDestructuring && isInsideObjectPattern(node2)) {
                 return;
               }
               if (parent.right !== node2 && shouldReport(effectiveParent, name)) {
-                report(node2);
+                report2(node2);
               }
             } else if (IMPORT_TYPES.has(parent.type)) {
               if (parent.local && parent.local.name === node2.name && isInvalid(name)) {
-                report(node2);
+                report2(node2);
               }
             } else if (parent.type === "PropertyDefinition") {
               if (checkClassFields && isInvalid(name)) {
-                report(node2);
+                report2(node2);
               }
             } else if (shouldReport(effectiveParent, name)) {
-              report(node2);
+              report2(node2);
             }
           },
           PrivateIdentifier(node2) {
@@ -20702,7 +20702,7 @@ var require_id_match = __commonJS({
               return;
             }
             if (isInvalid(node2.name)) {
-              report(node2);
+              report2(node2);
             }
           }
         };
@@ -21419,7 +21419,7 @@ var require_indent = __commonJS({
             actual: foundStatement
           };
         }
-        function report(token, neededIndent) {
+        function report2(token, neededIndent) {
           const actualIndent = Array.from(tokenInfo.getTokenIndent(token));
           const numSpaces = actualIndent.filter((char) => char === " ").length;
           const numTabs = actualIndent.filter((char) => char === "	").length;
@@ -22404,7 +22404,7 @@ var require_indent = __commonJS({
               )) {
                 continue;
               }
-              report(
+              report2(
                 firstTokenOfLine,
                 offsets.getDesiredIndent(firstTokenOfLine)
               );
@@ -22690,7 +22690,7 @@ var require_indent_legacy = __commonJS({
             actual: foundStatement
           };
         }
-        function report(node2, needed, gottenSpaces, gottenTabs, loc, isLastNodeCheck) {
+        function report2(node2, needed, gottenSpaces, gottenTabs, loc, isLastNodeCheck) {
           if (gottenSpaces && gottenTabs) {
             return;
           }
@@ -22737,7 +22737,7 @@ var require_indent_legacy = __commonJS({
         function checkNodeIndent(node2, neededIndent) {
           const actualIndent = getNodeIndent(node2, false);
           if (node2.type !== "ArrayExpression" && node2.type !== "ObjectExpression" && (actualIndent.goodChar !== neededIndent || actualIndent.badChar !== 0) && isNodeFirstInLine(node2)) {
-            report(
+            report2(
               node2,
               neededIndent,
               actualIndent.space,
@@ -22771,7 +22771,7 @@ var require_indent_legacy = __commonJS({
           const lastToken = sourceCode.getLastToken(node2);
           const endIndent = getNodeIndent(lastToken, true);
           if ((endIndent.goodChar !== lastLineIndent || endIndent.badChar !== 0) && isNodeFirstInLine(node2, true)) {
-            report(
+            report2(
               node2,
               lastLineIndent,
               endIndent.space,
@@ -22795,7 +22795,7 @@ var require_indent_legacy = __commonJS({
           }
           const endIndent = getNodeIndent(lastToken, true);
           if (endIndent.goodChar !== firstLineIndent) {
-            report(
+            report2(
               node2,
               firstLineIndent,
               endIndent.space,
@@ -22811,7 +22811,7 @@ var require_indent_legacy = __commonJS({
         function checkFirstNodeLineIndent(node2, firstLineIndent) {
           const startIndent = getNodeIndent(node2, false);
           if ((startIndent.goodChar !== firstLineIndent || startIndent.badChar !== 0) && isNodeFirstInLine(node2)) {
-            report(
+            report2(
               node2,
               firstLineIndent,
               startIndent.space,
@@ -23712,7 +23712,7 @@ var require_key_spacing = __commonJS({
           }
           return astUtils.getStaticPropertyName(property);
         }
-        function report(property, side, whitespace, expected, mode) {
+        function report2(property, side, whitespace, expected, mode) {
           const diff = whitespace.length - expected;
           if ((diff && mode === "strict" || diff < 0 && mode === "minimum" || diff > 0 && !expected && mode === "minimum") && !(expected && containsLineTerminator(whitespace))) {
             const nextColon = getNextColon(property.key), tokenBeforeColon = sourceCode.getTokenBefore(nextColon, {
@@ -23831,14 +23831,14 @@ var require_key_spacing = __commonJS({
             if (whitespace) {
               const width = widths[i];
               if (align === "value") {
-                report(
+                report2(
                   property,
                   "key",
                   whitespace.beforeColon,
                   beforeColon,
                   mode
                 );
-                report(
+                report2(
                   property,
                   "value",
                   whitespace.afterColon,
@@ -23846,14 +23846,14 @@ var require_key_spacing = __commonJS({
                   mode
                 );
               } else {
-                report(
+                report2(
                   property,
                   "key",
                   whitespace.beforeColon,
                   targetWidth - width,
                   mode
                 );
-                report(
+                report2(
                   property,
                   "value",
                   whitespace.afterColon,
@@ -23867,14 +23867,14 @@ var require_key_spacing = __commonJS({
         function verifySpacing(node2, lineOptions) {
           const actual = getPropertyWhitespace(node2);
           if (actual) {
-            report(
+            report2(
               node2,
               "key",
               actual.beforeColon,
               lineOptions.beforeColon,
               lineOptions.mode
             );
-            report(
+            report2(
               node2,
               "value",
               actual.afterColon,
@@ -27536,7 +27536,7 @@ var require_new_cap = __commonJS({
           }
           return false;
         }
-        function report(node2, messageId) {
+        function report2(node2, messageId) {
           let callee = astUtils.skipChainExpression(node2.callee);
           if (callee.type === "MemberExpression") {
             callee = callee.property;
@@ -27555,7 +27555,7 @@ var require_new_cap = __commonJS({
                 newIsCapExceptionPattern
               );
               if (!isAllowed) {
-                report(node2, "lower");
+                report2(node2, "lower");
               }
             }
           };
@@ -27572,7 +27572,7 @@ var require_new_cap = __commonJS({
                 capIsNewExceptionPattern
               ) || CAPS_ALLOWED.has(calleeName) && isGlobalBuiltIn(node2.callee, calleeName);
               if (!isAllowed) {
-                report(node2, "upper");
+                report2(node2, "upper");
               }
             }
           };
@@ -28425,7 +28425,7 @@ var require_no_bitwise = __commonJS({
       },
       create(context) {
         const [{ allow: allowed, int32Hint }] = context.options;
-        function report(node2) {
+        function report2(node2) {
           context.report({
             node: node2,
             messageId: "unexpected",
@@ -28443,7 +28443,7 @@ var require_no_bitwise = __commonJS({
         }
         function checkNodeForBitwiseOperator(node2) {
           if (hasBitwiseOperator(node2) && !allowedOperator(node2) && !isInt32Hint(node2)) {
-            report(node2);
+            report2(node2);
           }
         }
         return {
@@ -29042,7 +29042,7 @@ var require_no_console = __commonJS({
             node2.parent.parent.parent.type
           ) && !maybeAsiHazard(node2.parent.parent);
         }
-        function report(reference) {
+        function report2(reference) {
           const node2 = reference.identifier.parent;
           const suggest = [];
           if (canProvideSuggestions(node2)) {
@@ -29074,7 +29074,7 @@ var require_no_console = __commonJS({
             const shadowed = consoleVar && consoleVar.defs.length > 0;
             const references = consoleVar ? consoleVar.references : scope.through.filter(isConsole);
             if (!shadowed) {
-              references.filter(isMemberAccessExceptAllowed).forEach(report);
+              references.filter(isMemberAccessExceptAllowed).forEach(report2);
             }
           }
         };
@@ -34218,7 +34218,7 @@ var require_no_eval = __commonJS({
         function exitThisScope() {
           funcInfo = funcInfo.upper;
         }
-        function report(node2) {
+        function report2(node2) {
           const parent = node2.parent;
           const locationNode = node2.type === "MemberExpression" ? node2.property : node2;
           const reportNode = parent.type === "CallExpression" && parent.callee === node2 ? parent : node2;
@@ -34243,7 +34243,7 @@ var require_no_eval = __commonJS({
                 node2 = node2.parent;
               }
               if (isMember(node2, "eval")) {
-                report(node2);
+                report2(node2);
               }
             }
           }
@@ -34258,7 +34258,7 @@ var require_no_eval = __commonJS({
             const reference = references[i];
             const id = reference.identifier;
             if (id.name === "eval" && !astUtils.isCallee(id)) {
-              report(id);
+              report2(id);
             }
           }
         }
@@ -34267,7 +34267,7 @@ var require_no_eval = __commonJS({
             "CallExpression:exit"(node2) {
               const callee = node2.callee;
               if (!node2.optional && astUtils.isSpecificId(callee, "eval")) {
-                report(callee);
+                report2(callee);
               }
             }
           };
@@ -34276,7 +34276,7 @@ var require_no_eval = __commonJS({
           "CallExpression:exit"(node2) {
             const callee = node2.callee;
             if (astUtils.isSpecificId(callee, "eval")) {
-              report(callee);
+              report2(callee);
             }
           },
           Program(node2) {
@@ -34316,7 +34316,7 @@ var require_no_eval = __commonJS({
               );
             }
             if (funcInfo.isTopLevelOfScript || !funcInfo.strict && funcInfo.defaultThis) {
-              report(node2.parent);
+              report2(node2.parent);
             }
           }
         };
@@ -34484,7 +34484,7 @@ var require_no_extra_bind = __commonJS({
         function isSideEffectFree(node2) {
           return SIDE_EFFECT_FREE_NODE_TYPES.has(node2.type);
         }
-        function report(node2) {
+        function report2(node2) {
           const memberNode = node2.parent;
           const callNode = memberNode.parent.type === "ChainExpression" ? memberNode.parent.parent : memberNode.parent;
           context.report({
@@ -34545,13 +34545,13 @@ var require_no_extra_bind = __commonJS({
         }
         function exitFunction(node2) {
           if (scopeInfo.isBound && !scopeInfo.thisFound) {
-            report(node2);
+            report2(node2);
           }
           scopeInfo = scopeInfo.upper;
         }
         function exitArrowFunction(node2) {
           if (isCalleeOfBindMethod(node2)) {
-            report(node2);
+            report2(node2);
           }
         }
         function markAsThisFound() {
@@ -35189,7 +35189,7 @@ var require_no_extra_parens = __commonJS({
           }
           return !astUtils.isTopLevelExpressionStatement(node2.parent);
         }
-        function report(node2) {
+        function report2(node2) {
           const leftParenToken = sourceCode.getTokenBefore(node2);
           const rightParenToken = sourceCode.getTokenAfter(node2);
           if (!isParenthesisedTwice(node2)) {
@@ -35241,7 +35241,7 @@ var require_no_extra_parens = __commonJS({
         }
         function checkArgumentWithPrecedence(node2) {
           if (hasExcessParensWithPrecedence(node2.argument, precedence(node2))) {
-            report(node2.argument);
+            report2(node2.argument);
           }
         }
         function doesMemberExpressionContainCallExpression(node2) {
@@ -35262,7 +35262,7 @@ var require_no_extra_parens = __commonJS({
               callee
             ) || // (a?.b)(); (a?.())();
             !node2.optional && callee.type === "ChainExpression")) {
-              report(node2.callee);
+              report2(node2.callee);
             }
           }
           node2.arguments.filter(
@@ -35270,7 +35270,7 @@ var require_no_extra_parens = __commonJS({
               arg,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )
-          ).forEach(report);
+          ).forEach(report2);
         }
         function checkBinaryLogical(node2) {
           const prec = precedence(node2);
@@ -35286,7 +35286,7 @@ var require_no_extra_parens = __commonJS({
               node2.left,
               node2
             ) && (leftPrecedence > prec || leftPrecedence === prec && !isExponentiation) || isParenthesisedTwice(node2.left)) {
-              report(node2.left);
+              report2(node2.left);
             }
           }
           if (!shouldSkipRight && hasExcessParens(node2.right)) {
@@ -35294,7 +35294,7 @@ var require_no_extra_parens = __commonJS({
               node2.right,
               node2
             ) && (rightPrecedence > prec || rightPrecedence === prec && isExponentiation) || isParenthesisedTwice(node2.right)) {
-              report(node2.right);
+              report2(node2.right);
             }
           }
         }
@@ -35304,7 +35304,7 @@ var require_no_extra_parens = __commonJS({
           }
           const hasExtraParens = precedence(node2.superClass) > PRECEDENCE_OF_UPDATE_EXPR ? hasExcessParens(node2.superClass) : hasDoubleExcessParens(node2.superClass);
           if (hasExtraParens) {
-            report(node2.superClass);
+            report2(node2.superClass);
           }
         }
         function checkSpreadOperator(node2) {
@@ -35312,7 +35312,7 @@ var require_no_extra_parens = __commonJS({
             node2.argument,
             PRECEDENCE_OF_ASSIGNMENT_EXPR
           )) {
-            report(node2.argument);
+            report2(node2.argument);
           }
         }
         function checkExpressionOrExportStatement(node2) {
@@ -35336,7 +35336,7 @@ var require_no_extra_parens = __commonJS({
             PRECEDENCE_OF_ASSIGNMENT_EXPR
           ) : hasExcessParens(node2);
           if (hasExtraParens) {
-            report(node2);
+            report2(node2);
           }
         }
         function pathToAncestor(node2, ancestor) {
@@ -35433,10 +35433,10 @@ var require_no_extra_parens = __commonJS({
                 e,
                 PRECEDENCE_OF_ASSIGNMENT_EXPR
               )
-            ).forEach(report);
+            ).forEach(report2);
           },
           ArrayPattern(node2) {
-            node2.elements.filter((e) => canBeAssignmentTarget(e) && hasExcessParens(e)).forEach(report);
+            node2.elements.filter((e) => canBeAssignmentTarget(e) && hasExcessParens(e)).forEach(report2);
           },
           ArrowFunctionExpression(node2) {
             if (isReturnAssignException(node2)) {
@@ -35458,16 +35458,16 @@ var require_no_extra_parens = __commonJS({
                 node2.body,
                 PRECEDENCE_OF_ASSIGNMENT_EXPR
               )) {
-                report(node2.body);
+                report2(node2.body);
               }
             }
           },
           AssignmentExpression(node2) {
             if (canBeAssignmentTarget(node2.left) && hasExcessParens(node2.left) && (!isAnonymousFunctionAssignmentException(node2) || isParenthesisedTwice(node2.left))) {
-              report(node2.left);
+              report2(node2.left);
             }
             if (!isReturnAssignException(node2) && hasExcessParensWithPrecedence(node2.right, precedence(node2))) {
-              report(node2.right);
+              report2(node2.right);
             }
           },
           BinaryExpression(node2) {
@@ -35492,24 +35492,24 @@ var require_no_extra_parens = __commonJS({
                 operator: "||"
               })
             )) {
-              report(node2.test);
+              report2(node2.test);
             }
             if (!(EXCEPT_COND_TERNARY && availableTypes.has(node2.consequent.type)) && hasExcessParensWithPrecedence(
               node2.consequent,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(node2.consequent);
+              report2(node2.consequent);
             }
             if (!(EXCEPT_COND_TERNARY && availableTypes.has(node2.alternate.type)) && hasExcessParensWithPrecedence(
               node2.alternate,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(node2.alternate);
+              report2(node2.alternate);
             }
           },
           DoWhileStatement(node2) {
             if (hasExcessParens(node2.test) && !isCondAssignException(node2)) {
-              report(node2.test);
+              report2(node2.test);
             }
           },
           ExportDefaultDeclaration: (node2) => checkExpressionOrExportStatement(node2.declaration),
@@ -35530,10 +35530,10 @@ var require_no_extra_parens = __commonJS({
               }
             }
             if (hasExcessParens(node2.left)) {
-              report(node2.left);
+              report2(node2.left);
             }
             if (hasExcessParens(node2.right)) {
-              report(node2.right);
+              report2(node2.right);
             }
           },
           ForOfStatement(node2) {
@@ -35547,21 +35547,21 @@ var require_no_extra_parens = __commonJS({
               }
             }
             if (hasExcessParens(node2.left)) {
-              report(node2.left);
+              report2(node2.left);
             }
             if (hasExcessParensWithPrecedence(
               node2.right,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(node2.right);
+              report2(node2.right);
             }
           },
           ForStatement(node2) {
             if (node2.test && hasExcessParens(node2.test) && !isCondAssignException(node2)) {
-              report(node2.test);
+              report2(node2.test);
             }
             if (node2.update && hasExcessParens(node2.update)) {
-              report(node2.update);
+              report2(node2.update);
             }
             if (node2.init) {
               if (node2.init.type !== "VariableDeclaration") {
@@ -35580,7 +35580,7 @@ var require_no_extra_parens = __commonJS({
               }
               startNewReportsBuffering();
               if (hasExcessParens(node2.init)) {
-                report(node2.init);
+                report2(node2.init);
               }
             }
           },
@@ -35625,17 +35625,17 @@ var require_no_extra_parens = __commonJS({
           },
           IfStatement(node2) {
             if (hasExcessParens(node2.test) && !isCondAssignException(node2)) {
-              report(node2.test);
+              report2(node2.test);
             }
           },
           ImportExpression(node2) {
             const { source } = node2;
             if (source.type === "SequenceExpression") {
               if (hasDoubleExcessParens(source)) {
-                report(source);
+                report2(source);
               }
             } else if (hasExcessParens(source)) {
-              report(source);
+              report2(source);
             }
           },
           LogicalExpression: checkBinaryLogical,
@@ -35646,19 +35646,19 @@ var require_no_extra_parens = __commonJS({
             ) && node2.parent.callee === node2 && IGNORE_FUNCTION_PROTOTYPE_METHODS);
             if (nodeObjHasExcessParens && precedence(node2.object) >= precedence(node2) && (node2.computed || !(astUtils.isDecimalInteger(node2.object) || // RegExp literal is allowed to have parens (#1589)
             node2.object.type === "Literal" && node2.object.regex))) {
-              report(node2.object);
+              report2(node2.object);
             }
             if (nodeObjHasExcessParens && node2.object.type === "CallExpression") {
-              report(node2.object);
+              report2(node2.object);
             }
             if (nodeObjHasExcessParens && !IGNORE_NEW_IN_MEMBER_EXPR && node2.object.type === "NewExpression" && isNewExpressionWithParens(node2.object)) {
-              report(node2.object);
+              report2(node2.object);
             }
             if (nodeObjHasExcessParens && node2.optional && node2.object.type === "ChainExpression") {
-              report(node2.object);
+              report2(node2.object);
             }
             if (node2.computed && hasExcessParens(node2.property)) {
-              report(node2.property);
+              report2(node2.property);
             }
           },
           "MethodDefinition[computed=true]"(node2) {
@@ -35666,7 +35666,7 @@ var require_no_extra_parens = __commonJS({
               node2.key,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(node2.key);
+              report2(node2.key);
             }
           },
           NewExpression: checkCallNew,
@@ -35676,13 +35676,13 @@ var require_no_extra_parens = __commonJS({
                 property.value,
                 PRECEDENCE_OF_ASSIGNMENT_EXPR
               )
-            ).forEach((property) => report(property.value));
+            ).forEach((property) => report2(property.value));
           },
           ObjectPattern(node2) {
             node2.properties.filter((property) => {
               const value = property.value;
               return canBeAssignmentTarget(value) && hasExcessParens(value);
-            }).forEach((property) => report(property.value));
+            }).forEach((property) => report2(property.value));
           },
           Property(node2) {
             if (node2.computed) {
@@ -35691,7 +35691,7 @@ var require_no_extra_parens = __commonJS({
                 key,
                 PRECEDENCE_OF_ASSIGNMENT_EXPR
               )) {
-                report(key);
+                report2(key);
               }
             }
           },
@@ -35700,19 +35700,19 @@ var require_no_extra_parens = __commonJS({
               node2.key,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(node2.key);
+              report2(node2.key);
             }
             if (node2.value && hasExcessParensWithPrecedence(
               node2.value,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(node2.value);
+              report2(node2.value);
             }
           },
           RestElement(node2) {
             const argument = node2.argument;
             if (canBeAssignmentTarget(argument) && hasExcessParens(argument)) {
-              report(argument);
+              report2(argument);
             }
           },
           ReturnStatement(node2) {
@@ -35725,29 +35725,29 @@ var require_no_extra_parens = __commonJS({
               node2.argument
             ) && // RegExp literal is allowed to have parens (#1589)
             !(node2.argument.type === "Literal" && node2.argument.regex)) {
-              report(node2.argument);
+              report2(node2.argument);
             }
           },
           SequenceExpression(node2) {
             const precedenceOfNode = precedence(node2);
             node2.expressions.filter(
               (e) => hasExcessParensWithPrecedence(e, precedenceOfNode)
-            ).forEach(report);
+            ).forEach(report2);
           },
           SwitchCase(node2) {
             if (node2.test && hasExcessParens(node2.test)) {
-              report(node2.test);
+              report2(node2.test);
             }
           },
           SwitchStatement(node2) {
             if (hasExcessParens(node2.discriminant)) {
-              report(node2.discriminant);
+              report2(node2.discriminant);
             }
           },
           ThrowStatement(node2) {
             const throwToken = sourceCode.getFirstToken(node2);
             if (hasExcessParensNoLineTerminator(throwToken, node2.argument)) {
-              report(node2.argument);
+              report2(node2.argument);
             }
           },
           UnaryExpression: checkArgumentWithPrecedence,
@@ -35761,7 +35761,7 @@ var require_no_extra_parens = __commonJS({
                 checkArgumentWithPrecedence(node2);
               } else {
                 if (hasDoubleExcessParens(argument)) {
-                  report(argument);
+                  report2(argument);
                 }
               }
             }
@@ -35773,17 +35773,17 @@ var require_no_extra_parens = __commonJS({
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             ) && // RegExp literal is allowed to have parens (#1589)
             !(node2.init.type === "Literal" && node2.init.regex)) {
-              report(node2.init);
+              report2(node2.init);
             }
           },
           WhileStatement(node2) {
             if (hasExcessParens(node2.test) && !isCondAssignException(node2)) {
-              report(node2.test);
+              report2(node2.test);
             }
           },
           WithStatement(node2) {
             if (hasExcessParens(node2.object)) {
-              report(node2.object);
+              report2(node2.object);
             }
           },
           YieldExpression(node2) {
@@ -35793,7 +35793,7 @@ var require_no_extra_parens = __commonJS({
                 yieldToken,
                 node2.argument
               ) || hasDoubleExcessParens(node2.argument)) {
-                report(node2.argument);
+                report2(node2.argument);
               }
             }
           },
@@ -35803,18 +35803,18 @@ var require_no_extra_parens = __commonJS({
           SpreadProperty: checkSpreadOperator,
           ExperimentalSpreadProperty: checkSpreadOperator,
           TemplateLiteral(node2) {
-            node2.expressions.filter((e) => e && hasExcessParens(e)).forEach(report);
+            node2.expressions.filter((e) => e && hasExcessParens(e)).forEach(report2);
           },
           AssignmentPattern(node2) {
             const { left, right } = node2;
             if (canBeAssignmentTarget(left) && hasExcessParens(left)) {
-              report(left);
+              report2(left);
             }
             if (right && hasExcessParensWithPrecedence(
               right,
               PRECEDENCE_OF_ASSIGNMENT_EXPR
             )) {
-              report(right);
+              report2(right);
             }
           }
         };
@@ -35875,7 +35875,7 @@ var require_no_extra_semi = __commonJS({
           );
           return !astUtils.isTopLevelExpressionStatement(stringNode.parent);
         }
-        function report(nodeOrToken) {
+        function report2(nodeOrToken) {
           context.report({
             node: nodeOrToken,
             messageId: "unexpected",
@@ -35892,7 +35892,7 @@ var require_no_extra_semi = __commonJS({
         function checkForPartOfClassBody(firstToken) {
           for (let token = firstToken; token.type === "Punctuator" && !astUtils.isClosingBraceToken(token); token = sourceCode.getTokenAfter(token)) {
             if (astUtils.isSemicolonToken(token)) {
-              report(token);
+              report2(token);
             }
           }
         }
@@ -35914,7 +35914,7 @@ var require_no_extra_semi = __commonJS({
               "WithStatement"
             ];
             if (!allowedParentTypes.includes(parent.type)) {
-              report(node2);
+              report2(node2);
             }
           },
           /**
@@ -36389,7 +36389,7 @@ var require_no_implicit_coercion = __commonJS({
           const text = sourceCode.getText(node2);
           return node2.type === "SequenceExpression" ? `(${text})` : text;
         }
-        function report(node2, recommendation, shouldSuggest, shouldFix) {
+        function report2(node2, recommendation, shouldSuggest, shouldFix) {
           function fix(fixer) {
             const tokenBefore = sourceCode.getTokenBefore(node2);
             if (tokenBefore?.range[1] === node2.range[0] && !astUtils.canTokensBeAdjacent(tokenBefore, recommendation)) {
@@ -36432,23 +36432,23 @@ var require_no_implicit_coercion = __commonJS({
                 "Boolean"
               );
               const booleanExists = variable?.identifiers.length === 0;
-              report(node2, recommendation, true, booleanExists);
+              report2(node2, recommendation, true, booleanExists);
             }
             operatorAllowed = options.allow.includes("~");
             if (!operatorAllowed && options.boolean && isBinaryNegatingOfIndexOf(node2)) {
               const comparison = node2.argument.type === "ChainExpression" ? ">= 0" : "!== -1";
               const recommendation = `${sourceCode.getText(node2.argument)} ${comparison}`;
-              report(node2, recommendation, false, false);
+              report2(node2, recommendation, false, false);
             }
             operatorAllowed = options.allow.includes("+");
             if (!operatorAllowed && options.number && node2.operator === "+" && !isNumeric(node2.argument)) {
               const recommendation = `Number(${getOperandText(node2.argument)})`;
-              report(node2, recommendation, true, false);
+              report2(node2, recommendation, true, false);
             }
             operatorAllowed = options.allow.includes("- -");
             if (!operatorAllowed && options.number && node2.operator === "-" && node2.argument.type === "UnaryExpression" && node2.argument.operator === "-" && !isNumeric(node2.argument.argument)) {
               const recommendation = `Number(${getOperandText(node2.argument.argument)})`;
-              report(node2, recommendation, true, false);
+              report2(node2, recommendation, true, false);
             }
           },
           // Use `:exit` to prevent double reporting
@@ -36458,17 +36458,17 @@ var require_no_implicit_coercion = __commonJS({
             const nonNumericOperand = !operatorAllowed && options.number && isMultiplyByOne(node2) && !isMultiplyByFractionOfOne(node2, sourceCode) && getNonNumericOperand(node2);
             if (nonNumericOperand) {
               const recommendation = `Number(${getOperandText(nonNumericOperand)})`;
-              report(node2, recommendation, true, false);
+              report2(node2, recommendation, true, false);
             }
             operatorAllowed = options.allow.includes("-");
             if (!operatorAllowed && options.number && node2.operator === "-" && node2.right.type === "Literal" && node2.right.value === 0 && !isNumeric(node2.left)) {
               const recommendation = `Number(${getOperandText(node2.left)})`;
-              report(node2, recommendation, true, false);
+              report2(node2, recommendation, true, false);
             }
             operatorAllowed = options.allow.includes("+");
             if (!operatorAllowed && options.string && isConcatWithEmptyString(node2)) {
               const recommendation = `String(${getOperandText(getNonEmptyOperand(node2))})`;
-              report(node2, recommendation, true, false);
+              report2(node2, recommendation, true, false);
             }
           },
           AssignmentExpression(node2) {
@@ -36476,7 +36476,7 @@ var require_no_implicit_coercion = __commonJS({
             if (!operatorAllowed && options.string && isAppendEmptyString(node2)) {
               const code2 = sourceCode.getText(getNonEmptyOperand(node2));
               const recommendation = `${code2} = String(${code2})`;
-              report(node2, recommendation, true, false);
+              report2(node2, recommendation, true, false);
             }
           },
           TemplateLiteral(node2) {
@@ -36499,7 +36499,7 @@ var require_no_implicit_coercion = __commonJS({
               return;
             }
             const recommendation = `String(${getOperandText(node2.expressions[0])})`;
-            report(node2, recommendation, true, false);
+            report2(node2, recommendation, true, false);
           }
         };
       }
@@ -36551,7 +36551,7 @@ var require_no_implicit_globals = __commonJS({
       create(context) {
         const [{ lexicalBindings: checkLexicalBindings }] = context.options;
         const sourceCode = context.sourceCode;
-        function report(node2, messageId, kind) {
+        function report2(node2, messageId, kind) {
           context.report({
             node: node2,
             messageId,
@@ -36576,12 +36576,12 @@ var require_no_implicit_globals = __commonJS({
                 const defNode = def.node;
                 if (def.type === "FunctionName" || def.type === "Variable" && def.parent.kind === "var") {
                   if (isReadonlyEslintGlobalVariable) {
-                    report(
+                    report2(
                       defNode,
                       "redeclarationOfReadonlyGlobal"
                     );
                   } else {
-                    report(
+                    report2(
                       defNode,
                       "globalNonLexicalBinding",
                       def.type === "FunctionName" ? "function" : `'${def.parent.kind}'`
@@ -36591,12 +36591,12 @@ var require_no_implicit_globals = __commonJS({
                 if (checkLexicalBindings) {
                   if (def.type === "ClassName" || def.type === "Variable" && (def.parent.kind === "let" || def.parent.kind === "const")) {
                     if (isReadonlyEslintGlobalVariable) {
-                      report(
+                      report2(
                         defNode,
                         "redeclarationOfReadonlyGlobal"
                       );
                     } else {
-                      report(
+                      report2(
                         defNode,
                         "globalLexicalBinding",
                         def.type === "ClassName" ? "class" : `'${def.parent.kind}'`
@@ -36612,7 +36612,7 @@ var require_no_implicit_globals = __commonJS({
                     while (assignmentParent && !ASSIGNMENT_NODES.has(assignmentParent.type)) {
                       assignmentParent = assignmentParent.parent;
                     }
-                    report(
+                    report2(
                       assignmentParent ?? reference.identifier,
                       "assignmentToReadonlyGlobal"
                     );
@@ -36622,7 +36622,7 @@ var require_no_implicit_globals = __commonJS({
             });
             scope.implicit.variables.forEach((variable) => {
               variable.defs.forEach((def) => {
-                report(def.node, "globalVariableLeak");
+                report2(def.node, "globalVariableLeak");
               });
             });
           }
@@ -37051,7 +37051,7 @@ var require_no_invalid_regexp = __commonJS({
             allowedFlags = [...new Set(temp)];
           }
         }
-        function report(node2, message) {
+        function report2(node2, message) {
           context.report({
             node: node2,
             messageId: "regexMessage",
@@ -37122,7 +37122,7 @@ var require_no_invalid_regexp = __commonJS({
               allFlags
             );
             if (message) {
-              report(node2, message);
+              report2(node2, message);
               return;
             }
             if (!isString(node2.arguments[0])) {
@@ -37144,7 +37144,7 @@ var require_no_invalid_regexp = __commonJS({
               unicodeSets: flags.includes("v")
             });
             if (message) {
-              report(node2, message);
+              report2(node2, message);
             }
           }
         };
@@ -37634,7 +37634,7 @@ var require_no_lone_blocks = __commonJS({
         const loneBlocks = [];
         let ruleDef;
         const sourceCode = context.sourceCode;
-        function report(node2) {
+        function report2(node2) {
           const messageId = node2.parent.type === "BlockStatement" || node2.parent.type === "StaticBlock" ? "redundantNestedBlock" : "redundantBlock";
           context.report({
             node: node2,
@@ -37657,7 +37657,7 @@ var require_no_lone_blocks = __commonJS({
         ruleDef = {
           BlockStatement(node2) {
             if (isLoneBlock(node2)) {
-              report(node2);
+              report2(node2);
             }
           }
         };
@@ -37671,9 +37671,9 @@ var require_no_lone_blocks = __commonJS({
             "BlockStatement:exit"(node2) {
               if (loneBlocks.length > 0 && loneBlocks.at(-1) === node2) {
                 loneBlocks.pop();
-                report(node2);
+                report2(node2);
               } else if ((node2.parent.type === "BlockStatement" || node2.parent.type === "StaticBlock") && node2.parent.body.length === 1) {
-                report(node2);
+                report2(node2);
               }
             }
           };
@@ -43533,10 +43533,10 @@ var require_no_self_assign = __commonJS({
     "use strict";
     var astUtils = require_ast_utils2();
     var SPACES = /\s+/gu;
-    function eachSelfAssignment(left, right, props, report) {
+    function eachSelfAssignment(left, right, props, report2) {
       if (!left || !right) {
       } else if (left.type === "Identifier" && right.type === "Identifier" && left.name === right.name) {
-        report(right);
+        report2(right);
       } else if (left.type === "ArrayPattern" && right.type === "ArrayExpression") {
         const end = Math.min(left.elements.length, right.elements.length);
         for (let i = 0; i < end; ++i) {
@@ -43545,13 +43545,13 @@ var require_no_self_assign = __commonJS({
           if (leftElement && leftElement.type === "RestElement" && i < right.elements.length - 1) {
             break;
           }
-          eachSelfAssignment(leftElement, rightElement, props, report);
+          eachSelfAssignment(leftElement, rightElement, props, report2);
           if (rightElement && rightElement.type === "SpreadElement") {
             break;
           }
         }
       } else if (left.type === "RestElement" && right.type === "SpreadElement") {
-        eachSelfAssignment(left.argument, right.argument, props, report);
+        eachSelfAssignment(left.argument, right.argument, props, report2);
       } else if (left.type === "ObjectPattern" && right.type === "ObjectExpression" && right.properties.length >= 1) {
         let startJ = 0;
         for (let i = right.properties.length - 1; i >= 0; --i) {
@@ -43567,17 +43567,17 @@ var require_no_self_assign = __commonJS({
               left.properties[i],
               right.properties[j],
               props,
-              report
+              report2
             );
           }
         }
       } else if (left.type === "Property" && right.type === "Property" && right.kind === "init" && !right.method) {
         const leftName = astUtils.getStaticPropertyName(left);
         if (leftName !== null && leftName === astUtils.getStaticPropertyName(right)) {
-          eachSelfAssignment(left.value, right.value, props, report);
+          eachSelfAssignment(left.value, right.value, props, report2);
         }
       } else if (props && astUtils.skipChainExpression(left).type === "MemberExpression" && astUtils.skipChainExpression(right).type === "MemberExpression" && astUtils.isSameReference(left, right)) {
-        report(right);
+        report2(right);
       }
     }
     module.exports = {
@@ -43607,7 +43607,7 @@ var require_no_self_assign = __commonJS({
       create(context) {
         const sourceCode = context.sourceCode;
         const [{ props }] = context.options;
-        function report(node2) {
+        function report2(node2) {
           context.report({
             node: node2,
             messageId: "selfAssignment",
@@ -43619,7 +43619,7 @@ var require_no_self_assign = __commonJS({
         return {
           AssignmentExpression(node2) {
             if (["=", "&&=", "||=", "??="].includes(node2.operator)) {
-              eachSelfAssignment(node2.left, node2.right, props, report);
+              eachSelfAssignment(node2.left, node2.right, props, report2);
             }
           }
         };
@@ -43808,7 +43808,7 @@ var require_no_setter_return = __commonJS({
         function exitFunction() {
           funcInfo = funcInfo.upper;
         }
-        function report(node2) {
+        function report2(node2) {
           context.report({ node: node2, messageId: "returnsValue" });
         }
         return {
@@ -43824,7 +43824,7 @@ var require_no_setter_return = __commonJS({
           ArrowFunctionExpression(node2) {
             enterFunction(node2);
             if (funcInfo.isSetter && node2.expression) {
-              report(node2.body);
+              report2(node2.body);
             }
           },
           "FunctionDeclaration:exit": exitFunction,
@@ -43832,7 +43832,7 @@ var require_no_setter_return = __commonJS({
           "ArrowFunctionExpression:exit": exitFunction,
           ReturnStatement(node2) {
             if (funcInfo && funcInfo.isSetter && node2.argument) {
-              report(node2);
+              report2(node2);
             }
           }
         };
@@ -44921,7 +44921,7 @@ var require_no_trailing_spaces = __commonJS({
         const sourceCode = context.sourceCode;
         const BLANK_CLASS = "[ 	\xA0\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200A\u200B\u3000]", SKIP_BLANK = `^${BLANK_CLASS}*$`, NONBLANK = `${BLANK_CLASS}+$`;
         const options = context.options[0] || {}, skipBlankLines = options.skipBlankLines || false, ignoreComments = options.ignoreComments || false;
-        function report(node2, location, fixRange) {
+        function report2(node2, location, fixRange) {
           context.report({
             node: node2,
             loc: location,
@@ -44974,7 +44974,7 @@ var require_no_trailing_spaces = __commonJS({
                 }
                 const fixRange = [rangeStart, rangeEnd];
                 if (!ignoreComments || !commentLineNumbers.has(lineNumber)) {
-                  report(node2, location, fixRange);
+                  report2(node2, location, fixRange);
                 }
               }
               totalLength += lineLength;
@@ -45189,7 +45189,7 @@ var require_no_undefined = __commonJS({
       },
       create(context) {
         const sourceCode = context.sourceCode;
-        function report(node2) {
+        function report2(node2) {
           context.report({
             node: node2,
             messageId: "unexpectedUndefined"
@@ -45202,8 +45202,8 @@ var require_no_undefined = __commonJS({
           }
           const references = undefinedVar.references;
           const defs = undefinedVar.defs;
-          references.filter((ref) => !ref.init).forEach((ref) => report(ref.identifier));
-          defs.forEach((def) => report(def.name));
+          references.filter((ref) => !ref.init).forEach((ref) => report2(ref.identifier));
+          defs.forEach((def) => report2(def.name));
         }
         return {
           "Program:exit"(node2) {
@@ -45769,7 +45769,7 @@ var require_no_unmodified_loop_condition = __commonJS({
         const [{ checkConditionalExpressions }] = context.options;
         const sourceCode = context.sourceCode;
         let groupMap = null;
-        function report(condition) {
+        function report2(condition) {
           const node2 = condition.reference.identifier;
           context.report({
             node: node2,
@@ -45792,7 +45792,7 @@ var require_no_unmodified_loop_condition = __commonJS({
         }
         function checkConditionsInGroup(conditions) {
           if (conditions.every(isUnmodified)) {
-            conditions.forEach(report);
+            conditions.forEach(report2);
           }
         }
         function hasDynamicExpressions(root2) {
@@ -45851,7 +45851,7 @@ var require_no_unmodified_loop_condition = __commonJS({
           if (modifiers.length > 0) {
             updateModifiedFlag(conditions, modifiers);
           }
-          conditions.filter(isUnmodifiedAndNotBelongToGroup).forEach(report);
+          conditions.filter(isUnmodifiedAndNotBelongToGroup).forEach(report2);
         }
         return {
           "Program:exit"(node2) {
@@ -49355,7 +49355,7 @@ var require_no_useless_escape = __commonJS({
         const sourceCode = context.sourceCode;
         const [{ allowRegexCharacters }] = context.options;
         const parser = new RegExpParser();
-        function report(node2, startOffset, character, disableEscapeBackslashSuggest) {
+        function report2(node2, startOffset, character, disableEscapeBackslashSuggest) {
           const rangeStart = node2.range[0] + startOffset;
           const range = [rangeStart, rangeStart + 1];
           const start = sourceCode.getLocFromIndex(rangeStart);
@@ -49405,7 +49405,7 @@ var require_no_useless_escape = __commonJS({
             isQuoteEscape = escapedChar === node2.raw[0];
           }
           if (isUnnecessaryEscape && !isQuoteEscape) {
-            report(node2, match.index, match[0].slice(1));
+            report2(node2, match.index, match[0].slice(1));
           }
         }
         function validateRegExp(node2) {
@@ -49484,7 +49484,7 @@ var require_no_useless_escape = __commonJS({
                   }
                 }
               }
-              report(
+              report2(
                 node2,
                 reportedIndex,
                 String.fromCodePoint(
@@ -50003,7 +50003,7 @@ var require_no_var = __commonJS({
           }
           return true;
         }
-        function report(node2) {
+        function report2(node2) {
           context.report({
             node: node2,
             messageId: "unexpectedVar",
@@ -50026,7 +50026,7 @@ var require_no_var = __commonJS({
             if (node2.parent.type === "TSModuleBlock" && node2.parent.parent.type === "TSModuleDeclaration" && node2.parent.parent.global) {
               return;
             }
-            report(node2);
+            report2(node2);
           }
         };
       }
@@ -53589,7 +53589,7 @@ var require_prefer_destructuring = __commonJS({
         function isArrayIndexAccess(node2) {
           return Number.isInteger(node2.property.value);
         }
-        function report(reportNode, type, fix) {
+        function report2(reportNode, type, fix) {
           context.report({
             node: reportNode,
             messageId: "preferDestructuring",
@@ -53621,19 +53621,19 @@ var require_prefer_destructuring = __commonJS({
           }
           if (isArrayIndexAccess(rightNode)) {
             if (shouldCheck(reportNode.type, "array")) {
-              report(reportNode, "array", null);
+              report2(reportNode, "array", null);
             }
             return;
           }
           const fix = shouldFix(reportNode) ? (fixer) => fixIntoObjectDestructuring(fixer, reportNode) : null;
           if (shouldCheck(reportNode.type, "object") && enforceForRenamedProperties) {
-            report(reportNode, "object", fix);
+            report2(reportNode, "object", fix);
             return;
           }
           if (shouldCheck(reportNode.type, "object")) {
             const property = rightNode.property;
             if (property.type === "Literal" && leftNode.name === property.value || property.type === "Identifier" && leftNode.name === property.name && !rightNode.computed) {
-              report(reportNode, "object", fix);
+              report2(reportNode, "object", fix);
             }
           }
         }
@@ -53710,7 +53710,7 @@ var require_prefer_exponentiation_operator = __commonJS({
       },
       create(context) {
         const sourceCode = context.sourceCode;
-        function report(node2) {
+        function report2(node2) {
           context.report({
             node: node2,
             messageId: "useExponentiation",
@@ -53785,7 +53785,7 @@ var require_prefer_exponentiation_operator = __commonJS({
             for (const { node: refNode } of tracker.iterateGlobalReferences(
               trackMap
             )) {
-              report(refNode);
+              report2(refNode);
             }
           }
         };
@@ -54446,7 +54446,7 @@ var require_prefer_reflect = __commonJS({
           preventExtensions: "Reflect.preventExtensions"
         };
         const exceptions = (context.options[0] || {}).exceptions || [];
-        function report(node2, existing, substitute) {
+        function report2(node2, existing, substitute) {
           context.report({
             node: node2,
             messageId: "preferReflect",
@@ -54466,7 +54466,7 @@ var require_prefer_reflect = __commonJS({
             );
             const userConfiguredException = exceptions.includes(methodName);
             if (hasReflectSubstitute && !isReflectCall && !userConfiguredException) {
-              report(
+              report2(
                 node2,
                 existingNames[methodName],
                 reflectSubstitutes[methodName]
@@ -54478,7 +54478,7 @@ var require_prefer_reflect = __commonJS({
             const targetsIdentifier = node2.argument.type === "Identifier";
             const userConfiguredException = exceptions.includes("delete");
             if (isDeleteOperator && !targetsIdentifier && !userConfiguredException) {
-              report(
+              report2(
                 node2,
                 "the delete keyword",
                 "Reflect.deleteProperty"
@@ -54915,7 +54915,7 @@ var require_prefer_rest_params = __commonJS({
       },
       create(context) {
         const sourceCode = context.sourceCode;
-        function report(reference) {
+        function report2(reference) {
           context.report({
             node: reference.identifier,
             loc: reference.identifier.loc,
@@ -54927,7 +54927,7 @@ var require_prefer_rest_params = __commonJS({
             sourceCode.getScope(node2)
           );
           if (argumentsVar) {
-            argumentsVar.references.filter(isNotNormalMemberAccess).forEach(report);
+            argumentsVar.references.filter(isNotNormalMemberAccess).forEach(report2);
           }
         }
         return {
@@ -57017,7 +57017,7 @@ var require_semi = __commonJS({
         );
         const beforeStatementContinuationChars = options && options.beforeStatementContinuationChars || "any";
         const sourceCode = context.sourceCode;
-        function report(node2, missing) {
+        function report2(node2, missing) {
           const lastToken = sourceCode.getLastToken(node2);
           let messageId, fix, loc;
           if (!missing) {
@@ -57147,18 +57147,18 @@ var require_semi = __commonJS({
           );
           if (never) {
             if (isSemi && canRemoveSemicolon(node2)) {
-              report(node2, true);
+              report2(node2, true);
             } else if (!isSemi && beforeStatementContinuationChars === "always" && node2.type !== "PropertyDefinition" && maybeAsiHazardBefore(sourceCode.getTokenAfter(node2))) {
-              report(node2);
+              report2(node2);
             }
           } else {
             const oneLinerBlock = exceptOneLine && isLastInOneLinerBlock(node2);
             const oneLinerClassBody = exceptOneLineClassBody && isLastInOneLinerClassBody(node2);
             const oneLinerBlockOrClassBody = oneLinerBlock || oneLinerClassBody;
             if (isSemi && oneLinerBlockOrClassBody) {
-              report(node2, true);
+              report2(node2, true);
             } else if (!isSemi && !oneLinerBlockOrClassBody) {
-              report(node2);
+              report2(node2);
             }
           }
         }
@@ -58620,7 +58620,7 @@ var require_space_infix_ops = __commonJS({
           }
           return null;
         }
-        function report(mainNode, culpritToken) {
+        function report2(mainNode, culpritToken) {
           context.report({
             node: mainNode,
             loc: culpritToken.loc,
@@ -58654,7 +58654,7 @@ var require_space_infix_ops = __commonJS({
           );
           if (nonSpacedNode) {
             if (!(int32Hint && sourceCode.getText(node2).endsWith("|0"))) {
-              report(node2, nonSpacedNode);
+              report2(node2, nonSpacedNode);
             }
           }
         }
@@ -58670,10 +58670,10 @@ var require_space_infix_ops = __commonJS({
             ":"
           );
           if (nonSpacedConsequentNode) {
-            report(node2, nonSpacedConsequentNode);
+            report2(node2, nonSpacedConsequentNode);
           }
           if (nonSpacedAlternateNode) {
-            report(node2, nonSpacedAlternateNode);
+            report2(node2, nonSpacedAlternateNode);
           }
         }
         function checkVar(node2) {
@@ -58686,7 +58686,7 @@ var require_space_infix_ops = __commonJS({
               "="
             );
             if (nonSpacedNode) {
-              report(node2, nonSpacedNode);
+              report2(node2, nonSpacedNode);
             }
           }
         }
@@ -58708,7 +58708,7 @@ var require_space_infix_ops = __commonJS({
             const leftToken = sourceCode.getTokenBefore(operatorToken);
             const rightToken = sourceCode.getTokenAfter(operatorToken);
             if (!sourceCode.isSpaceBetween(leftToken, operatorToken) || !sourceCode.isSpaceBetween(operatorToken, rightToken)) {
-              report(node2, operatorToken);
+              report2(node2, operatorToken);
             }
           }
         };
@@ -73788,7 +73788,7 @@ var require_commonjs4 = __commonJS({
               continue;
             const c = [...parts];
             let ok = true;
-            let changed = false;
+            let changed2 = false;
             for (const i of s) {
               const p = parts[i];
               if (p === "*")
@@ -73798,9 +73798,9 @@ var require_commonjs4 = __commonJS({
                 break;
               }
               c[i] = "*";
-              changed = true;
+              changed2 = true;
             }
-            if (ok && changed && keys.has(c.join("/")))
+            if (ok && changed2 && keys.has(c.join("/")))
               return false;
           }
           return true;
@@ -87999,7 +87999,7 @@ var require_linter = __commonJS({
     function asArray(value) {
       return Array.isArray(value) ? value : [value];
     }
-    function addProblemIfSameSeverityAndOptions(config2, loc, report, ruleId, ruleOptions, ruleOptionsInline, severity) {
+    function addProblemIfSameSeverityAndOptions(config2, loc, report2, ruleId, ruleOptions, ruleOptionsInline, severity) {
       const existingConfigRaw = config2.rules?.[ruleId];
       const existingConfig = existingConfigRaw ? asArray(existingConfigRaw) : ["off"];
       const existingSeverity = normalizeSeverityToString(existingConfig[0]);
@@ -88025,13 +88025,13 @@ var require_linter = __commonJS({
           loc
         };
         if (numericSeverity === 1) {
-          report.addWarning(descriptor);
+          report2.addWarning(descriptor);
         } else if (numericSeverity === 2) {
-          report.addError(descriptor);
+          report2.addError(descriptor);
         }
       }
     }
-    function createDisableDirectives({ type, value, justification, node: node2 }, ruleMapper, language, sourceCode, report) {
+    function createDisableDirectives({ type, value, justification, node: node2 }, ruleMapper, language, sourceCode, report2) {
       const ruleIds = Object.keys(commentParser.parseListConfig(value));
       const directiveRules = ruleIds.length ? ruleIds : [null];
       const directives = [];
@@ -88067,17 +88067,17 @@ var require_linter = __commonJS({
             });
           }
         } else {
-          report.addError({ ruleId, loc });
+          report2.addError({ ruleId, loc });
         }
       }
       return directives;
     }
-    function getDirectiveCommentsForFlatConfig(sourceCode, ruleMapper, language, report) {
+    function getDirectiveCommentsForFlatConfig(sourceCode, ruleMapper, language, report2) {
       const disableDirectives = [];
       if (sourceCode.getDisableDirectives) {
         const { directives: directivesSources, problems: directivesProblems } = sourceCode.getDisableDirectives();
         if (Array.isArray(directivesProblems)) {
-          directivesProblems.forEach((problem) => report.addError(problem));
+          directivesProblems.forEach((problem) => report2.addError(problem));
         }
         directivesSources.forEach((directive) => {
           const directives = createDisableDirectives(
@@ -88085,7 +88085,7 @@ var require_linter = __commonJS({
             ruleMapper,
             language,
             sourceCode,
-            report
+            report2
           );
           disableDirectives.push(...directives);
         });
@@ -88185,7 +88185,7 @@ var require_linter = __commonJS({
         throw ex;
       }
     }
-    function runRules(sourceCode, configuredRules, ruleMapper, language, languageOptions, settings, filename, applyDefaultOptions, cwd, physicalFilename, ruleFilter, stats, slots, report) {
+    function runRules(sourceCode, configuredRules, ruleMapper, language, languageOptions, settings, filename, applyDefaultOptions, cwd, physicalFilename, ruleFilter, stats, slots, report2) {
       const visitor = new SourceCodeVisitor();
       const fileContext = new FileContext({
         cwd,
@@ -88206,7 +88206,7 @@ var require_linter = __commonJS({
         }
         const rule = ruleMapper(ruleId);
         if (!rule) {
-          report.addError({ ruleId });
+          report2.addError({ ruleId });
           return;
         }
         const ruleContext = fileContext.extend({
@@ -88216,7 +88216,7 @@ var require_linter = __commonJS({
             applyDefaultOptions ? rule.meta?.defaultOptions : void 0
           ),
           report(...args) {
-            const problem = report.addRuleMessage(
+            const problem = report2.addRuleMessage(
               ruleId,
               severity,
               ...args
@@ -88289,7 +88289,7 @@ var require_linter = __commonJS({
       });
       const traverser = SourceCodeTraverser.getInstance(language);
       traverser.traverseSync(sourceCode, visitor, { steps });
-      return report;
+      return report2;
     }
     function ensureText(textOrSourceCode) {
       if (typeof textOrSourceCode === "object") {
@@ -88522,7 +88522,7 @@ var require_linter = __commonJS({
           }
         }
         const sourceCode = slots.lastSourceCode;
-        const report = new FileReport({
+        const report2 = new FileReport({
           ruleMapper: (ruleId) => config2.getRuleDefinition(ruleId),
           language: config2.language,
           sourceCode,
@@ -88538,7 +88538,7 @@ var require_linter = __commonJS({
               sourceCode.getInlineConfigNodes().forEach((node2) => {
                 const loc = sourceCode.getLoc(node2);
                 const range = sourceCode.getRange(node2);
-                report.addWarning({
+                report2.addWarning({
                   message: `'${sourceCode.text.slice(range[0], range[1])}' has no effect because you have 'noInlineConfig' setting in ${options.warnInlineConfig}.`,
                   loc
                 });
@@ -88548,7 +88548,7 @@ var require_linter = __commonJS({
             const inlineConfigResult = sourceCode.applyInlineConfig?.();
             if (inlineConfigResult) {
               inlineConfigResult.problems.forEach((problem) => {
-                report.addFatal(problem);
+                report2.addFatal(problem);
               });
               for (const {
                 config: inlineConfig,
@@ -88558,14 +88558,14 @@ var require_linter = __commonJS({
                   const rule = config2.getRuleDefinition(ruleId);
                   const ruleValue = inlineConfig.rules[ruleId];
                   if (!rule) {
-                    report.addError({
+                    report2.addError({
                       ruleId,
                       loc
                     });
                     return;
                   }
                   if (Object.hasOwn(mergedInlineConfig.rules, ruleId)) {
-                    report.addError({
+                    report2.addError({
                       message: `Rule "${ruleId}" is already configured by another configuration comment in the preceding code. This configuration is ignored.`,
                       loc
                     });
@@ -88619,7 +88619,7 @@ var require_linter = __commonJS({
                       addProblemIfSameSeverityAndOptions(
                         config2,
                         loc,
-                        report,
+                        report2,
                         ruleId,
                         ruleOptions,
                         ruleOptionsInline,
@@ -88637,7 +88637,7 @@ var require_linter = __commonJS({
                       throw err;
                     }
                     if (err.messageTemplate === "rule-unsupported-language") {
-                      report.addError({
+                      report2.addError({
                         ruleId,
                         message: `Inline configuration for rule "${ruleId}" is invalid:
 	Rule does not support the language "${err.messageData.language}". Use a config block with "files" to apply the rule only to supported files, or disable it.
@@ -88652,7 +88652,7 @@ var require_linter = __commonJS({
                     if (err.messageTemplate) {
                       baseMessage += ` You passed "${ruleValue}".`;
                     }
-                    report.addError({
+                    report2.addError({
                       ruleId,
                       message: `Inline configuration for rule "${ruleId}" is invalid:
 	${baseMessage}
@@ -88669,7 +88669,7 @@ var require_linter = __commonJS({
           sourceCode,
           (ruleId) => config2.getRuleDefinition(ruleId),
           config2.language,
-          report
+          report2
         ) : [];
         const configuredRules = Object.assign(
           {},
@@ -88692,7 +88692,7 @@ var require_linter = __commonJS({
             options.ruleFilter,
             options.stats,
             slots,
-            report
+            report2
           );
         } catch (err) {
           err.message += `
@@ -88717,7 +88717,7 @@ Rule: "${err.ruleId}"`;
           sourceCode,
           directives: commentDirectives,
           disableFixes: options.disableFixes,
-          problems: report.messages.sort(
+          problems: report2.messages.sort(
             (problemA, problemB) => problemA.line - problemB.line || problemA.column - problemB.column
           ),
           reportUnusedDisableDirectives: options.reportUnusedDisableDirectives,
@@ -97945,8 +97945,8 @@ var require_lint_result_cache = __commonJS({
           return null;
         }
         const hashOfConfig = this.#hashOfConfigFor(config2);
-        const changed = fileDescriptor.changed || fileDescriptor.meta.data.hashOfConfig !== hashOfConfig;
-        if (changed) {
+        const changed2 = fileDescriptor.changed || fileDescriptor.meta.data.hashOfConfig !== hashOfConfig;
+        if (changed2) {
           debug2("Cache entry not found or no longer valid: %s", filePath);
           return null;
         }
@@ -108904,7 +108904,7 @@ ${lanes.join("\n")}
         return durations.get(measureName) || 0;
       }
       function forEachMeasure(cb) {
-        durations.forEach((duration, measureName) => cb(measureName, duration));
+        durations.forEach((duration2, measureName) => cb(measureName, duration2));
       }
       function forEachMark(cb) {
         marks.forEach((_time, markName) => cb(markName));
@@ -120594,8 +120594,8 @@ ${lanes.join("\n")}
           const newResolution = newResolutions[i];
           const entry = names[i];
           const oldResolution = getOldResolution(entry);
-          const changed = oldResolution ? !newResolution || !comparer(oldResolution, newResolution) : newResolution;
-          if (changed) {
+          const changed2 = oldResolution ? !newResolution || !comparer(oldResolution, newResolution) : newResolution;
+          if (changed2) {
             return true;
           }
         }
@@ -183575,10 +183575,10 @@ ${lanes.join("\n")}
           const origin = type.origin;
           const types = origin && origin.flags & 134217728 ? origin.types : type.types;
           let mappedTypes;
-          let changed = false;
+          let changed2 = false;
           for (const t of types) {
             const mapped = t.flags & 134217728 ? mapType(t, mapper, noReductions) : mapper(t);
-            changed || (changed = t !== mapped);
+            changed2 || (changed2 = t !== mapped);
             if (mapped) {
               if (!mappedTypes) {
                 mappedTypes = [mapped];
@@ -183587,7 +183587,7 @@ ${lanes.join("\n")}
               }
             }
           }
-          return changed ? mappedTypes && getUnionType(
+          return changed2 ? mappedTypes && getUnionType(
             mappedTypes,
             noReductions ? 0 : 1
             /* Literal */
@@ -251098,10 +251098,10 @@ ${lanes.join("\n")}
           s.name = `Aggregate ${s.name}`;
           statistics.push(s);
         });
-        forEachMeasure((name, duration) => {
+        forEachMeasure((name, duration2) => {
           if (isSolutionMarkOrMeasure(name)) statistics.push({
             name: `${getNameFromSolutionBuilderMarkOrMeasure(name)} time`,
-            value: duration,
+            value: duration2,
             type: 0
             /* time */
           });
@@ -251189,10 +251189,10 @@ ${lanes.join("\n")}
             reportCountStatistic("Subtype cache size", caches.subtype);
             reportCountStatistic("Strict subtype cache size", caches.strictSubtype);
             if (isPerformanceEnabled) {
-              forEachMeasure((name, duration) => {
+              forEachMeasure((name, duration2) => {
                 if (!isSolutionMarkOrMeasure(name)) reportTimeStatistic(
                   `${name} time`,
-                  duration,
+                  duration2,
                   /*aggregate*/
                   true
                 );
@@ -267139,8 +267139,8 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         }
         isCancellationRequested() {
           const time = timestamp();
-          const duration = Math.abs(time - this.lastCancellationCheckTime);
-          if (duration >= this.throttleWaitMilliseconds) {
+          const duration2 = Math.abs(time - this.lastCancellationCheckTime);
+          if (duration2 >= this.throttleWaitMilliseconds) {
             this.lastCancellationCheckTime = time;
             return this.hostCancellationToken.isCancellationRequested();
           }
@@ -311916,14 +311916,14 @@ ${json2}${newLine}`;
           }
           this.performanceData[key] = (this.performanceData[key] ?? 0) + value;
         }
-        addDiagnosticsPerformanceData(file, kind, duration) {
+        addDiagnosticsPerformanceData(file, kind, duration2) {
           var _a, _b;
           if (!this.performanceData) {
             this.performanceData = {};
           }
           let fileDiagnosticDuration = (_a = this.performanceData.diagnosticsDuration) == null ? void 0 : _a.get(file);
           if (!fileDiagnosticDuration) ((_b = this.performanceData).diagnosticsDuration ?? (_b.diagnosticsDuration = /* @__PURE__ */ new Map())).set(file, fileDiagnosticDuration = {});
-          fileDiagnosticDuration[kind] = duration;
+          fileDiagnosticDuration[kind] = duration2;
         }
         performanceEventHandler(event) {
           switch (event.kind) {
@@ -312165,7 +312165,7 @@ Project '${project.projectName}' (${ProjectKind[project.projectKind]}) ${counter
         sendDiagnosticsEvent(file, project, diagnostics, kind, diagnosticsStartTime, spans) {
           try {
             const scriptInfo = Debug.checkDefined(project.getScriptInfo(file));
-            const duration = timestamp() - diagnosticsStartTime;
+            const duration2 = timestamp() - diagnosticsStartTime;
             const body = {
               file,
               diagnostics: diagnostics.map((diag2) => formatDiag(file, project, diag2)),
@@ -312175,7 +312175,7 @@ Project '${project.projectName}' (${ProjectKind[project.projectKind]}) ${counter
               body,
               kind
             );
-            this.addDiagnosticsPerformanceData(file, kind, duration);
+            this.addDiagnosticsPerformanceData(file, kind, duration2);
           } catch (err) {
             this.logError(err, kind);
           }
@@ -335185,12 +335185,12 @@ var require_parse2 = __commonJS({
     };
     var normalizeSimpleBranch = (branch) => {
       let value = branch.trim();
-      let changed = true;
-      while (changed === true) {
-        changed = false;
+      let changed2 = true;
+      while (changed2 === true) {
+        changed2 = false;
         if (/^@\([^\\()[\]{}|]+\)$/.test(value)) {
           value = value.slice(2, -1);
-          changed = true;
+          changed2 = true;
         }
       }
       if (!isPlainBranch(value)) {
@@ -336457,22 +336457,22 @@ var require_dist14 = __commonJS({
       return state.paths.slice(0, state.options.maxFiles);
     };
     var onlyCountsAsync = (state, error, callback$1) => {
-      report(error, callback$1, state.counts, state.options.suppressErrors);
+      report2(error, callback$1, state.counts, state.options.suppressErrors);
       return null;
     };
     var defaultAsync = (state, error, callback$1) => {
-      report(error, callback$1, state.paths, state.options.suppressErrors);
+      report2(error, callback$1, state.paths, state.options.suppressErrors);
       return null;
     };
     var limitFilesAsync = (state, error, callback$1) => {
-      report(error, callback$1, state.paths.slice(0, state.options.maxFiles), state.options.suppressErrors);
+      report2(error, callback$1, state.paths.slice(0, state.options.maxFiles), state.options.suppressErrors);
       return null;
     };
     var groupsAsync = (state, error, callback$1) => {
-      report(error, callback$1, state.groups, state.options.suppressErrors);
+      report2(error, callback$1, state.groups, state.options.suppressErrors);
       return null;
     };
-    function report(error, callback$1, output, suppressErrors) {
+    function report2(error, callback$1, output, suppressErrors) {
       if (error && !suppressErrors) callback$1(error, output);
       else callback$1(null, output);
     }
@@ -342414,7 +342414,7 @@ var require_sql_injection_rule = __commonJS({
             if (link.type !== ast_node_types_1.AST_NODE_TYPES.MemberExpression) return false;
           }
         };
-        const report = (node2, kind) => {
+        const report2 = (node2, kind) => {
           context.report({ node: node2, messageId: kind === "template" ? "unsafeTemplateLiteral" : "noUnsafeQuery" });
         };
         const isStatementObject = (receiver) => {
@@ -342430,10 +342430,10 @@ var require_sql_injection_rule = __commonJS({
           }
           const kind = judge(text, gate);
           if (kind) {
-            report(text, kind);
+            report2(text, kind);
             return;
           }
-          if (isRequestText(text)) report(text, "concat");
+          if (isRequestText(text)) report2(text, "concat");
         };
         const importedName = (callee) => {
           const variable = (0, value_follow_1.lookup)(callee.name, env.scopeOf(callee));
@@ -342447,11 +342447,11 @@ var require_sql_injection_rule = __commonJS({
           for (const result2 of (0, value_follow_1.returnedValues)(callback) ?? []) {
             const text = (0, type_syntax_1.unwrapTypeSyntax)(result2);
             if (text.type !== ast_node_types_1.AST_NODE_TYPES.TemplateLiteral) {
-              if (isRequestText(text)) report(text, "concat");
+              if (isRequestText(text)) report2(text, "concat");
               continue;
             }
             const unsafe = (0, sql_position_1.sqlHoles)(text).some((hole) => !(hole.expression.type === ast_node_types_1.AST_NODE_TYPES.Identifier && alias?.type === ast_node_types_1.AST_NODE_TYPES.Identifier && hole.expression.name === alias.name) && isUnsafeHole(hole));
-            if (unsafe) report(text, "template");
+            if (unsafe) report2(text, "template");
           }
         };
         return { before() {
@@ -342520,7 +342520,7 @@ var require_sql_injection_rule = __commonJS({
             if (wrappers.get(name) !== index) continue;
             if (definitions.get(name) !== proven.get(name)) continue;
             const kind = judge(arg, true);
-            if (kind) report((0, type_syntax_1.unwrapTypeSyntax)(arg), kind);
+            if (kind) report2((0, type_syntax_1.unwrapTypeSyntax)(arg), kind);
           }
         } };
       } });
@@ -342931,7 +342931,7 @@ var require_require_tls_rule = __commonJS({
         function isDriverCallee(callee) {
           return originOf((0, value_follow_1.valueAt)(callee, env)) === "ours";
         }
-        const report = (node2, messageId) => {
+        const report2 = (node2, messageId) => {
           if (reported.has(node2)) return;
           reported.add(node2);
           context.report({ node: node2, messageId });
@@ -342943,16 +342943,16 @@ var require_require_tls_rule = __commonJS({
           for (const value of (0, connection_config_1.possibleValues)((0, value_follow_1.valueAt)(prop.value, env))) {
             const inline = value.env === env && within(value.node, prop.value);
             if (tlsKey && isLiteralBoolean(value.node, false)) {
-              report(prop, "tlsDisabled");
+              report2(prop, "tlsDisabled");
               return;
             }
             if (verifyKey && isLiteralBoolean(value.node, inverted)) {
-              report(prop, "certificateValidationDisabled");
+              report2(prop, "certificateValidationDisabled");
               return;
             }
             if (value.node.type === ast_node_types_1.AST_NODE_TYPES.ObjectExpression && (tlsKey || connectionKeys.includes(name))) {
               if (inline) scanTlsKeys(value.node, depth + 1);
-              else if (disablesTls(value.node)) report(prop, "certificateValidationDisabled");
+              else if (disablesTls(value.node)) report2(prop, "certificateValidationDisabled");
             }
           }
         };
@@ -342989,7 +342989,7 @@ var require_require_tls_rule = __commonJS({
           if (owner.type === ast_node_types_1.AST_NODE_TYPES.ObjectExpression && (0, connection_config_1.passedToForeign)(owner, originOf, env)) {
             return;
           }
-          report(node2, finding);
+          report2(node2, finding);
         }, "CallExpression, NewExpression"(node2) {
           if (!ownsFile || !isDriverCallee(node2.callee)) return;
           for (const argument of node2.arguments) {
@@ -343001,7 +343001,7 @@ var require_require_tls_rule = __commonJS({
               }
               const finding = urlTlsFinding(literal.value, urlSchemes);
               if (finding !== null) {
-                report(argument, finding);
+                report2(argument, finding);
                 break;
               }
             }
@@ -343187,7 +343187,7 @@ var require_hardcoded_credentials_rule = __commonJS({
         let ownsShapeOnly;
         let reported;
         let scanned;
-        const report = (node2, messageId) => {
+        const report2 = (node2, messageId) => {
           if (reported.has(node2)) return;
           reported.add(node2);
           context.report({ node: node2, messageId });
@@ -343195,14 +343195,14 @@ var require_hardcoded_credentials_rule = __commonJS({
         const reportSecrets = (node2) => {
           for (const value of (0, connection_config_1.possibleValues)((0, value_follow_1.valueAt)(node2, env))) {
             if (!isLiteralSecret(value.node)) continue;
-            report(value.env === env && (0, require_tls_rule_1.within)(value.node, node2) ? value.node : node2, "hardcodedPassword");
+            report2(value.env === env && (0, require_tls_rule_1.within)(value.node, node2) ? value.node : node2, "hardcodedPassword");
           }
         };
         const reportUrl = (node2) => {
           for (const value of (0, connection_config_1.possibleValues)((0, value_follow_1.valueAt)(node2, env))) {
             const url = urlPrefix(value.node);
             if (url === void 0 || !urlEmbedsCredentials(url, config2.urlSchemes)) continue;
-            report(value.env === env && (0, require_tls_rule_1.within)(value.node, node2) ? value.node : node2, "credentialsInUrl");
+            report2(value.env === env && (0, require_tls_rule_1.within)(value.node, node2) ? value.node : node2, "credentialsInUrl");
             return true;
           }
           return false;
@@ -343263,7 +343263,7 @@ var require_hardcoded_credentials_rule = __commonJS({
           if (!(0, require_tls_rule_1.inConnectionPosition)(node2, connectionKeys, (callee) => originOf((0, value_follow_1.valueAt)(callee, env)) === "ours")) {
             return;
           }
-          report(node2, "credentialsInUrl");
+          report2(node2, "credentialsInUrl");
         } };
       } });
     }
@@ -352934,7 +352934,7 @@ var require_no_zip_slip = __commonJS({
       }, NewExpression(node2) {
         if (namesArchive(node2.callee)) hasArchiveContext = true;
       }, "Program:exit"() {
-        for (const report of pending) report();
+        for (const report2 of pending) report2();
       }, CallExpression(node2) {
         if (node2.callee.type === "Identifier" && node2.callee.name === "require" && isArchiveModule((0, eslint_devkit_1.staticString)(node2.arguments[0]))) {
           hasArchiveContext = true;
@@ -353047,15 +353047,15 @@ var require_no_arbitrary_file_access = __commonJS({
             if (!variableTracesToUserInput(pathArg)) {
               return;
             }
-            report(node2);
+            report2(node2);
             return;
           }
           if (pathArg !== void 0 && readsUserInput(pathArg)) {
-            report(node2);
+            report2(node2);
           }
         }
       }
-      function report(node2) {
+      function report2(node2) {
         context.report({ node: node2, messageId: "violationDetected" });
       }
       const resolve5 = (id) => (0, provenance_1.findVariable)(sourceCode, id);
@@ -353325,7 +353325,7 @@ var require_no_data_in_temp_storage = __commonJS({
     }
     exports.noDataInTempStorage = (0, eslint_devkit_1.createRule)({ name: "no-data-in-temp-storage", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-node-security/docs/rules/no-data-in-temp-storage.md", description: "Prevent sensitive data in temp directories", cwe: "CWE-312", cvss: 5.5 }, messages: { violationDetected: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Temp Storage Data", cwe: "CWE-312", description: "Sensitive data written to temp directory - not secure", severity: "HIGH", fix: "Use secure storage location or encrypt data before writing", documentationLink: "https://cwe.mitre.org/data/definitions/312.html" }), predictableTempPath: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Predictable Temp File Name (CWE-377)", cwe: "CWE-377", cvss: 7.5, description: "path.join(os.tmpdir(), \u2026) with a constant name resolves to the same path on every run, in a directory every local user can write. An attacker who pre-creates that name \u2014 or symlinks it at a file they want clobbered \u2014 wins the race before the write happens.", severity: "HIGH", fix: "Create the file inside a fresh directory from fs.mkdtemp/mkdtempSync, or add a crypto.randomUUID() segment to the name.", documentationLink: "https://cwe.mitre.org/data/definitions/377.html" }) }, schema: [{ type: "object", properties: { tempPaths: { type: "array", items: { type: "string" }, default: DEFAULT_TEMP_PATHS, description: "Temporary path prefixes to flag. Replaces the built-in list rather than extending it." }, ignoreFiles: { type: "array", items: { type: "string" }, default: [], description: "List of files or patterns to ignore" } }, additionalProperties: false }] }, defaultOptions: [{}], createOnce(context) {
       let tempPaths;
-      function report(node2) {
+      function report2(node2) {
         context.report({ node: node2, messageId: "violationDetected" });
       }
       function callsFs(node2, names) {
@@ -353382,7 +353382,7 @@ var require_no_data_in_temp_storage = __commonJS({
         if (pathArg) {
           const runs = resolvedPathRuns(pathArg);
           if (runs.some((run2) => tempPaths.some((tp) => containsPathSegments(run2, tp)))) {
-            report(pathArg);
+            report2(pathArg);
             return;
           }
         }
@@ -354459,7 +354459,7 @@ var require_require_dependency_integrity = __commonJS({
       return !attributes.has("integrity");
     }
     exports.requireDependencyIntegrity = (0, eslint_devkit_1.createRule)({ name: "require-dependency-integrity", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-node-security/docs/rules/require-dependency-integrity.md", description: "Require SRI for CDN resources", cwe: "CWE-494", cvss: 8.1 }, messages: { violationDetected: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Missing SRI", cwe: "CWE-494", description: "External resource loaded without integrity hash - supply chain risk", severity: "HIGH", fix: 'Add integrity="sha384-..." and crossorigin="anonymous" attributes', documentationLink: "https://cwe.mitre.org/data/definitions/494.html" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
-      function report(node2) {
+      function report2(node2) {
         context.report({ node: node2, messageId: "violationDetected" });
       }
       const renderTemplate = (node2) => {
@@ -354484,9 +354484,9 @@ var require_require_dependency_integrity = __commonJS({
       };
       return { Literal(node2) {
         if (typeof node2.value !== "string") return;
-        if (hasUnprotectedCdnTag(node2.value)) report(node2);
+        if (hasUnprotectedCdnTag(node2.value)) report2(node2);
       }, TemplateLiteral(node2) {
-        if (hasUnprotectedCdnTag(renderTemplate(node2))) report(node2);
+        if (hasUnprotectedCdnTag(renderTemplate(node2))) report2(node2);
       }, JSXOpeningElement(node2) {
         if (node2.name.type !== eslint_devkit_1.AST_NODE_TYPES.JSXIdentifier) return;
         const tag = node2.name.name;
@@ -354502,7 +354502,7 @@ var require_require_dependency_integrity = __commonJS({
           attributes.set(name, value ?? "");
         }
         if (isUnprotectedCdnResource(tag === "script", attributes)) {
-          report(node2);
+          report2(node2);
         }
       } };
     } });
@@ -354958,10 +354958,10 @@ var require_no_cryptojs = __commonJS({
       return def.type === "Variable" && def.node.init?.type !== eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression && def.node.init?.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionExpression;
     }
     function moduleSpecifierListener(sourceCode, judge) {
-      const fromExpression = (report, source) => {
+      const fromExpression = (report2, source) => {
         if (!source) return;
         const resolved = (0, const_value_1.resolveConstantString)(sourceCode, source);
-        if (resolved !== null) judge(report, resolved.value);
+        if (resolved !== null) judge(report2, resolved.value);
       };
       return { ImportDeclaration: (node2) => fromExpression(node2, node2.source), ImportExpression: (node2) => fromExpression(node2, node2.source), ExportNamedDeclaration: (node2) => fromExpression(node2, node2.source), ExportAllDeclaration: (node2) => fromExpression(node2, node2.source), TSImportEqualsDeclaration: (node2) => {
         if (node2.moduleReference.type === eslint_devkit_1.AST_NODE_TYPES.TSExternalModuleReference) {
@@ -357491,10 +357491,10 @@ var require_prefer_native_crypto = __commonJS({
       return def.type === "Variable" && def.node.init?.type !== eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression && def.node.init?.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionExpression;
     }
     function moduleSpecifierListener(sourceCode, judge) {
-      const fromExpression = (report, source) => {
+      const fromExpression = (report2, source) => {
         if (!source) return;
         const resolved = (0, const_value_1.resolveConstantString)(sourceCode, source);
-        if (resolved !== null) judge(report, resolved.value);
+        if (resolved !== null) judge(report2, resolved.value);
       };
       return { ImportDeclaration: (node2) => fromExpression(node2, node2.source), ImportExpression: (node2) => fromExpression(node2, node2.source), ExportNamedDeclaration: (node2) => fromExpression(node2, node2.source), ExportAllDeclaration: (node2) => fromExpression(node2, node2.source), TSImportEqualsDeclaration: (node2) => {
         if (node2.moduleReference.type === eslint_devkit_1.AST_NODE_TYPES.TSExternalModuleReference) {
@@ -357771,7 +357771,7 @@ var require_no_insecure_http_parser = __commonJS({
       function enablesLenientParser(value) {
         return value.type === eslint_devkit_1.AST_NODE_TYPES.Literal && value.value === true;
       }
-      function report(node2, value) {
+      function report2(node2, value) {
         context.report({ node: node2, messageId: "insecureHttpParser", suggest: [{ messageId: "useStrictParser", fix: (fixer) => fixer.replaceText(value, "false") }] });
       }
       return { before() {
@@ -357782,13 +357782,13 @@ var require_no_insecure_http_parser = __commonJS({
         if (isTestFile) return;
         if (!isParserKey(node2.key, node2.computed)) return;
         if (!enablesLenientParser(node2.value)) return;
-        report(node2, node2.value);
+        report2(node2, node2.value);
       }, AssignmentExpression(node2) {
         if (isTestFile) return;
         if (node2.left.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression) return;
         if (!isParserKey(node2.left.property, node2.left.computed)) return;
         if (!enablesLenientParser(node2.right)) return;
-        report(node2, node2.right);
+        report2(node2, node2.right);
       } };
     } });
   }
@@ -359816,7 +359816,7 @@ var require_no_ldap_injection = __commonJS({
         }
         return void 0;
       };
-      const report = (node2, messageId, data) => {
+      const report2 = (node2, messageId, data) => {
         if (reported.has(node2)) return;
         if (safetyChecker.isSafe(node2, context)) return;
         reported.add(node2);
@@ -359856,25 +359856,25 @@ var require_no_ldap_injection = __commonJS({
       const checkFilter = (rawFilterNode) => {
         const filterNode = originOf(rawFilterNode);
         if (dynamicParts(filterNode).length > 0) {
-          report(filterNode, "unsafeLdapFilter", {});
+          report2(filterNode, "unsafeLdapFilter", {});
           return;
         }
         if (isRequestValue(filterNode)) {
-          report(filterNode, "unescapedLdapInput", {});
+          report2(filterNode, "unescapedLdapInput", {});
           return;
         }
         if (containsDangerousLdapFilter(staticSkeleton(filterNode).split("\0").join(""))) {
-          report(filterNode, "dangerousLdapOperation", {});
+          report2(filterNode, "dangerousLdapOperation", {});
         }
       };
       const checkDn = (rawDnNode) => {
         const dnNode = originOf(rawDnNode);
         if (dynamicParts(dnNode).length > 0) {
-          report(dnNode, "ldapInjection", { severity: "HIGH", safeAlternative: "Use ldap.escape.dnValue() or build the DN from validated components" });
+          report2(dnNode, "ldapInjection", { severity: "HIGH", safeAlternative: "Use ldap.escape.dnValue() or build the DN from validated components" });
           return;
         }
         if (isRequestValue(dnNode)) {
-          report(dnNode, "ldapInjection", { severity: "MEDIUM", safeAlternative: "Use proper LDAP escaping and validation" });
+          report2(dnNode, "ldapInjection", { severity: "MEDIUM", safeAlternative: "Use proper LDAP escaping and validation" });
         }
       };
       const checkConstructedFilter = (node2) => {
@@ -364771,9 +364771,9 @@ var require_no_redos_vulnerable_regex = __commonJS({
             const degree = (0, redos_oracle_1.worstBacktrackingDegree)(pattern, flags);
             if (degree !== null && degree <= 2) return;
           }
-          for (const report of worst ? [worst] : []) {
-            const isExp = report.exponential;
-            context.report({ node: node2, messageId: "redosVulnerable", data: { vulnerabilityName: `${runtimeBuilt ? "Runtime-built " : ""}${report.type === "Self" ? `Self-loop quantifier (${isExp ? "exponential" : "polynomial"} backtracking)` : `Cross-quantifier trade (${isExp ? "exponential" : "polynomial"} backtracking)`}`, description: report.type === "Self" ? `A quantifier reaches itself via the parent loop. An attacker can craft input that triggers ${isExp ? "exponential" : "polynomial"} backtracking.` : `Two quantifiers can exchange characters, enabling ${isExp ? "exponential" : "polynomial"} backtracking on crafted input.`, severity: isExp ? "CRITICAL" : "HIGH", fix: "Atomic group, possessive quantifier, or rewrite to remove the ambiguity" } });
+          for (const report2 of worst ? [worst] : []) {
+            const isExp = report2.exponential;
+            context.report({ node: node2, messageId: "redosVulnerable", data: { vulnerabilityName: `${runtimeBuilt ? "Runtime-built " : ""}${report2.type === "Self" ? `Self-loop quantifier (${isExp ? "exponential" : "polynomial"} backtracking)` : `Cross-quantifier trade (${isExp ? "exponential" : "polynomial"} backtracking)`}`, description: report2.type === "Self" ? `A quantifier reaches itself via the parent loop. An attacker can craft input that triggers ${isExp ? "exponential" : "polynomial"} backtracking.` : `Two quantifiers can exchange characters, enabling ${isExp ? "exponential" : "polynomial"} backtracking on crafted input.`, severity: isExp ? "CRITICAL" : "HIGH", fix: "Atomic group, possessive quantifier, or rewrite to remove the ambiguity" } });
           }
         } catch {
         }
@@ -367603,7 +367603,7 @@ var require_no_improper_type_validation = __commonJS({
         }
         return void 0;
       };
-      const report = (node2, messageId) => {
+      const report2 = (node2, messageId) => {
         if (safetyChecker.isSafe(node2, context)) return;
         context.report({ node: node2, messageId });
       };
@@ -367615,18 +367615,18 @@ var require_no_improper_type_validation = __commonJS({
       }, BinaryExpression(node2) {
         const operand = typeofObjectOperand(node2);
         if (operand) {
-          if (!hasNullGuard(node2, operand)) report(node2.left, "unsafeTypeofCheck");
+          if (!hasNullGuard(node2, operand)) report2(node2.left, "unsafeTypeofCheck");
           return;
         }
         if (node2.operator === "instanceof" && !allowInstanceofSameRealm) {
-          report(node2, "unsafeInstanceofUsage");
+          report2(node2, "unsafeInstanceofUsage");
           return;
         }
         if (checkLooseEquality && (node2.operator === "==" || node2.operator === "!=")) {
           if (isNullish(node2.left) || isNullish(node2.right)) return;
           const leftType = primitiveTypeOf(node2.left);
           if (leftType !== void 0 && leftType === primitiveTypeOf(node2.right)) return;
-          report(node2, "looseEqualityTypeCheck");
+          report2(node2, "looseEqualityTypeCheck");
         }
       }, MemberExpression(node2) {
         if ((0, eslint_devkit_1.propertyName)(node2) !== "name") return;
@@ -367635,7 +367635,7 @@ var require_no_improper_type_validation = __commonJS({
           return;
         }
         if (node2.parent.type !== "BinaryExpression") return;
-        report(node2, "unreliableConstructorCheck");
+        report2(node2, "unreliableConstructorCheck");
       } };
     } });
   }
@@ -369341,7 +369341,7 @@ var require_no_pii_in_logs = __commonJS({
       let loggerNames;
       let records;
       let sourceCode;
-      function report(node2) {
+      function report2(node2) {
         context.report({ node: node2, messageId: "violationDetected" });
       }
       function isPiiBinding(node2) {
@@ -369396,12 +369396,12 @@ var require_no_pii_in_logs = __commonJS({
         }
         for (const [index, arg] of node2.arguments.entries()) {
           if (arg.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof arg.value === "string" && index < node2.arguments.length - 1 && labels.has(arg.value.trim().toLowerCase())) {
-            report(node2);
+            report2(node2);
             return;
           }
           for (const value of collectLoggedValues(arg)) {
             if (isPiiFieldAccess(value, terms) || isPiiBinding(value) || isSerializedRecord(value) || constantTextHasPii(value)) {
-              report(node2);
+              report2(node2);
               return;
             }
           }
@@ -370647,7 +370647,7 @@ var require_no_hardcoded_session_tokens = __commonJS({
     var DEFAULT_SESSION_WORDS = ["session", "token"];
     exports.noHardcodedSessionTokens = (0, eslint_devkit_1.createRule)({ name: "no-hardcoded-session-tokens", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-secure-coding/docs/rules/no-hardcoded-session-tokens.md", description: "Detect hardcoded session/JWT tokens", cwe: "CWE-798", cvss: 9.8 }, messages: { violationDetected: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Hardcoded Token", cwe: "CWE-798", description: "Hardcoded session or JWT token detected - credentials at risk", severity: "CRITICAL", fix: "Use environment variables or secure credential management", documentationLink: "https://cwe.mitre.org/data/definitions/798.html" }) }, schema: [{ type: "object", properties: { sessionWords: { type: "array", items: { type: "string" }, default: [...DEFAULT_SESSION_WORDS], description: "Variable-name substrings that mark a literal as a session credential. Replaces the default." } }, additionalProperties: false }] }, defaultOptions: [{ sessionWords: [...DEFAULT_SESSION_WORDS] }], createOnce(context) {
       let sessionWords;
-      function report(node2) {
+      function report2(node2) {
         context.report({ node: node2, messageId: "violationDetected" });
       }
       return { before() {
@@ -370655,16 +370655,16 @@ var require_no_hardcoded_session_tokens = __commonJS({
       }, Literal(node2) {
         if (typeof node2.value !== "string") return;
         if (node2.value.startsWith("eyJ") && node2.value.length > 50 && (node2.value.match(/\./g) || []).length >= 2) {
-          report(node2);
+          report2(node2);
         }
         if (node2.value.startsWith("Bearer ") && node2.value.length > 20) {
-          report(node2);
+          report2(node2);
         }
         const parent = node2.parent;
         if (parent.type === "VariableDeclarator" && parent.id.type === "Identifier") {
           const varName = parent.id.name.toLowerCase();
           if (sessionWords.some((word) => varName.includes(word)) && node2.value.length >= 16 && /^[a-zA-Z0-9]+$/.test(node2.value)) {
-            report(node2);
+            report2(node2);
           }
         }
       } };
@@ -371745,9 +371745,9 @@ function check(upgrades, run2, max) {
   const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder, files: files2 = [] } = run2;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place2(a, run2)?.startsWith("[")));
   const shown = asRun(command);
-  const changed = files2.map((f) => folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f);
+  const changed2 = files2.map((f) => folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f);
   const usual = ["package.json", "package-lock.json"];
-  const paths = changed.every((f) => usual.includes(f)) ? usual : changed.map(shellWord);
+  const paths = changed2.every((f) => usual.includes(f)) ? usual : changed2.map(shellWord);
   const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- ${paths.join(" ")}`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
@@ -371839,6 +371839,7 @@ function folderId(folder) {
   return name && `${slug || "x"}-${hash(name)}`;
 }
 var branchFor = (folder) => folderId(folder) ? `${BRANCH}-dir-${folderId(folder)}` : BRANCH;
+var isFixBranch = (ref) => ref === BRANCH || /^ringosec\/fix-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
 var lockFolders = (paths) => paths.filter((p) => posix.basename(p) === "package-lock.json").map((p) => folderName(posix.dirname(p)));
 var folderOf = (paths) => lockFolders(paths)[0] ?? folderName(posix.dirname(paths[0] ?? "."));
 function choose({ planText, planSha256, index, repo, baseSha }) {
@@ -372116,6 +372117,12 @@ var RANGE = /^[\w.^~<>=*| +-]{1,80}$/;
 var REFUSED = "the registry refused to show this package";
 var SILENT = "the npm registry did not answer, so the upgrades could not be checked; run the workflow again later";
 var DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
+var LATE = "the plan ran out of time";
+var isLate = (e) => e.message === LATE;
+var unlessLate = (value) => (e) => {
+  if (isLate(e)) throw e;
+  return value;
+};
 var codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
@@ -372192,7 +372199,7 @@ function readProject(repo, path2) {
   const npmrc = existsSync3(join3(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
 }
-async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set() }) {
+async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity }) {
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
@@ -372225,9 +372232,14 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       ...registry ? [`--registry=${registry}`] : [],
       ...cache ? [`--cache=${cache}`] : []
     ];
-    const npm = (args) => run("npm", [...args, ...common], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
-      throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
-    });
+    const npm = async (args) => {
+      const left = Math.ceil(deadline - Date.now());
+      if (left <= 0) throw new Error(LATE);
+      return run("npm", [...args, ...common], { cwd: work, env, timeout: Math.min(18e4, left), maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
+        if (e.signal === "SIGTERM" && left < 18e4) throw new Error(LATE);
+        throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
+      });
+    };
     const resolving = ["--package-lock-only", "--package-lock=true", "--dry-run=false", `--before=${cutoff.toISOString()}`];
     if (manifestOf("package.json").devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l))) {
       const refusal = await npm(["ci", "--dry-run"]).then(() => null, (e) => e);
@@ -372250,11 +372262,11 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       for (const version of fits) {
         const left2 = idsAt(version);
         if (left2.every((id) => known2.includes(id)) && fixes.some((a) => !left2.includes(a.id))) {
-          const late = Object.fromEntries(fixes.filter((a) => left2.includes(a.id)).map((a) => {
+          const late2 = Object.fromEntries(fixes.filter((a) => left2.includes(a.id)).map((a) => {
             const own = idsAt(a.fixed).find((id) => !known2.includes(id));
             return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
           }));
-          return { target: version, open: left2, late };
+          return { target: version, open: left2, late: late2 };
         }
       }
       const left = fits.length ? idsAt(fits[0]) : [];
@@ -372265,17 +372277,17 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const candidates = [];
     for (let u of valid) {
       const asked2 = u;
-      let all = advisories.filter((a) => a.package === u.name && a.version === u.target);
-      const added = () => all.filter((a) => !asked2.open?.includes(a.id));
+      let all2 = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      const added = () => all2.filter((a) => !asked2.open?.includes(a.id));
       let hits = added();
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
         const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare).at(-1);
         if (!next) break;
         u = { ...u, target: next };
-        all = await lookupAdvisories([{ name: u.name, version: next }], osv);
+        all2 = await lookupAdvisories([{ name: u.name, version: next }], osv);
         hits = added();
       }
-      if (asked2.open) u = { ...u, open: all.map((a) => a.id) };
+      if (asked2.open) u = { ...u, open: all2.map((a) => a.id) };
       const own = hits.length && `the target has its own advisory, ${hits[0].id}`;
       if (own) u = asked2;
       if (own && !asked2.fixes?.length) {
@@ -372422,9 +372434,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
-      const installed2 = (file, from) => {
+      const installed2 = (file, from2) => {
         const at = dirname(file) === "." ? "" : `${dirname(file)}/`;
-        return (from[`${at}node_modules/${name}`] ?? from[`node_modules/${name}`])?.version;
+        return (from2[`${at}node_modules/${name}`] ?? from2[`node_modules/${name}`])?.version;
       };
       for (const file of manifests2) {
         const manifest = manifestOf(file);
@@ -372518,7 +372530,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     let known;
     const pairsIn = (lock) => Object.entries(json(lock, LOCK).packages).filter(([key, e]) => key.includes("node_modules/") && e.version).map(([key, e]) => ({ name: nameAt(key, e), version: e.version }));
     const asked = /* @__PURE__ */ new Map();
-    async function advisoriesOf(pairs) {
+    async function advisoriesOf2(pairs) {
       const fresh = [...new Map(pairs.map((p) => [`${p.name}@${p.version}`, p])).entries()].filter(([id]) => !asked.has(id));
       const found = fresh.length ? await lookupAdvisories(fresh.map(([, p]) => p), osv) : [];
       for (const [id, p] of fresh) asked.set(id, found.filter((a) => a.package === p.name && a.version === p.version));
@@ -372526,16 +372538,16 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     }
     async function broughtIn(u, lockBefore) {
       const had = new Set(pairsIn(lockBefore).map((p) => `${p.name}@${p.version}`));
-      const hits = await advisoriesOf(pairsIn(current()[LOCK]).filter((p) => !had.has(`${p.name}@${p.version}`) && !(p.name === u.name && p.version === u.target)));
+      const hits = await advisoriesOf2(pairsIn(current()[LOCK]).filter((p) => !had.has(`${p.name}@${p.version}`) && !(p.name === u.name && p.version === u.target)));
       if (!hits.length) return void 0;
       const names = new Set(hits.map((a) => a.package));
-      const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
+      const old = new Set((await advisoriesOf2(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
       const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
       return bad && `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
     }
     async function later(u) {
       const higher = (await versionsFrom(u.name, u.target)).map((v) => v.version).filter((v) => compare(v, u.target) > 0).reverse();
-      const found = await advisoriesOf(higher.map((version) => ({ name: u.name, version })));
+      const found = await advisoriesOf2(higher.map((version) => ({ name: u.name, version })));
       const idsAt = (v) => found.filter((a) => a.version === v).map((a) => a.id);
       return higher.filter((v) => idsAt(v).every((id) => u.open?.includes(id))).slice(0, LATER_TRIES).map((target) => ({ ...u, target, ...u.open && { open: idsAt(target) } }));
     }
@@ -372562,12 +372574,12 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
         if (u.direct && (reason === REASONS2.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
           put(before);
-          if (!await attempt(addFamily, u, before).catch(() => reason)) reason = null;
+          if (!await attempt(addFamily, u, before).catch(unlessLate(reason))) reason = null;
         }
         if (mayMove && u.direct && reason?.startsWith(BRINGS_IN)) {
-          for (const next of await later(u).catch(() => [])) {
+          for (const next of await later(u).catch(unlessLate([]))) {
             put(before);
-            if (await attempt(addDirect, next, before).catch(() => reason)) continue;
+            if (await attempt(addDirect, next, before).catch(unlessLate(reason))) continue;
             list[i] = u = next;
             reason = skip.has(`${u.name}@${u.target}`) ? "closed" : null;
             break;
@@ -372590,11 +372602,13 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     async function installs() {
       if (clean2 === void 0) {
         put(project.files);
-        clean2 = await npm(["ci", "--dry-run"]).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+        clean2 = await npm(["ci", "--dry-run"]).then(() => true, (e) => unlessLate(!/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr))(e));
       }
       return clean2;
     }
+    let from = Date.now();
     const whole = await apply(candidates, true);
+    let longest = Date.now() - from;
     if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }
@@ -372612,16 +372626,29 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target)
     }));
+    const { applied: all } = whole;
+    const sets = [
+      ...all.length > 1 ? all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) })) : [],
+      // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
+      ...all.length > 2 ? all.map((only) => ({ tried: [only] })) : []
+    ];
     const leaveOneOut = [];
-    for (const out of whole.applied.length > 1 ? whole.applied : []) {
-      const { applied, files: files2 } = await apply(whole.applied.filter((u) => u !== out));
-      leaveOneOut.push({ without: out.name, includes: applied.map((u) => u.name), files: files2 });
+    let late = false;
+    for (const { tried, ...set } of sets) {
+      from = Date.now();
+      late = deadline - from < longest;
+      if (late) break;
+      try {
+        const { applied, files: files2 } = await apply(tried);
+        leaveOneOut.push({ ...set, includes: applied.map((u) => u.name), files: files2 });
+      } catch (e) {
+        if (!isLate(e)) throw e;
+        late = true;
+        break;
+      }
+      longest = Math.max(longest, Date.now() - from);
     }
-    for (const only of whole.applied.length > 2 ? whole.applied : []) {
-      const { applied, files: files2 } = await apply([only]);
-      leaveOneOut.push({ includes: applied.map((u) => u.name), files: files2 });
-    }
-    return { upgraded, group: whole.files, leaveOneOut, dropped };
+    return { upgraded, group: whole.files, leaveOneOut, dropped, ...late && { late } };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -372629,6 +372656,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
 
 // src/fix/plan.mjs
 var LOCK2 = "package-lock.json";
+var MINUTES = 12;
 var ROUNDS = 5;
 function lockDir(repo, path2) {
   const top = realpathSync2(repo);
@@ -372661,8 +372689,12 @@ async function planFix({
   osv,
   now,
   lookup = lookupAdvisories,
-  resolveSets = resolveUpgrades
+  resolveSets = resolveUpgrades,
+  minutes = Number(process.env.RINGOSEC_PLAN_MINUTES)
 }) {
+  const started = Date.now();
+  const limit = minutes > 0 && Number.isFinite(minutes) ? minutes : MINUTES;
+  const deadline = started + limit * 6e4;
   const dir2 = lockDir(repo, path2);
   const { packages } = readLockfile(dir2);
   const advisories = await lookup(packages, osv);
@@ -372681,34 +372713,59 @@ async function planFix({
   const nothing = (reason) => ({ nothing: reason, listed: named2(listed), warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
-  const resolveAll = () => resolveSets({
-    repo,
-    path: path2,
-    registry,
-    cache,
-    osv,
-    now,
-    skip: blocked(bodies),
-    upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
-      name,
-      target: to,
-      direct,
-      ...open3 && { open: open3.map((a) => a.id) },
-      fixes: all.map(({ id, fixed }) => ({ id, fixed }))
-    }))
-  });
+  let longest = 0;
+  const resolveAll = async () => {
+    const from = Date.now();
+    const found = await resolveSets({
+      repo,
+      path: path2,
+      registry,
+      cache,
+      osv,
+      now,
+      deadline,
+      skip: blocked(bodies),
+      upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
+        name,
+        target: to,
+        direct,
+        ...open3 && { open: open3.map((a) => a.id) },
+        fixes: all.map(({ id, fixed }) => ({ id, fixed }))
+      }))
+    }).catch((e) => {
+      if (e.message !== LATE) throw e;
+    });
+    longest = Math.max(longest, Date.now() - from);
+    return found;
+  };
   let out = await resolveAll();
+  if (!out) {
+    listed.push(...upgrades.map((u) => ({ ...u, reason: `not checked: ${LATE}` })));
+    const used = Number(((Date.now() - started) / 6e4).toFixed(1));
+    return nothing(`${LATE} after ${used} minute${used === 1 ? "" : "s"}, before any upgrade was ready; run the workflow again later`);
+  }
+  let late = out.late;
   const waits = (p) => p.reason === "cap" || p.reason === "other-major" && out.dropped.some((d) => d.name === p.name);
   for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
+    late ||= deadline - Date.now() < longest;
+    if (late) break;
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
       if (gone?.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
+    const last = { upgrades, listed, warnings };
     ({ upgrades, listed, warnings } = pick());
-    out = await resolveAll();
+    const next = await resolveAll();
+    late = !next || next.late;
+    if (!next) {
+      ({ upgrades, listed, warnings } = last);
+      break;
+    }
+    out = next;
   }
   if (out.blocked) return nothing(out.blocked);
+  const cut2 = late ? `planning reached its limit of ${limit} minute${limit === 1 ? "" : "s"}, so not everything was tried` : void 0;
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
@@ -372723,7 +372780,7 @@ async function planFix({
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) {
     const why = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
-    return nothing(why.length && why.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : "every upgrade could not be resolved; each is listed with its reason");
+    return nothing(why.length && why.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : `every upgrade could not be resolved; each is listed with its reason${cut2 ? `; ${cut2}` : ""}`);
   }
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
@@ -372731,7 +372788,7 @@ async function planFix({
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan2);
-  return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
+  return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
 }
 function lateFixes(u, { open: open3, late }) {
   const left = (a) => open3.includes(a.id);
@@ -372844,8 +372901,134 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, cov
   return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered }, set.files);
 }
 
-// src/fix/action.mjs
+// src/fix/report.mjs
 var API = "https://api.github.com";
+async function getAll(path2, { fetch: fetch2, token }, pick = (value) => value, last = () => false) {
+  const items = [];
+  for (let url = `${API}${path2}`; url; ) {
+    const what = `GitHub GET ${url}`;
+    let response, value;
+    try {
+      response = await fetch2(url, {
+        headers: {
+          accept: "application/vnd.github+json",
+          "user-agent": "ringosec",
+          ...token && { authorization: `Bearer ${token}` }
+        },
+        redirect: "error",
+        signal: AbortSignal.timeout(3e4)
+      });
+      value = await response.json();
+      if (response.ok) value = pick(value);
+    } catch (error) {
+      throw new Error(`${what} failed: ${response?.status ?? ""} ${token ? error.message.replaceAll(token, "***") : error.message}`);
+    }
+    if (!response.ok || !Array.isArray(value)) throw new Error(`${what}: ${response.status} ${value?.message ?? "not a list"}`);
+    items.push(...value);
+    if (last(value)) break;
+    url = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get("link") ?? "")?.[1];
+    if (url && !url.startsWith(`${API}/`)) throw new Error(`${what}: the next page is not on ${API}`);
+  }
+  return items;
+}
+async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
+  const old = (page) => Date.parse(page.at(-1)?.created_at) < since;
+  return (await getAll(`/repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100`, http, void 0, old)).filter((pr) => {
+    const created = Date.parse(pr.created_at);
+    if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
+    return isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user) && created >= since && created < until;
+  });
+}
+var changed = (file) => file.patch?.split("\n").filter((l) => /^[+-]/.test(l)).join("\n");
+function filesOutcome(ours, final) {
+  const before = new Map(ours.map((f) => [f.filename, f]));
+  let same = ours.length > 0 && ours.length === final.length;
+  for (const file of final) {
+    const our = before.get(file.filename);
+    if (!our) return "edited";
+    if (our.sha && our.sha === file.sha && our.status === file.status) continue;
+    same = false;
+    const [a, b] = [changed(our), changed(file)];
+    if (a !== void 0 && b !== void 0 && a !== b) return "edited";
+  }
+  return same ? "unedited" : "updated";
+}
+async function outcomeOf(repo, pr, http) {
+  if (!pr.merged_at) return pr.state === "open" ? "open" : "closed";
+  const commits = await getAll(`/repos/${repo}/pulls/${pr.number}/commits?per_page=100`, http);
+  const [first, ...rest] = commits;
+  if (!first || !isOurs(first) || !rest.every(isUpdate)) return "edited";
+  if (!rest.length) return "unedited";
+  return filesOutcome(
+    await getAll(`/repos/${repo}/commits/${first.sha}?per_page=100`, http, (value) => value?.files),
+    await getAll(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`, http)
+  );
+}
+var LABELS = { unedited: "merged unedited", updated: "merged, updated from base", edited: "merged after edits", closed: "closed unmerged", open: "still open" };
+function packagesOf(body) {
+  const pairs = [...body.matchAll(/<!-- ringosec-installed ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? [];
+  const installed2 = new Map(pairs.map((pair) => pair.split("=")));
+  return [...blocked([body])].map((planned) => installed2.get(planned) ? cell(`${planned.slice(0, planned.lastIndexOf("@"))}@${installed2.get(planned)}`) : `${cell(planned)} (lowest fixed version)`);
+}
+function advisoriesOf(body) {
+  const text = body.split("\n## Test run")[0];
+  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
+  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
+  return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://github.com/advisories/${id})`), ...more ? [`+${more} more`] : []];
+}
+var DAY = 864e5;
+function duration(ms) {
+  const days = Math.round(ms / DAY * 10) / 10;
+  return ms < DAY ? "under 1 day" : `${days} ${days === 1 ? "day" : "days"}`;
+}
+function median(list) {
+  const sorted2 = list.toSorted((a, b) => a - b);
+  return (sorted2[sorted2.length - 1 >> 1] + sorted2[sorted2.length >> 1]) / 2;
+}
+var heading = (repo, month) => `## Weekly fix, ${month}: ${repo}
+
+This covers every weekly fix pull request in the repository, not every open advisory in it.
+`;
+async function monthlyReport(repo, month, http) {
+  const since = Date.parse(`${month}-01T00:00:00Z`);
+  const until = new Date(since).setUTCMonth(new Date(since).getUTCMonth() + 1);
+  const prs = [];
+  for (const pr of await weeklyPrs(repo, { since, until, ...http })) {
+    if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
+    prs.push({
+      number: pr.number,
+      outcome: await outcomeOf(repo, pr, http),
+      packages: packagesOf(pr.body ?? ""),
+      advisories: advisoriesOf(pr.body ?? ""),
+      took: Date.parse(pr.merged_at) - Date.parse(pr.created_at)
+    });
+  }
+  if (!prs.length) return;
+  const lines = [];
+  const log = (line2) => lines.push(line2);
+  log(heading(repo, month));
+  log(`- Opened: ${prs.length}`);
+  for (const [key, label] of Object.entries(LABELS)) {
+    log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
+  }
+  const names = (list) => list.join(", ") || "not recorded";
+  log("\n| Pull request | Outcome | Packages |\n|---|---|---|");
+  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
+  const merged = prs.filter((p) => ["unedited", "updated", "edited"].includes(p.outcome));
+  if (!merged.length) return lines.join("\n");
+  log(`
+Packages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
+  log("\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|");
+  for (const p of merged) {
+    log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === "edited" ? " (merged after edits)" : ""} | ${duration(p.took)} | ${p.advisories.join(" ") || "not recorded"} |`);
+  }
+  log(`
+Median time from opened to merged: ${duration(median(merged.map((p) => p.took)))}`);
+  return lines.join("\n");
+}
+
+// src/fix/action.mjs
+var API2 = "https://api.github.com";
 var esc = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 function need(env, name) {
   if (!env[name]) throw new Error(`${name} is not set`);
@@ -372862,7 +373045,7 @@ function warnMalware(warnings) {
   console.log(`::warning title=ringosec::${esc(`Known malware is installed and has no fixed version: ${found.slice(0, 10).join(", ")}${more}. Remove it, then change every password, token and key that the computers it was installed on could read.`)}`);
 }
 async function get(env, path2) {
-  const response = await fetch(`${API}/repos/${need(env, "GITHUB_REPOSITORY")}${path2}`, {
+  const response = await fetch(`${API2}/repos/${need(env, "GITHUB_REPOSITORY")}${path2}`, {
     headers: { authorization: `Bearer ${need(env, "GITHUB_TOKEN")}`, accept: "application/vnd.github+json", "user-agent": "ringosec" },
     redirect: "error",
     signal: AbortSignal.timeout(3e4)
@@ -372983,7 +373166,10 @@ ${line2}`);
     }
     return;
   }
-  const left = notes(out.plan.listed, out.plan.warnings);
+  const left = `${out.late ? `
+ringosec: ${out.late}.
+` : ""}${notes(out.plan.listed, out.plan.warnings)}`;
+  if (out.late) console.log(`ringosec: ${out.late}`);
   if (await stopped(env, out.plan.group, left)) return;
   mkdirSync2(dirname2(file), { recursive: true });
   writeFileSync2(file, out.text, "utf8");
@@ -372994,6 +373180,25 @@ ${asked && `artifact=ringosec-plan-${asked}
   if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
+}
+async function report(env) {
+  const now = /* @__PURE__ */ new Date();
+  if (env.GITHUB_EVENT_NAME !== "schedule" || now.getUTCDate() > 7) return;
+  const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1)).toISOString().slice(0, 7);
+  const limit = AbortSignal.timeout((Number(env.RINGOSEC_REPORT_SECONDS) || 60) * 1e3);
+  try {
+    const text = await monthlyReport(need(env, "GITHUB_REPOSITORY"), month, {
+      token: need(env, "GITHUB_TOKEN"),
+      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.any([init.signal, limit]) })
+    });
+    if (text) summary(env, `
+${text}`);
+  } catch (error) {
+    const line2 = "ringosec: last month's report is missing:";
+    console.log(esc(`${line2} ${error.message}`));
+    summary(env, `
+${line2} ${cell(error.message, 300)}`);
+  }
 }
 var integer = (value) => /^-?\d+$/.test(value ?? "") ? Number(value) : void 0;
 async function open2(env) {
@@ -373064,6 +373269,7 @@ async function runFix(env = process.env) {
     const mode = { plan, open: open2 }[env.RINGOSEC_MODE];
     if (!mode) throw new Error(`RINGOSEC_MODE must be plan or open, got ${env.RINGOSEC_MODE}`);
     await mode(env);
+    if (mode === plan) await report(env);
   } catch (error) {
     const message = String(error?.message ?? error);
     console.log(`::error title=ringosec::${esc(env.GITHUB_TOKEN ? message.replaceAll(env.GITHUB_TOKEN, "***") : message)}`);

@@ -81,7 +81,7 @@ test('missing and hostile advisory IDs are not recorded', async () => {
 test('the report says what it covers, also in a month with no pull request', async () => {
   for (const prs of [[], [pr(1, null, '')], [pr(1, '2026-02-02T00:00:00Z', '')]]) {
     const out = await report(prs);
-    assert.match(out, /^This covers the weekly fix pull requests only, not every open advisory in the repository\.$/m);
+    assert.match(out, /^This covers every weekly fix pull request in the repository, not every open advisory in it\.$/m);
     assert.equal(/Median/.test(out), Boolean(prs[0]?.merged_at));
   }
 });

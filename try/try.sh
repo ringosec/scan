@@ -33,7 +33,7 @@ const { group, leaveOneOut } = JSON.parse(text);
     fs.mkdirSync(path.join(out, `${n}`, path.dirname(name)), { recursive: true });
     fs.writeFileSync(path.join(out, `${n}`, name), content);
   }
-  if (entries.length) console.log(n);
+  if (entries.length) console.log(`${n}`); // as text: Node colours a number when FORCE_COLOR is set
 });
 ' "$PLAN_FILE" "$PLAN_SHA256" "$TARGET_PATH" "$work/sets")
 
@@ -71,12 +71,14 @@ finish() { # result index reason base-exit exit
   exit 0
 }
 
-# The default command needs a real test script; a custom one is taken as it is. With none, name a script
+# The default command needs a real test script, and one of only echo, true, : or exit 0 tests nothing (the same
+# rule as in src/init.mjs); a custom one is taken as it is. With none, name a script
 # the repo has: one of three fixed names, never other text from package.json, which is untrusted.
 if [ "$TEST_COMMAND" = 'npm test' ]; then
   hint=$(node -e '
 const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1]));
-if (scripts?.test && !scripts.test.includes("no test specified")) process.exit();
+const nothing = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
+if (scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
 const other = ["build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string");
 console.log("no PR: package.json has no test script" + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : ""));
 ' "$TARGET_PATH/package.json") || hint='no PR: package.json has no test script'

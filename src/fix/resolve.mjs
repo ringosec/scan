@@ -23,6 +23,8 @@ const REASONS = {
   ERESOLVE: 'peer dependency conflict (ERESOLVE)',
   ETARGET: (days) => `no version published at least ${days} days ago satisfies one of its dependencies`,
   E404: 'a dependency is not in the registry (E404)',
+  E401: 'the registry refused to show one of its dependencies',
+  E403: 'the registry refused to show one of its dependencies',
   EALLOWGIT: 'needs a git dependency, which is refused',
   ENOGIT: 'needs a git dependency, which is refused',
   EUNSUPPORTEDPROTOCOL: 'a dependency uses an unsupported protocol',
@@ -30,6 +32,12 @@ const REASONS = {
   EBADPLATFORM: 'does not support this platform (EBADPLATFORM)',
   EBADENGINE: 'does not support this Node version (EBADENGINE)',
 };
+
+export const REFUSED = 'the registry refused to show this package';
+// Not npm's own message: that holds the registry's text and an address that can carry a login.
+const SILENT = 'the npm registry did not answer, so the upgrades could not be checked; run the workflow again later';
+const DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
+const codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 
 const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
 
@@ -166,7 +174,9 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       '--allow-git=none', `--git=${noGit}`,
       ...(registry ? [`--registry=${registry}`] : []), ...(cache ? [`--cache=${cache}`] : []),
     ];
-    const npm = (args) => run('npm', [...args, ...common], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 });
+    const npm = (args) => run('npm', [...args, ...common], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 })
+      // SIGTERM is our own time limit.
+      .catch((e) => { throw e.signal === 'SIGTERM' || DOWN.test(codeOf(e)) ? new Error(SILENT) : e; });
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
 
     const dropped = [];
@@ -221,7 +231,9 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       let times;
       try { times = json((await npm(['view', u.name, 'time', '--json'])).stdout, 'npm view'); }
       catch (e) {
-        if (!/code E404/.test(e.stderr)) throw e;
+        const code = codeOf(e);
+        if (code === 'E401' || code === 'E403') { drop(u, REFUSED); continue; }
+        if (code !== 'E404') throw e;
         times = {};
       }
       if (!Object.hasOwn(times, u.target)) drop(u, 'not published in the registry');
@@ -391,7 +403,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
           if (!reason) reason = await broughtIn(u, before[LOCK]);
         } catch (e) {
           // Older npm has no --allow-git: it fails trying to spawn the git that is not there.
-          const code = e.stderr?.includes(noGit) ? 'EALLOWGIT' : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
+          const code = e.stderr?.includes(noGit) ? 'EALLOWGIT' : codeOf(e);
           if (!Object.hasOwn(REASONS, code)) throw e;
           reason = typeof REASONS[code] === 'function' ? REASONS[code](days) : REASONS[code];
         }

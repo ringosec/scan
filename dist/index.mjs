@@ -371942,6 +371942,8 @@ var REASONS2 = {
   ERESOLVE: "peer dependency conflict (ERESOLVE)",
   ETARGET: (days) => `no version published at least ${days} days ago satisfies one of its dependencies`,
   E404: "a dependency is not in the registry (E404)",
+  E401: "the registry refused to show one of its dependencies",
+  E403: "the registry refused to show one of its dependencies",
   EALLOWGIT: "needs a git dependency, which is refused",
   ENOGIT: "needs a git dependency, which is refused",
   EUNSUPPORTEDPROTOCOL: "a dependency uses an unsupported protocol",
@@ -371949,6 +371951,10 @@ var REASONS2 = {
   EBADPLATFORM: "does not support this platform (EBADPLATFORM)",
   EBADENGINE: "does not support this Node version (EBADENGINE)"
 };
+var REFUSED = "the registry refused to show this package";
+var SILENT = "the npm registry did not answer, so the upgrades could not be checked; run the workflow again later";
+var DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
+var codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var json = (text, file) => {
   try {
@@ -372047,7 +372053,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       ...registry ? [`--registry=${registry}`] : [],
       ...cache ? [`--cache=${cache}`] : []
     ];
-    const npm = (args) => run("npm", [...args, ...common], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 });
+    const npm = (args) => run("npm", [...args, ...common], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
+      throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
+    });
     const resolving = ["--package-lock-only", "--package-lock=true", "--dry-run=false", `--before=${cutoff.toISOString()}`];
     const dropped = [];
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
@@ -372099,7 +372107,12 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       try {
         times = json((await npm(["view", u.name, "time", "--json"])).stdout, "npm view");
       } catch (e) {
-        if (!/code E404/.test(e.stderr)) throw e;
+        const code2 = codeOf(e);
+        if (code2 === "E401" || code2 === "E403") {
+          drop(u, REFUSED);
+          continue;
+        }
+        if (code2 !== "E404") throw e;
         times = {};
       }
       if (!Object.hasOwn(times, u.target)) drop(u, "not published in the registry");
@@ -372240,7 +372253,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS2.ERESOLVE;
           if (!reason) reason = await broughtIn(u, before[LOCK]);
         } catch (e) {
-          const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
+          const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : codeOf(e);
           if (!Object.hasOwn(REASONS2, code2)) throw e;
           reason = typeof REASONS2[code2] === "function" ? REASONS2[code2](days) : REASONS2[code2];
         }
@@ -372370,7 +372383,10 @@ async function planFix({
   }
   listed = otherMajor(listed, kept);
   const changes = (files2) => Object.keys(files2).length > 0;
-  if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
+  if (!changes(out.group)) {
+    const why = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
+    return nothing(why.length && why.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : "every upgrade could not be resolved; each is listed with its reason");
+  }
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings) };

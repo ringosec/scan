@@ -10,7 +10,7 @@ import { init } from '../src/init.mjs';
 
 const ACTION = fileURLToPath(new URL('../dist/index.mjs', import.meta.url));
 const SCAN = '.github/workflows/ringosec.yml';
-const BLOCK = readFileSync('README.md', 'utf8').split('```yaml\n').slice(1).map((b) => b.split('\n```')[0]).find((b) => b.includes('upload-sarif'));
+const BLOCK = readFileSync('docs/commands.md', 'utf8').split('```yaml\n').slice(1).map((b) => b.split('\n```')[0]).find((b) => b.includes('upload-sarif'));
 
 function repo(t, files = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ringosec-sarif-'));
@@ -39,7 +39,7 @@ test('the upload step runs after a failed scan, and only when there is a file', 
   }
 });
 
-test('the README shows the same permissions as init writes', (t) => {
+test('docs/commands.md shows the same permissions as init writes', (t) => {
   const job = written(t).text.split('\njobs:')[1];
   assert.deepEqual(permissions(job), ['actions: read', 'contents: read', 'security-events: write']);
   assert.deepEqual(permissions(BLOCK), permissions(job));

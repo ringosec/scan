@@ -1,0 +1,86 @@
+# Weekly fix
+
+## Weekly fix PR
+
+One pull request with dependency upgrades that have advisories, opened only if your tests pass with
+them. **It has opened a real PR on one of our own repos.** Add this file as `.github/workflows/ringosec-fix.yml`:
+
+```yaml
+name: ringosec fix
+on:
+  schedule: [{ cron: '17 6 * * 1' }]
+  workflow_dispatch:
+    inputs:
+      dry-run: { type: boolean, default: false }
+permissions: { contents: read }
+jobs:
+  fix:
+    permissions: { contents: write, pull-requests: write }
+    uses: ringosec/scan/.github/workflows/fix.yml@5b40b5de7db7d4a64437c12a99470bd6e461a5fa
+    with:
+      dry-run: ${{ inputs.dry-run == true }}
+```
+
+- You grant `contents: write` and `pull-requests: write`. Only the job that opens the PR gets both, and
+  it runs none of your code or your packages'.
+- Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
+  Workflow permissions). Without it the PR cannot be opened.
+- If your organization limits which actions may run, an organization owner has to allow
+  `ringosec/*, actions/*` first (organization Settings > Actions > General > Policies).
+- CI on the PR waits until someone clicks **Approve workflows to run**.
+- In a public repository, GitHub turns off scheduled workflows after 60 days without repository
+  activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
+  [GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
+- github.com only: GitHub Enterprise Server is not supported.
+- The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
+  PR is opened.
+- Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
+- npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
+  least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
+- An upgrade that brings in a package with an advisory you did not have before is left out.
+- Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
+- Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
+- Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
+  `package.json`, else `.tool-versions`, `mise.toml` or `engines.node` when it allows one major.
+  Without one, they run on the newest LTS.
+- The first scheduled run of a month adds last month's report to its summary (Actions > ringosec fix >
+  the run): each weekly fix PR in the repo and what became of it. The commit pinned above does not do that yet.
+- Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
+  once per project folder. The commit pinned above does not do that yet: until the pin moves, use one
+  job per repo.
+- Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
+  send out your source during that job.
+- Package names and versions go to `api.osv.dev` and the npm registry.
+
+### GitLab
+
+The same weekly fix as a merge request. **Not yet run on a real GitLab project**: start with the dry run,
+which prints the merge request and writes nothing. Add this to `.gitlab-ci.yml`, with the full commit sha
+of this repo you want to run in both places:
+
+```yaml
+include:
+  - remote: https://raw.githubusercontent.com/ringosec/scan/<sha>/templates/gitlab-fix.yml
+    inputs:
+      ref: <sha>
+      dry-run: true
+```
+
+- Create an access token with the `api` and `write_repository` scopes and the Developer role. Add it as the
+  CI/CD variable `RINGOSEC_TOKEN`: Protected, Masked, environment scope `ringosec-open`. The scope is what
+  keeps it from the job that runs your tests; that job stops if it can see the token.
+- Add a weekly pipeline schedule on the default branch with the description `ringosec-fix`.
+- The other setup steps and inputs are at the top of [the template](../templates/gitlab-fix.yml).
+- The limits above on npm, upgrades and hostile packages apply here too. Package names and versions go to
+  `api.osv.dev` and the npm registry, and the jobs fetch this repo from GitHub.
+
+### Turn it off
+
+- Delete `.github/workflows/ringosec-fix.yml` and commit. To pause instead: Actions > ringosec fix > `…` > Disable workflow.
+- Close the open PR and delete its branch, `ringosec/fix` (a subfolder's may end in `-dir-…`).
+- If nothing else needs it, turn "Allow GitHub Actions to create and approve pull requests" back off.
+- A closed, unmerged PR's versions are not offered again. To get one again, edit that PR's description
+  and delete the package from its last line.
+- GitLab: delete the `include` and the `ringosec-fix` schedule (deactivate it to pause), revoke the token, delete
+  `RINGOSEC_TOKEN`, then close the merge request and delete `ringosec/fix`. Closed versions work the same way.
+- The weekly fix sends us nothing, so there is nothing to delete on our side.

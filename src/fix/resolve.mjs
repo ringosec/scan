@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { lookupAdvisories } from '../advisories.mjs';
+import { compare } from './select.mjs';
 
 const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
@@ -58,13 +59,6 @@ const specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?
 
 const outsideRegistry = (packages) => Object.values(packages)
   .some((e) => /^(git|github:|file:)/.test(e.resolved ?? '') || specs(e).some(([, spec]) => isGitOrFile(spec)));
-
-// x.y.z order; a prerelease sorts before its release.
-function compare(a, b) {
-  const [ac, ap] = a.split('+')[0].split(/-(.*)/), [bc, bp] = b.split('+')[0].split(/-(.*)/);
-  const num = (x, y) => x.localeCompare(y, 'en', { numeric: true });
-  return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
-}
 
 // Same line as ^target: the same major, or the same minor for 0.x.
 const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');

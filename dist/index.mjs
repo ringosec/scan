@@ -75223,13 +75223,13 @@ var require_posix = __commonJS({
       let endOfPrefix = parts.length;
       let append = "";
       for (const path2 of remaining) {
-        const compare3 = path2.split(sep4);
-        if (compare3.length <= endOfPrefix) {
-          endOfPrefix = compare3.length;
+        const compare2 = path2.split(sep4);
+        if (compare2.length <= endOfPrefix) {
+          endOfPrefix = compare2.length;
           append = "";
         }
         for (let i = 0; i < endOfPrefix; i++) {
-          if (compare3[i] !== parts[i]) {
+          if (compare2[i] !== parts[i]) {
             endOfPrefix = i;
             append = i === 0 ? "" : sep4;
             break;
@@ -76296,13 +76296,13 @@ var require_windows = __commonJS({
       let endOfPrefix = parts.length;
       let append = "";
       for (const path2 of remaining) {
-        const compare3 = path2.split(sep4);
-        if (compare3.length <= endOfPrefix) {
-          endOfPrefix = compare3.length;
+        const compare2 = path2.split(sep4);
+        if (compare2.length <= endOfPrefix) {
+          endOfPrefix = compare2.length;
           append = "";
         }
         for (let i = 0; i < endOfPrefix; i++) {
-          if (compare3[i] !== parts[i]) {
+          if (compare2[i] !== parts[i]) {
             endOfPrefix = i;
             append = i === 0 ? "" : sep4;
             break;
@@ -106473,12 +106473,12 @@ var require_typescript = __commonJS({
       function createSortedArray() {
         return [];
       }
-      function insertSorted(array, insert, compare3, equalityComparer, allowDuplicates) {
+      function insertSorted(array, insert, compare2, equalityComparer, allowDuplicates) {
         if (array.length === 0) {
           array.push(insert);
           return true;
         }
-        const insertIndex = binarySearch(array, insert, identity, compare3);
+        const insertIndex = binarySearch(array, insert, identity, compare2);
         if (insertIndex < 0) {
           if (equalityComparer && !allowDuplicates) {
             const idx = ~insertIndex;
@@ -107138,8 +107138,8 @@ var require_typescript = __commonJS({
         }
         return init;
       }
-      function min(items, compare3) {
-        return reduceLeft(items, (x, y) => compare3(x, y) === -1 ? x : y);
+      function min(items, compare2) {
+        return reduceLeft(items, (x, y) => compare2(x, y) === -1 ? x : y);
       }
       function compareStringsCaseInsensitive(a, b) {
         if (a === b) return 0;
@@ -325339,8 +325339,8 @@ var require_compare = __commonJS({
   "node_modules/semver/functions/compare.js"(exports, module) {
     "use strict";
     var SemVer = require_semver();
-    var compare3 = (a, b, loose) => new SemVer(a, loose).compare(new SemVer(b, loose));
-    module.exports = compare3;
+    var compare2 = (a, b, loose) => new SemVer(a, loose).compare(new SemVer(b, loose));
+    module.exports = compare2;
   }
 });
 
@@ -325348,8 +325348,8 @@ var require_compare = __commonJS({
 var require_rcompare = __commonJS({
   "node_modules/semver/functions/rcompare.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var rcompare = (a, b, loose) => compare3(b, a, loose);
+    var compare2 = require_compare();
+    var rcompare = (a, b, loose) => compare2(b, a, loose);
     module.exports = rcompare;
   }
 });
@@ -325358,8 +325358,8 @@ var require_rcompare = __commonJS({
 var require_compare_loose = __commonJS({
   "node_modules/semver/functions/compare-loose.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var compareLoose = (a, b) => compare3(a, b, true);
+    var compare2 = require_compare();
+    var compareLoose = (a, b) => compare2(a, b, true);
     module.exports = compareLoose;
   }
 });
@@ -325402,8 +325402,8 @@ var require_rsort = __commonJS({
 var require_gt = __commonJS({
   "node_modules/semver/functions/gt.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var gt = (a, b, loose) => compare3(a, b, loose) > 0;
+    var compare2 = require_compare();
+    var gt = (a, b, loose) => compare2(a, b, loose) > 0;
     module.exports = gt;
   }
 });
@@ -325412,8 +325412,8 @@ var require_gt = __commonJS({
 var require_lt = __commonJS({
   "node_modules/semver/functions/lt.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var lt = (a, b, loose) => compare3(a, b, loose) < 0;
+    var compare2 = require_compare();
+    var lt = (a, b, loose) => compare2(a, b, loose) < 0;
     module.exports = lt;
   }
 });
@@ -325422,8 +325422,8 @@ var require_lt = __commonJS({
 var require_eq = __commonJS({
   "node_modules/semver/functions/eq.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var eq = (a, b, loose) => compare3(a, b, loose) === 0;
+    var compare2 = require_compare();
+    var eq = (a, b, loose) => compare2(a, b, loose) === 0;
     module.exports = eq;
   }
 });
@@ -325432,8 +325432,8 @@ var require_eq = __commonJS({
 var require_neq = __commonJS({
   "node_modules/semver/functions/neq.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var neq = (a, b, loose) => compare3(a, b, loose) !== 0;
+    var compare2 = require_compare();
+    var neq = (a, b, loose) => compare2(a, b, loose) !== 0;
     module.exports = neq;
   }
 });
@@ -325442,8 +325442,8 @@ var require_neq = __commonJS({
 var require_gte = __commonJS({
   "node_modules/semver/functions/gte.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var gte = (a, b, loose) => compare3(a, b, loose) >= 0;
+    var compare2 = require_compare();
+    var gte = (a, b, loose) => compare2(a, b, loose) >= 0;
     module.exports = gte;
   }
 });
@@ -325452,8 +325452,8 @@ var require_gte = __commonJS({
 var require_lte = __commonJS({
   "node_modules/semver/functions/lte.js"(exports, module) {
     "use strict";
-    var compare3 = require_compare();
-    var lte = (a, b, loose) => compare3(a, b, loose) <= 0;
+    var compare2 = require_compare();
+    var lte = (a, b, loose) => compare2(a, b, loose) <= 0;
     module.exports = lte;
   }
 });
@@ -326590,12 +326590,12 @@ var require_simplify = __commonJS({
   "node_modules/semver/ranges/simplify.js"(exports, module) {
     "use strict";
     var satisfies = require_satisfies();
-    var compare3 = require_compare();
+    var compare2 = require_compare();
     module.exports = (versions, range, options) => {
       const set = [];
       let first = null;
       let prev = null;
-      const v = versions.sort((a, b) => compare3(a, b, options));
+      const v = versions.sort((a, b) => compare2(a, b, options));
       for (const version of v) {
         const included = satisfies(version, range, options);
         if (included) {
@@ -326643,7 +326643,7 @@ var require_subset = __commonJS({
     var Comparator = require_comparator();
     var { ANY } = Comparator;
     var satisfies = require_satisfies();
-    var compare3 = require_compare();
+    var compare2 = require_compare();
     var subset = (sub, dom, options = {}) => {
       if (sub === dom) {
         return true;
@@ -326703,7 +326703,7 @@ var require_subset = __commonJS({
       }
       let gtltComp;
       if (gt && lt) {
-        gtltComp = compare3(gt.semver, lt.semver, options);
+        gtltComp = compare2(gt.semver, lt.semver, options);
         if (gtltComp > 0) {
           return null;
         } else if (gtltComp === 0 && (gt.operator !== ">=" || lt.operator !== "<=")) {
@@ -326783,14 +326783,14 @@ var require_subset = __commonJS({
       if (!a) {
         return b;
       }
-      const comp = compare3(a.semver, b.semver, options);
+      const comp = compare2(a.semver, b.semver, options);
       return comp > 0 ? a : comp < 0 ? b : b.operator === ">" && a.operator === ">=" ? b : a;
     };
     var lowerLT = (a, b, options) => {
       if (!a) {
         return b;
       }
-      const comp = compare3(a.semver, b.semver, options);
+      const comp = compare2(a.semver, b.semver, options);
       return comp < 0 ? a : comp > 0 ? b : b.operator === "<" && a.operator === "<=" ? b : a;
     };
     module.exports = subset;
@@ -326814,7 +326814,7 @@ var require_semver2 = __commonJS({
     var minor = require_minor();
     var patch = require_patch();
     var prerelease = require_prerelease();
-    var compare3 = require_compare();
+    var compare2 = require_compare();
     var rcompare = require_rcompare();
     var compareLoose = require_compare_loose();
     var compareBuild = require_compare_build();
@@ -326853,7 +326853,7 @@ var require_semver2 = __commonJS({
       minor,
       patch,
       prerelease,
-      compare: compare3,
+      compare: compare2,
       rcompare,
       compareLoose,
       compareBuild,
@@ -370971,11 +370971,93 @@ import { join as join7, relative as relative3, resolve as resolve4 } from "node:
 // src/advisories.mjs
 import * as fs from "node:fs";
 import { join } from "node:path";
+
+// src/fix/select.mjs
+var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
+var VERDICT = ["reachable", "unsure", "unreachable"];
+var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
+var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var rank = (list, v) => list.indexOf(v) + 1 || list.length;
+var parse = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split(".").map(Number), pre?.split(".")];
+};
+function compare(a, b) {
+  const [ac, ap] = parse(a), [bc, bp] = parse(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? nx ? -1 : 1 : order(x, y);
+  }
+  return 0;
+}
+var isMajor = (from, to) => {
+  const [a] = parse(from), [b] = parse(to);
+  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
+};
+var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
+var headline = (taken) => ({
+  verdict: taken[0].verdict,
+  why: taken[0].why,
+  severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))]
+});
+function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
+  const key = (name, version, id) => JSON.stringify([name, version, id]);
+  const judged = /* @__PURE__ */ new Map();
+  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
+  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
+  const byLine = /* @__PURE__ */ new Map();
+  for (const a of advisories) {
+    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
+    if (verdict === "unreachable") continue;
+    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
+    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
+    const [[major, minor]] = parse(a.version);
+    const group = key(a.package, major, major === 0 ? minor : null);
+    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
+    entry.direct ||= a.relation === "direct";
+    entry.advisories.push(taken);
+    byLine.set(group, entry);
+  }
+  const packages = [...byLine.values()].map(({ name, direct, advisories: all }) => {
+    all.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order(a.id, b.id) || compare(a.version, b.version));
+    const fixable = (a) => a.fixed && !isMajor(a.version, a.fixed);
+    const partly = all.some(fixable) && !all.some((a) => !fixable(a) && a.severity === "MALWARE");
+    const taken = partly ? all.filter(fixable) : all;
+    const open3 = partly ? all.filter((a) => !fixable(a)) : [];
+    const from = [...new Set(taken.map((a) => a.version))].sort(compare);
+    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
+    const { verdict, why, severity } = headline(taken);
+    return { name, from, to, verdict, severity, direct, why, advisories: taken, ...open3.length && { open: open3 } };
+  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
+  const skip = blocked(closed);
+  const out = { upgrades: [], listed: [], warnings: [] };
+  for (const p of packages) {
+    const list = (reason) => out.listed.push({ ...p, reason });
+    if (!p.to) {
+      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
+      else list("no-fix");
+    } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
+    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
+    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
+    else if (out.upgrades.length >= cap) list("cap");
+    else out.upgrades.push(p);
+  }
+  return out;
+}
+
+// src/advisories.mjs
 var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
 var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir2, file, only) {
   const path2 = join(dir2, file);
   if (!fs.existsSync(path2)) {
@@ -371011,7 +371093,7 @@ function directKeys(packages) {
   }
   return direct;
 }
-var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+var sorted = (found) => [...found.values()].sort((a, b) => order2(a.name, b.name) || order2(a.version, b.version));
 function readPnpm(dir2) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -371211,24 +371293,6 @@ function chooseLocks(dir2) {
   const read = there.includes(named2) ? [named2] : there;
   return { read, ignored: there.filter((f) => !read.includes(f)) };
 }
-function compareVersions(a, b) {
-  const split = (v) => {
-    const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-    return [core.split(".").map(Number), pre?.split(".")];
-  };
-  const [ac, ap] = split(a), [bc, bp] = split(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order(x, y);
-  }
-  return 0;
-}
 function fixedIn(vuln, name, version) {
   for (const a of vuln.affected ?? []) {
     if (a.package?.ecosystem !== "npm" || a.package.name !== name) continue;
@@ -371236,9 +371300,9 @@ function fixedIn(vuln, name, version) {
       if (range.type !== "SEMVER" && range.type !== "ECOSYSTEM") continue;
       let inside = false;
       for (const e of range.events ?? []) {
-        if (e.introduced !== void 0) inside = e.introduced === "0" || compareVersions(version, e.introduced) >= 0;
+        if (e.introduced !== void 0) inside = e.introduced === "0" || compare(version, e.introduced) >= 0;
         else if (e.fixed !== void 0 && inside) {
-          if (compareVersions(version, e.fixed) < 0) return e.fixed;
+          if (compare(version, e.fixed) < 0) return e.fixed;
           inside = false;
         }
       }
@@ -371266,7 +371330,7 @@ async function call(url, body, ms = 2e4, waits = WAITS) {
 }
 function fixesAll(vulns, name, version) {
   for (let at = version; ; ) {
-    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compareVersions).at(-1);
+    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compare).at(-1);
     if (!next) return at;
     at = next;
   }
@@ -371278,14 +371342,14 @@ function pastKnownRange(vuln, name, version) {
     if (a.package?.ecosystem !== "npm" || a.package.name !== name) continue;
     if (a.versions?.includes(version)) return false;
     const [, op, limit] = /^(<=?) *(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(a.database_specific?.last_known_affected_version_range ?? "") ?? [];
-    const beyond = limit && compareVersions(version, limit) >= (op === "<" ? 0 : 1);
+    const beyond = limit && compare(version, limit) >= (op === "<" ? 0 : 1);
     for (const range of a.ranges ?? []) {
       if (range.type !== "SEMVER" && range.type !== "ECOSYSTEM") continue;
       let inside = false;
       for (const e of range.events ?? []) {
-        if (e.introduced !== void 0) inside ||= e.introduced === "0" || compareVersions(version, e.introduced) >= 0;
-        else if (e.fixed !== void 0) inside &&= compareVersions(version, e.fixed) < 0;
-        else if (e.last_affected !== void 0) inside &&= compareVersions(version, e.last_affected) <= 0;
+        if (e.introduced !== void 0) inside ||= e.introduced === "0" || compare(version, e.introduced) >= 0;
+        else if (e.fixed !== void 0) inside &&= compare(version, e.fixed) < 0;
+        else if (e.last_affected !== void 0) inside &&= compare(version, e.last_affected) <= 0;
       }
       if (inside && !beyond) return false;
       past ||= inside;
@@ -371336,7 +371400,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   }
   if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank2 = (s) => RANK.indexOf(s) + 1 || RANK.length;
-  return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
+  return out.sort((a, b) => rank2(a.severity) - rank2(b.severity) || order2(a.package, b.package) || compare(a.version, b.version) || order2(a.id, b.id));
 }
 
 // src/engine.mjs
@@ -371430,86 +371494,6 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
 import { createHash as createHash3, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname2, join as join5, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
-
-// src/fix/select.mjs
-var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
-var VERDICT = ["reachable", "unsure", "unreachable"];
-var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
-var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-var rank = (list, v) => list.indexOf(v) + 1 || list.length;
-var parse = (v) => {
-  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-  return [core.split(".").map(Number), pre?.split(".")];
-};
-function compare(a, b) {
-  const [ac, ap] = parse(a), [bc, bp] = parse(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order2(x, y);
-  }
-  return 0;
-}
-var isMajor = (from, to) => {
-  const [a] = parse(from), [b] = parse(to);
-  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
-};
-var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-var headline = (taken) => ({
-  verdict: taken[0].verdict,
-  why: taken[0].why,
-  severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))]
-});
-function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
-  const key = (name, version, id) => JSON.stringify([name, version, id]);
-  const judged = /* @__PURE__ */ new Map();
-  const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
-  for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
-  const byLine = /* @__PURE__ */ new Map();
-  for (const a of advisories) {
-    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
-    if (verdict === "unreachable") continue;
-    const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
-    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
-    const [[major, minor]] = parse(a.version);
-    const group = key(a.package, major, major === 0 ? minor : null);
-    const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
-    entry.direct ||= a.relation === "direct";
-    entry.advisories.push(taken);
-    byLine.set(group, entry);
-  }
-  const packages = [...byLine.values()].map(({ name, direct, advisories: all }) => {
-    all.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order2(a.id, b.id) || compare(a.version, b.version));
-    const fixable = (a) => a.fixed && !isMajor(a.version, a.fixed);
-    const partly = all.some(fixable) && !all.some((a) => !fixable(a) && a.severity === "MALWARE");
-    const taken = partly ? all.filter(fixable) : all;
-    const open3 = partly ? all.filter((a) => !fixable(a)) : [];
-    const from = [...new Set(taken.map((a) => a.version))].sort(compare);
-    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
-    const { verdict, why, severity } = headline(taken);
-    return { name, from, to, verdict, severity, direct, why, advisories: taken, ...open3.length && { open: open3 } };
-  }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
-  const skip = blocked(closed);
-  const out = { upgrades: [], listed: [], warnings: [] };
-  for (const p of packages) {
-    const list = (reason) => out.listed.push({ ...p, reason });
-    if (!p.to) {
-      if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
-      else list("no-fix");
-    } else if (p.from.some((v) => isMajor(v, p.to))) list("major");
-    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
-    else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
-    else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
-    else if (out.upgrades.length >= cap) list("cap");
-    else out.upgrades.push(p);
-  }
-  return out;
-}
 
 // src/fix/body.mjs
 var LIMIT = 6e4;
@@ -371971,11 +371955,6 @@ var json = (text, file) => {
 var isGitOrFile = (spec) => typeof spec === "string" && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 var specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 var outsideRegistry = (packages) => Object.values(packages).some((e) => /^(git|github:|file:)/.test(e.resolved ?? "") || specs(e).some(([, spec]) => isGitOrFile(spec)));
-function compare2(a, b) {
-  const [ac, ap] = a.split("+")[0].split(/-(.*)/), [bc, bp] = b.split("+")[0].split(/-(.*)/);
-  const num = (x, y) => x.localeCompare(y, "en", { numeric: true });
-  return num(ac, bc) || (!ap || !bp ? (ap ? -1 : 0) + (bp ? 1 : 0) : num(ap, bp));
-}
 var line = (v) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
 var nameAt = (key, e) => e.name ?? key.split("node_modules/").at(-1);
 function holder(key, packages) {
@@ -371987,7 +371966,7 @@ function holder(key, packages) {
   return void 0;
 }
 var sameLine = (packages, name, target) => Object.entries(packages).filter(([key, e]) => key.includes("node_modules/") && e.version && nameAt(key, e) === name && line(e.version) === line(target)).map(([key, e]) => ({ key, version: e.version, inside: holder(key, packages) }));
-var olderCopies = (packages, name, target) => [...new Set(sameLine(packages, name, target).filter((c) => compare2(c.version, target) < 0).sort((a, b) => compare2(a.version, b.version)).map((c) => c.inside ? `${c.version} inside ${c.inside}` : c.version))];
+var olderCopies = (packages, name, target) => [...new Set(sameLine(packages, name, target).filter((c) => compare(c.version, target) < 0).sort((a, b) => compare(a.version, b.version)).map((c) => c.inside ? `${c.version} inside ${c.inside}` : c.version))];
 var overridesOf = (overrides, name, path2 = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
   const own = key === "." ? path2.at(-1) : key;
   const at = [...path2, key];
@@ -372076,7 +372055,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const installed2 = sameLine(json(project.files[LOCK], LOCK).packages, name, target);
       const young = (v) => new Date(times[v]) > cutoff;
       const published = fixes.length ? [json((await npm(["view", name, "versions", "--json"])).stdout, "npm view")].flat() : [];
-      const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v) && !skip.has(`${name}@${v}`) && installed2.every((c) => compare2(c.version, v) <= 0) && fixes.some((a) => compare2(a.fixed, v) <= 0)).sort(compare2).reverse();
+      const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v) && !skip.has(`${name}@${v}`) && installed2.every((c) => compare(c.version, v) <= 0) && fixes.some((a) => compare(a.fixed, v) <= 0)).sort(compare).reverse();
       const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
       const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
       const known2 = [...open3, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith("MAL-"));
@@ -372099,7 +372078,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const added = () => all.filter((a) => !asked2.open?.includes(a.id));
       let hits = added();
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
-        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare2(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare2).at(-1);
+        const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare).at(-1);
         if (!next) break;
         u = { ...u, target: next };
         all = await lookupAdvisories([{ name: u.name, version: next }], osv);
@@ -372150,7 +372129,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (!usable.has(key)) {
         const { stdout } = await npm(["view", key, "version", "peerDependencies", "--json"]);
         const times = json((await npm(["view", name, "time", "--json"])).stdout, "npm view");
-        usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff && !skip.has(`${name}@${v}`)).sort((a, b) => compare2(a.version, b.version)));
+        usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff && !skip.has(`${name}@${v}`)).sort((a, b) => compare(a.version, b.version)));
       }
       return usable.get(key);
     }
@@ -372257,7 +372236,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     }
     async function updateTransitive({ name, target }) {
       const packages = json(project.files[LOCK], LOCK).packages;
-      const old = sameLine(packages, name, target).filter((c) => compare2(c.version, target) < 0);
+      const old = sameLine(packages, name, target).filter((c) => compare(c.version, target) < 0);
       if (old.length && old.every((c) => c.inside)) {
         const names = [...new Set(old.map((c) => c.inside))].join(", ");
         return `it is bundled inside ${names}, so ${names} has to be upgraded`;
@@ -372269,11 +372248,11 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         await npm(["update", .../* @__PURE__ */ new Set([name, ...installedAs]), ...resolving]);
         put(Object.fromEntries(kept));
         const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
-        return same.length > 0 && same.every((c) => compare2(c.version, target) >= 0);
+        return same.length > 0 && same.every((c) => compare(c.version, target) >= 0);
       };
       if (await reached()) return null;
       const now2 = sameLine(packagesNow(), name, target);
-      if (now2.filter((c) => compare2(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare2(c.version, packages[c.key].version) >= 0)) return null;
+      if (now2.filter((c) => compare(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
       const entries = overridesOf(manifest.overrides, name);
       const reachedWithout = (gone) => {

@@ -1,11 +1,34 @@
 // src/advisories.mjs
 import * as fs from "node:fs";
 import { join } from "node:path";
+
+// src/fix/select.mjs
+var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var parse = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split(".").map(Number), pre?.split(".")];
+};
+function compare(a, b) {
+  const [ac, ap] = parse(a), [bc, bp] = parse(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? nx ? -1 : 1 : order(x, y);
+  }
+  return 0;
+}
+
+// src/advisories.mjs
 var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
 var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir, file, only) {
   const path = join(dir, file);
   if (!fs.existsSync(path)) {
@@ -41,7 +64,7 @@ function directKeys(packages) {
   }
   return direct;
 }
-var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+var sorted = (found) => [...found.values()].sort((a, b) => order2(a.name, b.name) || order2(a.version, b.version));
 function readPnpm(dir) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -229,24 +252,6 @@ function readLockfile(dir, { pnpm = false, file = "package-lock.json" } = {}) {
   }
   return { packages: sorted(found), skipped };
 }
-function compareVersions(a, b) {
-  const split2 = (v) => {
-    const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-    return [core.split(".").map(Number), pre?.split(".")];
-  };
-  const [ac, ap] = split2(a), [bc, bp] = split2(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === void 0 || y === void 0) return x === void 0 ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? nx ? -1 : 1 : order(x, y);
-  }
-  return 0;
-}
 function fixedIn(vuln, name, version) {
   for (const a of vuln.affected ?? []) {
     if (a.package?.ecosystem !== "npm" || a.package.name !== name) continue;
@@ -254,9 +259,9 @@ function fixedIn(vuln, name, version) {
       if (range.type !== "SEMVER" && range.type !== "ECOSYSTEM") continue;
       let inside = false;
       for (const e of range.events ?? []) {
-        if (e.introduced !== void 0) inside = e.introduced === "0" || compareVersions(version, e.introduced) >= 0;
+        if (e.introduced !== void 0) inside = e.introduced === "0" || compare(version, e.introduced) >= 0;
         else if (e.fixed !== void 0 && inside) {
-          if (compareVersions(version, e.fixed) < 0) return e.fixed;
+          if (compare(version, e.fixed) < 0) return e.fixed;
           inside = false;
         }
       }
@@ -284,7 +289,7 @@ async function call(url, body, ms = 2e4, waits = WAITS) {
 }
 function fixesAll(vulns, name, version) {
   for (let at = version; ; ) {
-    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compareVersions).at(-1);
+    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compare).at(-1);
     if (!next) return at;
     at = next;
   }
@@ -296,14 +301,14 @@ function pastKnownRange(vuln, name, version) {
     if (a.package?.ecosystem !== "npm" || a.package.name !== name) continue;
     if (a.versions?.includes(version)) return false;
     const [, op, limit] = /^(<=?) *(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(a.database_specific?.last_known_affected_version_range ?? "") ?? [];
-    const beyond = limit && compareVersions(version, limit) >= (op === "<" ? 0 : 1);
+    const beyond = limit && compare(version, limit) >= (op === "<" ? 0 : 1);
     for (const range of a.ranges ?? []) {
       if (range.type !== "SEMVER" && range.type !== "ECOSYSTEM") continue;
       let inside = false;
       for (const e of range.events ?? []) {
-        if (e.introduced !== void 0) inside ||= e.introduced === "0" || compareVersions(version, e.introduced) >= 0;
-        else if (e.fixed !== void 0) inside &&= compareVersions(version, e.fixed) < 0;
-        else if (e.last_affected !== void 0) inside &&= compareVersions(version, e.last_affected) <= 0;
+        if (e.introduced !== void 0) inside ||= e.introduced === "0" || compare(version, e.introduced) >= 0;
+        else if (e.fixed !== void 0) inside &&= compare(version, e.fixed) < 0;
+        else if (e.last_affected !== void 0) inside &&= compare(version, e.last_affected) <= 0;
       }
       if (inside && !beyond) return false;
       past ||= inside;
@@ -354,7 +359,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   }
   if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank = (s) => RANK.indexOf(s) + 1 || RANK.length;
-  return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
+  return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order2(a.package, b.package) || compare(a.version, b.version) || order2(a.id, b.id));
 }
 
 // src/hook/decide.mjs
@@ -560,7 +565,7 @@ function classify(tool, args) {
   if (tool === "bun" && sub === "x") return { kind: "run", args: rest, local: true };
   return null;
 }
-function parse(command, cwd = process.cwd()) {
+function parse2(command, cwd = process.cwd()) {
   const packages = /* @__PURE__ */ new Map(), locks = /* @__PURE__ */ new Map();
   let other = 0, here = cwd;
   const stack = [];
@@ -639,7 +644,7 @@ async function fetchPackage(name, { full = false, signal, url = process.env.RING
   if (typeof doc?.versions !== "object" || doc.versions === null) throw new Error("registry sent an unexpected response");
   return doc;
 }
-var compare = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
+var compare2 = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 var numbers = (v) => v.split("+")[0].split(".").map(Number);
 function resolveVersion(doc, spec) {
   if (exactVersion(spec)) return exactVersion(spec);
@@ -658,9 +663,9 @@ function resolveVersion(doc, spec) {
     else if (operator !== "^" || minor > 0 || patch === void 0) high = [major, minor + 1, 0];
     else high = [0, 0, patch + 1];
   }
-  const fits = (v) => exactVersion(v) === v && !v.split("+")[0].includes("-") && compare(numbers(v), low) >= 0 && compare(numbers(v), high) < 0;
+  const fits = (v) => exactVersion(v) === v && !v.split("+")[0].includes("-") && compare2(numbers(v), low) >= 0 && compare2(numbers(v), high) < 0;
   if (latest && fits(latest)) return latest;
-  return Object.keys(doc.versions).filter(fits).sort((a, b) => compare(numbers(b), numbers(a)))[0] ?? null;
+  return Object.keys(doc.versions).filter(fits).sort((a, b) => compare2(numbers(b), numbers(a)))[0] ?? null;
 }
 
 // src/hook/decide.mjs
@@ -765,8 +770,8 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   }
   if (parsed.other) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
-  const order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-  const text = (lines2) => [...new Set(lines2.sort((a, b) => order2(a[0], b[0]) || order2(a[1], b[1])).map(([, line]) => `Ringo Security: ${line}`))].join("\n");
+  const order3 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const text = (lines2) => [...new Set(lines2.sort((a, b) => order3(a[0], b[0]) || order3(a[1], b[1])).map(([, line]) => `Ringo Security: ${line}`))].join("\n");
   if (block.length) {
     return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text(block) } };
   }
@@ -786,7 +791,7 @@ async function main() {
   for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
   const { command, cwd, workspace_roots: roots } = JSON.parse(input);
   if (typeof command !== "string") throw new TypeError("no command");
-  const parsed = parse(command, cwd || roots?.[0]);
+  const parsed = parse2(command, cwd || roots?.[0]);
   if (!parsed.packages.length && !parsed.locks.length && !parsed.other) process.exit(0);
   const out = await decide(parsed, { lookup: (packages, options) => lookupAdvisories(packages, void 0, options) });
   if (!out) process.exit(0);

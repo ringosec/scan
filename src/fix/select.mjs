@@ -10,7 +10,7 @@ const parse = (v) => {
   return [core.split('.').map(Number), pre?.split('.')];
 };
 
-// Semver precedence, as in ../advisories.mjs.
+// Semver precedence: build metadata ignored, a prerelease sorts before its release.
 export function compare(a, b) {
   const [ac, ap] = parse(a), [bc, bp] = parse(b);
   for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);

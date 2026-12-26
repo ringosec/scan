@@ -96,6 +96,7 @@ function evidence(p, run, max, plain) {
     p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
     p.peerRange !== undefined && `peerDependencies keeps ${code(p.peerRange, 100)}: where no other section lists this package, only the lockfile changes. `
       + 'People who install your package can still install an affected version.',
+    p.along?.length && `Upgraded along with it, because their peer ranges only allow matching versions: ${some(p.along, 10, (a) => `${code(a.name, 100)} ${code(a.from, 60)} → ${code(a.to, 60)}`, ', ')}`,
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,

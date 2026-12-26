@@ -55,7 +55,7 @@ const withdrawn = { id: 'MAL-0000-1', name: 'gone', versions: ['1.0.0'], withdra
 // [title, command, expected, stub changes, lockfile entries]. expected: { deny: name }, { warn: pattern } or null for no output.
 const denied = { deny: PLANTED };
 const cases = [
-  ...['npm i', 'npx', 'pnpm add', 'yarn add', 'bun add', 'cd x && npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
+  ...['npm i', 'npx', 'pnpm add', 'yarn add', 'yarn workspace web add', 'pnpx', 'bun add', 'cd x && npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
   ['a create package', `npm create ${PLANTED} my-app`, { deny: `create-${PLANTED}` },
     { vulns: [{ ...malware, name: `create-${PLANTED}` }], packages: { [`create-${PLANTED}`]: release() } }],
   ['an alias', `npm i lodash@npm:${PLANTED}`, denied],

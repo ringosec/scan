@@ -9,6 +9,26 @@ const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is rea
 const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const parseVersion = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split('.').map(Number), pre?.split('.')];
+};
+
+// Semver precedence: build metadata ignored, a prerelease sorts before its release.
+export function compare(a, b) {
+  const [ac, ap] = parseVersion(a), [bc, bp] = parseVersion(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? (nx ? -1 : 1) : order(x, y);
+  }
+  return 0;
+}
 
 function readLock(dir, file, only) {
   const path = join(dir, file);
@@ -294,26 +314,6 @@ export function readLockfiles(dir, files = chooseLocks(dir).read) {
   return { packages: sorted(found), skipped };
 }
 
-// Semver precedence: build metadata ignored, a prerelease sorts before its release.
-function compareVersions(a, b) {
-  const split = (v) => {
-    const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-    return [core.split('.').map(Number), pre?.split('.')];
-  };
-  const [ac, ap] = split(a), [bc, bp] = split(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? (nx ? -1 : 1) : order(x, y);
-  }
-  return 0;
-}
-
 // The "fixed" event that closes the affected range this version is in; null when there is none.
 function fixedIn(vuln, name, version) {
   for (const a of vuln.affected ?? []) {
@@ -322,9 +322,9 @@ function fixedIn(vuln, name, version) {
       if (range.type !== 'SEMVER' && range.type !== 'ECOSYSTEM') continue;
       let inside = false;
       for (const e of range.events ?? []) {
-        if (e.introduced !== undefined) inside = e.introduced === '0' || compareVersions(version, e.introduced) >= 0;
+        if (e.introduced !== undefined) inside = e.introduced === '0' || compare(version, e.introduced) >= 0;
         else if (e.fixed !== undefined && inside) {
-          if (compareVersions(version, e.fixed) < 0) return e.fixed;
+          if (compare(version, e.fixed) < 0) return e.fixed;
           inside = false;
         }
       }
@@ -360,7 +360,7 @@ async function call(url, body, ms = 20_000, waits = WAITS) {
 // ponytail: a later range that has no fix is not seen; OSV would have to be asked about the version itself.
 function fixesAll(vulns, name, version) {
   for (let at = version; ;) {
-    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compareVersions).at(-1);
+    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compare).at(-1);
     if (!next) return at;
     at = next;
   }
@@ -376,14 +376,14 @@ function pastKnownRange(vuln, name, version) {
     if (a.package?.ecosystem !== 'npm' || a.package.name !== name) continue;
     if (a.versions?.includes(version)) return false;
     const [, op, limit] = /^(<=?) *(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(a.database_specific?.last_known_affected_version_range ?? '') ?? [];
-    const beyond = limit && compareVersions(version, limit) >= (op === '<' ? 0 : 1);
+    const beyond = limit && compare(version, limit) >= (op === '<' ? 0 : 1);
     for (const range of a.ranges ?? []) {
       if (range.type !== 'SEMVER' && range.type !== 'ECOSYSTEM') continue;
       let inside = false;
       for (const e of range.events ?? []) {
-        if (e.introduced !== undefined) inside ||= e.introduced === '0' || compareVersions(version, e.introduced) >= 0;
-        else if (e.fixed !== undefined) inside &&= compareVersions(version, e.fixed) < 0;
-        else if (e.last_affected !== undefined) inside &&= compareVersions(version, e.last_affected) <= 0;
+        if (e.introduced !== undefined) inside ||= e.introduced === '0' || compare(version, e.introduced) >= 0;
+        else if (e.fixed !== undefined) inside &&= compare(version, e.fixed) < 0;
+        else if (e.last_affected !== undefined) inside &&= compare(version, e.last_affected) <= 0;
       }
       if (inside && !beyond) return false;
       past ||= inside;
@@ -439,5 +439,5 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   }
   if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank = (s) => (RANK.indexOf(s) + 1 || RANK.length);
-  return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
+  return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
 }

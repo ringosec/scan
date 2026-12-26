@@ -64,8 +64,8 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 
 - `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `insta`, `instal`, `isnt`, `isnta`, `isntal`, `isntall`, `it`, `install-test`, `ic`, `install-clean`, `isntall-clean`, `clean-install`, `install-ci-test`, `cit`, `clean-install-test`, `sit`
 - `npx`, `bunx` (a program already in `node_modules/.bin` is skipped)
-- `pnpm add`, `install`, `i`, `dlx`
-- `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`
+- `pnpm add`, `install`, `i`, `dlx`, and `pnpx`
+- `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
 - `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
 
@@ -78,7 +78,7 @@ Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 -
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `bash -c`, `xargs`, `$(…)` or backticks, or a package name held in a variable.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.
-- `update`, `upgrade`, `dedupe`, `yarn workspace <name> add`.
+- `update`, `upgrade`, `dedupe`, `yarn workspaces foreach`.
 - `yarn create` with a name that already starts with `create` (Yarn 1 and Yarn 4 run different packages), `bun c`, and the `bun create` names `react`, `next`, `elysia`, `elysia-buchta` and `stric`, which bun handles itself.
 - An agent editing `package.json` by hand, installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.

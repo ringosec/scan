@@ -196,6 +196,8 @@ function classify(tool, args) {
   const rest = at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 1)];
   if (tool === 'yarn') {
     if (at < 0) return { kind: 'lock', args: rest };
+    // `yarn workspace <name> <command>` is that yarn command, run in one workspace.
+    if (sub === 'workspace' && args.length > at + 2) return classify(tool, [...args.slice(0, at), ...args.slice(at + 2)]);
     if (sub === 'global' && args[at + 1] === 'add') return { kind: 'add', args: args.slice(at + 2) };
     if (sub === 'install') return { kind: 'lock', args: rest };
   }
@@ -238,11 +240,13 @@ export function parse(command, cwd = process.cwd()) {
       if (duration) { duration = false; continue; } // the 60 of `timeout 60`
       break;
     }
-    const [program, ...args] = words.slice(i);
+    let [program, ...args] = words.slice(i);
     if (!program || lookupOnly) continue;
     if (program === 'cd') { here = literalDir(here, args.find((a) => a === '-' || !a.startsWith('-'))); continue; }
 
-    const tool = basename(program);
+    let tool = basename(program);
+    if (tool === 'yarnpkg') tool = 'yarn';
+    if (tool === 'pnpx') { tool = 'pnpm'; args = ['dlx', ...args]; }
     if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
     const action = classify(tool, args);
     if (!action) continue;

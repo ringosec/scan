@@ -66,6 +66,20 @@
                   "message": { "type": "string", "description": "What the rule says is wrong." }
                 }
               }
+            },
+            "unread": {
+              "type": "array",
+              "description": "Present only when the check is incomplete: the advisories whose details could not be read. A MAL- id is also in advisories, as MALWARE, with fixed null and an empty summary.",
+              "items": {
+                "type": "object",
+                "required": ["package", "version", "id", "error"],
+                "properties": {
+                  "package": { "type": "string", "description": "The name of the package." },
+                  "version": { "type": "string", "description": "The installed version." },
+                  "id": { "type": "string", "description": "The OSV id of the advisory." },
+                  "error": { "type": "string", "description": "Why the details could not be read." }
+                }
+              }
             }
           }
         },

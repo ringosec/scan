@@ -464,8 +464,10 @@ function pastKnownRange(vuln, name, version) {
 // retried: the waits would pass the hook's deadline and lose that hit.
 // A `malware` Map holds the malware known so far, for a caller that runs out of time: a MAL- id counts until its details
 // say otherwise, so those are read first.
+// With an `unread` array, an advisory whose details fail after the retries goes there with the reason, and the rest is kept;
+// a MAL- id still counts as malware. The caller must then say that the check is incomplete.
 // A `fixes` Map is filled with the lowest version of each `name@version` that is past all its advisories that have a fix.
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000, fixes, malware } = {}) {
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000, fixes, malware, unread } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -486,15 +488,26 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   const ids = [...hits.keys()];
   const isMal = (id) => id.startsWith('MAL-');
   if (partial) ids.sort((a, b) => isMal(b) - isMal(a));
-  const unread = (id) => [...hits.get(id)].map((p) => ({ package: p.name, version: p.version, id, severity: isMal(id) ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true }));
-  if (malware) for (const id of ids.filter(isMal)) malware.set(id, unread(id));
+  const bare = (id) => [...hits.get(id)].map((p) => ({ package: p.name, version: p.version, id, severity: isMal(id) ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true }));
+  if (malware) for (const id of ids.filter(isMal)) malware.set(id, bare(id));
   const out = [];
   const fixable = new Map(); // package -> its advisories that have a fix
+  let down; // why, once a whole group could not be read: the rest is not asked
+  const skip = (id, error) => {
+    for (const { unchecked, ...hit } of bare(id)) {
+      unread.push({ package: hit.package, version: hit.version, id, error });
+      if (isMal(id)) out.push(hit);
+    }
+  };
   for (let i = 0; i < ids.length; i += 8) {
-    await Promise.all(ids.slice(i, i + 8).map(async (id) => {
+    const group = ids.slice(i, i + 8);
+    if (down) { for (const id of group) skip(id, down); continue; }
+    const failed = [];
+    await Promise.all(group.map(async (id) => {
       const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
-      const vuln = await (partial ? details.catch(() => null) : details);
-      if (vuln === null && partial) return void out.push(...unread(id));
+      const vuln = await (partial ? details.catch(() => null) : unread ? details.catch((e) => { failed.push(e.message); skip(id, e.message); }) : details);
+      if (vuln === undefined) return;
+      if (vuln === null && partial) return void out.push(...bare(id));
       malware?.delete(id);
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
@@ -507,8 +520,10 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
         if (severity === 'MALWARE') malware?.set(id, [...(malware.get(id) ?? []), hit]);
       }
     }));
+    if (failed.length === group.length) down = failed[0];
   }
   if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
+  unread?.sort((a, b) => order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
   const rank = (s) => (RANK.indexOf(s) + 1 || RANK.length);
   return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
 }

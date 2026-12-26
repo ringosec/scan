@@ -407,7 +407,7 @@ function pastKnownRange(vuln, name, version) {
   }
   return past;
 }
-async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3, fixes, malware } = {}) {
+async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3, fixes, malware, unread } = {}) {
   const hits = /* @__PURE__ */ new Map();
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -428,15 +428,32 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   const ids = [...hits.keys()];
   const isMal = (id) => id.startsWith("MAL-");
   if (partial) ids.sort((a, b) => isMal(b) - isMal(a));
-  const unread = (id) => [...hits.get(id)].map((p) => ({ package: p.name, version: p.version, id, severity: isMal(id) ? "MALWARE" : "UNKNOWN", fixed: null, relation: p.direct ? "direct" : "transitive", summary: "", unchecked: true }));
-  if (malware) for (const id of ids.filter(isMal)) malware.set(id, unread(id));
+  const bare = (id) => [...hits.get(id)].map((p) => ({ package: p.name, version: p.version, id, severity: isMal(id) ? "MALWARE" : "UNKNOWN", fixed: null, relation: p.direct ? "direct" : "transitive", summary: "", unchecked: true }));
+  if (malware) for (const id of ids.filter(isMal)) malware.set(id, bare(id));
   const out = [];
   const fixable = /* @__PURE__ */ new Map();
+  let down;
+  const skip = (id, error) => {
+    for (const { unchecked, ...hit } of bare(id)) {
+      unread.push({ package: hit.package, version: hit.version, id, error });
+      if (isMal(id)) out.push(hit);
+    }
+  };
   for (let i = 0; i < ids.length; i += 8) {
-    await Promise.all(ids.slice(i, i + 8).map(async (id) => {
+    const group = ids.slice(i, i + 8);
+    if (down) {
+      for (const id of group) skip(id, down);
+      continue;
+    }
+    const failed2 = [];
+    await Promise.all(group.map(async (id) => {
       const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, void 0, partial ? detailMs : void 0, partial ? [] : void 0);
-      const vuln = await (partial ? details.catch(() => null) : details);
-      if (vuln === null && partial) return void out.push(...unread(id));
+      const vuln = await (partial ? details.catch(() => null) : unread ? details.catch((e) => {
+        failed2.push(e.message);
+        skip(id, e.message);
+      }) : details);
+      if (vuln === void 0) return;
+      if (vuln === null && partial) return void out.push(...bare(id));
       malware?.delete(id);
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? "MALWARE" : String(vuln.database_specific?.severity ?? "UNKNOWN").toUpperCase();
@@ -449,8 +466,10 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
         if (severity === "MALWARE") malware?.set(id, [...malware.get(id) ?? [], hit]);
       }
     }));
+    if (failed2.length === group.length) down = failed2[0];
   }
   if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
+  unread?.sort((a, b) => order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
   const rank = (s) => RANK.indexOf(s) + 1 || RANK.length;
   return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
 }

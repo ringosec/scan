@@ -84,12 +84,15 @@ async function dependencies(dir, fixes, via) {
   if (noDependencies(dir)) return { ran: true, checked: 0, skipped: { workspace: 0, git: 0, file: 0, noVersion: 0 }, advisories: [] };
   try {
     const { packages, skipped } = readLockfiles(dir, undefined, via);
-    const advisories = await lookupAdvisories(packages, undefined, { fixes });
-    return { ran: true, checked: packages.length, skipped, advisories };
+    const unread = [];
+    const advisories = await lookupAdvisories(packages, undefined, { fixes, unread });
+    return { ran: true, checked: packages.length, skipped, advisories, ...(unread.length && { unread }) };
   } catch (e) {
     return { ran: false, error: e.message };
   }
 }
+
+const advisoryCount = (n) => (n === 1 ? '1 advisory' : `${n} advisories`);
 
 function report(c, d, fixes, via, none, { read, ignored }, untracked) {
   const out = [];
@@ -110,7 +113,9 @@ function report(c, d, fixes, via, none, { read, ignored }, untracked) {
   else if (none) out.push('Dependencies: package.json lists none, so there is nothing to check');
   else {
     const n = d.advisories.length;
-    out.push(`Dependencies: ${n === 1 ? '1 advisory' : `${n} advisories`} in ${plural(d.checked, 'package version')}`);
+    out.push(`Dependencies: ${advisoryCount(n)} in ${plural(d.checked, 'package version')}`);
+    const unread = d.unread ?? [], isUnread = (a) => unread.some((u) => u.id === a.id && u.package === a.package && u.version === a.version);
+    if (unread.length) out.push(`  the advisory check did not finish: details not read for ${advisoryCount(new Set(unread.map((u) => u.id)).size)} (${unread[0].error})`);
     // One line per package version. The list is worst first, so the first advisory of a group has its highest severity.
     const groups = new Map(); // Map.groupBy needs Node 21
     for (const a of d.advisories) {
@@ -119,13 +124,16 @@ function report(c, d, fixes, via, none, { read, ignored }, untracked) {
     }
     for (const [name, all] of groups) {
       const [a] = all, fixable = all.filter((x) => x.fixed).length;
-      const some = fixable < all.length ? ` (${fixable} of ${all.length}; no fixed version for the rest)` : '';
+      const some = fixable < all.length ? ` (${fixable} of ${all.length}; ${all.some(isUnread) ? 'no fixed version or details not read' : 'no fixed version'} for the rest)` : '';
       const major = fixable && isMajor(a.version, fixes.get(name)) ? ' major' : '';
-      const fix = fixable ? `fixed in ${fixes.get(name)}${major}${some}` : 'no fixed version';
+      const fix = fixable ? `fixed in ${fixes.get(name)}${major}${some}` : all.some(isUnread) ? 'details not read' : 'no fixed version';
       const [parent, ...more] = [...(via.get(name) ?? [])].sort(order);
       const relation = a.relation === 'transitive' && parent ? `via ${parent}${more.length ? ` +${more.length} more` : ''}` : a.relation;
       out.push(`  ${a.severity.padEnd(8)}  ${name}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
     }
+    const rest = unread.filter((u) => !d.advisories.some((a) => a.id === u.id && a.package === u.package && a.version === u.version));
+    for (const u of rest.slice(0, 10)) out.push(`  details not read  ${u.package}@${u.version}  ${u.id}`);
+    if (rest.length > 10) out.push(`    and ${rest.length - 10} more`);
     if (groups.size < n) out.push('  To see each advisory, run the scan with --json.');
     const { workspace, git, file, noVersion } = d.skipped;
     const kinds = [workspace && plural(workspace, 'workspace link'), git && `${git} git`, file && `${file} file`, noVersion && `${noVersion} without a version`].filter(Boolean);
@@ -205,6 +213,7 @@ function nextStep(c, d, dir, others, ignored, untracked) {
     return `${RELOCK}, then \`ringosec scan\` again.`;
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
+  if (d.unread) return 'some advisory details could not be read, so this result is incomplete; run `ringosec scan` again.';
   const offerFix = weeklyFixWorks(dir);
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above that are direct to their "fixed in" versions; for the others, upgrade the package named after "via", which may not be enough; then run `ringosec scan` again.' + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
@@ -223,7 +232,7 @@ function nextStep(c, d, dir, others, ignored, untracked) {
 
 function writeSarif(file, dir, c, d) {
   // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
-  if (!c.ran || !d.ran || c.crashes.length) {
+  if (!c.ran || !d.ran || d.unread || c.crashes.length) {
     console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
     return false;
   }
@@ -247,7 +256,9 @@ function newReport(added) {
     for (const p of list) {
       const age = p.ageError ? 'age not checked' : p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
       out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
-      for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.summary}`);
+      const unread = new Set(p.unread?.map((u) => u.id));
+      for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : unread.has(a.id) ? 'details not read' : 'no fixed version'}  ${a.summary}`);
+      for (const id of unread) if (!p.advisories.some((a) => a.id === id)) out.push(`    details not read  ${id}`);
     }
   }
   return out.map(safe).join('\n');
@@ -267,7 +278,9 @@ async function main() {
     if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`ringosec new ${folderWord(resolve(path), other.folder)} --base ${shellWord(values.base)}\``));
     const noAge = added.filter((p) => p.ageError);
     if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})`));
-    process.exitCode = noAge.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
+    const unread = added.flatMap((p) => p.unread ?? []);
+    if (unread.length) console.error(safe(`Details not read for ${advisoryCount(new Set(unread.map((u) => u.id)).size)}: ${unread[0].error}`));
+    process.exitCode = noAge.length || unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
   if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
@@ -290,7 +303,7 @@ async function main() {
   const fixes = new Map(), via = new Map();
   const [c, d] = [await code(dir), await dependencies(dir, fixes, via)];
   const written = values.sarif === undefined || writeSarif(values.sarif, dir, c, d);
-  const incomplete = !written || !c.ran || !d.ran || c.crashes.length > 0;
+  const incomplete = !written || !c.ran || !d.ran || Boolean(d.unread) || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));

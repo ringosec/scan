@@ -59,19 +59,23 @@ async function age({ name, version }, registry, waits = [1000, 3000]) {
 /**
  * Packages whose name is not in the lockfile at the base, and those whose name was there but whose version
  * was not and has a known advisory (marked `changed`). A move to a version without one is not listed.
- * A package whose age could not be read has `ageError` instead of `days`.
+ * A package whose age could not be read has `ageError` instead of `days`; one with an advisory whose details
+ * could not be read has `unread`.
  */
 export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org') {
   const { read } = chooseLocks(dir);
   const before = lockedAt(dir, base, read);
   const names = new Set(before.map((p) => p.name)), versions = new Set(before.map((p) => `${p.name}@${p.version}`));
   const moved = readLockfiles(dir, read).packages.filter((p) => !versions.has(`${p.name}@${p.version}`));
-  const advisories = await lookupAdvisories(moved);
+  const unread = [];
+  const advisories = await lookupAdvisories(moved, undefined, { unread });
   for (const p of moved) {
     p.changed = names.has(p.name);
     p.advisories = advisories.filter((a) => a.package === p.name && a.version === p.version);
+    const missed = unread.filter((u) => u.package === p.name && u.version === p.version);
+    if (missed.length) p.unread = missed;
   }
-  const listed = moved.filter((p) => !p.changed || p.advisories.length);
+  const listed = moved.filter((p) => !p.changed || p.advisories.length || p.unread);
   let down; // why, once a whole group got no answer: the rest is not asked
   for (let i = 0; i < listed.length; i += 8) {
     const group = listed.slice(i, i + 8);

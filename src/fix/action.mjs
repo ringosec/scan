@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } 
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { cell, prBody } from './body.mjs';
-import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING, stopsPr } from './open.mjs';
+import { askGitHub, BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING, stopsPr } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { monthlyReport } from './report.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
@@ -37,13 +37,12 @@ function warnMalware(warnings) {
 }
 
 async function get(env, path) {
-  const response = await fetch(`${API}/repos/${need(env, 'GITHUB_REPOSITORY')}${path}`, {
+  const { response, text } = await askGitHub(fetch, `${API}/repos/${need(env, 'GITHUB_REPOSITORY')}${path}`, {
+    method: 'GET',
     headers: { authorization: `Bearer ${need(env, 'GITHUB_TOKEN')}`, accept: 'application/vnd.github+json', 'user-agent': 'ringosec' },
-    redirect: 'error',
-    signal: AbortSignal.timeout(30_000),
   });
   if (!response.ok) throw new Error(`GitHub GET ${path}: ${response.status}`);
-  return response.json();
+  return JSON.parse(text);
 }
 
 // Some events, such as a schedule, may leave the repository out of the payload.

@@ -221,8 +221,9 @@ names none, and says which. One scan checks the lockfile of the folder you name.
 for each. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 
-Some code is left out: `node_modules`, `dist`, `.next`, fixtures, `*corpus` folders, `benchmarks/suites`, `.d.ts`
-and `.min.js` files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
+Some code is left out: `node_modules`, `dist`, `.next`, fixtures, `*corpus` folders, `benchmarks/suites`, Yarn's
+own files (`.yarn/releases`, `.yarn/plugins`, `.yarn/sdks`, `.pnp.cjs`, `.pnp.loader.mjs`), `.d.ts` and minified
+(`.min.js`, `.min.cjs`, `.min.mjs`) files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
 scanned). The scan says how many files it skipped and in which folders. `.vue`, `.svelte` and `.astro` files are
 counted but not read, and the scan says how many there are. Findings that an inline ESLint
 comment turns off are counted and not listed: the comment is your choice. While there are any of either, or when

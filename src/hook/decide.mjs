@@ -57,7 +57,12 @@ const LOCK = {
 
 export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeout(DEADLINE_MS), now = Date.now() }) {
   const block = [], warn = [];
-  const ask = (packages) => within(signal, Promise.resolve().then(() => lookup(packages, { partial: true }))).catch(() => null);
+  // Out of time, the malware found so far still blocks.
+  const ask = (packages) => {
+    const malware = new Map();
+    return within(signal, Promise.resolve().then(() => lookup(packages, { partial: true, malware })))
+      .catch(() => (malware.size ? [...malware.values()].flat() : null));
+  };
   const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl });
 
   async function checkPackage({ name, spec }) {

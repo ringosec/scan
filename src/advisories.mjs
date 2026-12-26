@@ -462,8 +462,10 @@ function pastKnownRange(vuln, name, version) {
 // By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
 // returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
 // retried: the waits would pass the hook's deadline and lose that hit.
+// A `malware` Map holds the malware known so far, for a caller that runs out of time: a MAL- id counts until its details
+// say otherwise, so those are read first.
 // A `fixes` Map is filled with the lowest version of each `name@version` that is past all its advisories that have a fix.
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000, fixes } = {}) {
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000, fixes, malware } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -482,25 +484,27 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
     pending = next;
   }
   const ids = [...hits.keys()];
+  const isMal = (id) => id.startsWith('MAL-');
+  if (partial) ids.sort((a, b) => isMal(b) - isMal(a));
+  const unread = (id) => [...hits.get(id)].map((p) => ({ package: p.name, version: p.version, id, severity: isMal(id) ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true }));
+  if (malware) for (const id of ids.filter(isMal)) malware.set(id, unread(id));
   const out = [];
   const fixable = new Map(); // package -> its advisories that have a fix
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
       const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
       const vuln = await (partial ? details.catch(() => null) : details);
-      if (vuln === null && partial) {
-        for (const p of hits.get(id)) {
-          out.push({ package: p.name, version: p.version, id, severity: id.startsWith('MAL-') ? 'MALWARE' : 'UNKNOWN', fixed: null, relation: p.direct ? 'direct' : 'transitive', summary: '', unchecked: true });
-        }
-        return;
-      }
+      if (vuln === null && partial) return void out.push(...unread(id));
+      malware?.delete(id);
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {
         if (pastKnownRange(vuln, p.name, p.version)) continue;
         const fixed = fixedIn(vuln, p.name, p.version);
         if (fixed) fixable.set(p, [...(fixable.get(p) ?? []), vuln]);
-        out.push({ package: p.name, version: p.version, id, severity, fixed, relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' });
+        const hit = { package: p.name, version: p.version, id, severity, fixed, relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' };
+        out.push(hit);
+        if (severity === 'MALWARE') malware?.set(id, [...(malware.get(id) ?? []), hit]);
       }
     }));
   }

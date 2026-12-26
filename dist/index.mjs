@@ -341737,8 +341737,8 @@ var require_driver_origin = __commonJS({
         if (def.type !== "Variable") return "foreign";
         const annotation = writtenAnnotation(def.node.id);
         if (annotation !== void 0) {
-          const typed = typeOrigin((0, value_follow_1.valueAt)(annotation, value.env), depth + 1, seen);
-          if (typed !== "unknown") return typed;
+          const typed2 = typeOrigin((0, value_follow_1.valueAt)(annotation, value.env), depth + 1, seen);
+          if (typed2 !== "unknown") return typed2;
         }
         const followed = (0, value_follow_1.follow)(value);
         if (followed.node !== value.node) return classify(followed, depth + 1, seen);
@@ -371507,6 +371507,7 @@ var listFiles = (dir2, which = []) => {
   return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort(), other: other2, submodules: [...submodules2] };
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
+var typed = { files: ["**/*.{js,jsx}"], languageOptions: { parser: import_parser.default } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
 var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
 var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
@@ -371571,17 +371572,21 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const mcpRules = mentionsMcp(dir2);
   const rules = mcpRules ? config : configWithoutMcp;
   const first = await lint(dir2, rules, files2);
+  const path2 = (r2) => r2.filePath.slice(dir2.length + 1);
   const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
-  const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
+  const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map(path2));
+  const last = await lint(dir2, [...rules, typed], again.results.filter(unparsed).map(path2));
+  const read = new Map(last.results.filter((r2) => !unparsed(r2)).map((r2) => [r2.filePath, r2]));
   const stop = (r2) => r2.messages.find((m) => m.fatal);
   const further = (r2) => {
     const before = first.results.find((f) => f.filePath === r2.filePath), a = stop(before), b = stop(r2);
     return b && (a.line - b.line || a.column - b.column) > 0 ? before : r2;
   };
   const modules = await withOwnRules(dir2, rules, first.results.filter((r2) => !isRetry(r2)));
-  const scripts = await withOwnRules(dir2, [...rules, commonjs], again.results.map(further));
-  const results = [...modules.results, ...scripts.results];
-  const crashes = [first, again, modules, scripts].flatMap((x) => x.crashes);
+  const scripts = await withOwnRules(dir2, [...rules, commonjs], again.results.filter((r2) => !read.has(r2.filePath)).map(further));
+  const typedFiles = await withOwnRules(dir2, [...rules, typed], [...read.values()]);
+  const results = [...modules.results, ...scripts.results, ...typedFiles.results];
+  const crashes = [first, again, modules, scripts, typedFiles].flatMap((x) => x.crashes);
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
   const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));

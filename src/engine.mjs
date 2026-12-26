@@ -64,6 +64,8 @@ export const listFiles = (dir, which = []) => {
 
 // A `.js` file does not say which it is, so one that is not a valid ES module is tried again as CommonJS.
 const commonjs = { files: ['**/*.{js,jsx}'], languageOptions: { sourceType: 'commonjs' } };
+// Still not valid: the TypeScript parser also reads decorators and most Flow types in a `.js` file.
+const typed = { files: ['**/*.{js,jsx}'], languageOptions: { parser: tsParser } };
 const unparsed = (r) => r.messages.some((m) => m.fatal);
 
 // A slow regex and a check-then-use need an attacker. A program its owner runs by hand has none: it starts with
@@ -135,18 +137,23 @@ export async function scan(dir, files = listFiles(dir).files) {
   const mcpRules = mentionsMcp(dir);
   const rules = mcpRules ? config : configWithoutMcp;
   const first = await lint(dir, rules, files);
+  const path = (r) => r.filePath.slice(dir.length + 1);
   const isRetry = (r) => /\.jsx?$/.test(r.filePath) && unparsed(r);
-  const again = await lint(dir, [...rules, commonjs], first.results.filter(isRetry).map((r) => r.filePath.slice(dir.length + 1)));
-  // Neither way parsed: keep the error of the one that got further, the other stopped at a valid import or return.
+  const again = await lint(dir, [...rules, commonjs], first.results.filter(isRetry).map(path));
+  const last = await lint(dir, [...rules, typed], again.results.filter(unparsed).map(path));
+  const read = new Map(last.results.filter((r) => !unparsed(r)).map((r) => [r.filePath, r]));
+  // No way parsed: keep the error of the JavaScript try that got further, the other stopped at a valid import or return.
   const stop = (r) => r.messages.find((m) => m.fatal);
   const further = (r) => {
     const before = first.results.find((f) => f.filePath === r.filePath), a = stop(before), b = stop(r);
     return b && (a.line - b.line || a.column - b.column) > 0 ? before : r;
   };
   const modules = await withOwnRules(dir, rules, first.results.filter((r) => !isRetry(r)));
-  const scripts = await withOwnRules(dir, [...rules, commonjs], again.results.map(further));
-  const results = [...modules.results, ...scripts.results];
-  const crashes = [first, again, modules, scripts].flatMap((x) => x.crashes);
+  const scripts = await withOwnRules(dir, [...rules, commonjs], again.results.filter((r) => !read.has(r.filePath)).map(further));
+  const typedFiles = await withOwnRules(dir, [...rules, typed], [...read.values()]);
+  const results = [...modules.results, ...scripts.results, ...typedFiles.results];
+  // A crash in the last try is left out: that file stays listed as not parsed.
+  const crashes = [first, again, modules, scripts, typedFiles].flatMap((x) => x.crashes);
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? '');

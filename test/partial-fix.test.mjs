@@ -34,7 +34,7 @@ test('malware that would stay installed is never upgraded around', () => {
   const none = pick(advisory('A', 'HIGH', '4.0.1'), advisory('MAL-1', 'MALWARE', null));
   assert.deepEqual([none.upgrades, none.warnings.map((w) => w.reason)], [[], ['malware-no-fix']]);
   const major = pick(advisory('A', 'HIGH', '4.0.1'), advisory('MAL-1', 'MALWARE', '5.0.0'));
-  assert.deepEqual([major.upgrades, major.listed.map((w) => w.reason)], [[], ['major']]);
+  assert.deepEqual([major.upgrades, major.listed, major.warnings.map((w) => w.reason)], [[], [], ['malware-major']]);
 });
 
 test('a partly fixable package that is left out names its open advisories too', () => {

@@ -17,6 +17,7 @@ const REASONS = {
   'other-major-out': 'another major version of this package was tried instead, and it is not in this pull request.',
   cap: 'over the limit of packages for one pull request.',
   'malware-no-fix': 'a malware advisory, and no fixed version is published.',
+  'malware-major': 'a malware advisory, fixed only in a major version (or 0.x minor) change.',
 };
 
 // No terminal colours, control, bidi or invisible characters, and no text that could open a comment.
@@ -145,6 +146,7 @@ function skipped(p, { projectUrl }, plain, inPr) {
     const pr = `${projectUrl ? '!' : '#'}${p.heldBy.number}`;
     reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
   }
+  if (['major', 'malware-major'].includes(p.reason) && p.advisories?.some((a) => !a.fixed)) reason += ' Some of these advisories have no fixed version yet.';
   // Without a pull request nothing can be merged first.
   if (p.reason === 'cap' && Number.isInteger(p.cap)) {
     reason = `over the limit of ${p.cap} packages for one pull request${inPr ? '; a later run takes it after this one is merged' : ''}.`;
@@ -156,7 +158,7 @@ function skipped(p, { projectUrl }, plain, inPr) {
   const found = p.advisories?.length ? ` ${links([...p.advisories, ...(p.open ?? [])])}` : '';
   const moved = !p.now ? '' : p.now.length
     ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
-  return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}${worst ? `, ${severityOf(worst)}` : ''}: `
+  return `- ${p.reason?.startsWith('malware-') ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}${worst ? `, ${severityOf(worst)}` : ''}: `
     + `${projectUrl ? reason.replaceAll('pull request', 'merge request') : reason}${found}${unsure}${moved}`;
 }
 

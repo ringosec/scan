@@ -64,7 +64,9 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     const taken = partly ? all.filter(fixable) : all;
     const open = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
-    const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
+    // Malware with no fix has no target. Otherwise the target fixes every advisory that has a fix.
+    const to = taken.some((a) => !a.fixed && a.severity === 'MALWARE') ? null
+      : taken.flatMap((a) => a.fixed ?? []).sort(compare).at(-1) ?? null;
     const { verdict, why, severity } = headline(taken);
     return { name, from, to, verdict, severity, direct, why, advisories: taken, ...(open.length && { open }) };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
@@ -77,8 +79,10 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     if (!p.to) {
       if (p.advisories.some((a) => !a.fixed && a.severity === 'MALWARE')) out.warnings.push({ ...p, reason: 'malware-no-fix' });
       else list('no-fix');
-    } else if (p.from.some((v) => isMajor(v, p.to))) list('major');
-    else if (skip.has(`${p.name}@${p.to}`)) list('closed');
+    } else if (p.from.some((v) => isMajor(v, p.to))) {
+      if (p.severity === 'MALWARE') out.warnings.push({ ...p, reason: 'malware-major' });
+      else list('major');
+    } else if (skip.has(`${p.name}@${p.to}`)) list('closed');
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     // If npm refuses the major we picked, plan.mjs selects again with it in `stuck`, and the other one gets the place.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');

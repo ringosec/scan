@@ -27,13 +27,18 @@ const notes = (listed, warnings) => (listed.length || warnings.length
   ? `\n${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, '## Not tested this week\n')}`
   : '');
 
-// Malware with no fixed version gets no PR: one warning on the run page, or nobody is told.
+// Malware that gets no PR: one warning on the run page for each kind, or nobody is told.
 function warnMalware(warnings) {
-  const found = warnings.flatMap((p) => p.from.map((v) => `${p.name}@${v}`));
+  warn(warnings.filter((p) => !p.to), 'and has no fixed version', 'Remove it');
+  warn(warnings.filter((p) => p.to), 'and only a major version (or 0.x minor) change fixes it', 'Upgrade it by hand or remove it');
+}
+
+function warn(malware, why, action) {
+  const found = malware.flatMap((p) => p.from.map((v) => `${p.name}@${v}${p.to ? ` (fixed in ${p.to})` : ''}`));
   if (!found.length) return;
   const more = found.length > 10 ? ` and ${found.length - 10} more` : '';
-  console.log(`::warning title=ringosec::${esc(`Known malware is installed and has no fixed version: ${found.slice(0, 10).join(', ')}${more}. `
-    + 'Remove it, then change every password, token and key that the computers it was installed on could read.')}`);
+  console.log(`::warning title=ringosec::${esc(`Known malware is installed ${why}: ${found.slice(0, 10).join(', ')}${more}. `
+    + `${action}, then change every password, token and key that the computers it was installed on could read.`)}`);
 }
 
 async function get(env, path) {

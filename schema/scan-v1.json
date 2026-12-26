@@ -16,6 +16,11 @@
             "ran": { "type": "boolean", "const": true, "description": "True when the code check ran." },
             "files": { "type": "integer", "description": "The number of files that were linted." },
             "skipped": { "type": "integer", "description": "The number of build output or fixture files that were not linted." },
+            "otherFiles": {
+              "type": "object",
+              "description": "The number of .vue, .svelte and .astro files, by file type. They were not checked. Left out when there are none.",
+              "additionalProperties": { "type": "integer" }
+            },
             "mcpRules": { "type": "boolean", "description": "False when the MCP rules were skipped because no tracked file mentions MCP." },
             "parseErrors": { "type": "integer", "description": "The number of parse errors; a file that could not be parsed was not checked." },
             "unparsed": {

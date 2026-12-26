@@ -39,15 +39,23 @@ const leftOut = (dir, f) => {
   return built ? f.slice(0, built.index + built[0].length) : null;
 };
 
+// Component files hold script code too, but no rule reads them: they are counted so that a scan can say so.
+const OTHER = /\.(vue|svelte|astro)$/;
+
 export const listFiles = (dir, which = []) => {
-  const all = execFileSync('git', ['ls-files', '-z', ...which], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => CODE.test(f));
+  const tracked = execFileSync('git', ['ls-files', '-z', ...which], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0');
+  const all = tracked.filter((f) => CODE.test(f)), other = {};
+  for (const f of tracked) {
+    const type = OTHER.exec(f)?.[0];
+    if (type && leftOut(dir, f) === null) other[type] = (other[type] ?? 0) + 1;
+  }
   const files = [], folders = new Set();
   for (const f of all) {
     const folder = leftOut(dir, f);
     if (folder === null) files.push(f);
     else folders.add(folder);
   }
-  return { files, skipped: all.length - files.length, folders: [...folders].sort() };
+  return { files, skipped: all.length - files.length, folders: [...folders].sort(), other };
 };
 
 // A `.js` file does not say which it is, so one that is not a valid ES module is tried again as CommonJS.

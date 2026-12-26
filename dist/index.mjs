@@ -3854,25 +3854,25 @@ var require_acorn = __commonJS({
           return;
         }
         name = "$" + name;
-        var other = propHash[name];
-        if (other) {
+        var other2 = propHash[name];
+        if (other2) {
           var redefinition;
           if (kind === "init") {
-            redefinition = this.strict && other.init || other.get || other.set;
+            redefinition = this.strict && other2.init || other2.get || other2.set;
           } else {
-            redefinition = other.init || other[kind];
+            redefinition = other2.init || other2[kind];
           }
           if (redefinition) {
             this.raiseRecoverable(key.start, "Redefinition of property");
           }
         } else {
-          other = propHash[name] = {
+          other2 = propHash[name] = {
             init: false,
             get: false,
             set: false
           };
         }
-        other[kind] = true;
+        other2[kind] = true;
       };
       pp$5.parseExpression = function(forInit, refDestructuringErrors) {
         var this$1$1 = this;
@@ -48837,12 +48837,12 @@ var require_no_useless_backreference = __commonJS({
               } else {
                 problemsToReport = problems;
               }
-              const [{ messageId, group }, ...other] = problemsToReport;
+              const [{ messageId, group }, ...other2] = problemsToReport;
               let otherGroups = "";
-              if (other.length === 1) {
+              if (other2.length === 1) {
                 otherGroups = " and another group";
-              } else if (other.length > 1) {
-                otherGroups = ` and other ${other.length} groups`;
+              } else if (other2.length > 1) {
+                otherGroups = ` and other ${other2.length} groups`;
               }
               context.report({
                 node: node2,
@@ -73717,10 +73717,10 @@ var require_commonjs4 = __commonJS({
               }
               didSomething = true;
               parts.splice(gs, 1);
-              const other = parts.slice(0);
-              other[gs] = "**";
+              const other2 = parts.slice(0);
+              other2[gs] = "**";
               splitCells += addedCells;
-              globParts.push(other);
+              globParts.push(other2);
               gs--;
             }
             if (!this.preserveMultipleSlashes) {
@@ -108538,10 +108538,10 @@ ${lanes.join("\n")}
           const { major, minor, patch, prerelease, build: build2 } = result2;
           return new _Version2(major, minor, patch, prerelease, build2);
         }
-        compareTo(other) {
-          if (this === other) return 0;
-          if (other === void 0) return 1;
-          return compareValues(this.major, other.major) || compareValues(this.minor, other.minor) || compareValues(this.patch, other.patch) || comparePrereleaseIdentifiers(this.prerelease, other.prerelease);
+        compareTo(other2) {
+          if (this === other2) return 0;
+          if (other2 === void 0) return 1;
+          return compareValues(this.major, other2.major) || compareValues(this.minor, other2.minor) || compareValues(this.patch, other2.patch) || comparePrereleaseIdentifiers(this.prerelease, other2.prerelease);
         }
         increment(field) {
           switch (field) {
@@ -118829,8 +118829,8 @@ ${lanes.join("\n")}
       function textRangeContainsPositionInclusive(range, position) {
         return position >= range.pos && position <= range.end;
       }
-      function textSpanContainsTextSpan(span, other) {
-        return other.start >= span.start && textSpanEnd(other) <= textSpanEnd(span);
+      function textSpanContainsTextSpan(span, other2) {
+        return other2.start >= span.start && textSpanEnd(other2) <= textSpanEnd(span);
       }
       function textSpanContainsTextRange(span, range) {
         return range.pos >= span.start && range.end <= textSpanEnd(span);
@@ -118838,15 +118838,15 @@ ${lanes.join("\n")}
       function textRangeContainsTextSpan(range, span) {
         return span.start >= range.pos && textSpanEnd(span) <= range.end;
       }
-      function textSpanOverlapsWith(span, other) {
-        return textSpanOverlap(span, other) !== void 0;
+      function textSpanOverlapsWith(span, other2) {
+        return textSpanOverlap(span, other2) !== void 0;
       }
       function textSpanOverlap(span1, span2) {
         const overlap = textSpanIntersection(span1, span2);
         return overlap && overlap.length === 0 ? void 0 : overlap;
       }
-      function textSpanIntersectsWithTextSpan(span, other) {
-        return decodedTextSpanIntersectsWith(span.start, span.length, other.start, other.length);
+      function textSpanIntersectsWithTextSpan(span, other2) {
+        return decodedTextSpanIntersectsWith(span.start, span.length, other2.start, other2.length);
       }
       function textSpanIntersectsWith(span, start, length2) {
         return decodedTextSpanIntersectsWith(span.start, span.length, start, length2);
@@ -172619,9 +172619,9 @@ ${lanes.join("\n")}
             }
             if ((declaration.kind === 178 || declaration.kind === 179) && hasBindableName(declaration) && (!hasThisParameter2 || !thisParameter)) {
               const otherKind = declaration.kind === 178 ? 179 : 178;
-              const other = getDeclarationOfKind(getSymbolOfDeclaration(declaration), otherKind);
-              if (other) {
-                thisParameter = getAnnotatedAccessorThisParameter(other);
+              const other2 = getDeclarationOfKind(getSymbolOfDeclaration(declaration), otherKind);
+              if (other2) {
+                thisParameter = getAnnotatedAccessorThisParameter(other2);
               }
             }
             if (thisTag && thisTag.typeExpression) {
@@ -182800,7 +182800,7 @@ ${lanes.join("\n")}
               const inferredCovariantType = inference.candidates ? getCovariantInference(inference, context.signature) : void 0;
               const inferredContravariantType = inference.contraCandidates ? getContravariantInference(inference) : void 0;
               if (inferredCovariantType || inferredContravariantType) {
-                const preferCovariantType = inferredCovariantType && (!inferredContravariantType || !(inferredCovariantType.flags & (262144 | 1)) && some2(inference.contraCandidates, (t) => isTypeAssignableTo(inferredCovariantType, t)) && every(context.inferences, (other) => other !== inference && getConstraintOfTypeParameter(other.typeParameter) !== inference.typeParameter || every(other.candidates, (t) => isTypeAssignableTo(t, inferredCovariantType))));
+                const preferCovariantType = inferredCovariantType && (!inferredContravariantType || !(inferredCovariantType.flags & (262144 | 1)) && some2(inference.contraCandidates, (t) => isTypeAssignableTo(inferredCovariantType, t)) && every(context.inferences, (other2) => other2 !== inference && getConstraintOfTypeParameter(other2.typeParameter) !== inference.typeParameter || every(other2.candidates, (t) => isTypeAssignableTo(t, inferredCovariantType))));
                 inferredType = preferCovariantType ? inferredCovariantType : inferredContravariantType;
                 fallbackType = preferCovariantType ? inferredContravariantType : inferredCovariantType;
               } else if (context.flags & 1) {
@@ -203590,9 +203590,9 @@ ${lanes.join("\n")}
             return direct;
           }
           if (node2.kind === 170 && node2.parent.kind === 179) {
-            const other = getAllAccessorDeclarationsForDeclaration(node2.parent).getAccessor;
-            if (other) {
-              return getEffectiveReturnTypeNode(other);
+            const other2 = getAllAccessorDeclarationsForDeclaration(node2.parent).getAccessor;
+            if (other2) {
+              return getEffectiveReturnTypeNode(other2);
             }
           }
           return void 0;
@@ -324968,58 +324968,58 @@ var require_semver = __commonJS({
       toString() {
         return this.version;
       }
-      compare(other) {
-        debug2("SemVer.compare", this.version, this.options, other);
-        if (!(other instanceof _SemVer)) {
-          if (typeof other === "string" && other === this.version) {
+      compare(other2) {
+        debug2("SemVer.compare", this.version, this.options, other2);
+        if (!(other2 instanceof _SemVer)) {
+          if (typeof other2 === "string" && other2 === this.version) {
             return 0;
           }
-          other = new _SemVer(other, this.options);
+          other2 = new _SemVer(other2, this.options);
         }
-        if (other.version === this.version) {
+        if (other2.version === this.version) {
           return 0;
         }
-        return this.compareMain(other) || this.comparePre(other);
+        return this.compareMain(other2) || this.comparePre(other2);
       }
-      compareMain(other) {
-        if (!(other instanceof _SemVer)) {
-          other = new _SemVer(other, this.options);
+      compareMain(other2) {
+        if (!(other2 instanceof _SemVer)) {
+          other2 = new _SemVer(other2, this.options);
         }
-        if (this.major < other.major) {
+        if (this.major < other2.major) {
           return -1;
         }
-        if (this.major > other.major) {
+        if (this.major > other2.major) {
           return 1;
         }
-        if (this.minor < other.minor) {
+        if (this.minor < other2.minor) {
           return -1;
         }
-        if (this.minor > other.minor) {
+        if (this.minor > other2.minor) {
           return 1;
         }
-        if (this.patch < other.patch) {
+        if (this.patch < other2.patch) {
           return -1;
         }
-        if (this.patch > other.patch) {
+        if (this.patch > other2.patch) {
           return 1;
         }
         return 0;
       }
-      comparePre(other) {
-        if (!(other instanceof _SemVer)) {
-          other = new _SemVer(other, this.options);
+      comparePre(other2) {
+        if (!(other2 instanceof _SemVer)) {
+          other2 = new _SemVer(other2, this.options);
         }
-        if (this.prerelease.length && !other.prerelease.length) {
+        if (this.prerelease.length && !other2.prerelease.length) {
           return -1;
-        } else if (!this.prerelease.length && other.prerelease.length) {
+        } else if (!this.prerelease.length && other2.prerelease.length) {
           return 1;
-        } else if (!this.prerelease.length && !other.prerelease.length) {
+        } else if (!this.prerelease.length && !other2.prerelease.length) {
           return 0;
         }
         let i = 0;
         do {
           const a = this.prerelease[i];
-          const b = other.prerelease[i];
+          const b = other2.prerelease[i];
           debug2("prerelease compare", i, a, b);
           if (a === void 0 && b === void 0) {
             return 0;
@@ -325034,14 +325034,14 @@ var require_semver = __commonJS({
           }
         } while (++i);
       }
-      compareBuild(other) {
-        if (!(other instanceof _SemVer)) {
-          other = new _SemVer(other, this.options);
+      compareBuild(other2) {
+        if (!(other2 instanceof _SemVer)) {
+          other2 = new _SemVer(other2, this.options);
         }
         let i = 0;
         do {
           const a = this.build[i];
-          const b = other.build[i];
+          const b = other2.build[i];
           debug2("build compare", i, a, b);
           if (a === void 0 && b === void 0) {
             return 0;
@@ -332380,9 +332380,9 @@ var require_lib7 = __commonJS({
               inGlobalScope: this.global,
               uses: []
             };
-            for (const other of variable.declarations) {
-              if (other.domain & declaration.domain) {
-                result2.declarations.push(other.declaration);
+            for (const other2 of variable.declarations) {
+              if (other2.domain & declaration.domain) {
+                result2.declarations.push(other2.declaration);
               }
             }
             for (const use of variable.uses) {
@@ -348990,8 +348990,8 @@ var require_no_unchecked_authorization_url = __commonJS({
         if (node2.type === "BinaryExpression") {
           if (!["===", "!==", "==", "!="].includes(node2.operator)) return false;
           const negated = node2.operator === "!==" || node2.operator === "!=";
-          const scheme = (other) => {
-            const value = (0, eslint_devkit_1.staticString)(other);
+          const scheme = (other2) => {
+            const value = (0, eslint_devkit_1.staticString)(other2);
             return value !== null && (!negated || WEB_SCHEMES.has(value));
           };
           return isProtocolOf(node2.left, param) && scheme(node2.right) || isProtocolOf(node2.right, param) && scheme(node2.left);
@@ -355359,7 +355359,7 @@ var require_no_math_random_crypto = __commonJS({
       if (matched.length === 0) return true;
       return !matched.every((word) => {
         const qualifiers = NON_SECURITY_QUALIFIERS.get(word);
-        return qualifiers !== void 0 && words.some((other) => qualifiers.has(other));
+        return qualifiers !== void 0 && words.some((other2) => qualifiers.has(other2));
       });
     }
     var GLOBAL_OBJECTS = /* @__PURE__ */ new Set(["globalThis", "global", "window", "self"]);
@@ -362037,14 +362037,14 @@ var require_parser_core = __commonJS({
         this.parent = parent;
         this.base = base ?? this;
       }
-      separatedFrom(other) {
-        if (this.base === other.base && this !== other) {
+      separatedFrom(other2) {
+        if (this.base === other2.base && this !== other2) {
           return true;
         }
-        if (other.parent && this.separatedFrom(other.parent)) {
+        if (other2.parent && this.separatedFrom(other2.parent)) {
           return true;
         }
-        return this.parent?.separatedFrom(other) ?? false;
+        return this.parent?.separatedFrom(other2) ?? false;
       }
       child() {
         return new _BranchID(this, null);
@@ -363620,13 +363620,13 @@ var require_char_set = __commonJS({
         return false;
       }
       union(...others) {
-        return others.reduce((acc, other) => acc.union2(other), this);
+        return others.reduce((acc, other2) => acc.union2(other2), this);
       }
-      union2(other) {
-        if (other.isEmpty) return this;
-        if (this.isEmpty) return other;
+      union2(other2) {
+        if (other2.isEmpty) return this;
+        if (this.isEmpty) return other2;
         const a = this.ranges;
-        const b = other.ranges;
+        const b = other2.ranges;
         const out = [];
         let i = 0;
         let j = 0;
@@ -363651,9 +363651,9 @@ var require_char_set = __commonJS({
         }
         return new _CharSet(this.maximum, out);
       }
-      intersect(other) {
+      intersect(other2) {
         const a = this.ranges;
-        const b = other.ranges;
+        const b = other2.ranges;
         const out = [];
         let i = 0;
         let j = 0;
@@ -363677,12 +363677,12 @@ var require_char_set = __commonJS({
         if (next <= this.maximum) out.push(next, this.maximum);
         return new _CharSet(this.maximum, out);
       }
-      without(other) {
-        return this.intersect(other.negate());
+      without(other2) {
+        return this.intersect(other2.negate());
       }
-      isDisjointWith(other) {
+      isDisjointWith(other2) {
         const a = this.ranges;
-        const b = other.ranges;
+        const b = other2.ranges;
         let i = 0;
         let j = 0;
         while (i < a.length && j < b.length) {
@@ -363692,9 +363692,9 @@ var require_char_set = __commonJS({
         }
         return true;
       }
-      isSubsetOf(other) {
+      isSubsetOf(other2) {
         const a = this.ranges;
-        const b = other.ranges;
+        const b = other2.ranges;
         let j = 0;
         for (let i = 0; i < a.length; i += 2) {
           while (j < b.length && b[j + 1] < a[i]) j += 2;
@@ -363702,12 +363702,12 @@ var require_char_set = __commonJS({
         }
         return true;
       }
-      isSupersetOf(other) {
-        return other.isSubsetOf(this);
+      isSupersetOf(other2) {
+        return other2.isSubsetOf(this);
       }
-      equals(other) {
+      equals(other2) {
         const a = this.ranges;
-        const b = other.ranges;
+        const b = other2.ranges;
         if (a.length !== b.length) return false;
         for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
         return true;
@@ -364408,12 +364408,12 @@ var require_backtracking = __commonJS({
               return { consume: (0, char_classes_1.emptyChars)(f), assert: f.multiline ? (0, char_classes_1.lineTerminatorChars)(f) : (0, char_classes_1.emptyChars)(f) };
             case "word": {
               const word = (0, char_classes_1.wordChars)(f);
-              const other = word.negate();
+              const other2 = word.negate();
               for (const dir2 of ["ltr", "rtl"]) {
                 const around = (0, first_char_1.firstCharAfter)(n, dir2, f);
                 if (around.edge) continue;
-                if (around.char.isSubsetOf(word)) return { consume: (0, char_classes_1.emptyChars)(f), assert: n.negate ? word : other };
-                if (around.char.isSubsetOf(other)) return { consume: (0, char_classes_1.emptyChars)(f), assert: n.negate ? other : word };
+                if (around.char.isSubsetOf(word)) return { consume: (0, char_classes_1.emptyChars)(f), assert: n.negate ? word : other2 };
+                if (around.char.isSubsetOf(other2)) return { consume: (0, char_classes_1.emptyChars)(f), assert: n.negate ? other2 : word };
               }
               return { consume: (0, char_classes_1.emptyChars)(f), assert: n.negate ? (0, char_classes_1.allChars)(f) : (0, char_classes_1.emptyChars)(f) };
             }
@@ -364482,20 +364482,20 @@ var require_backtracking = __commonJS({
         return false;
       };
       const degree = (n) => (0, paths_1.effectiveMaximumRepetition)(n) * (n.max ?? 1) > 20;
-      const meet = (start, other, state) => {
-        if (other.max !== Infinity) return;
-        const chars = reachable(state, other);
+      const meet = (start, other2, state) => {
+        if (other2.max !== Infinity) return;
+        const chars = reachable(state, other2);
         if (chars.isEmpty) return;
         let inner;
         let outer;
-        if (start === other) {
+        if (start === other2) {
           inner = start;
           outer = (0, paths_1.parentQuantifier)(start);
-        } else if ((0, paths_1.hasAncestor)(start, other)) {
+        } else if ((0, paths_1.hasAncestor)(start, other2)) {
           inner = start;
-          outer = other;
-        } else if ((0, paths_1.hasAncestor)(other, start)) {
-          inner = other;
+          outer = other2;
+        } else if ((0, paths_1.hasAncestor)(other2, start)) {
+          inner = other2;
           outer = start;
         }
         let boundary;
@@ -364508,8 +364508,8 @@ var require_backtracking = __commonJS({
           if (!alreadySeen(seen.trade, start, boundary)) reports.push({ type: "Trade", exponential: false });
         } else if (inner && outer && reentersItself(outer, inner, chars, "ltr", step2) && reentersItself(outer, inner, chars, "rtl", step2)) {
           if (!alreadySeen(seen.self, inner, outer)) reports.push({ type: "Self", exponential: degree(outer) });
-        } else if (!runsToAcceptingEnd(other, f) && !alreadySeen(seen.trade, start, other)) {
-          reports.push({ type: "Trade", exponential: degree((0, paths_1.closestAncestor)(start, other)) });
+        } else if (!runsToAcceptingEnd(other2, f) && !alreadySeen(seen.trade, start, other2)) {
+          reports.push({ type: "Trade", exponential: degree((0, paths_1.closestAncestor)(start, other2)) });
         }
       };
       (0, walk_1.walkQuantifiers)(pattern, { leave(q) {
@@ -365184,8 +365184,8 @@ var require_detect_object_injection = __commonJS({
         }
         if (n.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && ["===", "!==", "==", "!="].includes(n.operator)) {
           const compared = (0, eslint_devkit_1.staticString)(n.left) ?? (0, eslint_devkit_1.staticString)(n.right);
-          const other = (0, eslint_devkit_1.staticString)(n.left) === null ? n.left : n.right;
-          if (compared !== null && POLLUTION_KEYS.has(compared) && mentionsKey(other, keyName)) {
+          const other2 = (0, eslint_devkit_1.staticString)(n.left) === null ? n.left : n.right;
+          if (compared !== null && POLLUTION_KEYS.has(compared) && mentionsKey(other2, keyName)) {
             pollutionKeysNamed.add(compared);
           }
         }
@@ -366933,11 +366933,11 @@ var require_no_insecure_comparison = __commonJS({
           if (reEncodes(node2.left, node2.right) || reEncodes(node2.right, node2.left)) {
             return;
           }
-          const transformsItself = (call2, other) => {
+          const transformsItself = (call2, other2) => {
             const inner = unwrapChainNode(call2);
             if (inner.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression) return false;
             const callee = unwrapChainNode(inner.callee);
-            return callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && sourceCode.getText(callee.object) === sourceCode.getText(other) && isStableValue(other) && inner.arguments.every((arg) => arg.type === eslint_devkit_1.AST_NODE_TYPES.Literal);
+            return callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && sourceCode.getText(callee.object) === sourceCode.getText(other2) && isStableValue(other2) && inner.arguments.every((arg) => arg.type === eslint_devkit_1.AST_NODE_TYPES.Literal);
           };
           if (transformsItself(node2.left, node2.right) || transformsItself(node2.right, node2.left)) {
             return;
@@ -370979,8 +370979,8 @@ var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir2, file, only) {
   const path2 = join(dir2, file);
   if (!fs.existsSync(path2)) {
-    const other = OTHER.find((f) => fs.existsSync(join(dir2, f)));
-    throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir2}; ${only}`);
+    const other2 = OTHER.find((f) => fs.existsSync(join(dir2, f)));
+    throw new Error(other2 ? `${other2} is not supported; ${only}` : `no package-lock.json in ${dir2}; ${only}`);
   }
   let lock;
   try {
@@ -371417,15 +371417,21 @@ var leftOut = (dir2, f) => {
   const built = [...f.matchAll(OUTPUT)].find((o) => existsSync2(join2(dir2, f.slice(0, o.index), "package.json")));
   return built ? f.slice(0, built.index + built[0].length) : null;
 };
+var OTHER2 = /\.(vue|svelte|astro)$/;
 var listFiles = (dir2, which = []) => {
-  const all = execFileSync("git", ["ls-files", "-z", ...which], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((f) => CODE.test(f));
+  const tracked = execFileSync("git", ["ls-files", "-z", ...which], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const all = tracked.filter((f) => CODE.test(f)), other2 = {};
+  for (const f of tracked) {
+    const type = OTHER2.exec(f)?.[0];
+    if (type && leftOut(dir2, f) === null) other2[type] = (other2[type] ?? 0) + 1;
+  }
   const files2 = [], folders2 = /* @__PURE__ */ new Set();
   for (const f of all) {
     const folder = leftOut(dir2, f);
     if (folder === null) files2.push(f);
     else folders2.add(folder);
   }
-  return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort() };
+  return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort(), other: other2 };
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
@@ -371894,8 +371900,8 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     return { result: "unchanged", reason, number: shared.number, url: shared.html_url };
   }
   const mine = await openPulls(get2, repo, branch);
-  const other = mine.find((p) => p.base?.ref !== base) ?? mine[1];
-  if (other) refuse(`#${other.number} from ${branch} targets another base branch: ${other.html_url} (close or merge it first)`);
+  const other2 = mine.find((p) => p.base?.ref !== base) ?? mine[1];
+  if (other2) refuse(`#${other2.number} from ${branch} targets another base branch: ${other2.html_url} (close or merge it first)`);
   const pr = mine[0];
   const ref = await rest("GET", `/git/ref/heads/${branch}`, void 0, { missing: true });
   const head = ref?.object?.sha ?? null;
@@ -372408,8 +372414,8 @@ function lockDir(repo, path2) {
   if (!inside(dir2) || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync4(join4(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
   const { read } = chooseLocks(dir2);
-  const other = !read.includes("package-lock.json") && read[0];
-  if (other) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other}`);
+  const other2 = !read.includes("package-lock.json") && read[0];
+  if (other2) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other2}`);
   return dir2;
 }
 function weeklyFixReads(dir2) {
@@ -372824,10 +372830,11 @@ function skippedText(skipped3, folders2) {
   const more = folders2.length > 10 ? ` and ${folders2.length - 10} more folders` : "";
   return `${skipped3} build output or fixture file${skipped3 === 1 ? "" : "s"} skipped, in ${folders2.slice(0, 10).join(", ")}${more}`;
 }
-function heldBack(files2, suppressed) {
+function heldBack(files2, suppressed, other2 = {}) {
   return [
     suppressed && `${suppressed} finding${suppressed === 1 ? "" : "s"} turned off by inline comments, not listed`,
-    !files2 && "no JS or TS file was checked"
+    !files2 && "no JS or TS file was checked",
+    ...Object.entries(other2).map(([type, n]) => `${n} ${type} file${n === 1 ? " was" : "s were"} not checked: only JavaScript and TypeScript files are read`)
   ].filter(Boolean);
 }
 function scanSummary(findings2, note2, notes2 = []) {
@@ -372868,7 +372875,7 @@ var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
-var { files, skipped: skipped2, folders } = listFiles(dir);
+var { files, skipped: skipped2, folders, other } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
@@ -372878,7 +372885,7 @@ if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif
 findings=${findings.length}
 `);
 var note = LOCKS.some((f) => existsSync5(join7(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : "";
-var held = heldBack(r.linted, r.suppressed);
+var held = heldBack(r.linted, r.suppressed, other);
 var named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " "));
 if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped2 || held.length)) {
   const notes2 = [...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...held];

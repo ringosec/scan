@@ -1,7 +1,7 @@
 // ringosec/scan: lint the checked-out repo, report findings as annotations and SARIF.
 // The scan makes no network request. Code never leaves the runner.
-import { appendFileSync, existsSync, writeFileSync } from 'node:fs';
-import { join, relative, resolve } from 'node:path';
+import { appendFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
+import { join, relative, resolve, sep } from 'node:path';
 import { LOCKS } from './advisories.mjs';
 import { listFiles, scan } from './engine.mjs';
 import { runFix } from './fix/action.mjs';
@@ -26,6 +26,13 @@ if (!['none', 'finding'].includes(failOn)) throw new Error(`fail-on must be none
 // Workflow-command escaping, per GitHub's runner (toCommandValue / toCommandProperties).
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
+
+const outside = relative(root, dir).split(sep)[0] === '..';
+if (outside || !statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
+  const path = input('path', '.');
+  console.log(`::error title=ringosec::path: ${esc(outside ? `${path} is outside the checkout` : `there is no folder ${path}`)}`);
+  process.exit(1);
+}
 
 const { files, skipped, folders, other } = listFiles(dir);
 const r = await scan(dir, files);

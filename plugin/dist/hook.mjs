@@ -163,13 +163,16 @@ function step(dir, at, part) {
   if (part === "**") return [at, ...open.filter((e) => e.isDirectory() && !e.name.startsWith(".")).flatMap((e) => step(dir, join(at, e.name), part))];
   return open.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && matches(e.name, part)).map((e) => join(at, e.name));
 }
-function manifests(dir) {
-  const read = (path) => JSON.parse(fs.readFileSync(path, "utf8"));
-  const root = read(join(dir, "package.json"));
+function workspaceFiles(dir, root) {
   const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
   const find = (list) => list.flatMap((g) => spread(g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, ""))).flatMap((g) => g.split("/").reduce((found, part) => [...new Set(found.flatMap((at) => step(dir, at, part)))], [""])).map((at) => join(at, "package.json")).filter((path) => fs.existsSync(join(dir, path)));
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
-  return [root, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root ? p : read(join(dir, p)));
+  return [...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p));
+}
+var readJson = (path) => JSON.parse(fs.readFileSync(path, "utf8"));
+function manifests(dir) {
+  const root = readJson(join(dir, "package.json"));
+  return [root, ...workspaceFiles(dir, root).map((p) => readJson(join(dir, p)))];
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 function readYarn(dir) {

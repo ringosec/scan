@@ -65641,11 +65641,11 @@ var require_Str = __commonJS({
     var capitalize;
     var camelize;
     var dasherize;
-    split = curry$(function(sep4, str) {
-      return str.split(sep4);
+    split = curry$(function(sep5, str) {
+      return str.split(sep5);
     });
-    join8 = curry$(function(sep4, xs) {
-      return xs.join(sep4);
+    join8 = curry$(function(sep5, xs) {
+      return xs.join(sep5);
     });
     lines = function(str) {
       if (!str.length) {
@@ -73078,33 +73078,33 @@ var require_commonjs4 = __commonJS({
       return h !== -1 && host !== void 0 && host !== "" && host !== exports.GLOBSTAR && share !== void 0 && share !== "" && share !== exports.GLOBSTAR ? h : -1;
     };
     var walkable = (p, dot) => !isDots(p) && (dot || !p.startsWith("."));
-    var dotPortion = (f, start, end, dot, sep4) => {
+    var dotPortion = (f, start, end, dot, sep5) => {
       for (let k = start; k < end; ) {
         if (f.charCodeAt(k) === 46) {
           if (!dot)
             return true;
           const n = f.charCodeAt(k + 1) === 46 ? k + 2 : k + 1;
-          if (n >= end || isSep(f.charCodeAt(n), sep4))
+          if (n >= end || isSep(f.charCodeAt(n), sep5))
             return true;
         }
-        const s = nextSep(f, k, sep4);
+        const s = nextSep(f, k, sep5);
         if (s === -1)
           return false;
         k = s + 1;
-        while (k < end && isSep(f.charCodeAt(k), sep4))
+        while (k < end && isSep(f.charCodeAt(k), sep5))
           k++;
       }
       return false;
     };
-    var isSep = (c, sep4) => sep4 === "/" ? c === 47 : sep4 === "\\" ? c === 92 : c === 47 || c === 92;
-    var nextSep = (f, from, sep4) => {
-      if (sep4 !== "both")
-        return f.indexOf(sep4, from);
+    var isSep = (c, sep5) => sep5 === "/" ? c === 47 : sep5 === "\\" ? c === 92 : c === 47 || c === 92;
+    var nextSep = (f, from, sep5) => {
+      if (sep5 !== "both")
+        return f.indexOf(sep5, from);
       const s = f.indexOf("/", from);
       const b = f.indexOf("\\", from);
       return s === -1 ? b : b === -1 ? s : Math.min(s, b);
     };
-    var lastSep = (f, from, sep4) => sep4 !== "both" ? f.lastIndexOf(sep4, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
+    var lastSep = (f, from, sep5) => sep5 !== "both" ? f.lastIndexOf(sep5, from) : Math.max(f.lastIndexOf("/", from), f.lastIndexOf("\\", from));
     var PENDING = {};
     var Minimatch = class {
       options;
@@ -73482,7 +73482,7 @@ var require_commonjs4 = __commonJS({
       // level 2, this is only known if none of them are `.` or `..`, so
       // that the path does not change when it is resolved.
       #canMatch(f) {
-        const sep4 = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
+        const sep5 = !this.isWindows || !f.includes("\\") ? "/" : f.includes("/") ? "both" : "\\";
         let ends = this.#endCheck ? 0 : -1;
         let last = "";
         let lastStart = 0;
@@ -73494,14 +73494,14 @@ var require_commonjs4 = __commonJS({
           const p = row[row.length - 1];
           let end = ends !== -1 && this.#endRows[r2] && p !== exports.GLOBSTAR;
           if (end && ends === 0) {
-            const i = lastSep(f, f.length, sep4);
+            const i = lastSep(f, f.length, sep5);
             lastStart = i + 1;
             last = f.slice(lastStart);
             if (last === "" && i >= 0) {
               let j = i;
-              while (j > 0 && isSep(f.charCodeAt(j - 1), sep4))
+              while (j > 0 && isSep(f.charCodeAt(j - 1), sep5))
                 j--;
-              prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep4) + 1;
+              prevStart = j === 0 ? 0 : lastSep(f, j - 1, sep5) + 1;
               prev = f.slice(prevStart, j);
             }
             const resolves = this.#level2 && (isDots(last) || last === "" && prev !== void 0 && isDots(prev));
@@ -73529,15 +73529,15 @@ var require_commonjs4 = __commonJS({
           if (shape === "base" && end)
             return "yes";
           if (shape === "tail" && end) {
-            if (this.#level2 && dotPortion(f, 0, tailStart, true, sep4)) {
+            if (this.#level2 && dotPortion(f, 0, tailStart, true, sep5)) {
               return "maybe";
             }
-            if (!dotPortion(f, 0, tailStart, dot, sep4))
+            if (!dotPortion(f, 0, tailStart, dot, sep5))
               return "yes";
             continue;
           }
           if (shape === "mid" || shape === "head") {
-            const m = this.#walk(f, row, shape === "head", dot, sep4);
+            const m = this.#walk(f, row, shape === "head", dot, sep5);
             if (m !== "no")
               return m;
             continue;
@@ -73593,19 +73593,19 @@ var require_commonjs4 = __commonJS({
       // it must be able to walk the portions before that one, and there
       // must be a portion after it, which the ** after it can walk. At
       // level 2, this is only known if no portion is `.` or `..`.
-      #walk(f, row, head, dot, sep4) {
-        if (this.#level2 && dotPortion(f, 0, f.length, true, sep4))
+      #walk(f, row, head, dot, sep5) {
+        if (this.#level2 && dotPortion(f, 0, f.length, true, sep5))
           return "maybe";
         const x = row[head ? 0 : 1];
         let s = 0;
-        for (let e = nextSep(f, s, sep4); e !== -1; e = nextSep(f, s, sep4)) {
+        for (let e = nextSep(f, s, sep5); e !== -1; e = nextSep(f, s, sep5)) {
           let next = e + 1;
-          while (next < f.length && isSep(f.charCodeAt(next), sep4))
+          while (next < f.length && isSep(f.charCodeAt(next), sep5))
             next++;
           const hit = typeof x === "string" ? e - s === x.length && f.startsWith(x, s) : e > s && x.testUnchecked(f.slice(s, e));
-          if (hit && !dotPortion(f, next, f.length, dot, sep4))
+          if (hit && !dotPortion(f, next, f.length, dot, sep5))
             return "yes";
-          if (head || dotPortion(f, s, next, dot, sep4))
+          if (head || dotPortion(f, s, next, dot, sep5))
             return "no";
           s = next;
         }
@@ -74926,13 +74926,13 @@ var require_posix = __commonJS({
       }
       return path2.slice(startDot, end);
     }
-    function _format(sep4, pathObject) {
+    function _format(sep5, pathObject) {
       const dir2 = pathObject.dir || pathObject.root;
       const base = pathObject.base || (pathObject.name ?? "") + (pathObject.ext ?? "");
       if (!dir2) return base;
-      if (base === sep4) return dir2;
+      if (base === sep5) return dir2;
       if (dir2 === pathObject.root) return dir2 + base;
-      return dir2 + sep4 + base;
+      return dir2 + sep5 + base;
     }
     function assertArg$1(pathObject) {
       if (pathObject === null || typeof pathObject !== "object") {
@@ -75217,13 +75217,13 @@ var require_posix = __commonJS({
     function toNamespacedPath(path2) {
       return path2;
     }
-    function common$1(paths, sep4) {
+    function common$1(paths, sep5) {
       const [first = "", ...remaining] = paths;
-      const parts = first.split(sep4);
+      const parts = first.split(sep5);
       let endOfPrefix = parts.length;
       let append = "";
       for (const path2 of remaining) {
-        const compare2 = path2.split(sep4);
+        const compare2 = path2.split(sep5);
         if (compare2.length <= endOfPrefix) {
           endOfPrefix = compare2.length;
           append = "";
@@ -75231,12 +75231,12 @@ var require_posix = __commonJS({
         for (let i = 0; i < endOfPrefix; i++) {
           if (compare2[i] !== parts[i]) {
             endOfPrefix = i;
-            append = i === 0 ? "" : sep4;
+            append = i === 0 ? "" : sep5;
             break;
           }
         }
       }
-      return parts.slice(0, endOfPrefix).join(sep4) + append;
+      return parts.slice(0, endOfPrefix).join(sep5) + append;
     }
     function common(paths) {
       return common$1(paths, SEPARATOR);
@@ -75760,13 +75760,13 @@ var require_windows = __commonJS({
       }
       return path2.slice(startDot, end);
     }
-    function _format(sep4, pathObject) {
+    function _format(sep5, pathObject) {
       const dir2 = pathObject.dir || pathObject.root;
       const base = pathObject.base || (pathObject.name ?? "") + (pathObject.ext ?? "");
       if (!dir2) return base;
-      if (base === sep4) return dir2;
+      if (base === sep5) return dir2;
       if (dir2 === pathObject.root) return dir2 + base;
-      return dir2 + sep4 + base;
+      return dir2 + sep5 + base;
     }
     function assertArg$1(pathObject) {
       if (pathObject === null || typeof pathObject !== "object") {
@@ -76290,13 +76290,13 @@ var require_windows = __commonJS({
       }
       return path2;
     }
-    function common$1(paths, sep4) {
+    function common$1(paths, sep5) {
       const [first = "", ...remaining] = paths;
-      const parts = first.split(sep4);
+      const parts = first.split(sep5);
       let endOfPrefix = parts.length;
       let append = "";
       for (const path2 of remaining) {
-        const compare2 = path2.split(sep4);
+        const compare2 = path2.split(sep5);
         if (compare2.length <= endOfPrefix) {
           endOfPrefix = compare2.length;
           append = "";
@@ -76304,12 +76304,12 @@ var require_windows = __commonJS({
         for (let i = 0; i < endOfPrefix; i++) {
           if (compare2[i] !== parts[i]) {
             endOfPrefix = i;
-            append = i === 0 ? "" : sep4;
+            append = i === 0 ? "" : sep5;
             break;
           }
         }
       }
-      return parts.slice(0, endOfPrefix).join(sep4) + append;
+      return parts.slice(0, endOfPrefix).join(sep5) + append;
     }
     function common(paths) {
       return common$1(paths, SEPARATOR);
@@ -105701,7 +105701,7 @@ var require_typescript = __commonJS({
         rangeStartPositionsAreOnSameLine: () => rangeStartPositionsAreOnSameLine,
         readBuilderProgram: () => readBuilderProgram,
         readConfigFile: () => readConfigFile,
-        readJson: () => readJson,
+        readJson: () => readJson2,
         readJsonConfigFile: () => readJsonConfigFile,
         readJsonOrUndefined: () => readJsonOrUndefined,
         reduceEachLeadingCommentRange: () => reduceEachLeadingCommentRange,
@@ -112365,7 +112365,7 @@ ${lanes.join("\n")}
               return process.memoryUsage().heapUsed;
             },
             getFileSize(path2) {
-              const stat = statSync2(path2);
+              const stat = statSync3(path2);
               if (stat == null ? void 0 : stat.isFile()) {
                 return stat.size;
               }
@@ -112409,7 +112409,7 @@ ${lanes.join("\n")}
             }
           };
           return nodeSystem;
-          function statSync2(path2) {
+          function statSync3(path2) {
             try {
               return _fs.statSync(path2, statSyncOptions);
             } catch {
@@ -112468,7 +112468,7 @@ ${lanes.join("\n")}
               activeSession.post("Profiler.stop", (err, { profile }) => {
                 var _a;
                 if (!err) {
-                  if ((_a = statSync2(profilePath)) == null ? void 0 : _a.isDirectory()) {
+                  if ((_a = statSync3(profilePath)) == null ? void 0 : _a.isDirectory()) {
                     profilePath = _path.join(profilePath, `${(/* @__PURE__ */ new Date()).toISOString().replace(/:/g, "-")}+P${process.pid}.cpuprofile`);
                   }
                   try {
@@ -112588,7 +112588,7 @@ ${lanes.join("\n")}
                 let stat;
                 if (typeof dirent === "string" || dirent.isSymbolicLink()) {
                   const name = combinePaths(path2, entry);
-                  stat = statSync2(name);
+                  stat = statSync3(name);
                   if (!stat) {
                     continue;
                   }
@@ -112612,7 +112612,7 @@ ${lanes.join("\n")}
             return matchFiles(path2, extensions, excludes, includes, useCaseSensitiveFileNames2, process.cwd(), depth, getAccessibleFileSystemEntries, realpath);
           }
           function fileSystemEntryExists(path2, entryKind) {
-            const stat = statSync2(path2);
+            const stat = statSync3(path2);
             if (!stat) {
               return false;
             }
@@ -112654,7 +112654,7 @@ ${lanes.join("\n")}
           }
           function getModifiedTime3(path2) {
             var _a;
-            return (_a = statSync2(path2)) == null ? void 0 : _a.mtime;
+            return (_a = statSync3(path2)) == null ? void 0 : _a.mtime;
           }
           function setModifiedTime(path2, time) {
             try {
@@ -125441,7 +125441,7 @@ ${lanes.join("\n")}
         }
         return result2;
       }
-      function readJson(path2, host) {
+      function readJson2(path2, host) {
         return readJsonOrUndefined(path2, host) || {};
       }
       function tryParseJson(text) {
@@ -151551,7 +151551,7 @@ ${lanes.join("\n")}
                 for (const typeDirectivePath of host.getDirectories(root2)) {
                   const normalized = normalizePath(typeDirectivePath);
                   const packageJsonPath = combinePaths(root2, normalized, "package.json");
-                  const isNotNeededPackage = host.fileExists(packageJsonPath) && readJson(packageJsonPath, host).typings === null;
+                  const isNotNeededPackage = host.fileExists(packageJsonPath) && readJson2(packageJsonPath, host).typings === null;
                   if (!isNotNeededPackage) {
                     const baseFileName = getBaseFileName(normalized);
                     if (baseFileName.charCodeAt(0) !== 46) {
@@ -151818,11 +151818,11 @@ ${lanes.join("\n")}
             if (i < rootLength) {
               return void 0;
             }
-            const sep4 = directory.lastIndexOf(directorySeparator, i - 1);
-            if (sep4 === -1) {
+            const sep5 = directory.lastIndexOf(directorySeparator, i - 1);
+            if (sep5 === -1) {
               return void 0;
             }
-            return directory.substr(0, Math.max(sep4, rootLength));
+            return directory.substr(0, Math.max(sep5, rootLength));
           }
         }
       }
@@ -152818,7 +152818,7 @@ ${lanes.join("\n")}
         }
         const directoryExists = directoryProbablyExists(packageDirectory, host);
         if (directoryExists && host.fileExists(packageJsonPath)) {
-          const packageJsonContent = readJson(packageJsonPath, host);
+          const packageJsonContent = readJson2(packageJsonPath, host);
           if (traceEnabled) {
             trace(host, Diagnostics.Found_package_json_at_0, packageJsonPath);
           }
@@ -286366,7 +286366,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         if (!moduleSpecifierIsRelative) {
           const packageJsonPath = findPackageJson(baseDirectory, host);
           if (packageJsonPath) {
-            const packageJson = readJson(packageJsonPath, host);
+            const packageJson = readJson2(packageJsonPath, host);
             const typesVersions = packageJson.typesVersions;
             if (typeof typesVersions === "object") {
               const versionPaths = (_a = getPackageJsonTypesVersionsPaths(typesVersions)) == null ? void 0 : _a.paths;
@@ -286571,7 +286571,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
               if (resolvePackageJsonImports && !seenPackageScope) {
                 const packageFile = combinePaths(directory, "package.json");
                 if (seenPackageScope = tryFileExists(host, packageFile)) {
-                  const packageJson = readJson(packageFile, host);
+                  const packageJson = readJson2(packageFile, host);
                   exportsOrImportsLookup(
                     packageJson.imports,
                     fragment,
@@ -286625,7 +286625,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
                 const packageDirectory = combinePaths(ancestor, "node_modules", packagePath);
                 const packageFile = combinePaths(packageDirectory, "package.json");
                 if (tryFileExists(host, packageFile)) {
-                  const packageJson = readJson(packageFile, host);
+                  const packageJson = readJson2(packageFile, host);
                   const fragmentSubpath = components.join("/") + (components.length && hasTrailingDirectorySeparator(fragment) ? "/" : "");
                   if (exportsOrImportsLookup(
                     packageJson.exports,
@@ -286894,7 +286894,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         if (!host.readFile || !host.fileExists) return emptyArray;
         const result2 = [];
         for (const packageJson of findPackageJsons(scriptPath, host)) {
-          const contents = readJson(packageJson, host);
+          const contents = readJson2(packageJson, host);
           for (const key of nodeModulesDependencyKeys) {
             const dependencies = contents[key];
             if (!dependencies) continue;
@@ -301958,7 +301958,7 @@ ${options.prefix}` : "\n" : options.prefix
         rangeStartPositionsAreOnSameLine: () => rangeStartPositionsAreOnSameLine,
         readBuilderProgram: () => readBuilderProgram,
         readConfigFile: () => readConfigFile,
-        readJson: () => readJson,
+        readJson: () => readJson2,
         readJsonConfigFile: () => readJsonConfigFile,
         readJsonOrUndefined: () => readJsonOrUndefined,
         reduceEachLeadingCommentRange: () => reduceEachLeadingCommentRange,
@@ -326495,7 +326495,7 @@ var require_outside = __commonJS({
     var lt = require_lt();
     var lte = require_lte();
     var gte = require_gte();
-    var outside = (version, range, hilo, options) => {
+    var outside2 = (version, range, hilo, options) => {
       version = new SemVer(version, options);
       range = new Range(range, options);
       let gtfn, ltefn, ltfn, comp, ecomp;
@@ -326547,7 +326547,7 @@ var require_outside = __commonJS({
       }
       return true;
     };
-    module.exports = outside;
+    module.exports = outside2;
   }
 });
 
@@ -326555,8 +326555,8 @@ var require_outside = __commonJS({
 var require_gtr = __commonJS({
   "node_modules/semver/ranges/gtr.js"(exports, module) {
     "use strict";
-    var outside = require_outside();
-    var gtr = (version, range, options) => outside(version, range, ">", options);
+    var outside2 = require_outside();
+    var gtr = (version, range, options) => outside2(version, range, ">", options);
     module.exports = gtr;
   }
 });
@@ -326565,8 +326565,8 @@ var require_gtr = __commonJS({
 var require_ltr = __commonJS({
   "node_modules/semver/ranges/ltr.js"(exports, module) {
     "use strict";
-    var outside = require_outside();
-    var ltr = (version, range, options) => outside(version, range, "<", options);
+    var outside2 = require_outside();
+    var ltr = (version, range, options) => outside2(version, range, "<", options);
     module.exports = ltr;
   }
 });
@@ -326837,7 +326837,7 @@ var require_semver2 = __commonJS({
     var minSatisfying = require_min_satisfying();
     var minVersion = require_min_version();
     var validRange = require_valid2();
-    var outside = require_outside();
+    var outside2 = require_outside();
     var gtr = require_gtr();
     var ltr = require_ltr();
     var intersects = require_intersects();
@@ -326876,7 +326876,7 @@ var require_semver2 = __commonJS({
       minSatisfying,
       minVersion,
       validRange,
-      outside,
+      outside: outside2,
       gtr,
       ltr,
       intersects,
@@ -339315,7 +339315,7 @@ var require_fs = __commonJS({
     exports.fileExistsSync = fileExistsSync;
     exports.readFileSync = readFileSync7;
     exports.readJsonFileSync = readJsonFileSync;
-    exports.statSync = statSync2;
+    exports.statSync = statSync3;
     exports.mkdirSync = mkdirSync3;
     exports.writeFileSync = writeFileSync4;
     exports.findFileUpward = findFileUpward;
@@ -339342,7 +339342,7 @@ var require_fs = __commonJS({
         return null;
       }
     }
-    function statSync2(filePath) {
+    function statSync3(filePath) {
       try {
         return fs2.statSync(filePath);
       } catch {
@@ -370965,8 +370965,8 @@ var require_src5 = __commonJS({
 });
 
 // src/index.mjs
-import { appendFileSync as appendFileSync2, existsSync as existsSync5, writeFileSync as writeFileSync3 } from "node:fs";
-import { join as join7, relative as relative3, resolve as resolve4 } from "node:path";
+import { appendFileSync as appendFileSync2, existsSync as existsSync5, statSync as statSync2, writeFileSync as writeFileSync3 } from "node:fs";
+import { join as join7, relative as relative3, resolve as resolve4, sep as sep4 } from "node:path";
 
 // src/advisories.mjs
 import * as fs from "node:fs";
@@ -371133,13 +371133,16 @@ function step(dir2, at, part) {
   if (part === "**") return [at, ...open3.filter((e) => e.isDirectory() && !e.name.startsWith(".")).flatMap((e) => step(dir2, join(at, e.name), part))];
   return open3.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && matches(e.name, part)).map((e) => join(at, e.name));
 }
-function manifests(dir2) {
-  const read = (path2) => JSON.parse(fs.readFileSync(path2, "utf8"));
-  const root2 = read(join(dir2, "package.json"));
+function workspaceFiles(dir2, root2) {
   const globs = Array.isArray(root2.workspaces) ? root2.workspaces : root2.workspaces?.packages ?? [];
   const find = (list) => list.flatMap((g) => spread(g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, ""))).flatMap((g) => g.split("/").reduce((found, part) => [...new Set(found.flatMap((at) => step(dir2, at, part)))], [""])).map((at) => join(at, "package.json")).filter((path2) => fs.existsSync(join(dir2, path2)));
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
-  return [root2, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root2 ? p : read(join(dir2, p)));
+  return [...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p));
+}
+var readJson = (path2) => JSON.parse(fs.readFileSync(path2, "utf8"));
+function manifests(dir2) {
+  const root2 = readJson(join(dir2, "package.json"));
+  return [root2, ...workspaceFiles(dir2, root2).map((p) => readJson(join(dir2, p)))];
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 function readYarn(dir2) {
@@ -372977,6 +372980,12 @@ var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
+var outside = relative3(root, dir).split(sep4)[0] === "..";
+if (outside || !statSync2(dir, { throwIfNoEntry: false })?.isDirectory()) {
+  const path2 = input("path", ".");
+  console.log(`::error title=ringosec::path: ${esc2(outside ? `${path2} is outside the checkout` : `there is no folder ${path2}`)}`);
+  process.exit(1);
+}
 var { files, skipped: skipped2, folders, other } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));

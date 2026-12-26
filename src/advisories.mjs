@@ -167,16 +167,34 @@ function step(dir, at, part) {
   return open.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && matches(e.name, part)).map((e) => join(at, e.name));
 }
 
-// The package.json of the root and of each workspace.
-function manifests(dir) {
-  const read = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
-  const root = read(join(dir, 'package.json'));
+// The package.json of each workspace that `root`, the package.json in dir, names.
+function workspaceFiles(dir, root) {
   const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
   const find = (list) => list.flatMap((g) => spread(g.replace(/^!?(\.\/)?/, '').replace(/\/+$/, '')))
     .flatMap((g) => g.split('/').reduce((found, part) => [...new Set(found.flatMap((at) => step(dir, at, part)))], ['']))
     .map((at) => join(at, 'package.json')).filter((path) => fs.existsSync(join(dir, path)));
   const not = new Set(find(globs.filter((g) => g.startsWith('!'))));
-  return [root, ...new Set(find(globs.filter((g) => !g.startsWith('!'))))].filter((p) => !not.has(p)).map((p) => (p === root ? p : read(join(dir, p))));
+  return [...new Set(find(globs.filter((g) => !g.startsWith('!'))))].filter((p) => !not.has(p));
+}
+
+const readJson = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
+
+// The package.json of the root and of each workspace.
+function manifests(dir) {
+  const root = readJson(join(dir, 'package.json'));
+  return [root, ...workspaceFiles(dir, root).map((p) => readJson(join(dir, p)))];
+}
+
+/** Whether dir's pnpm-lock.yaml or yarn.lock covers `folder` below it too, as one of its workspaces. */
+export function coversWorkspace(dir, folder) {
+  if (fs.existsSync(join(dir, 'pnpm-lock.yaml'))) {
+    // pnpm lists every workspace by its folder, under "importers".
+    const lines = fs.readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split(/\r?\n/);
+    const own = lines.slice(lines.indexOf('importers:') + 1);
+    const end = own.findIndex((l) => /^\S/.test(l));
+    return own.slice(0, end < 0 ? undefined : end).some((l) => [`  ${folder}:`, `  '${folder}':`].includes(l.replace(/ \{\}$/, '')));
+  }
+  return fs.existsSync(join(dir, 'yarn.lock')) && workspaceFiles(dir, readJson(join(dir, 'package.json'))).includes(join(folder, 'package.json'));
 }
 
 const GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;

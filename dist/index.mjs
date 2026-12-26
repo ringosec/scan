@@ -371390,13 +371390,17 @@ var import_parser = __toESM(require_dist17(), 1);
 var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
 var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync as execFileSync2, spawnSync as spawnSync2 } from "node:child_process";
 import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
 import { join as join2 } from "node:path";
 
 // src/message.mjs
 var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
 var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, fix, link) => `${wrong}${fix} | ${cwe2} | ${link}`);
+
+// src/checkout.mjs
+import { execFileSync, spawnSync } from "node:child_process";
+var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1));
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
@@ -371411,7 +371415,7 @@ var configWithoutMcp = [
 ];
 var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
 var mentionsMcp = (dir2) => {
-  const r2 = spawnSync("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
+  const r2 = spawnSync2("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
   return r2.status !== 1 || r2.stderr !== "";
 };
 var OUTPUT = /(?<=^|\/)(build|coverage|out)\//g;
@@ -371423,8 +371427,8 @@ var leftOut = (dir2, f) => {
 };
 var OTHER2 = /\.(vue|svelte|astro)$/;
 var listFiles = (dir2, which = []) => {
-  const git = (...args) => execFileSync("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
-  const submodules2 = new Set(which.length ? [] : git("-s").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1)));
+  const git = (...args) => execFileSync2("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const submodules2 = new Set(which.length ? [] : submodulesOf(dir2));
   const tracked = git(...which).filter((f) => !submodules2.has(f));
   const all = tracked.filter((f) => CODE.test(f)), other2 = {};
   for (const f of tracked) {
@@ -372002,7 +372006,7 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
 }
 
 // src/fix/plan.mjs
-import { execFileSync as execFileSync2 } from "node:child_process";
+import { execFileSync as execFileSync3 } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
 import { join as join4, resolve as resolve2, sep as sep2 } from "node:path";
@@ -372559,7 +372563,7 @@ function lockDir(repo, path2) {
 }
 function weeklyFixReads(dir2) {
   try {
-    const top = execFileSync2("git", ["rev-parse", "--show-toplevel"], { cwd: dir2, encoding: "utf8" }).replace(/\n$/, "");
+    const top = execFileSync3("git", ["rev-parse", "--show-toplevel"], { cwd: dir2, encoding: "utf8" }).replace(/\n$/, "");
     readLockfile(lockDir(top, "."));
     return true;
   } catch {

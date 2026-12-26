@@ -21,6 +21,25 @@ function packagesOf(body) {
     ? cell(`${planned.slice(0, planned.lastIndexOf('@'))}@${installed.get(planned)}`) : `${cell(planned)} (lowest fixed version)`));
 }
 
+// The advisories a PR fixed: one line each, before the test output, which could hold a copy of such a line.
+// Those still open or not in the PR are written in other lines.
+function advisoriesOf(body) {
+  const text = body.split('\n## Test run')[0];
+  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
+  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
+  return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://github.com/advisories/${id})`), ...(more ? [`+${more} more`] : [])];
+}
+
+const DAY = 86_400_000;
+function duration(ms) {
+  const days = Math.round(ms / DAY * 10) / 10;
+  return ms < DAY ? 'under 1 day' : `${days} ${days === 1 ? 'day' : 'days'}`;
+}
+function median(list) {
+  const sorted = list.toSorted((a, b) => a - b);
+  return (sorted[(sorted.length - 1) >> 1] + sorted[sorted.length >> 1]) / 2;
+}
+
 /** Prints the report and returns the exit code. */
 export async function run(argv, { fetch = globalThis.fetch, now = new Date(), env = process.env, log = console.log, error = console.error } = {}) {
   try {
@@ -36,9 +55,11 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     const prs = [];
     for (const pr of await weeklyPrs(repo, { since, until, ...http })) {
       if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
-      prs.push({ number: pr.number, outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? '') });
+      prs.push({ number: pr.number, outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? ''),
+        advisories: advisoriesOf(pr.body ?? ''), took: Date.parse(pr.merged_at) - Date.parse(pr.created_at) });
     }
     log(`## Weekly fix, ${month}: ${repo}\n`);
+    log('This covers the weekly fix pull requests only, not every open advisory in the repository.\n');
     if (!prs.length) {
       log(`No weekly fix pull request was opened in ${month}.`);
       return 0;
@@ -51,7 +72,13 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     log('\n| Pull request | Outcome | Packages |\n|---|---|---|');
     for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
     const merged = prs.filter((p) => ['unedited', 'updated', 'edited'].includes(p.outcome));
-    if (merged.length) log(`\nPackages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
+    if (!merged.length) return 0;
+    log(`\nPackages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
+    log('\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|');
+    for (const p of merged) {
+      log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === 'edited' ? ' (merged after edits)' : ''} | ${duration(p.took)} | ${p.advisories.join(' ') || 'not recorded'} |`);
+    }
+    log(`\nMedian time from opened to merged: ${duration(median(merged.map((p) => p.took)))}`);
     return 0;
   } catch (e) {
     error(`error: ${e.message}`);

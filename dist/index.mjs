@@ -371600,7 +371600,12 @@ function asRun(command) {
   const [, install = "", lines] = /^(npm ci && )?([\s\S]*)$/.exec(text);
   return `${install}bash -eo pipefail -c ${quoted(lines)}`;
 }
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
+var AGAIN = /* @__PURE__ */ new Map([
+  ["base", "On the base commit"],
+  ["upgrades", "With these upgrades"],
+  ["both", "On the base commit and with these upgrades"]
+]);
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, log, projectUrl }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const lines = String(log ?? "").split(/\r\n|\r|\n/);
   while (lines.length && !lines.at(-1).trim()) lines.pop();
@@ -371611,7 +371616,7 @@ function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExi
 Ran` : code(shown);
   return [
     "## Test run",
-    `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ""}${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
@@ -372474,6 +372479,7 @@ async function open2(env) {
     baseExit: integer(env.RINGOSEC_BASE_EXIT),
     exit: integer(env.RINGOSEC_EXIT),
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
+    flaky: env.RINGOSEC_FLAKY,
     log: env.RINGOSEC_LOG
   });
   if (env.RINGOSEC_DRY_RUN !== "false") {

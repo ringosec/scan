@@ -50,6 +50,8 @@ version=$(node --version)
 echo "ringosec: Node $version"
 codes=
 tries= # what each failed set of upgrades ended with, as a list for the summary
+flaky=none # which tests failed once and then passed: none, base, upgrades or both
+longest=0 # seconds the longest attempt took
 no_install= # the sets where npm ci failed, for the pull request text
 log=$work/log
 : >"$log"
@@ -58,13 +60,21 @@ finish() { # result index reason base-exit exit
   local end
   end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   {
-    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nnode=%s\n' \
-      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "$version"
+    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nflaky=%s\nnode=%s\n' \
+      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "$flaky" "$version"
     printf 'log<<%s\n' "$end"
     tail -n 20 "$log" | cut -c 1-500
     printf '\n%s\n' "$end"
   } >>"$GITHUB_OUTPUT"
   echo "ringosec: $3" | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+  local again=', the tests failed once and passed when run again.'
+  case $flaky in
+    base) again="On the base commit$again" ;;
+    upgrades) again="With these upgrades$again" ;;
+    both) again="On the base commit and with these upgrades$again" ;;
+    *) again= ;;
+  esac
+  if [ -n "$again" ]; then printf '\n%s\n' "$again" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
   if [ "$1" != green ] && [ -n "$tries" ]; then printf '\nTried:\n\n%s' "$tries" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
   # On the run page too: the run stays green, so nobody opens the summary. Only our own words, no output.
   if [ "$1" != green ] && [ -n "${sets:-}" ]; then echo "::warning title=ringosec::$3"; fi
@@ -90,7 +100,7 @@ out_of_time() { # what-happened base-exit exit
 # attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci (once more if it fails, a download can drop), tests. Sets $rc,
 # and $late if the time ran out before it ended.
 attempt() {
-  local copy=$work/repo home=$work/home stop pid
+  local copy=$work/repo home=$work/home start=$SECONDS stop pid
   rm -rf "$copy" "$home" "$work/installed"
   mkdir "$home"
   cp -a "$src" "$copy"
@@ -122,12 +132,30 @@ attempt() {
   cat "$log"
   printf '\n::%s::\n' "$stop"
   codes+="\"$1\":$rc,"
+  [ $((SECONDS - start)) -le "$longest" ] || longest=$((SECONDS - start))
+}
+
+# once_more <word> <attempt arguments>: one flaky test must not cost the week's PR. Failed tests (not a failed
+# npm ci) get one second run, if the time left covers the longest attempt so far. The first result stands unless the second run passes.
+once_more() {
+  local word=$1 first=$rc before=$codes
+  shift
+  [ "$rc" != 0 ] && [ -e "$work/installed" ] && [ $((limit - SECONDS)) -gt "$longest" ] || return 0
+  codes=${codes%"\"$1\":$rc,"}
+  echo 'ringosec: the tests failed, running them once more'
+  attempt "$@"
+  if [ "$rc" != 0 ]; then
+    rc=$first codes=$before
+    : >"$work/installed"
+    return 0
+  fi
+  if [ "$flaky" = none ]; then flaky=$word; else flaky=both; fi
 }
 
 attempt base
+[ -n "$late" ] || once_more base base
 base=$rc
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
-longest=$SECONDS
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets" "$base" ''
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input; .nvmrc or .node-version sets the Node version" "$base" ''
 rc= tried=0 broken=0
@@ -135,10 +163,10 @@ total=$(echo $sets | wc -w)
 total=$((total))
 for n in $sets; do
   [ $((limit - SECONDS)) -gt "$longest" ] || out_of_time "$tried of $total sets of upgrades tried" 0 "$rc"
-  start=$SECONDS
   attempt "$n" "$n"
+  # Only the full set: a second run for each smaller one would use up the time.
+  if [ "$n" = 0 ] && [ -z "$late" ]; then once_more upgrades "$n" "$n"; fi
   [ -z "$late" ] || out_of_time "$tried of $total sets of upgrades tried" 0 ''
-  [ $((SECONDS - start)) -le "$longest" ] || longest=$((SECONDS - start))
   [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
   tried=$((tried + 1))
   what='tests failed'

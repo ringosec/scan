@@ -164,6 +164,7 @@ async function open(env) {
     baseExit: integer(env.RINGOSEC_BASE_EXIT),
     exit: integer(env.RINGOSEC_EXIT),
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
+    flaky: env.RINGOSEC_FLAKY,
     log: env.RINGOSEC_LOG,
   });
 

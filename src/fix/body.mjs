@@ -124,7 +124,14 @@ function asRun(command) {
   return `${install}bash -eo pipefail -c ${quoted(lines)}`;
 }
 
-function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
+// The tests get one second run when they fail. A fixed word says which run needed it; anything else says nothing.
+const AGAIN = new Map([
+  ['base', 'On the base commit'],
+  ['upgrades', 'With these upgrades'],
+  ['both', 'On the base commit and with these upgrades'],
+]);
+
+function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, flaky, log, projectUrl }) {
   const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
   const lines = String(log ?? '').split(/\r\n|\r|\n/);
   while (lines.length && !lines.at(-1).trim()) lines.pop();
@@ -135,7 +142,7 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   const ran = shown.includes('\n') ? `${fence(shown, 'sh')}\nRan` : code(shown);
   return [
     '## Test run',
-    `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ''}${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : 'No test output was captured.',
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : 'click **Approve workflows to run**.',
@@ -212,6 +219,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {string} [run.runUrl] https://github.com/… job log
  * @param {string} [run.branch] the PR's branch, default "ringosec/fix"
  * @param {string} [run.folder] the project's folder in the repo, default the root
+ * @param {string} [run.flaky] the run that failed once and then passed: "base", "upgrades" or "both"
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
  * @returns {{title: string, body: string}}
  */

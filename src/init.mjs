@@ -6,6 +6,7 @@ import { dirname, join, posix, relative, sep } from 'node:path';
 import { LOCKS, parseJson, readLockfile, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
+import { notCheckedOut } from './checkout.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
 // RINGO is the commit the v1 tag points at.
@@ -555,7 +556,8 @@ export function init(dir, { fix = false, dry = false } = {}) {
     added = result.added;
   }
   // The repository's workflows are about the folder at its top.
-  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
+  const missing = fix ? notCheckedOut(root, true) : '';
+  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') + (missing && `${missing}.\n\n`) : '');
   const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
   return { out: `${did}\n${warn}${next}`, code: 0 };
 }

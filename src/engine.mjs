@@ -8,6 +8,7 @@ import mcp from 'eslint-plugin-mcp-sdk-security';
 import node from 'eslint-plugin-node-security';
 import secure from 'eslint-plugin-secure-coding';
 import { plainFinding } from './message.mjs';
+import { submodulesOf } from './checkout.mjs';
 
 const CODE = /\.(c|m)?(j|t)sx?$/;
 // ponytail: fixtures and build output are not the repo's own runtime code; counted as skipped, not linted.
@@ -44,8 +45,8 @@ const OTHER = /\.(vue|svelte|astro)$/;
 
 export const listFiles = (dir, which = []) => {
   const git = (...args) => execFileSync('git', ['ls-files', '-z', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0');
-  // A submodule is one entry of mode 160000. Its files are another repo's: it is named, not read, whatever its name ends in.
-  const submodules = new Set(which.length ? [] : git('-s').filter((e) => e.startsWith('160000 ')).map((e) => e.slice(e.indexOf('\t') + 1)));
+  // A submodule's files are another repo's: it is named, not read, whatever its name ends in.
+  const submodules = new Set(which.length ? [] : submodulesOf(dir));
   const tracked = git(...which).filter((f) => !submodules.has(f));
   const all = tracked.filter((f) => CODE.test(f)), other = {};
   for (const f of tracked) {

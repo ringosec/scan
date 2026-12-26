@@ -151,6 +151,15 @@ test('findings pass; a failed install or an unfinished scan never does', () => {
   for (const [npm, scan, passes] of RUNS) assert.equal(jobExit(stage, npm, scan) <= 1, passes, `Jenkins: npm ${npm}, scan ${scan}`);
 });
 
+test('the Jenkins stage installs on a Docker agent whose user has no home folder', () => {
+  const stage = run('init', repo({ ...LOCKED, Jenkinsfile: '' }, 'git@git.acme.io:x/app.git')).stdout.match(/script: '(.*)'\)/)[1];
+  const bin = mkdtempSync(join(tmpdir(), 'init-bin-'));
+  made.push(bin);
+  // Jenkins starts such an agent with the user id of Jenkins and HOME=/, so npm's own cache folder, /.npm, cannot be made.
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh\nwhile [ $# -gt 0 ]; do case $1 in --prefix) to=$2;; --cache) cache=$2;; esac; shift; done\n[ -n "$cache" ] && mkdir -p "$cache" "$to/bin" || exit 243\nprintf '#!/bin/sh\\nexit 0\\n' > "$to/bin/ringosec"; chmod +x "$to/bin/ringosec"\n`, { mode: 0o755 });
+  assert.equal(spawnSync('sh', ['-c', stage], { env: { HOME: '/', PATH: `${bin}:/usr/bin:/bin` } }).status, 0);
+});
+
 test('a repo with a Jenkinsfile gets a stage to paste, wherever it is hosted', () => {
   for (const remote of ['git@git.acme.io:x/app.git', 'git@bitbucket.org:acme/app.git', 'git@github.com:acme/app.git']) {
     const dir = repo({ ...LOCKED, Jenkinsfile: 'pipeline {}\n' }, remote);

@@ -128,7 +128,7 @@ const AZURE_STEPS = `- task: UseNode@1
 const JENKINS_STAGE = `stage('ringosec') {
   steps {
     script {
-      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --prefix "$d" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
+      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
       if (code == 1) unstable('ringosec: findings, see the log')
       if (code > 1) error('ringosec: a check did not run or did not finish')
     }

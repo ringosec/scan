@@ -1,15 +1,17 @@
 // src/advisories.mjs
 import * as fs from "node:fs";
 import { join } from "node:path";
-
-// src/fix/select.mjs
+var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
+var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
+var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
+var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-var parse = (v) => {
+var parseVersion = (v) => {
   const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
   return [core.split(".").map(Number), pre?.split(".")];
 };
 function compare(a, b) {
-  const [ac, ap] = parse(a), [bc, bp] = parse(b);
+  const [ac, ap] = parseVersion(a), [bc, bp] = parseVersion(b);
   for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
   if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
   for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
@@ -22,13 +24,6 @@ function compare(a, b) {
   }
   return 0;
 }
-
-// src/advisories.mjs
-var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
-var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
-var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
-var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
-var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function readLock(dir, file, only) {
   const path = join(dir, file);
   if (!fs.existsSync(path)) {
@@ -64,7 +59,7 @@ function directKeys(packages) {
   }
   return direct;
 }
-var sorted = (found) => [...found.values()].sort((a, b) => order2(a.name, b.name) || order2(a.version, b.version));
+var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
 function readPnpm(dir) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -359,7 +354,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
   }
   if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank = (s) => RANK.indexOf(s) + 1 || RANK.length;
-  return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order2(a.package, b.package) || compare(a.version, b.version) || order2(a.id, b.id));
+  return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
 }
 
 // src/hook/decide.mjs
@@ -565,7 +560,7 @@ function classify(tool, args) {
   if (tool === "bun" && sub === "x") return { kind: "run", args: rest, local: true };
   return null;
 }
-function parse2(command, cwd = process.cwd()) {
+function parse(command, cwd = process.cwd()) {
   const packages = /* @__PURE__ */ new Map(), locks = /* @__PURE__ */ new Map();
   let other = 0, here = cwd;
   const stack = [];
@@ -770,8 +765,8 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   }
   if (parsed.other) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
-  const order3 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
-  const text = (lines2) => [...new Set(lines2.sort((a, b) => order3(a[0], b[0]) || order3(a[1], b[1])).map(([, line]) => `Ringo Security: ${line}`))].join("\n");
+  const order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
+  const text = (lines2) => [...new Set(lines2.sort((a, b) => order2(a[0], b[0]) || order2(a[1], b[1])).map(([, line]) => `Ringo Security: ${line}`))].join("\n");
   if (block.length) {
     return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: text(block) } };
   }
@@ -791,7 +786,7 @@ async function main() {
   for await (const chunk of process.stdin.setEncoding("utf8")) input += chunk;
   const { command, cwd, workspace_roots: roots } = JSON.parse(input);
   if (typeof command !== "string") throw new TypeError("no command");
-  const parsed = parse2(command, cwd || roots?.[0]);
+  const parsed = parse(command, cwd || roots?.[0]);
   if (!parsed.packages.length && !parsed.locks.length && !parsed.other) process.exit(0);
   const out = await decide(parsed, { lookup: (packages, options) => lookupAdvisories(packages, void 0, options) });
   if (!out) process.exit(0);

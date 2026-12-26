@@ -28,5 +28,5 @@ test('there is one such function', () => {
   const src = new URL('../src/', import.meta.url);
   const own = readdirSync(src, { recursive: true }).filter((f) => f.endsWith('.mjs')
     && /function compare\w*\(/.test(readFileSync(new URL(f, src), 'utf8')));
-  assert.deepEqual(own, ['fix/select.mjs']);
+  assert.deepEqual(own, ['advisories.mjs']);
 });

@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir, weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
-import { newPackages } from './new-packages.mjs';
+import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { heldBack, skippedText } from './summary.mjs';
 
@@ -158,7 +158,8 @@ function lockFolders(dir) {
   });
 }
 
-const scanCommand = (dir, folder) => `ringosec scan ${shellWord(relative(process.cwd(), join(dir, folder)) || '.')}`;
+const folderWord = (dir, folder) => shellWord(relative(process.cwd(), join(dir, folder)) || '.');
+const scanCommand = (dir, folder) => `ringosec scan ${folderWord(dir, folder)}`;
 
 function othersReport(others, dir) {
   if (!others.length) return '';
@@ -242,6 +243,9 @@ async function main() {
     if (!values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: new [path] --base <ref>');
     const added = await newPackages(resolve(path), values.base);
     if (added.length) console.log(newReport(added));
+    const changed = changedLockFolders(resolve(path), values.base);
+    const [other, ...more] = lockFolders(resolve(path)).filter((o) => changed.has(o.folder));
+    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`ringosec new ${folderWord(resolve(path), other.folder)} --base ${shellWord(values.base)}\``));
     process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }

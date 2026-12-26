@@ -371348,6 +371348,12 @@ var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync as existsSync2 } from "node:fs";
 import { join as join2 } from "node:path";
+
+// src/message.mjs
+var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
+var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, fix, link) => `${wrong}${fix} | ${cwe2} | ${link}`);
+
+// src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
 var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next)\/|\.d\.(c|m)?ts$|\.min\.js$/;
 var configWithoutMcp = [
@@ -371439,7 +371445,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
   const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
-  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message });
+  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
   const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));
   const everyRule = results.flatMap((r2) => reported(r2, r2.messages).map(toFinding(r2)));
   const suppressed = results.reduce((n, r2) => n + mergeSame(reported(r2, r2.suppressedMessages)).length, 0);

@@ -81,6 +81,15 @@ finish() { # result index reason base-exit exit
   esac
   if [ -n "$again" ]; then printf '\n%s\n' "$again" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
   if [ "$1" != green ] && [ -n "$tries" ]; then printf '\nTried:\n\n%s' "$tries" >>"${GITHUB_STEP_SUMMARY:-/dev/null}"; fi
+  # What failed, closed by default. The output is untrusted: lastLines keeps it plain text in a fence. $rc is empty or 0 if nothing failed.
+  if [ "$1" != green ] && [ "${rc:-0}" != 0 ]; then
+    tail -n 20 "$log" | cut -c 1-500 | node -e '
+import(require("url").pathToFileURL(process.argv[1])).then((m) => {
+  const text = m.lastLines(require("fs").readFileSync(0, "utf8"));
+  if (text) process.stdout.write(`\n<details><summary>Last lines of the output</summary>\n\n${text}\n\n</details>\n`);
+});
+' "$(dirname "$0")/../src/fix/body.mjs" >>"${GITHUB_STEP_SUMMARY:-/dev/null}" || true
+  fi
   # On the run page too: the run stays green, so nobody opens the summary. Only our own words, no output.
   if [ "$1" != green ] && [ -n "${sets:-}" ]; then echo "::warning title=ringosec::$3"; fi
   exit 0

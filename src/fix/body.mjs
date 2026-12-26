@@ -76,7 +76,9 @@ function advisoryLine(a, p, run) {
 }
 
 const openLine = (open, max) => `Still open after this upgrade: ${some(open, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, `
-  + (a.fixed ? `fixed only in ${code(a.fixed, 60)}` : 'no fixed version is published'), '; ')}`;
+  + (Number.isInteger(a.tooNew) ? `fixed in ${code(a.fixed, 60)}, which was published less than ${a.tooNew} days ago`
+    : a.ownAdvisory ? `fixed in ${code(a.fixed, 60)}, which has the advisory ${advisoryLink(a.ownAdvisory)}`
+    : a.fixed ? `fixed only in ${code(a.fixed, 60)}` : 'no fixed version is published'), '; ')}`;
 
 function evidence(p, run, max, plain) {
   const first = p.advisories[0];

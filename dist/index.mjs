@@ -371460,6 +371460,11 @@ var isMajor = (from, to) => {
   return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
 };
 var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
+var headline = (taken) => ({
+  verdict: taken[0].verdict,
+  why: taken[0].why,
+  severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))]
+});
 function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = /* @__PURE__ */ new Map();
@@ -371486,8 +371491,8 @@ function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE
     const open3 = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
     const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
-    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken, ...open3.length && { open: open3 } };
+    const { verdict, why, severity } = headline(taken);
+    return { name, from, to, verdict, severity, direct, why, advisories: taken, ...open3.length && { open: open3 } };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
   const skip = blocked(closed);
   const out = { upgrades: [], listed: [], warnings: [] };
@@ -371561,7 +371566,7 @@ function advisoryLine(a, p, run2) {
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
   return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
 }
-var openLine = (open3, max) => `Still open after this upgrade: ${some(open3, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, ` + (a.fixed ? `fixed only in ${code(a.fixed, 60)}` : "no fixed version is published"), "; ")}`;
+var openLine = (open3, max) => `Still open after this upgrade: ${some(open3, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, ` + (Number.isInteger(a.tooNew) ? `fixed in ${code(a.fixed, 60)}, which was published less than ${a.tooNew} days ago` : a.ownAdvisory ? `fixed in ${code(a.fixed, 60)}, which has the advisory ${advisoryLink(a.ownAdvisory)}` : a.fixed ? `fixed only in ${code(a.fixed, 60)}` : "no fixed version is published"), "; ")}`;
 function evidence(p, run2, max, plain2) {
   const first = p.advisories[0];
   const at = place(first, run2);
@@ -372048,6 +372053,26 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
     const valid = upgrades.filter((u) => NAME2.test(u.name) && VERSION2.test(u.target) || drop(u, "not a valid package name and exact version") === 0);
     const advisories = valid.length ? await lookupAdvisories(valid.map((u) => ({ name: u.name, version: u.target })), osv) : [];
+    async function older({ name, target, fixes = [], open: open3 = [] }, times) {
+      const installed2 = sameLine(json(project.files[LOCK], LOCK).packages, name, target);
+      const young = (v) => new Date(times[v]) > cutoff;
+      const published = fixes.length ? [json((await npm(["view", name, "versions", "--json"])).stdout, "npm view")].flat() : [];
+      const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v) && !skip.has(`${name}@${v}`) && installed2.every((c) => compare2(c.version, v) <= 0) && fixes.some((a) => compare2(a.fixed, v) <= 0)).sort(compare2).reverse();
+      const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
+      const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
+      const known2 = [...open3, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith("MAL-"));
+      for (const version of fits) {
+        const left = idsAt(version);
+        if (left.every((id) => known2.includes(id)) && fixes.some((a) => !left.includes(a.id))) {
+          const late = Object.fromEntries(fixes.filter((a) => left.includes(a.id)).map((a) => {
+            const own = idsAt(a.fixed).find((id) => !known2.includes(id));
+            return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
+          }));
+          return { target: version, open: left, late };
+        }
+      }
+      return void 0;
+    }
     const candidates = [];
     for (let u of valid) {
       const asked2 = u;
@@ -372078,8 +372103,11 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         times = {};
       }
       if (!Object.hasOwn(times, u.target)) drop(u, "not published in the registry");
-      else if (new Date(times[u.target]) > cutoff) drop(u, `published less than ${days} days ago`);
-      else candidates.push(u);
+      else if (new Date(times[u.target]) > cutoff) {
+        const instead = await older(asked2, times);
+        if (instead) candidates.push({ ...asked2, ...instead });
+        else drop(u, `published less than ${days} days ago`);
+      } else candidates.push(u);
     }
     const restyled = (spec, target) => STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ""}${target}` : spec;
     const allows2 = async (name, range, target) => {
@@ -372240,6 +372268,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       target: u.target,
       direct: u.direct,
       ...u.open && { open: u.open },
+      ...u.late && { late: u.late },
       ...peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) },
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target)
@@ -372313,7 +372342,14 @@ async function planFix({
     osv,
     now,
     skip: blocked(closed ?? []),
-    upgrades: upgrades.map(({ name, to, direct, open: open3 }) => ({ name, target: to, direct, ...open3 && { open: open3.map((a) => a.id) } }))
+    upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
+      name,
+      target: to,
+      direct,
+      ...open3 && { open: open3.map((a) => a.id) },
+      // Only a package with a fix below its target can take an older version.
+      ...all.some((a) => a.fixed !== to) && { fixes: all.map(({ id, fixed }) => ({ id, fixed })) }
+    }))
   });
   let out = await resolveAll();
   const waits = (p) => p.reason === "cap" || p.reason === "other-major" && out.dropped.some((d) => d.name === p.name);
@@ -372329,7 +372365,7 @@ async function planFix({
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) } });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }, ...done.late && lateFixes(u, done) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   listed = otherMajor(listed, kept);
@@ -372340,6 +372376,15 @@ async function planFix({
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
+}
+function lateFixes(u, { open: open3, late }) {
+  const left = (a) => open3.includes(a.id);
+  const advisories = u.advisories.filter((a) => !left(a));
+  return {
+    ...headline(advisories),
+    advisories,
+    open: [...u.advisories.map((a) => ({ ...a, ...late[a.id] })), ...u.open ?? []].filter(left)
+  };
 }
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 var otherMajor = (listed, upgrades) => listed.map((p) => p.reason === "other-major" && !upgrades.some((u) => u.name === p.name) ? { ...p, reason: "other-major-out" } : p);

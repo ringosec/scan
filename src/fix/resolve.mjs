@@ -125,11 +125,13 @@ export function readProject(repo, path) {
 }
 
 /**
- * @param upgrades [{ name, target, direct, open? }] in the order to try them; a target with its own advisory
+ * @param upgrades [{ name, target, direct, open?, fixes? }] in the order to try them; a target with its own advisory
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used.
  *        `open`: advisory ids the plan already lists as not fixed; the target may have those
+ *        `fixes`: [{ id, fixed }] what the target fixes; when it is too new, an older version that fixes some is
+ *        used, and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
- * @returns { upgraded: [{name,target,direct,remaining,open?}], group: {file: content},
+ * @returns { upgraded: [{name,target,direct,remaining,open?,late?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
@@ -173,6 +175,31 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     // Checks that do not depend on the other upgrades.
     const valid = upgrades.filter((u) => (NAME.test(u.name) && VERSION.test(u.target)) || drop(u, 'not a valid package name and exact version') === 0);
     const advisories = valid.length ? await lookupAdvisories(valid.map((u) => ({ name: u.name, version: u.target })), osv) : [];
+    // The highest version that is old enough, fixes at least one of the advisories and has none that is new here.
+    // Never below an installed copy, and never one that still has malware.
+    async function older({ name, target, fixes = [], open = [] }, times) {
+      const installed = sameLine(json(project.files[LOCK], LOCK).packages, name, target);
+      const young = (v) => new Date(times[v]) > cutoff;
+      const published = fixes.length ? [json((await npm(['view', name, 'versions', '--json'])).stdout, 'npm view')].flat() : [];
+      const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v)
+        && !skip.has(`${name}@${v}`) && installed.every((c) => compare(c.version, v) <= 0)
+        && fixes.some((a) => compare(a.fixed, v) <= 0)).sort(compare).reverse();
+      const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
+      const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
+      const known = [...open, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith('MAL-'));
+      for (const version of fits) {
+        const left = idsAt(version);
+        if (left.every((id) => known.includes(id)) && fixes.some((a) => !left.includes(a.id))) {
+          const late = Object.fromEntries(fixes.filter((a) => left.includes(a.id)).map((a) => {
+            const own = idsAt(a.fixed).find((id) => !known.includes(id));
+            return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
+          }));
+          return { target: version, open: left, late };
+        }
+      }
+      return undefined;
+    }
+
     const candidates = [];
     for (let u of valid) {
       const asked = u;
@@ -198,7 +225,11 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         times = {};
       }
       if (!Object.hasOwn(times, u.target)) drop(u, 'not published in the registry');
-      else if (new Date(times[u.target]) > cutoff) drop(u, `published less than ${days} days ago`);
+      else if (new Date(times[u.target]) > cutoff) {
+        const instead = await older(asked, times);
+        if (instead) candidates.push({ ...asked, ...instead });
+        else drop(u, `published less than ${days} days ago`);
+      }
       else candidates.push(u);
     }
 
@@ -387,7 +418,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
-      name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }),
+      name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }), ...(u.late && { late: u.late }),
       ...(peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target),

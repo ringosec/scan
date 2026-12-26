@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 const script = fileURLToPath(new URL('../try/try.sh', import.meta.url));
 
 // The summary of a try.sh run where `npm ci` runs the given shell line. `$n` counts the installs from 1; each set is one upgrade to try.
-function reason(ci, testCommand, sets = 0) {
+function reason(ci, testCommand, sets = 0, manifest = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ringosec-reason-'));
   try {
     const repo = join(dir, 'repo'), summary = join(dir, 'summary'), files = { 'package.json': '{"upgraded":true}' };
@@ -20,7 +20,7 @@ function reason(ci, testCommand, sets = 0) {
     mkdirSync(join(dir, 'bin'));
     writeFileSync(join(dir, 'bin', 'npm'), `#!/bin/sh\necho >>'${dir}/installs'\nn=$(($(wc -l <'${dir}/installs')))\n${ci}\n`);
     chmodSync(join(dir, 'bin', 'npm'), 0o755);
-    writeFileSync(join(repo, 'package.json'), '{}');
+    writeFileSync(join(repo, 'package.json'), JSON.stringify(manifest));
     writeFileSync(join(dir, 'plan.json'), plan);
     execFileSync('git', ['init', '-q'], { cwd: repo, timeout: 30_000 });
     const run = spawnSync('bash', [script], {
@@ -78,3 +78,27 @@ test('some sets do not install and the rest fail the tests: gives both', () => {
   const said = reason('[ $n -le 2 ]', '! grep -q upgraded package.json', 2);
   assert.match(said, /tests fail with every candidate set of upgrades that installed \(npm ci failed on 1 of 2\)/);
 });
+
+const onlyTestsFail = '[ "$1" = ci ]';
+const buildFirst = /If the tests need a build first, set test-command: npm run build && npm test/;
+
+test('the default tests fail on the base commit and there is a build script: names the build step', () => {
+  const said = reason(onlyTestsFail, 'npm test', 0, { scripts: { build: 'tsc PLANTED', test: 'node --test' } });
+  assert.match(said, /tests fail on the base commit \(exit 1\)/);
+  assert.match(said, buildFirst);
+  assert.doesNotMatch(said, /PLANTED/);
+});
+
+for (const [name, ci, command, scripts] of [
+  ['a custom test-command', 'exit 0', 'exit 3', { build: 'tsc', test: 'node --test' }],
+  ['no build script', onlyTestsFail, 'npm test', { test: 'node --test' }],
+  ['npm ci failed', 'exit 1', 'npm test', { build: 'tsc', test: 'node --test' }],
+  ['the test script builds already', onlyTestsFail, 'npm test', { build: 'tsc', test: 'npm run build && node --test' }],
+  ['pretest builds already', onlyTestsFail, 'npm test', { build: 'tsc', pretest: 'npm run build', test: 'node --test' }],
+]) {
+  test(`no build hint: ${name}`, () => {
+    const said = reason(ci, command, 0, { scripts });
+    assert.match(said, /fails? on the base commit/);
+    assert.doesNotMatch(said, buildFirst);
+  });
+}

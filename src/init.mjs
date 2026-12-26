@@ -278,37 +278,44 @@ ${other.startsWith('test:') ? '' : 'It only proves that this command still passe
 // else is not read. No YAML parser: what cannot be told from the lines says nothing.
 function plainJobs(text) {
   const jobs = [];
-  let inJobs = false, jobAt, job, keyAt, key, itemAt, blockAt;
+  let inJobs = false, jobAt, job, keyAt, key, itemAt, step, blockAt;
   for (const line of text.split(/\r?\n/)) {
     const at = line.search(/\S/);
     if (blockAt !== undefined) {
-      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) job.run.push(line); continue; }
+      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) step.run.push(line); continue; }
       blockAt = undefined;
     }
     if (at < 0 || line[at] === '#') continue;
     if (at === 0) { inJobs = /^jobs:\s*(#.*)?$/.test(line); job = jobAt = undefined; continue; }
     if (!inJobs) continue;
     jobAt ??= at;
-    if (at <= jobAt) { jobs.push((job = { run: [] })); keyAt = key = undefined; continue; }
+    if (at <= jobAt) { jobs.push((job = { steps: [] })); keyAt = key = undefined; continue; }
     if (!job) continue;
     keyAt ??= at;
     if (at === keyAt && line[at] !== '-') {
       key = line.slice(at).match(/^([\w-]+):/)?.[1];
       itemAt = undefined;
       if (key === 'services') job.services = true;
+      if (key === 'env') job.env = true;
     }
     const [, lead, name, value] = line.match(/^(\s*(?:-\s+)?)([\w-]+):\s*(.*)$/) ?? [];
-    if (key === 'steps' && line[at] === '-') itemAt ??= at;
+    if (key === 'steps' && line[at] === '-') {
+      itemAt ??= at;
+      if (at === itemAt) job.steps.push((step = { run: [] }));
+    }
     const block = /^[|>][+-]?\d*\s*(#.*)?$/.test(value ?? '');
-    const run = key === 'steps' && name === 'run' && itemAt !== undefined && lead.length === itemAt + 2;
+    const inStep = key === 'steps' && itemAt !== undefined && lead?.length === itemAt + 2;
+    const run = inStep && name === 'run';
+    if (inStep && name === 'env') step.env = true;
     if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
-    else if (run) job.run.push(value);
+    else if (run) step.run.push(value);
   }
   return jobs;
 }
 
 // Only these exact commands count, so nothing from the workflow is ever printed.
 const TESTS = /^(npm (run )?test|npm t|(pnpm|yarn)( run)? test)( |$)/;
+const NAMED_TESTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (test[:-][\w:-]+)(?: |$)/;
 const SCRIPTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (build|codegen|generate)$/;
 const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| webkit| chrome| msedge)*$/;
 
@@ -320,9 +327,9 @@ function preparation(command) {
   if (PLAYWRIGHT.test(command)) return `npx playwright install${command.includes(' --with-deps') ? ' --with-deps' : ''}`;
 }
 
-/** What the repository's own test jobs have that the weekly one does not. Symlinks are not followed. */
+/** How the repository's own CI runs its tests: { script, steps before it, services, env }. Symlinks are not followed. */
 function ciNeeds(root) {
-  const needs = { steps: new Set() };
+  const found = [];
   try {
     const dir = join(realpathSync(root), '.github', 'workflows');
     for (const name of readdirSync(dir)) {
@@ -336,32 +343,44 @@ function ciNeeds(root) {
         if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
           const before = [];
-          for (const command of job.run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
-            const step = preparation(command);
-            if (step) before.push(step);
-            if (!TESTS.test(command)) continue;
-            needs.services ||= job.services;
-            for (const s of before) needs.steps.add(s);
+          for (const { run, env } of job.steps) {
+            for (const command of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+              const known = preparation(command);
+              if (known) before.push(known);
+              const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
+              if (script) found.push({ script, steps: [...before], services: job.services, env: job.env || env });
+            }
           }
         }
       } catch {} // one unreadable file says nothing
     }
   } catch {} // no workflows folder
-  return needs;
+  return found;
 }
 
 const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
-const stepsFirst = (steps) => `Your CI runs ${steps.map((s) => `\`${s}\``).join(' and ')} before the tests. Add this line under \`with:\` in the file:\n\n  test-command: ${steps.join(' && ')} && npm test\n\n`;
+const ENV = 'Your CI sets environment variables for the tests. The weekly test job does not set them. If the tests need them, put\nthe ones that are not secret in `test-command:` under `with:`, for example `NAME=value npm test`.\n\n';
+const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
+const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
 function ciHints(root) {
-  const { services, steps } = ciNeeds(root);
+  const found = ciNeeds(root);
   let scripts;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
   } catch {}
   const has = (name) => typeof scripts?.[name] === 'string';
-  const first = [...steps].filter((s) => !s.startsWith('npm run ') || has(s.slice('npm run '.length)));
-  return `${services ? SERVICES : ''}${first.length && has('test') && !noTest(root) ? stepsFirst(first) : ''}`;
+  // Another script only when CI runs that one and no other: with two, we cannot tell which one the weekly job needs.
+  const [script, second] = new Set(found.map((f) => f.script));
+  const name = found.some((f) => f.script === 'test') || second || !has(script) || NOTHING.test(scripts[script]) || WATCHING.test(scripts[script]) ? 'test' : script;
+  const runs = found.filter((f) => f.script === name);
+  const first = [...new Set(runs.flatMap((f) => f.steps))].filter((s) => !s.startsWith('npm run ') || has(s.slice('npm run '.length)));
+  let line = '';
+  if (has('test') && !noTest(root)) {
+    if (name !== 'test') line = `Your CI runs ${quoted([...first, `npm run ${name}`])}, not \`npm test\`. ${addLine([...first, `npm run ${name}`])}`;
+    else if (first.length) line = `Your CI runs ${quoted(first)} before the tests. ${addLine([...first, 'npm test'])}`;
+  }
+  return `${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

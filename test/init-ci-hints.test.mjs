@@ -92,6 +92,42 @@ test('other preparation before the tests: one line, in the order CI runs it', ()
   assert.ok(!fix(repo(ci({ steps: ['- run: npm run codegen', '- run: npm test'] }))).out.includes('test-command: np'));
 });
 
+const withScripts = (more) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test', build: 'tsc', ...more } }) });
+
+test('CI tests with another script: the line names it, only when there is one', () => {
+  const files = withScripts({ 'test:unit': 'node --test unit', 'test-api': 'node --test api', 'test:watch': 'node --test --watch' });
+  const out = (...steps) => fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files)).out;
+  assert.ok(out('npm run test:unit').includes('Your CI runs `npm run test:unit`, not `npm test`.'));
+  assert.ok(out('npm run test:unit -- --coverage').includes('\n  test-command: npm run test:unit\n'));
+  assert.ok(out('pnpm test-api').includes('\n  test-command: npm run test-api\n'));
+  assert.ok(out('npx prisma generate', 'npm run build', 'npm run test:unit').includes('\n  test-command: npx prisma generate && npm run build && npm run test:unit\n'));
+  for (const steps of [
+    ['npm test', 'npm run test:unit'],
+    ['npm run test:unit', 'npm run test-api'],
+    ['npm run test:gone'],
+    ['npm run test:unit$(id)'],
+    ['npm run test:watch'],
+  ]) assert.ok(!out(...steps).includes('test-command: np'), steps.join());
+});
+
+test('variables set for the tests are mentioned, without their names or values', () => {
+  const ENV = /Your CI sets environment variables for the tests/;
+  const job = (env, run) => `    runs-on: ubuntu-latest\n${env ? '    env:\n      SECRET_NAME: SECRET_TEXT\n' : ''}    steps:\n      - run: ${run}\n`;
+  const out = (text) => fix(repo(text)).out;
+  for (const text of [
+    `jobs:\n  test:\n${job(true, 'npm test')}`,
+    ci({ steps: ['- run: npm test', '  env:', '    SECRET_NAME: SECRET_TEXT'] }),
+    ci({ steps: ['- name: t', '  env:', '    SECRET_NAME: SECRET_TEXT', '  run: npm test'] }),
+  ]) {
+    assert.match(out(text), ENV);
+    assert.ok(!out(text).includes('SECRET_'));
+  }
+  for (const text of [
+    `jobs:\n  lint:\n${job(true, 'npm run lint')}  test:\n${job(false, 'npm test')}`,
+    ci({ steps: ['- run: npm run lint', '  env:', '    SECRET_NAME: x', '- run: npm test'] }),
+  ]) assert.doesNotMatch(out(text), ENV);
+});
+
 test('both', () => {
   const { out } = fix(repo(ci({ services: true, steps: BUILD })));
   assert.match(out, SERVICES);

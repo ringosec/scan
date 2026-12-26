@@ -372186,6 +372186,8 @@ var unlessLate = (value) => (e) => {
   return value;
 };
 var codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
+var firstThree = (list) => `${list.slice(0, 3).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
+var tradeOffText = (version, fixed, but) => `${version} would fix ${fixed} ${fixed === 1 ? "advisory" : "advisories"} but ${but}, so it is left out. Your call.`;
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
 var OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
@@ -372334,7 +372336,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const left = fits.length ? idsAt(fits[0]) : [];
       const adds = left.filter((id) => !known2.includes(id));
       const fixed = fixes.filter((a) => !left.includes(a.id)).length;
-      return { tradeOff: adds.length > 0 && fixed > 0 && !left.some((id) => id.startsWith("MAL-")) && `${fits[0]} would fix ${fixed} ${fixed === 1 ? "advisory" : "advisories"} but add ${adds.length} (${adds.slice(0, 3).join(", ")}${adds.length > 3 ? ` and ${adds.length - 3} more` : ""}), so it is left out. Your call.` };
+      return { tradeOff: adds.length > 0 && fixed > 0 && !left.some((id) => id.startsWith("MAL-")) && tradeOffText(fits[0], fixed, `add ${adds.length} (${firstThree(adds)})`) };
     }
     const candidates = [];
     for (let u of valid) {
@@ -372598,14 +372600,27 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       for (const [id, p] of fresh) asked.set(id, found.filter((a) => a.package === p.name && a.version === p.version));
       return pairs.flatMap((p) => asked.get(`${p.name}@${p.version}`));
     }
+    const choices = /* @__PURE__ */ new Map();
     async function broughtIn(u, lockBefore) {
       const had = new Set(pairsIn(lockBefore).map((p) => `${p.name}@${p.version}`));
       const hits = await advisoriesOf2(pairsIn(current()[LOCK]).filter((p) => !had.has(`${p.name}@${p.version}`) && !(p.name === u.name && p.version === u.target)));
       if (!hits.length) return void 0;
       const names = new Set(hits.map((a) => a.package));
       const old = new Set((await advisoriesOf2(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
-      const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
-      return bad && `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+      const added = hits.filter((a) => !old.has(`${a.package} ${a.id}`));
+      if (!added.length) return void 0;
+      const fixed = new Set(u.fixes?.map((a) => a.id).filter((id) => !u.open?.includes(id))).size;
+      if (fixed && !added.some((a) => a.severity === "MALWARE")) {
+        const ids = /* @__PURE__ */ new Map();
+        for (const a of added) {
+          const of = `${a.package} ${a.version}`;
+          ids.set(of, (ids.get(of) ?? /* @__PURE__ */ new Set()).add(a.id));
+        }
+        const each = [...ids].map(([of, list]) => [of, firstThree([...list])]);
+        choices.set(u, tradeOffText(u.target, fixed, `bring in ${each.length === 1 ? `${each[0][0]}, which has ${each[0][1]}` : firstThree(each.map(([of, list]) => `${of} (${list})`))}`));
+      }
+      const [bad] = added;
+      return `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
     }
     async function later(u) {
       const higher = (await versionsFrom(u.name, u.target)).map((v) => v.version).filter((v) => compare(v, u.target) > 0).reverse();
@@ -372649,7 +372664,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         }
         if (reason) {
           put(before);
-          reasons.set(u, reason);
+          reasons.set(u, reason.startsWith(BRINGS_IN) && choices.get(u) || reason);
         }
       }
       const packages = packagesNow();

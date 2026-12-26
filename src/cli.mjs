@@ -23,7 +23,8 @@ Your source code never leaves this machine. Package names and versions from the 
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 
 \`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
-advisories, and prints nothing when there are none. It also asks registry.npmjs.org for their age.
+advisories, and the packages it moves to a version with a known advisory. It prints nothing when
+there are none. It also asks registry.npmjs.org for the age of each one it lists.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -214,11 +215,15 @@ function writeSarif(file, dir, c, d) {
 }
 
 function newReport(added) {
-  const out = [plural(added.length, 'new package')];
-  for (const p of added) {
-    const age = p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
-    out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
-    for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.summary}`);
+  const out = [];
+  for (const [changed, what] of [[false, 'new package'], [true, 'changed version']]) {
+    const list = added.filter((p) => p.changed === changed);
+    if (list.length) out.push(plural(list.length, what));
+    for (const p of list) {
+      const age = p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
+      out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
+      for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.summary}`);
+    }
   }
   return out.map(safe).join('\n');
 }

@@ -103,7 +103,8 @@ include:
 
 ## New packages in a pull request (optional)
 
-This writes the packages a pull request adds to the job summary: name, age and known advisories. It
+This writes the packages a pull request adds to the job summary: name, age and known advisories. It also
+lists, as a changed version, a package the pull request moves to a version with a known advisory. It
 does not comment, and what it finds does not fail the job; a check that could not run does. Add it as
 `.github/workflows/new-packages.yml`:
 
@@ -129,7 +130,8 @@ jobs:
           fi
 ```
 
-The names and versions of the added packages go to `api.osv.dev`, and the names to registry.npmjs.org.
+The names and versions of added packages and changed versions go to `api.osv.dev`. The names of the packages
+it lists go to registry.npmjs.org.
 
 ## Command line
 
@@ -147,7 +149,7 @@ that passes outside input along.
 
 Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 
-`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It prints nothing when no package was added. The names of the added packages go to OSV, with their versions, and to registry.npmjs.org.
+`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It also lists, as a changed version, a package the branch moves to a version with a known advisory; a move to a version without one is not listed. It exits 1 when anything listed has an advisory, and prints nothing when there is nothing to list. The names and versions of added packages and changed versions go to OSV. The names of the listed packages go to registry.npmjs.org.
 
 **What leaves your machine:** your source code never does. The package names and versions in your
 `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.

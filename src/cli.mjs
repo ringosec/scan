@@ -245,7 +245,7 @@ function newReport(added) {
     const list = added.filter((p) => p.changed === changed);
     if (list.length) out.push(plural(list.length, what));
     for (const p of list) {
-      const age = p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
+      const age = p.ageError ? 'age not checked' : p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
       out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
       for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.summary}`);
     }
@@ -265,7 +265,9 @@ async function main() {
     const changed = changedLockFolders(resolve(path), values.base);
     const [other, ...more] = lockFolders(resolve(path)).filter((o) => changed.has(o.folder));
     if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`ringosec new ${folderWord(resolve(path), other.folder)} --base ${shellWord(values.base)}\``));
-    process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
+    const noAge = added.filter((p) => p.ageError);
+    if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})`));
+    process.exitCode = noAge.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
   if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');

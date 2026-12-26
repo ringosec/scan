@@ -371399,7 +371399,7 @@ var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, f
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
-var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next)\/|\.d\.(c|m)?ts$|\.min\.js$/;
+var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 var configWithoutMcp = [
   { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },

@@ -226,7 +226,7 @@ async function plan(env) {
   const out = await planFix({
     repo: env.CI_PROJECT_DIR || process.cwd(),
     path: env.RINGOSEC_PATH?.trim() || '.',
-    closed: closed.map((m) => String(m.description ?? '')),
+    closed: closed.map((m) => ({ number: m.iid, body: String(m.description ?? '') })),
   });
   mkdirSync(DIR, { recursive: true });
   writeFileSync(join(DIR, 'plan.sha256'), out.sha256 ?? '');

@@ -38745,24 +38745,24 @@ var require_no_misleading_character_class = __commonJS({
                   chars = unfilteredChars;
                 }
                 for (const kind of kinds) {
-                  const matches2 = findCharacterSequences[kind](
+                  const matches = findCharacterSequences[kind](
                     chars,
                     unfilteredChars
                   );
                   if (foundKindMatches.has(kind)) {
-                    foundKindMatches.get(kind).push(...matches2);
+                    foundKindMatches.get(kind).push(...matches);
                   } else {
-                    foundKindMatches.set(kind, [...matches2]);
+                    foundKindMatches.set(kind, [...matches]);
                   }
                 }
               }
             }
           });
-          function getNodeReportLocations(matches2) {
+          function getNodeReportLocations(matches) {
             if (!astUtils.isStaticTemplateLiteral(node2) && node2.type !== "Literal") {
-              return matches2.length ? [node2.loc] : [];
+              return matches.length ? [node2.loc] : [];
             }
-            return matches2.map((chars) => {
+            return matches.map((chars) => {
               const firstIndex = chars[0].start;
               const lastIndex = chars.at(-1).end - 1;
               let start;
@@ -38790,7 +38790,7 @@ var require_no_misleading_character_class = __commonJS({
               };
             });
           }
-          for (const [kind, matches2] of foundKindMatches) {
+          for (const [kind, matches] of foundKindMatches) {
             let suggest;
             if (kind === "surrogatePairWithoutUFlag") {
               suggest = [
@@ -38800,7 +38800,7 @@ var require_no_misleading_character_class = __commonJS({
                 }
               ];
             }
-            const locs = getNodeReportLocations(matches2);
+            const locs = getNodeReportLocations(matches);
             for (const loc of locs) {
               context.report({
                 node: node2,
@@ -44949,12 +44949,12 @@ var require_no_trailing_spaces = __commonJS({
               const lineNumber = i + 1;
               const linebreakLength = linebreaks && linebreaks[i] ? linebreaks[i].length : 1;
               const lineLength = lines[i].length + linebreakLength;
-              const matches2 = re.exec(lines[i]);
-              if (matches2) {
+              const matches = re.exec(lines[i]);
+              if (matches) {
                 const location = {
                   start: {
                     line: lineNumber,
-                    column: matches2.index
+                    column: matches.index
                   },
                   end: {
                     line: lineNumber,
@@ -50159,21 +50159,21 @@ var require_no_warning_comments = __commonJS({
         }
         const warningRegExps = warningTerms.map(convertToRegExp);
         function commentContainsWarningTerm(comment) {
-          const matches2 = [];
+          const matches = [];
           warningRegExps.forEach((regex, index) => {
             if (regex.test(comment)) {
-              matches2.push(warningTerms[index]);
+              matches.push(warningTerms[index]);
             }
           });
-          return matches2;
+          return matches;
         }
         function checkComment(node2) {
           const comment = node2.value;
           if (astUtils.isDirectiveComment(node2) && selfConfigRegEx.test(comment)) {
             return;
           }
-          const matches2 = commentContainsWarningTerm(comment);
-          matches2.forEach((matchedTerm) => {
+          const matches = commentContainsWarningTerm(comment);
+          matches.forEach((matchedTerm) => {
             let commentToDisplay = "";
             let truncated = false;
             for (const c of comment.trim().split(/\s+/u)) {
@@ -78577,8 +78577,8 @@ var require_uri_all = __commonJS({
         return str.replace(/^0*(.*)/, "$1") || "0";
       }
       function _normalizeIPv4(host, protocol) {
-        var matches2 = host.match(protocol.IPV4ADDRESS) || [];
-        var _matches = slicedToArray(matches2, 2), address = _matches[1];
+        var matches = host.match(protocol.IPV4ADDRESS) || [];
+        var _matches = slicedToArray(matches, 2), address = _matches[1];
         if (address) {
           return address.split(".").map(_stripLeadingZeros).join(".");
         } else {
@@ -78586,8 +78586,8 @@ var require_uri_all = __commonJS({
         }
       }
       function _normalizeIPv6(host, protocol) {
-        var matches2 = host.match(protocol.IPV6ADDRESS) || [];
-        var _matches2 = slicedToArray(matches2, 3), address = _matches2[1], zone = _matches2[2];
+        var matches = host.match(protocol.IPV6ADDRESS) || [];
+        var _matches2 = slicedToArray(matches, 3), address = _matches2[1], zone = _matches2[2];
         if (address) {
           var _address$toLowerCase$ = address.toLowerCase().split("::").reverse(), _address$toLowerCase$2 = slicedToArray(_address$toLowerCase$, 2), last = _address$toLowerCase$2[0], first = _address$toLowerCase$2[1];
           var firstFields = first ? first.split(":").map(_stripLeadingZeros) : [];
@@ -78639,29 +78639,29 @@ var require_uri_all = __commonJS({
         var components = {};
         var protocol = options.iri !== false ? IRI_PROTOCOL : URI_PROTOCOL;
         if (options.reference === "suffix") uriString = (options.scheme ? options.scheme + ":" : "") + "//" + uriString;
-        var matches2 = uriString.match(URI_PARSE);
-        if (matches2) {
+        var matches = uriString.match(URI_PARSE);
+        if (matches) {
           if (NO_MATCH_IS_UNDEFINED) {
-            components.scheme = matches2[1];
-            components.userinfo = matches2[3];
-            components.host = matches2[4];
-            components.port = parseInt(matches2[5], 10);
-            components.path = matches2[6] || "";
-            components.query = matches2[7];
-            components.fragment = matches2[8];
+            components.scheme = matches[1];
+            components.userinfo = matches[3];
+            components.host = matches[4];
+            components.port = parseInt(matches[5], 10);
+            components.path = matches[6] || "";
+            components.query = matches[7];
+            components.fragment = matches[8];
             if (isNaN(components.port)) {
-              components.port = matches2[5];
+              components.port = matches[5];
             }
           } else {
-            components.scheme = matches2[1] || void 0;
-            components.userinfo = uriString.indexOf("@") !== -1 ? matches2[3] : void 0;
-            components.host = uriString.indexOf("//") !== -1 ? matches2[4] : void 0;
-            components.port = parseInt(matches2[5], 10);
-            components.path = matches2[6] || "";
-            components.query = uriString.indexOf("?") !== -1 ? matches2[7] : void 0;
-            components.fragment = uriString.indexOf("#") !== -1 ? matches2[8] : void 0;
+            components.scheme = matches[1] || void 0;
+            components.userinfo = uriString.indexOf("@") !== -1 ? matches[3] : void 0;
+            components.host = uriString.indexOf("//") !== -1 ? matches[4] : void 0;
+            components.port = parseInt(matches[5], 10);
+            components.path = matches[6] || "";
+            components.query = uriString.indexOf("?") !== -1 ? matches[7] : void 0;
+            components.fragment = uriString.indexOf("#") !== -1 ? matches[8] : void 0;
             if (isNaN(components.port)) {
-              components.port = uriString.match(/\/\/(?:.|\n)*\:(?:\/|\?|\#|$)/) ? matches2[4] : void 0;
+              components.port = uriString.match(/\/\/(?:.|\n)*\:(?:\/|\?|\#|$)/) ? matches[4] : void 0;
             }
           }
           if (components.host) {
@@ -79053,12 +79053,12 @@ var require_uri_all = __commonJS({
       var handler$5 = {
         scheme: "urn",
         parse: function parse$$1(components, options) {
-          var matches2 = components.path && components.path.match(URN_PARSE);
+          var matches = components.path && components.path.match(URN_PARSE);
           var urnComponents = components;
-          if (matches2) {
+          if (matches) {
             var scheme = options.scheme || urnComponents.scheme || "urn";
-            var nid = matches2[1].toLowerCase();
-            var nss = matches2[2];
+            var nid = matches[1].toLowerCase();
+            var nss = matches[2];
             var urnScheme = scheme + ":" + (options.nid || nid);
             var schemeHandler = SCHEMES[urnScheme];
             urnComponents.nid = nid;
@@ -79283,8 +79283,8 @@ var require_util = __commonJS({
     }
     function varOccurences(str, dataVar) {
       dataVar += "[^0-9]";
-      var matches2 = str.match(new RegExp(dataVar, "g"));
-      return matches2 ? matches2.length : 0;
+      var matches = str.match(new RegExp(dataVar, "g"));
+      return matches ? matches.length : 0;
     }
     function varReplace(str, dataVar, expr) {
       dataVar += "([^0-9])";
@@ -79317,17 +79317,17 @@ var require_util = __commonJS({
     var JSON_POINTER = /^\/(?:[^~]|~0|~1)*$/;
     var RELATIVE_JSON_POINTER = /^([0-9]+)(#|\/(?:[^~]|~0|~1)*)?$/;
     function getData($data, lvl, paths) {
-      var up, jsonPointer, data, matches2;
+      var up, jsonPointer, data, matches;
       if ($data === "") return "rootData";
       if ($data[0] == "/") {
         if (!JSON_POINTER.test($data)) throw new Error("Invalid JSON-pointer: " + $data);
         jsonPointer = $data;
         data = "rootData";
       } else {
-        matches2 = $data.match(RELATIVE_JSON_POINTER);
-        if (!matches2) throw new Error("Invalid JSON-pointer: " + $data);
-        up = +matches2[1];
-        jsonPointer = matches2[2];
+        matches = $data.match(RELATIVE_JSON_POINTER);
+        if (!matches) throw new Error("Invalid JSON-pointer: " + $data);
+        up = +matches[1];
+        jsonPointer = matches[2];
         if (jsonPointer == "#") {
           if (up >= lvl) throw new Error("Cannot access property/index " + up + " levels up, current level is " + lvl);
           return paths[lvl - up];
@@ -80605,20 +80605,20 @@ var require_formats = __commonJS({
       return year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
     }
     function date(str) {
-      var matches2 = str.match(DATE);
-      if (!matches2) return false;
-      var year = +matches2[1];
-      var month = +matches2[2];
-      var day = +matches2[3];
+      var matches = str.match(DATE);
+      if (!matches) return false;
+      var year = +matches[1];
+      var month = +matches[2];
+      var day = +matches[3];
       return month >= 1 && month <= 12 && day >= 1 && day <= (month == 2 && isLeapYear(year) ? 29 : DAYS[month]);
     }
     function time(str, full) {
-      var matches2 = str.match(TIME);
-      if (!matches2) return false;
-      var hour = matches2[1];
-      var minute = matches2[2];
-      var second = matches2[3];
-      var timeZone = matches2[5];
+      var matches = str.match(TIME);
+      if (!matches) return false;
+      var hour = matches[1];
+      var minute = matches[2];
+      var second = matches[3];
+      var timeZone = matches[5];
       return (hour <= 23 && minute <= 59 && second <= 59 || hour == 23 && minute == 59 && second == 60) && (!full || timeZone);
     }
     var DATE_TIME_SEPARATOR = /t|\s/i;
@@ -87182,12 +87182,12 @@ var require_esquery = __commonJS({
       selectorCache.set(source, result2);
       return result2;
     }
-    function matches2(node2, root2, ancestry, options) {
+    function matches(node2, root2, ancestry, options) {
       return esquery.matches(node2, root2, ancestry, options);
     }
     module.exports = {
       parse: parse3,
-      matches: matches2,
+      matches,
       ESQueryParsedSelector
     };
   }
@@ -87197,7 +87197,7 @@ var require_esquery = __commonJS({
 var require_source_code_traverser = __commonJS({
   "node_modules/eslint/lib/linter/source-code-traverser.js"(exports, module) {
     "use strict";
-    var { parse: parse3, matches: matches2 } = require_esquery();
+    var { parse: parse3, matches } = require_esquery();
     var vk = require_eslint_visitor_keys();
     var STEP_KIND_VISIT = 1;
     var STEP_KIND_CALL = 2;
@@ -87254,7 +87254,7 @@ var require_source_code_traverser = __commonJS({
         if (selector.fastMatch) {
           return selector.fastMatch(node2, ancestry, this.esqueryOptions);
         }
-        return matches2(node2, selector.root, ancestry, this.esqueryOptions);
+        return matches(node2, selector.root, ancestry, this.esqueryOptions);
       }
       /**
        * Calculates all appropriate selectors for a node, in specificity order
@@ -87344,26 +87344,26 @@ var require_source_code_traverser = __commonJS({
         const currentAncestry = [];
         const matchedSelectors = [];
         const allSteps = steps ?? sourceCode.traverse();
-        function applyStep(step2) {
-          switch (step2.kind) {
+        function applyStep(step) {
+          switch (step.kind) {
             case STEP_KIND_VISIT: {
               try {
-                const isExit = step2.phase !== 1;
+                const isExit = step.phase !== 1;
                 if (isExit) {
                   currentAncestry.shift();
                 }
                 matchedSelectors.length = 0;
                 esquery.calculateSelectors(
-                  step2.target,
+                  step.target,
                   currentAncestry,
                   isExit,
                   matchedSelectors
                 );
-                const args = step2.args;
+                const args = step.args;
                 for (let i = 0; i < matchedSelectors.length; i++) {
                   const source = matchedSelectors[i].source;
                   if (!args) {
-                    visitor.callSync(source, step2.target);
+                    visitor.callSync(source, step.target);
                   } else if (args.length === 1) {
                     visitor.callSync(source, args[0]);
                   } else {
@@ -87371,21 +87371,21 @@ var require_source_code_traverser = __commonJS({
                   }
                 }
                 if (!isExit) {
-                  currentAncestry.unshift(step2.target);
+                  currentAncestry.unshift(step.target);
                 }
               } catch (err) {
-                err.currentNode = step2.target;
+                err.currentNode = step.target;
                 throw err;
               }
               break;
             }
             case STEP_KIND_CALL: {
-              visitor.callSync(step2.target, ...step2.args);
+              visitor.callSync(step.target, ...step.args);
               break;
             }
             default:
               throw new Error(
-                `Invalid traversal step found: "${step2.kind}".`
+                `Invalid traversal step found: "${step.kind}".`
               );
           }
         }
@@ -87394,8 +87394,8 @@ var require_source_code_traverser = __commonJS({
             applyStep(allSteps[i]);
           }
         } else {
-          for (const step2 of allSteps) {
-            applyStep(step2);
+          for (const step of allSteps) {
+            applyStep(step);
           }
         }
       }
@@ -176138,9 +176138,9 @@ ${lanes.join("\n")}
                 members.set(prop.escapedName, result2);
               }
             }
-            const spread2 = createAnonymousType(type2.symbol, members, emptyArray, emptyArray, getIndexInfosOfType(type2));
-            spread2.objectFlags |= 128 | 131072;
-            return spread2;
+            const spread = createAnonymousType(type2.symbol, members, emptyArray, emptyArray, getIndexInfosOfType(type2));
+            spread.objectFlags |= 128 | 131072;
+            return spread;
           }
         }
         function getSpreadType(left, right, symbol, objectFlags, readonly) {
@@ -176219,9 +176219,9 @@ ${lanes.join("\n")}
               members.set(leftProp.escapedName, getSpreadSymbol(leftProp, readonly));
             }
           }
-          const spread2 = createAnonymousType(symbol, members, emptyArray, emptyArray, sameMap(indexInfos, (info) => getIndexInfoWithReadonly(info, readonly)));
-          spread2.objectFlags |= 128 | 131072 | 2097152 | objectFlags;
-          return spread2;
+          const spread = createAnonymousType(symbol, members, emptyArray, emptyArray, sameMap(indexInfos, (info) => getIndexInfoWithReadonly(info, readonly)));
+          spread.objectFlags |= 128 | 131072 | 2097152 | objectFlags;
+          return spread;
         }
         function isSpreadableProperty(prop) {
           var _a;
@@ -182043,7 +182043,7 @@ ${lanes.join("\n")}
           const targetEndText = targetTexts[lastTargetIndex];
           if (lastSourceIndex === 0 && sourceStartText.length < targetStartText.length + targetEndText.length || !sourceStartText.startsWith(targetStartText) || !sourceEndText.endsWith(targetEndText)) return void 0;
           const remainingEndText = sourceEndText.slice(0, sourceEndText.length - targetEndText.length);
-          const matches2 = [];
+          const matches = [];
           let seg = 0;
           let pos = targetStartText.length;
           for (let i = 1; i < lastTargetIndex; i++) {
@@ -182069,7 +182069,7 @@ ${lanes.join("\n")}
             }
           }
           addMatch(lastSourceIndex, getSourceText(lastSourceIndex).length);
-          return matches2;
+          return matches;
           function getSourceText(index) {
             return index < lastSourceIndex ? sourceTexts[index] : remainingEndText;
           }
@@ -182078,7 +182078,7 @@ ${lanes.join("\n")}
               [sourceTexts[seg].slice(pos), ...sourceTexts.slice(seg + 1, s), getSourceText(s).slice(0, p)],
               sourceTypes.slice(seg, s)
             );
-            matches2.push(matchType);
+            matches.push(matchType);
             seg = s;
             pos = p;
           }
@@ -182324,12 +182324,12 @@ ${lanes.join("\n")}
             visited.set(key, inferencePriority);
             inferencePriority = Math.min(inferencePriority, saveInferencePriority);
           }
-          function inferFromMatchingTypes(sources, targets, matches2) {
+          function inferFromMatchingTypes(sources, targets, matches) {
             let matchedSources;
             let matchedTargets;
             for (const t of targets) {
               for (const s of sources) {
-                if (matches2(s, t)) {
+                if (matches(s, t)) {
                   inferFromTypes(s, t);
                   matchedSources = appendIfUnique(matchedSources, s);
                   matchedTargets = appendIfUnique(matchedTargets, t);
@@ -182505,11 +182505,11 @@ ${lanes.join("\n")}
             }
           }
           function inferToTemplateLiteralType(source, target) {
-            const matches2 = inferTypesFromTemplateLiteralType(source, target);
+            const matches = inferTypesFromTemplateLiteralType(source, target);
             const types = target.types;
-            if (matches2 || every(target.texts, (s) => s.length === 0)) {
+            if (matches || every(target.texts, (s) => s.length === 0)) {
               for (let i = 0; i < types.length; i++) {
-                const source2 = matches2 ? matches2[i] : neverType;
+                const source2 = matches ? matches[i] : neverType;
                 const target2 = types[i];
                 if (source2.flags & 1024 && target2.flags & 34078720) {
                   const inferenceContext = getInferenceInfoForType(target2);
@@ -188033,7 +188033,7 @@ ${lanes.join("\n")}
           const allPropertiesTable = strictNullChecks ? createSymbolTable() : void 0;
           let propertiesTable = createSymbolTable();
           let propertiesArray = [];
-          let spread2 = emptyObjectType;
+          let spread = emptyObjectType;
           pushCachedContextualType(node2);
           const contextualType = getApparentTypeOfContextualType(
             node2,
@@ -188121,7 +188121,7 @@ ${lanes.join("\n")}
                 );
               }
               if (propertiesArray.length > 0) {
-                spread2 = getSpreadType(spread2, createObjectLiteralType(), node2.symbol, objectFlags, inConstContext);
+                spread = getSpreadType(spread, createObjectLiteralType(), node2.symbol, objectFlags, inConstContext);
                 propertiesArray = [];
                 propertiesTable = createSymbolTable();
                 hasComputedStringProperty = false;
@@ -188139,13 +188139,13 @@ ${lanes.join("\n")}
                   checkSpreadPropOverrides(mergedType, allPropertiesTable, memberDecl);
                 }
                 offset = propertiesArray.length;
-                if (isErrorType(spread2)) {
+                if (isErrorType(spread)) {
                   continue;
                 }
-                spread2 = getSpreadType(spread2, mergedType, node2.symbol, objectFlags, inConstContext);
+                spread = getSpreadType(spread, mergedType, node2.symbol, objectFlags, inConstContext);
               } else {
                 error2(memberDecl, Diagnostics.Spread_types_may_only_be_created_from_object_types);
-                spread2 = errorType;
+                spread = errorType;
               }
               continue;
             } else {
@@ -188174,18 +188174,18 @@ ${lanes.join("\n")}
             propertiesArray.push(member);
           }
           popContextualType();
-          if (isErrorType(spread2)) {
+          if (isErrorType(spread)) {
             return errorType;
           }
-          if (spread2 !== emptyObjectType) {
+          if (spread !== emptyObjectType) {
             if (propertiesArray.length > 0) {
-              spread2 = getSpreadType(spread2, createObjectLiteralType(), node2.symbol, objectFlags, inConstContext);
+              spread = getSpreadType(spread, createObjectLiteralType(), node2.symbol, objectFlags, inConstContext);
               propertiesArray = [];
               propertiesTable = createSymbolTable();
               hasComputedStringProperty = false;
               hasComputedNumberProperty = false;
             }
-            return mapType(spread2, (t) => t === emptyObjectType ? createObjectLiteralType() : t);
+            return mapType(spread, (t) => t === emptyObjectType ? createObjectLiteralType() : t);
           }
           return createObjectLiteralType();
           function createObjectLiteralType() {
@@ -188257,7 +188257,7 @@ ${lanes.join("\n")}
         function createJsxAttributesTypeFromAttributesProperty(openingLikeElement, checkMode = 0) {
           const allAttributesTable = strictNullChecks ? createSymbolTable() : void 0;
           let attributesTable = createSymbolTable();
-          let spread2 = emptyJsxObjectType;
+          let spread = emptyJsxObjectType;
           let hasSpreadAnyType = false;
           let typeToIntersect;
           let explicitlySpecifyChildrenAttribute = false;
@@ -188311,8 +188311,8 @@ ${lanes.join("\n")}
                   /* JsxSpreadAttribute */
                 );
                 if (attributesTable.size > 0) {
-                  spread2 = getSpreadType(
-                    spread2,
+                  spread = getSpreadType(
+                    spread,
                     createJsxAttributesTypeHelper(),
                     attributes.symbol,
                     objectFlags,
@@ -188330,8 +188330,8 @@ ${lanes.join("\n")}
                   hasSpreadAnyType = true;
                 }
                 if (isValidSpreadType(exprType)) {
-                  spread2 = getSpreadType(
-                    spread2,
+                  spread = getSpreadType(
+                    spread,
                     exprType,
                     attributes.symbol,
                     objectFlags,
@@ -188349,8 +188349,8 @@ ${lanes.join("\n")}
             }
             if (!hasSpreadAnyType) {
               if (attributesTable.size > 0) {
-                spread2 = getSpreadType(
-                  spread2,
+                spread = getSpreadType(
+                  spread,
                   createJsxAttributesTypeHelper(),
                   attributes.symbol,
                   objectFlags,
@@ -188388,8 +188388,8 @@ ${lanes.join("\n")}
               childrenPropSymbol.valueDeclaration.symbol = childrenPropSymbol;
               const childPropMap = createSymbolTable();
               childPropMap.set(jsxChildrenPropertyName, childrenPropSymbol);
-              spread2 = getSpreadType(
-                spread2,
+              spread = getSpreadType(
+                spread,
                 createAnonymousType(attributesSymbol, childPropMap, emptyArray, emptyArray, emptyArray),
                 attributesSymbol,
                 objectFlags | getPropagatingFlagsOfTypes(childrenTypes),
@@ -188401,10 +188401,10 @@ ${lanes.join("\n")}
           if (hasSpreadAnyType) {
             return anyType;
           }
-          if (typeToIntersect && spread2 !== emptyJsxObjectType) {
-            return getIntersectionType([typeToIntersect, spread2]);
+          if (typeToIntersect && spread !== emptyJsxObjectType) {
+            return getIntersectionType([typeToIntersect, spread]);
           }
-          return typeToIntersect || (spread2 === emptyJsxObjectType ? createJsxAttributesTypeHelper() : spread2);
+          return typeToIntersect || (spread === emptyJsxObjectType ? createJsxAttributesTypeHelper() : spread);
           function createJsxAttributesTypeHelper() {
             objectFlags |= 8192;
             return createJsxAttributesType(objectFlags, attributesSymbol, attributesTable);
@@ -188430,13 +188430,13 @@ ${lanes.join("\n")}
           }
           return childrenTypes;
         }
-        function checkSpreadPropOverrides(type, props, spread2) {
+        function checkSpreadPropOverrides(type, props, spread) {
           for (const right of getPropertiesOfType(type)) {
             if (!(right.flags & 16777216) && !(getCheckFlags(right) & 48)) {
               const left = props.get(right.escapedName);
               if (left) {
                 const diagnostic = error2(left.valueDeclaration, Diagnostics._0_is_specified_more_than_once_so_this_usage_will_be_overwritten, unescapeLeadingUnderscores(left.escapedName));
-                addRelatedInfo(diagnostic, createDiagnosticForNode(spread2, Diagnostics.This_spread_always_overwrites_this_property));
+                addRelatedInfo(diagnostic, createDiagnosticForNode(spread, Diagnostics.This_spread_always_overwrites_this_property));
               }
             }
           }
@@ -220553,11 +220553,11 @@ ${lanes.join("\n")}
           );
         }
         function hasKeyAfterPropsSpread(node2) {
-          let spread2 = false;
+          let spread = false;
           for (const elem of node2.attributes.properties) {
             if (isJsxSpreadAttribute(elem) && (!isObjectLiteralExpression(elem.expression) || elem.expression.properties.some(isSpreadAssignment))) {
-              spread2 = true;
-            } else if (spread2 && isJsxAttribute(elem) && isIdentifier(elem.name) && elem.name.escapedText === "key") {
+              spread = true;
+            } else if (spread && isJsxAttribute(elem) && isIdentifier(elem.name) && elem.name.escapedText === "key") {
               return true;
             }
           }
@@ -248803,7 +248803,7 @@ ${lanes.join("\n")}
         };
       }
       function createBuildOrUpdateInvalidedProject(state, project, projectPath, projectIndex, config2, status, buildOrder) {
-        let step2 = 0;
+        let step = 0;
         let program;
         let buildResult;
         return {
@@ -248879,14 +248879,14 @@ ${lanes.join("\n")}
           if (state.options.dry) {
             reportStatus(state, Diagnostics.A_non_dry_build_would_build_project_0, project);
             buildResult = 1;
-            step2 = 2;
+            step = 2;
             return;
           }
           if (state.options.verbose) reportStatus(state, Diagnostics.Building_project_0, project);
           if (config2.fileNames.length === 0) {
             reportAndStoreErrors(state, projectPath, getConfigFileParsingDiagnostics(config2));
             buildResult = 0;
-            step2 = 2;
+            step = 2;
             return;
           }
           const { host, compilerHost } = state;
@@ -248912,13 +248912,13 @@ ${lanes.join("\n")}
             );
             state.builderPrograms.set(projectPath, program);
           }
-          step2++;
+          step++;
         }
         function emit(writeFileCallback, cancellationToken, customTransformers) {
           var _a, _b, _c;
           Debug.assertIsDefined(program);
           Debug.assert(
-            step2 === 1
+            step === 1
             /* Emit */
           );
           const { host, compilerHost } = state;
@@ -248990,13 +248990,13 @@ ${lanes.join("\n")}
             buildResult |= 4;
           }
           afterProgramDone(state, program);
-          step2 = 2;
+          step = 2;
           return emitResult;
         }
         function executeSteps(till, cancellationToken, writeFile2, customTransformers) {
-          while (step2 <= till && step2 < 3) {
-            const currentStep = step2;
-            switch (step2) {
+          while (step <= till && step < 3) {
+            const currentStep = step;
+            switch (step) {
               case 0:
                 createProgram2();
                 break;
@@ -249005,14 +249005,14 @@ ${lanes.join("\n")}
                 break;
               case 2:
                 queueReferencingProjects(state, project, projectPath, projectIndex, config2, buildOrder, Debug.checkDefined(buildResult));
-                step2++;
+                step++;
                 break;
               // Should never be done
               case 3:
               default:
-                assertType(step2);
+                assertType(step);
             }
-            Debug.assert(step2 > currentStep);
+            Debug.assert(step > currentStep);
           }
         }
       }
@@ -252862,23 +252862,23 @@ ${lanes.join("\n")}
           return 4;
         }
         if (supportScopedPackage) {
-          const matches2 = /^@([^/]+)\/([^/]+)$/.exec(packageName);
-          if (matches2) {
+          const matches = /^@([^/]+)\/([^/]+)$/.exec(packageName);
+          if (matches) {
             const scopeResult = validatePackageNameWorker(
-              matches2[1],
+              matches[1],
               /*supportScopedPackage*/
               false
             );
             if (scopeResult !== 0) {
-              return { name: matches2[1], isScopeName: true, result: scopeResult };
+              return { name: matches[1], isScopeName: true, result: scopeResult };
             }
             const packageResult = validatePackageNameWorker(
-              matches2[2],
+              matches[2],
               /*supportScopedPackage*/
               false
             );
             if (packageResult !== 0) {
-              return { name: matches2[2], isScopeName: false, result: packageResult };
+              return { name: matches[2], isScopeName: false, result: packageResult };
             }
             return 0;
           }
@@ -256190,12 +256190,12 @@ ${lanes.join("\n")}
             const result2 = exportInfo.get(key2);
             return result2 == null ? void 0 : result2.map(rehydrateCachedInfo);
           },
-          search: (importingFile, preferCapitalized, matches2, action) => {
+          search: (importingFile, preferCapitalized, matches, action) => {
             if (importingFile !== usableByFileName) return;
             return forEachEntry(exportInfo, (info, key2) => {
               const { symbolName: symbolName2, ambientModuleName } = parseKey(key2);
               const name = preferCapitalized && info[0].capitalizedSymbolName || symbolName2;
-              if (matches2(name, info[0].targetFlags)) {
+              if (matches(name, info[0].targetFlags)) {
                 const rehydrated = info.map(rehydrateCachedInfo);
                 const filtered = rehydrated.filter((r2, i) => isNotShadowedByDeeperNodeModulesPackage(r2, info[i].packageName));
                 if (filtered.length) {
@@ -286751,23 +286751,23 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         ].filter(isString);
         const includeGlobs = normalizedSuffix ? matchingSuffixes.map((suffix) => "**/*" + suffix) : ["./*"];
         const isExportsOrImportsWildcard = (isExports || isImports) && endsWith(pattern, "/*");
-        let matches2 = getMatchesWithPrefix(baseDirectory);
+        let matches = getMatchesWithPrefix(baseDirectory);
         if (possibleInputBaseDirectoryForOutDir) {
-          matches2 = concatenate(matches2, getMatchesWithPrefix(possibleInputBaseDirectoryForOutDir));
+          matches = concatenate(matches, getMatchesWithPrefix(possibleInputBaseDirectoryForOutDir));
         }
         if (possibleInputBaseDirectoryForDeclarationDir) {
-          matches2 = concatenate(matches2, getMatchesWithPrefix(possibleInputBaseDirectoryForDeclarationDir));
+          matches = concatenate(matches, getMatchesWithPrefix(possibleInputBaseDirectoryForDeclarationDir));
         }
         if (!normalizedSuffix) {
-          matches2 = concatenate(matches2, getDirectoryMatches(baseDirectory));
+          matches = concatenate(matches, getDirectoryMatches(baseDirectory));
           if (possibleInputBaseDirectoryForOutDir) {
-            matches2 = concatenate(matches2, getDirectoryMatches(possibleInputBaseDirectoryForOutDir));
+            matches = concatenate(matches, getDirectoryMatches(possibleInputBaseDirectoryForOutDir));
           }
           if (possibleInputBaseDirectoryForDeclarationDir) {
-            matches2 = concatenate(matches2, getDirectoryMatches(possibleInputBaseDirectoryForDeclarationDir));
+            matches = concatenate(matches, getDirectoryMatches(possibleInputBaseDirectoryForDeclarationDir));
           }
         }
-        return matches2;
+        return matches;
         function getMatchesWithPrefix(directory) {
           const completePrefix = fragmentHasPath ? directory : ensureTrailingDirectorySeparator(directory) + normalizedPrefixBase;
           return mapDefined(tryReadDirectory(
@@ -312555,8 +312555,8 @@ Project '${project.projectName}' (${ProjectKind[project.projectKind]}) ${counter
             return searchForDeclaration(nameToSearch, fileToSearch, noDtsProgram);
           }
           function searchForDeclaration(declarationName, fileToSearch, noDtsProgram) {
-            const matches2 = ts_FindAllReferences_exports.Core.getTopMostDeclarationNamesInFile(declarationName, fileToSearch);
-            return mapDefined(matches2, (match) => {
+            const matches = ts_FindAllReferences_exports.Core.getTopMostDeclarationNamesInFile(declarationName, fileToSearch);
+            return mapDefined(matches, (match) => {
               const symbol = noDtsProgram.getTypeChecker().getSymbolAtLocation(match);
               const decl = getDeclarationFromName(match);
               if (symbol && decl) {
@@ -337022,9 +337022,9 @@ var require_dist15 = __commonJS({
       const crawler = new fdir.fdir({
         filters: [debug2 ? (p, isDirectory) => {
           const path3 = format(p, isDirectory);
-          const matches2 = matcher(path3) && !ignore(path3);
-          if (matches2) log(`matched ${path3}`);
-          return matches2;
+          const matches = matcher(path3) && !ignore(path3);
+          if (matches) log(`matched ${path3}`);
+          return matches;
         } : (p, isDirectory) => {
           const path3 = format(p, isDirectory);
           return matcher(path3) && !ignore(path3);
@@ -337091,14 +337091,14 @@ var require_dist15 = __commonJS({
       const [crawler, relative4] = getCrawler(globInput, options);
       return crawler ? formatPaths(await crawler.withPromise(), relative4) : [];
     }
-    function globSync(globInput, options) {
+    function globSync2(globInput, options) {
       const [crawler, relative4] = getCrawler(globInput, options);
       return crawler ? formatPaths(crawler.sync(), relative4) : [];
     }
     exports.convertPathToPattern = convertPathToPattern;
     exports.escapePath = escapePath;
     exports.glob = glob;
-    exports.globSync = globSync;
+    exports.globSync = globSync2;
     exports.isDynamicPattern = isDynamicPattern;
   }
 });
@@ -343537,9 +343537,9 @@ var require_sdk_flow = __commonJS({
             if (argument.type !== ast_node_types_1.AST_NODE_TYPES.ObjectExpression) continue;
             for (const property of argument.properties) {
               if (property.type !== ast_node_types_1.AST_NODE_TYPES.SpreadElement) continue;
-              const spread2 = indexOf(property.argument);
-              if (spread2 >= 0) {
-                found = spread2;
+              const spread = indexOf(property.argument);
+              if (spread >= 0) {
+                found = spread;
                 return;
               }
             }
@@ -344220,7 +344220,7 @@ var require_system_prompt_injection_rule = __commonJS({
             if (params?.kind === "value") requestOf(params.node);
           }
         }
-        const matches2 = (path2, list) => list.some((p) => path2 === p || path2.endsWith(`.${p}`));
+        const matches = (path2, list) => list.some((p) => path2 === p || path2.endsWith(`.${p}`));
         return { before() {
           if (!usesSdk(context.sourceCode.ast)) return false;
           sourceCode = context.sourceCode;
@@ -344229,11 +344229,11 @@ var require_system_prompt_injection_rule = __commonJS({
         }, CallExpression(node2) {
           const path2 = calleePath(node2.callee);
           if (path2 === void 0) return;
-          if (matches2(path2, batchPaths)) {
+          if (matches(path2, batchPaths)) {
             if (!receiverIsForeign(node2.callee)) batchOf(node2.arguments[0]);
             return;
           }
-          if (!matches2(path2, paths)) return;
+          if (!matches(path2, paths)) return;
           if (receiverIsForeign(node2.callee)) return;
           for (const argument of node2.arguments) requestOf(argument);
         }, NewExpression(node2) {
@@ -344416,8 +344416,8 @@ var require_raw_identifier_rule = __commonJS({
     }
     var CLAUSE_KEYWORDS = /\b(select|from|where|group\s+by|having|order\s+by|limit|offset|union|returning|values|set)\b/gi;
     function lastClause(text) {
-      const matches2 = [...text.matchAll(CLAUSE_KEYWORDS)];
-      const last = matches2.at(-1);
+      const matches = [...text.matchAll(CLAUSE_KEYWORDS)];
+      const last = matches.at(-1);
       return last ? last[1].toLowerCase().replace(/\s+/g, " ") : "";
     }
     function identifierPosition(precedingText) {
@@ -357685,9 +357685,9 @@ var require_no_unbounded_decompression = __commonJS({
         if (node2.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression || node2.callee.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
           return null;
         }
-        const step2 = (0, eslint_devkit_1.propertyName)(node2.callee);
-        if (step2 !== "update" && step2 !== "final") return null;
-        return isAuthenticatingDecipher(node2.callee.object) ? step2 : null;
+        const step = (0, eslint_devkit_1.propertyName)(node2.callee);
+        if (step !== "update" && step !== "final") return null;
+        return isAuthenticatingDecipher(node2.callee.object) ? step : null;
       }
       function isAuthenticatedPlaintext(node2, seen = /* @__PURE__ */ new Set()) {
         if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
@@ -357709,7 +357709,7 @@ var require_no_unbounded_decompression = __commonJS({
           return false;
         }
         const steps = array.elements.map((element) => element === null ? null : decipherStep(element));
-        if (!steps.every((step2) => step2 !== null) || !steps.includes("final")) {
+        if (!steps.every((step) => step !== null) || !steps.includes("final")) {
           return false;
         }
         const receivers = new Set(array.elements.map((element) => context.sourceCode.getText(element.callee.object)));
@@ -358361,8 +358361,8 @@ var require_final_option_property = __commonJS({
     var eslint_devkit_1 = require_src2();
     var node_call_1 = require_node_call();
     function finalOptionProperty(object, key) {
-      const spread2 = object.properties.findLastIndex((property) => property.type === eslint_devkit_1.AST_NODE_TYPES.SpreadElement);
-      return (0, node_call_1.optionProperty)({ ...object, properties: object.properties.slice(spread2 + 1) }, key);
+      const spread = object.properties.findLastIndex((property) => property.type === eslint_devkit_1.AST_NODE_TYPES.SpreadElement);
+      return (0, node_call_1.optionProperty)({ ...object, properties: object.properties.slice(spread + 1) }, key);
     }
   }
 });
@@ -364091,9 +364091,9 @@ var require_paths = __commonJS({
         return ops.leave ? ops.leave(node22, state2, dir2) : state2;
       }
       function walkAlternative(alt, state2, dir2) {
-        const step2 = dir2 === "ltr" ? 1 : -1;
+        const step = dir2 === "ltr" ? 1 : -1;
         let i = dir2 === "ltr" ? 0 : alt.elements.length - 1;
-        for (let el = alt.elements[i]; el; el = alt.elements[i += step2]) {
+        for (let el = alt.elements[i]; el; el = alt.elements[i += step]) {
           state2 = walk(el, state2, dir2);
           if (ops.continueAfter && !ops.continueAfter(el, state2, dir2)) break;
         }
@@ -364394,7 +364394,7 @@ var require_backtracking = __commonJS({
       }
       return { consume, assert };
     }
-    var lookaround = (step2) => ({ consume: char_set_1.CharSet.empty(step2.consume.maximum), assert: step2.consume.union(step2.assert) });
+    var lookaround = (step) => ({ consume: char_set_1.CharSet.empty(step.consume.maximum), assert: step.consume.union(step.assert) });
     function stepOf(node2, f) {
       if (Array.isArray(node2)) return alternation(node2.map((n2) => stepOf(n2, f)), f);
       const n = node2;
@@ -364439,11 +364439,11 @@ var require_backtracking = __commonJS({
           return { consume: (0, char_classes_1.toCharSet)(n, f), assert: (0, char_classes_1.emptyChars)(f) };
       }
     }
-    function reentersItself(outer, inner, chars, dir2, step2) {
+    function reentersItself(outer, inner, chars, dir2, step) {
       return (0, paths_1.followPaths)(outer, "enter", 0, { join: (states) => states.every((s) => s === 2) ? 2 : states.some((s) => s === 1) ? 1 : 0, continueAfter: (node2, state) => node2 !== outer && state === 0, continueInto: (_node, state) => state === 0, enter: (node2, state) => node2 === inner ? 1 : state, leave(node2, state) {
         if (state !== 0) return state;
         if (node2.type === "Assertion" || node2.type === "Backreference" || (0, char_classes_1.isCharacterLike)(node2)) {
-          const s = step2(node2);
+          const s = step(node2);
           return chars.isSubsetOf(s.consume.union(s.assert)) ? 0 : 2;
         }
         return state;
@@ -364453,7 +364453,7 @@ var require_backtracking = __commonJS({
       const { pattern, flags: f } = input2;
       const reports = [];
       const memo = /* @__PURE__ */ new Map();
-      const step2 = (n) => {
+      const step = (n) => {
         let s = memo.get(n);
         if (s === void 0) {
           s = stepOf(n, f);
@@ -364462,10 +364462,10 @@ var require_backtracking = __commonJS({
         return s;
       };
       const ops = { join: (states) => alternation(states, f), continueAfter: (_n, s) => !(s.assert.isEmpty && s.consume.isEmpty), continueInto: (_n, s) => !(s.assert.isEmpty && s.consume.isEmpty), leave(node2, s) {
-        return node2.type === "Assertion" || node2.type === "Backreference" || (0, char_classes_1.isCharacterLike)(node2) ? sequence([s, step2(node2)], f) : s;
+        return node2.type === "Assertion" || node2.type === "Backreference" || (0, char_classes_1.isCharacterLike)(node2) ? sequence([s, step(node2)], f) : s;
       } };
       const reachable = (state, quantifier) => {
-        const cut2 = step2(quantifier).consume.intersect(state.consume.union(state.assert));
+        const cut2 = step(quantifier).consume.intersect(state.consume.union(state.assert));
         if (cut2.isEmpty) return cut2;
         const tail = lookaround((0, paths_1.followPaths)(quantifier, "next", { consume: (0, char_classes_1.emptyChars)(f), assert: (0, char_classes_1.allChars)(f) }, ops));
         return cut2.without(tail.assert);
@@ -364506,7 +364506,7 @@ var require_backtracking = __commonJS({
         }
         if (inner && outer && boundary) {
           if (!alreadySeen(seen.trade, start, boundary)) reports.push({ type: "Trade", exponential: false });
-        } else if (inner && outer && reentersItself(outer, inner, chars, "ltr", step2) && reentersItself(outer, inner, chars, "rtl", step2)) {
+        } else if (inner && outer && reentersItself(outer, inner, chars, "ltr", step) && reentersItself(outer, inner, chars, "rtl", step)) {
           if (!alreadySeen(seen.self, inner, outer)) reports.push({ type: "Self", exponential: degree(outer) });
         } else if (!runsToAcceptingEnd(other, f) && !alreadySeen(seen.trade, start, other)) {
           reports.push({ type: "Trade", exponential: degree((0, paths_1.closestAncestor)(start, other)) });
@@ -364514,7 +364514,7 @@ var require_backtracking = __commonJS({
       };
       (0, walk_1.walkQuantifiers)(pattern, { leave(q) {
         if (q.max !== Infinity) return;
-        const state = step2(q.element);
+        const state = step(q.element);
         if (state.consume.isEmpty) return;
         (0, paths_1.followPaths)(q, "next", state, { ...ops, enter: (n, s) => (n.type === "Quantifier" && meet(q, n, s), s) });
         (0, paths_1.followPaths)(q, "enter", state, { ...ops, enter: (n, s) => (n !== q && n.type === "Quantifier" && meet(q, n, s), s), continueAfter: (n, s) => ops.continueAfter(n, s) && n !== q });
@@ -365944,12 +365944,12 @@ var require_detect_object_injection = __commonJS({
         context.report({ node: node2, messageId: "objectInjection", data: { riskLevel: isAssignment ? pattern ? "CRITICAL" : "HIGH" : (pattern?.riskLevel ?? "medium").toUpperCase(), safeAlternative: pattern?.safeAlternative ?? "Use Map or property whitelisting" } });
       };
       const checkAssignmentExpression = (node2) => {
-        const step2 = globalPrototypeWrite(node2);
-        if (step2 !== null) {
+        const step = globalPrototypeWrite(node2);
+        if (step !== null) {
           for (let m = assignmentTarget(node2); m.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression; m = withoutTsWrapper(m.object)) {
             handledMemberExpressions.add(m);
           }
-          context.report({ node: node2, messageId: "globalPrototypeWrite", data: { step: step2 } });
+          context.report({ node: node2, messageId: "globalPrototypeWrite", data: { step } });
           return;
         }
         const target = highRiskTarget(node2);
@@ -371074,52 +371074,11 @@ function readPnpm(dir2) {
   }
   return { packages: sorted(found), skipped: skipped3 };
 }
-function spread(glob) {
-  const no = () => new Error(`the workspace pattern "${glob.slice(0, 60)}" is not supported`);
-  if (/[!+@?*]\(|\\|\.\.\d|\.\.[a-z]\}|\{[^,}]*\}/i.test(glob)) throw no();
-  let done = [glob];
-  while (done.some((g) => /\{[^{}]*\}/.test(g))) {
-    done = done.flatMap((g) => {
-      const [all, inner] = /\{([^{}]*)\}/.exec(g) ?? [];
-      return all === void 0 ? g : inner.split(",").map((x) => g.replace(all, () => x));
-    });
-    if (done.length > 1e3) throw no();
-  }
-  if (done.some((g) => /[{}]/.test(g))) throw no();
-  return done;
-}
-function matches(name, part) {
-  if (name.startsWith(".") && !part.startsWith(".")) return false;
-  const want = part.match(/\[[!^]?\]?[^\]]*\]|[^]/g);
-  const one = (w2, c) => w2 === "?" || (w2.length === 1 ? w2 === c : new RegExp(`^[${/^\[[!^]/.test(w2) ? "^" : ""}${w2.slice(1, -1).replace(/^[!^]/, "").replace(/[\]^[]/g, "\\$&")}]$`).test(c));
-  let n = 0, w = 0, star = -1, from = 0;
-  while (n < name.length) {
-    if (want[w] === "*") [star, from] = [w++, n];
-    else if (w < want.length && one(want[w], name[n])) {
-      w++;
-      n++;
-    } else if (star >= 0) [w, n] = [star + 1, ++from];
-    else return false;
-  }
-  return want.slice(w).every((x) => x === "*");
-}
-function step(dir2, at, part) {
-  if (part !== "**" && !/[*?[]/.test(part)) return part === "node_modules" ? [] : [join(at, part)];
-  let inside;
-  try {
-    inside = fs.readdirSync(join(dir2, at), { withFileTypes: true });
-  } catch {
-    return [];
-  }
-  const open3 = inside.filter((e) => e.name !== "node_modules");
-  if (part === "**") return [at, ...open3.filter((e) => e.isDirectory() && !e.name.startsWith(".")).flatMap((e) => step(dir2, join(at, e.name), part))];
-  return open3.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && matches(e.name, part)).map((e) => join(at, e.name));
-}
 function manifests(dir2) {
   const read = (path2) => JSON.parse(fs.readFileSync(path2, "utf8"));
   const root2 = read(join(dir2, "package.json"));
   const globs = Array.isArray(root2.workspaces) ? root2.workspaces : root2.workspaces?.packages ?? [];
-  const find = (list) => list.flatMap((g) => spread(g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, ""))).flatMap((g) => g.split("/").reduce((found, part) => [...new Set(found.flatMap((at) => step(dir2, at, part)))], [""])).map((at) => join(at, "package.json")).filter((path2) => fs.existsSync(join(dir2, path2)));
+  const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir2, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
   return [root2, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root2 ? p : read(join(dir2, p)));
 }
@@ -371501,11 +371460,6 @@ var isMajor = (from, to) => {
   return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
 };
 var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
-var headline = (taken) => ({
-  verdict: taken[0].verdict,
-  why: taken[0].why,
-  severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))]
-});
 function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = /* @__PURE__ */ new Map();
@@ -371532,8 +371486,8 @@ function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE
     const open3 = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
     const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
-    const { verdict, why, severity } = headline(taken);
-    return { name, from, to, verdict, severity, direct, why, advisories: taken, ...open3.length && { open: open3 } };
+    const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
+    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken, ...open3.length && { open: open3 } };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
   const skip = blocked(closed);
   const out = { upgrades: [], listed: [], warnings: [] };
@@ -371607,7 +371561,7 @@ function advisoryLine(a, p, run2) {
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
   return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
 }
-var openLine = (open3, max) => `Still open after this upgrade: ${some(open3, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, ` + (Number.isInteger(a.tooNew) ? `fixed in ${code(a.fixed, 60)}, which was published less than ${a.tooNew} days ago` : a.ownAdvisory ? `fixed in ${code(a.fixed, 60)}, which has the advisory ${advisoryLink(a.ownAdvisory)}` : a.fixed ? `fixed only in ${code(a.fixed, 60)}` : "no fixed version is published"), "; ")}`;
+var openLine = (open3, max) => `Still open after this upgrade: ${some(open3, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, ` + (a.fixed ? `fixed only in ${code(a.fixed, 60)}` : "no fixed version is published"), "; ")}`;
 function evidence(p, run2, max, plain2) {
   const first = p.advisories[0];
   const at = place(first, run2);
@@ -371622,7 +371576,6 @@ function evidence(p, run2, max, plain2) {
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
     !sure && !plain2 && "We have not shown whether your code reaches this.",
     p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
-    p.peerRange !== void 0 && `peerDependencies keeps ${code(p.peerRange, 100)}: where no other section lists this package, only the lockfile changes. People who install your package can still install an affected version.`,
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ", ")}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
@@ -371632,7 +371585,11 @@ ${openLine(p.open, max * 40)}`
   ].filter(Boolean).join("\n");
 }
 function skipped(p, { projectUrl }, plain2) {
-  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  if (p.reason === "closed" && Number.isInteger(p.heldBy?.number)) {
+    const pr = `${projectUrl ? "!" : "#"}${p.heldBy.number}`;
+    reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
+  }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
   const unsure = p.verdict === "unsure" && !(plain2 && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : "";
@@ -371664,18 +371621,15 @@ Ran` : code(shown);
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
   ].join("\n");
 }
-function shellWord(path2) {
-  const name = clean(path2).replace(/^-/, "./-");
+function shellWord(folder) {
+  const name = clean(folder).replace(/^-/, "./-");
   return /^[\w./-]+$/.test(name) ? name : quoted(name);
 }
 function check(upgrades, run2, max) {
-  const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder, files: files2 = [] } = run2;
+  const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder } = run2;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run2)?.startsWith("[")));
   const shown = asRun(command);
-  const changed = files2.map((f) => folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f);
-  const usual = ["package.json", "package-lock.json"];
-  const paths = changed.every((f) => usual.includes(f)) ? usual : changed.map(shellWord);
-  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- ${paths.join(" ")}`;
+  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
     folder && `cd ${shellWord(folder)}`,
@@ -371993,7 +371947,6 @@ var REASONS2 = {
   EBADPLATFORM: "does not support this platform (EBADPLATFORM)",
   EBADENGINE: "does not support this Node version (EBADENGINE)"
 };
-var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var json = (text, file) => {
   try {
     return JSON.parse(text);
@@ -372097,31 +372050,11 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
     const valid = upgrades.filter((u) => NAME2.test(u.name) && VERSION2.test(u.target) || drop(u, "not a valid package name and exact version") === 0);
     const advisories = valid.length ? await lookupAdvisories(valid.map((u) => ({ name: u.name, version: u.target })), osv) : [];
-    async function older({ name, target, fixes = [], open: open3 = [] }, times) {
-      const installed2 = sameLine(json(project.files[LOCK], LOCK).packages, name, target);
-      const young = (v) => new Date(times[v]) > cutoff;
-      const published = fixes.length ? [json((await npm(["view", name, "versions", "--json"])).stdout, "npm view")].flat() : [];
-      const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v) && !skip.has(`${name}@${v}`) && installed2.every((c) => compare2(c.version, v) <= 0) && fixes.some((a) => compare2(a.fixed, v) <= 0)).sort(compare2).reverse();
-      const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
-      const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
-      const known2 = [...open3, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith("MAL-"));
-      for (const version of fits) {
-        const left = idsAt(version);
-        if (left.every((id) => known2.includes(id)) && fixes.some((a) => !left.includes(a.id))) {
-          const late = Object.fromEntries(fixes.filter((a) => left.includes(a.id)).map((a) => {
-            const own = idsAt(a.fixed).find((id) => !known2.includes(id));
-            return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
-          }));
-          return { target: version, open: left, late };
-        }
-      }
-      return void 0;
-    }
     const candidates = [];
     for (let u of valid) {
-      const asked2 = u;
+      const asked = u;
       let all = advisories.filter((a) => a.package === u.name && a.version === u.target);
-      const added = () => all.filter((a) => !asked2.open?.includes(a.id));
+      const added = () => all.filter((a) => !asked.open?.includes(a.id));
       let hits = added();
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
         const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare2(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare2).at(-1);
@@ -372130,12 +372063,12 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         all = await lookupAdvisories([{ name: u.name, version: next }], osv);
         hits = added();
       }
-      if (asked2.open) u = { ...u, open: all.map((a) => a.id) };
+      if (asked.open) u = { ...u, open: all.map((a) => a.id) };
       if (hits.length) {
-        drop(asked2, `the target has its own advisory, ${hits[0].id}`);
+        drop(asked, `the target has its own advisory, ${hits[0].id}`);
         continue;
       }
-      if (u.target !== asked2.target && skip.has(`${u.name}@${u.target}`)) {
+      if (u.target !== asked.target && skip.has(`${u.name}@${u.target}`)) {
         drop(u, "closed");
         continue;
       }
@@ -372147,18 +372080,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         times = {};
       }
       if (!Object.hasOwn(times, u.target)) drop(u, "not published in the registry");
-      else if (new Date(times[u.target]) > cutoff) {
-        const instead = await older(asked2, times);
-        if (instead) candidates.push({ ...asked2, ...instead });
-        else drop(u, `published less than ${days} days ago`);
-      } else candidates.push(u);
+      else if (new Date(times[u.target]) > cutoff) drop(u, `published less than ${days} days ago`);
+      else candidates.push(u);
     }
-    const restyled = (spec, target) => STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ""}${target}` : spec;
-    const allows2 = async (name, range, target) => {
-      const { stdout } = await npm(["view", `${name}@${range}`, "version", "--json"]);
-      return [json(stdout || "[]", "npm view")].flat().includes(target);
-    };
-    const peerOnly = /* @__PURE__ */ new Map();
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
@@ -372171,48 +372095,28 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const spec = specs(manifest).find(([n]) => n === name)?.[1];
         if (spec === void 0) continue;
         const now2 = installed2(file, packages);
-        if (!now2 || line(now2) === line(target)) declared.push({ file, spec, manifest });
+        if (!now2 || line(now2) === line(target)) declared.push({ file, spec });
       }
       const alias = (spec) => String(spec).startsWith("npm:");
       if (declared.some((d) => alias(d.spec)) || !declared.length && manifests2.some((f) => specs(manifestOf(f)).some(([, spec]) => String(spec).startsWith(`npm:${name}@`)))) {
         return "aliases are not supported yet";
       }
       if (!declared.length) return "not a direct dependency of this project";
-      let kept;
-      for (const { manifest } of declared) {
-        const range = manifest.peerDependencies?.[name];
-        if (range === void 0) continue;
-        const others = SECTIONS.filter((s) => s !== "peerDependencies" && manifest[s]?.[name] !== void 0);
-        if (others.length === 1 && others[0] === "devDependencies") continue;
-        if (!await allows2(name, range, target)) return `the peerDependencies range "${range}" does not allow ${target}`;
-        if (!others.length) kept = range;
-      }
-      const restore = {};
-      for (const { file, spec, manifest } of declared) {
+      const asWritten = [];
+      for (const { file, spec } of declared) {
         const style = STYLE.exec(spec)?.[1];
-        const text = readFileSync2(join3(work, file), "utf8");
-        const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== void 0);
-        if (sections.length > 1 || sections[0] === "peerDependencies") {
-          for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = restyled(manifest[s][name], target);
-          const eol = text.includes("\r\n") ? "\r\n" : "\n";
-          const indent = /^[ \t]+/m.exec(text)?.[0];
-          restore[file] = `${JSON.stringify(manifest, null, indent).replaceAll("\n", eol)}${text.endsWith("\n") ? eol : ""}`;
-        } else if (!STYLE.test(spec)) restore[file] = text;
+        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync2(join3(work, file), "utf8") });
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
-      if (Object.keys(restore).length) {
-        put(restore);
+      if (asWritten.length) {
+        put(Object.fromEntries(asWritten.map((d) => [d.file, d.text])));
         await npm(["install", ...resolving]);
       }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed2(file, updated) === target);
-      if (got) {
-        if (kept !== void 0) peerOnly.set(name, kept);
-        return null;
-      }
-      const asWritten = declared.find((d) => !STYLE.test(d.spec));
-      return asWritten ? `cannot keep the version range style "${asWritten.spec}"` : "npm did not install the target version";
+      if (got) return null;
+      return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
       const old = sameLine(json(project.files[LOCK], LOCK).packages, name, target).filter((c) => compare2(c.version, target) < 0);
@@ -372254,23 +372158,6 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       return (json(stdout, "npm ls").problems ?? []).map((p) => p.replace(/ \S+@\S+ /, " "));
     }
     let known;
-    const pairsIn = (lock) => Object.entries(json(lock, LOCK).packages).filter(([key, e]) => key.includes("node_modules/") && e.version).map(([key, e]) => ({ name: nameAt(key, e), version: e.version }));
-    const asked = /* @__PURE__ */ new Map();
-    async function advisoriesOf(pairs) {
-      const fresh = [...new Map(pairs.map((p) => [`${p.name}@${p.version}`, p])).entries()].filter(([id]) => !asked.has(id));
-      const found = fresh.length ? await lookupAdvisories(fresh.map(([, p]) => p), osv) : [];
-      for (const [id, p] of fresh) asked.set(id, found.filter((a) => a.package === p.name && a.version === p.version));
-      return pairs.flatMap((p) => asked.get(`${p.name}@${p.version}`));
-    }
-    async function broughtIn(u, lockBefore) {
-      const had = new Set(pairsIn(lockBefore).map((p) => `${p.name}@${p.version}`));
-      const hits = await advisoriesOf(pairsIn(current()[LOCK]).filter((p) => !had.has(`${p.name}@${p.version}`) && !(p.name === u.name && p.version === u.target)));
-      if (!hits.length) return void 0;
-      const names = new Set(hits.map((a) => a.package));
-      const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
-      const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
-      return bad && `brings in ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
-    }
     async function apply(list) {
       put(project.files);
       known ??= new Set(await problems());
@@ -372282,7 +372169,6 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
           reason = await (u.direct ? addDirect(u) : updateTransitive(u));
           if (!reason && outsideRegistry(packagesNow())) reason = REASONS2.EALLOWGIT;
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS2.ERESOLVE;
-          if (!reason) reason = await broughtIn(u, before[LOCK]);
         } catch (e) {
           const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
           if (!Object.hasOwn(REASONS2, code2)) throw e;
@@ -372296,14 +372182,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const files2 = Object.fromEntries(Object.entries(current()).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join3(project.prefix, file).split(sep).join("/"), content]));
       return { applied, failed, files: files2 };
     }
-    async function installs() {
-      put(project.files);
-      return npm(["ci", "--dry-run"]).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
-    }
     const whole = await apply(candidates);
-    if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
-      return { upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: LEGACY };
-    }
     for (const [u, reason] of whole.failed) drop(u, reason);
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
@@ -372312,8 +372191,6 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       target: u.target,
       direct: u.direct,
       ...u.open && { open: u.open },
-      ...u.late && { late: u.late },
-      ...peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) },
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target)
     }));
@@ -372373,9 +372250,18 @@ async function planFix({
   const { packages } = readLockfile(dir2);
   const advisories = await lookup(packages, osv);
   const stuck = /* @__PURE__ */ new Map();
-  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  const prs = (closed ?? []).map((c) => typeof c === "string" ? { body: c } : c);
+  const bodies = prs.map((pr) => pr.body);
+  const newest = new Map(prs.toSorted((a, b) => (a.number ?? 0) - (b.number ?? 0)).flatMap((pr) => [...blocked([pr.body])].map((pair) => [pair, pr.number])));
+  const movedTo = /* @__PURE__ */ new Map();
+  const named2 = (list) => list.map((p) => {
+    if (p.reason !== "closed") return p;
+    const pair = movedTo.get(`${p.name}@${p.to}`) ?? `${p.name}@${p.to}`;
+    return { ...p, heldBy: { number: newest.get(pair), pair } };
+  });
+  const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck });
   let { upgrades, listed, warnings } = pick();
-  const nothing = (reason) => ({ nothing: reason, listed, warnings });
+  const nothing = (reason) => ({ nothing: reason, listed: named2(listed), warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
   const resolveAll = () => resolveSets({
@@ -372385,34 +372271,31 @@ async function planFix({
     cache,
     osv,
     now,
-    skip: blocked(closed ?? []),
-    upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
-      name,
-      target: to,
-      direct,
-      ...open3 && { open: open3.map((a) => a.id) },
-      // Only a package with a fix below its target can take an older version.
-      ...all.some((a) => a.fixed !== to) && { fixes: all.map(({ id, fixed }) => ({ id, fixed })) }
-    }))
+    skip: blocked(bodies),
+    upgrades: upgrades.map(({ name, to, direct, open: open3 }) => ({ name, target: to, direct, ...open3 && { open: open3.map((a) => a.id) } }))
   });
   let out = await resolveAll();
   const waits = (p) => p.reason === "cap" || p.reason === "other-major" && out.dropped.some((d) => d.name === p.name);
-  for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
+      if (gone?.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
     ({ upgrades, listed, warnings } = pick());
     out = await resolveAll();
   }
-  if (out.blocked) return nothing(out.blocked);
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }, ...done.late && lateFixes(u, done) });
-    else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) } });
+    else {
+      const gone = out.dropped.find((d) => d.name === u.name);
+      if (gone.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
+      listed.push({ ...u, reason: gone.reason });
+    }
   }
-  listed = otherMajor(listed, kept);
+  listed = named2(otherMajor(listed, kept));
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
@@ -372420,15 +372303,6 @@ async function planFix({
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
-}
-function lateFixes(u, { open: open3, late }) {
-  const left = (a) => open3.includes(a.id);
-  const advisories = u.advisories.filter((a) => !left(a));
-  return {
-    ...headline(advisories),
-    advisories,
-    open: [...u.advisories.map((a) => ({ ...a, ...late[a.id] })), ...u.open ?? []].filter(left)
-  };
 }
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 var otherMajor = (listed, upgrades) => listed.map((p) => p.reason === "other-major" && !upgrades.some((u) => u.name === p.name) ? { ...p, reason: "other-major-out" } : p);
@@ -372517,9 +372391,9 @@ async function get(env, path2) {
 }
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
-async function closedBodies(env, folder) {
+async function closedPrs(env, folder) {
   const repo = need(env, "GITHUB_REPOSITORY");
-  const bodies = [];
+  const closed = [];
   for (const branch of branchesOf(folder)) {
     const head = encodeURIComponent(`${repo.split("/")[0]}:${branch}`);
     for (let page = 1; ; page++) {
@@ -372531,12 +372405,12 @@ async function closedBodies(env, folder) {
           const locks = (await get(env, `/pulls/${p.number}/files?per_page=100`)).map((f) => f.filename).filter((f) => f.split("/").at(-1) === "package-lock.json");
           if (locks.length && !locks.includes(`${folder}/package-lock.json`)) continue;
         }
-        bodies.push(String(p.body ?? ""));
+        closed.push({ number: p.number, body: String(p.body ?? "") });
       }
       if (pulls.length < 100) break;
     }
   }
-  return bodies;
+  return closed;
 }
 async function donePr(env, repo, path2, folder) {
   const base = need(env, "GITHUB_REF_NAME");
@@ -372566,7 +372440,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
   const folder = folderOf([lockPath(repo, lockDir(repo, path2))]);
-  const out = await planFix({ repo, path: path2, closed: await closedBodies(env, folder) });
+  const out = await planFix({ repo, path: path2, closed: await closedPrs(env, folder) });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
@@ -372611,7 +372485,6 @@ async function open2(env) {
   const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
     branch: branchFor(folderOf(Object.keys(files2))),
     folder: folderOf(Object.keys(files2)),
-    files: Object.keys(files2),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
     node: env.RINGOSEC_NODE,
     repo,
@@ -372688,13 +372561,13 @@ var plain = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").repl
 var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 
 // src/summary.mjs
-import { readdirSync as readdirSync2, readFileSync as readFileSync5 } from "node:fs";
+import { readdirSync, readFileSync as readFileSync5 } from "node:fs";
 import { join as join6 } from "node:path";
 var LIMIT2 = 9e5;
 function hasWeeklyFix(root2) {
   const dir2 = join6(root2, ".github/workflows");
   try {
-    return readdirSync2(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync5(join6(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
+    return readdirSync(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync5(join6(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
   } catch {
     return false;
   }

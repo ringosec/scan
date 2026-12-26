@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, RELOCK, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
+import { LOCKS, RELOCK, chooseLocks, coversWorkspace, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
@@ -137,6 +137,11 @@ function rootAbove(dir) {
   try {
     const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, ''));
     if (!up) return null;
+    // pnpm and Yarn: the nearest folder above whose lockfile covers this one.
+    const parts = prefix.split('/').slice(0, -1);
+    for (let n = 1; n <= parts.length; n++) {
+      if (coversWorkspace(resolve(dir, '../'.repeat(n)), parts.slice(-n).join('/'))) return '../'.repeat(n);
+    }
     const root = lockDir(top, prefix);
     readLockfile(root);
     const member = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
@@ -226,10 +231,20 @@ function nextStep(c, d, dir, others, ignored, untracked) {
 
 function writeSarif(file, dir, c, d) {
   // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
-  if (!c.ran || !d.ran || c.crashes.length) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
+  if (!c.ran || !d.ran || c.crashes.length) {
+    console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
+    return false;
+  }
   const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
   const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
-  writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, chooseLocks(dir).read, prefix)));
+  const sarif = toSarif(findings, advisorySarif(d.advisories, dir, chooseLocks(dir).read, prefix));
+  try {
+    writeFileSync(file, sarif);
+    return true;
+  } catch (e) {
+    console.error(`ringosec: ${safe(file)} was not written: ${safe(existsSync(dirname(file)) ? e.message : `there is no folder ${dirname(file)}`)}`);
+    return false;
+  }
 }
 
 function newReport(added) {
@@ -280,8 +295,8 @@ async function main() {
   if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
   const fixes = new Map();
   const [c, d] = [await code(dir), await dependencies(dir, fixes)];
-  if (values.sarif !== undefined) writeSarif(values.sarif, dir, c, d);
-  const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
+  const written = values.sarif === undefined || writeSarif(values.sarif, dir, c, d);
+  const incomplete = !written || !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
   process.exitCode = incomplete ? 2 : found ? 1 : 0;
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));

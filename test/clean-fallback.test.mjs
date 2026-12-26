@@ -37,9 +37,10 @@ async function plan({ vulns = [A, B, NEW], ages = {}, closed } = {}) {
 }
 const ids = (list) => list.map((a) => a.id);
 const T = { timeout: 180_000 };
-const leftOut = (out) => {
+const TRADE = '4.0.3 would fix 2 advisories but add 1 (GHSA-new), so it is left out. Your call.';
+const leftOut = (out, reason = 'the target has its own advisory, GHSA-new') => {
   assert.equal(out.plan, undefined);
-  assert.deepEqual(out.listed.map((p) => [p.name, p.reason]), [['lib', 'the target has its own advisory, GHSA-new']]);
+  assert.deepEqual(out.listed.map((p) => [p.name, p.reason]), [['lib', reason]]);
 };
 
 test('the highest clean version is used, and what it leaves open is listed with the reason', T, async () => {
@@ -57,12 +58,12 @@ test('a clean version whose pull request was closed is not used', T, async () =>
   assert.equal((await plan({ closed: ['<!-- ringosec lib@4.0.2 -->'] })).plan.upgrades[0].to, '4.0.1');
 });
 
-test('with no clean version it stays left out, with the same reason', T, async () => {
-  leftOut(await plan({ vulns: [A, B, vuln('GHSA-new', ['4.0.1', '4.0.2', '4.0.3'], '5.0.0', '4.0.1')] }));
+test('with no clean version it stays left out, and says what the newest one would do', T, async () => {
+  leftOut(await plan({ vulns: [A, B, vuln('GHSA-new', ['4.0.1', '4.0.2', '4.0.3'], '5.0.0', '4.0.1')] }), TRADE);
 });
 
 test('a version that still has malware is not used', T, async () => {
-  leftOut(await plan({ vulns: [A, vuln('MAL-1', ['4.0.0', '4.0.1', '4.0.2'], '4.0.3'), NEW] }));
+  leftOut(await plan({ vulns: [A, vuln('MAL-1', ['4.0.0', '4.0.1', '4.0.2'], '4.0.3'), NEW] }), TRADE);
 });
 
 test('a clean full fix is still preferred', T, async () => {

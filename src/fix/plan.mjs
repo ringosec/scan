@@ -77,8 +77,7 @@ export async function planFix({
   const resolveAll = () => resolveSets({
     repo, path, registry, cache, osv, now, skip: blocked(bodies),
     upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
-      // Only a package with a fix below its target can take an older version.
-      ...(all.some((a) => a.fixed !== to) && { fixes: all.map(({ id, fixed }) => ({ id, fixed })) }) })),
+      fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
   });
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.

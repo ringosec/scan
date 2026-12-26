@@ -50,7 +50,7 @@ const accepted = (out, index) => assert.rejects(openFixPr({ planText: out.text, 
 test('advisories to plan, exact text and hash, every upgrade unsure', async () => {
   const seen = [];
   const out = await make({ resolveSets: async (input) => { seen.push(input.upgrades); return resolveSets(input); } });
-  assert.deepEqual(seen[0], ['alpha', 'beta', 'gamma'].map((name) => ({ name, target: '1.0.1', direct: true })));
+  assert.deepEqual(seen[0], ['alpha', 'beta', 'gamma'].map((name) => ({ name, target: '1.0.1', direct: true, fixes: [{ id: `GHSA-${name}`, fixed: '1.0.1' }] })));
   assert.equal(out.text, JSON.stringify(out.plan));
   assert.equal(out.sha256, createHash('sha256').update(out.text).digest('hex'));
   assert.deepEqual(out.plan.group, files('group'));
@@ -72,7 +72,7 @@ test('open advisories go to resolve, and only the ones that cover the target sta
       return { upgraded: upgrades.map((u) => ({ ...u, remaining: [], open: ['GHSA-stays'] })), group: files('group'), leaveOneOut: [], dropped: [] };
     },
   });
-  assert.deepEqual(seen, [{ name: 'alpha', target: '1.0.1', direct: true, open: ['GHSA-gone', 'GHSA-stays'] }]);
+  assert.deepEqual(seen, [{ name: 'alpha', target: '1.0.1', direct: true, open: ['GHSA-gone', 'GHSA-stays'], fixes: [{ id: 'GHSA-alpha', fixed: '1.0.1' }] }]);
   assert.deepEqual(plan.upgrades[0].open.map((a) => a.id), ['GHSA-stays']);
 });
 

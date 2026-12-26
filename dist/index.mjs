@@ -372213,16 +372213,19 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
       const known2 = [...open3, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith("MAL-"));
       for (const version of fits) {
-        const left = idsAt(version);
-        if (left.every((id) => known2.includes(id)) && fixes.some((a) => !left.includes(a.id))) {
-          const late = Object.fromEntries(fixes.filter((a) => left.includes(a.id)).map((a) => {
+        const left2 = idsAt(version);
+        if (left2.every((id) => known2.includes(id)) && fixes.some((a) => !left2.includes(a.id))) {
+          const late = Object.fromEntries(fixes.filter((a) => left2.includes(a.id)).map((a) => {
             const own = idsAt(a.fixed).find((id) => !known2.includes(id));
             return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
           }));
-          return { target: version, open: left, late };
+          return { target: version, open: left2, late };
         }
       }
-      return void 0;
+      const left = fits.length ? idsAt(fits[0]) : [];
+      const adds = left.filter((id) => !known2.includes(id));
+      const fixed = fixes.filter((a) => !left.includes(a.id)).length;
+      return { tradeOff: adds.length > 0 && fixed > 0 && !left.some((id) => id.startsWith("MAL-")) && `${fits[0]} would fix ${fixed} ${fixed === 1 ? "advisory" : "advisories"} but add ${adds.length} (${adds.slice(0, 3).join(", ")}${adds.length > 3 ? ` and ${adds.length - 3} more` : ""}), so it is left out. Your call.` };
     }
     const candidates = [];
     for (let u of valid) {
@@ -372263,8 +372266,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (!Object.hasOwn(times, u.target)) drop(u, own || "not published in the registry");
       else if (own || new Date(times[u.target]) > cutoff) {
         const instead = await older(asked2, times);
-        if (instead) candidates.push({ ...asked2, ...instead });
-        else drop(u, own || `published less than ${days} days ago`);
+        if (instead.target) candidates.push({ ...asked2, ...instead });
+        else drop(u, own && instead.tradeOff || own || `published less than ${days} days ago`);
       } else candidates.push(u);
     }
     const restyled = (spec, target) => STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ""}${target}` : spec;
@@ -372611,8 +372614,7 @@ async function planFix({
       target: to,
       direct,
       ...open3 && { open: open3.map((a) => a.id) },
-      // Only a package with a fix below its target can take an older version.
-      ...all.some((a) => a.fixed !== to) && { fixes: all.map(({ id, fixed }) => ({ id, fixed })) }
+      fixes: all.map(({ id, fixed }) => ({ id, fixed }))
     }))
   });
   let out = await resolveAll();

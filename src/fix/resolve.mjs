@@ -154,7 +154,7 @@ export function readProject(repo, path) {
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used.
  *        `open`: advisory ids the plan already lists as not fixed; the target may have those
  *        `fixes`: [{ id, fixed }] what the target fixes; when it is too new or has its own advisory, a version that
- *        fixes some and adds none is used, and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
+ *        fixes some and adds none is used (none: the reason says what the newest one would fix and add), and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
@@ -232,7 +232,12 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
           return { target: version, open: left, late };
         }
       }
-      return undefined;
+      // None is clean: what the newest one would fix and add, so the reader can choose.
+      const left = fits.length ? idsAt(fits[0]) : [];
+      const adds = left.filter((id) => !known.includes(id));
+      const fixed = fixes.filter((a) => !left.includes(a.id)).length;
+      return { tradeOff: adds.length > 0 && fixed > 0 && !left.some((id) => id.startsWith('MAL-')) && `${fits[0]} would fix ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'} but add ${adds.length} `
+        + `(${adds.slice(0, 3).join(', ')}${adds.length > 3 ? ` and ${adds.length - 3} more` : ''}), so it is left out. Your call.` };
     }
 
     const candidates = [];
@@ -266,8 +271,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       if (!Object.hasOwn(times, u.target)) drop(u, own || 'not published in the registry');
       else if (own || new Date(times[u.target]) > cutoff) {
         const instead = await older(asked, times);
-        if (instead) candidates.push({ ...asked, ...instead });
-        else drop(u, own || `published less than ${days} days ago`);
+        if (instead.target) candidates.push({ ...asked, ...instead });
+        else drop(u, (own && instead.tradeOff) || own || `published less than ${days} days ago`);
       }
       else candidates.push(u);
     }

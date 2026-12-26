@@ -405,6 +405,14 @@ export function init(dir, { fix = false } = {}) {
       // Single-quoted YAML has one escape: a doubled quote. A function, so `$` in the name stays as it is.
       text = text.replace('    with:\n', (line) => `${line}      path: '${path.replaceAll("'", "''")}'\n`);
     }
+    // The weekly run reads a clone, so it has only what is in git. check-ignore says no for a tracked file.
+    const lock = `${path ? `${path}/` : ''}package-lock.json`;
+    if (git(project, ['check-ignore', '-q', 'package-lock.json']).status === 0) {
+      return { out: `git ignores ${lock}, so the weekly run would not find it. No file was written. Take it out of .gitignore, commit it, then run \`ringosec init --fix\` again.`, code: 2 };
+    }
+    if (git(project, ['ls-files', '--error-unmatch', 'package-lock.json']).status !== 0) {
+      note = `${lock} is not in git yet. Commit it too: the weekly run reads it from there.\n\n`;
+    }
     // Planning's own check, for git and file dependencies. Without a package.json, the warning below covers it.
     if (has(project, 'package.json')) {
       try {
@@ -424,6 +432,6 @@ export function init(dir, { fix = false } = {}) {
     return existing(file, readFileSync(path, 'utf8'), text);
   }
   // The repository's workflows are about the folder at its top.
-  const warn = fix ? noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : note;
+  const warn = note + (fix ? noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

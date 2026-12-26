@@ -36,6 +36,12 @@ export function heldBack(files, suppressed, other = {}) {
   ].filter(Boolean);
 }
 
+// Files the scan could not read through: a few by name, then a count.
+export function uncheckedNote(names, why) {
+  const more = names.length > 10 ? ` and ${names.length - 10} more` : '';
+  return names.length && `${names.length} file(s) ${why} and were not checked: ${names.slice(0, 10).map((n) => cell(n)).join(', ')}${more}`;
+}
+
 // File names and messages come from the scanned repo: they only appear inside code spans.
 export function scanSummary(findings, note, notes = []) {
   if (!findings.length) return `${['### ringosec: 0 findings', ...notes, note].filter(Boolean).join('\n\n')}\n`;

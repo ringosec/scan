@@ -289312,7 +289312,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
                 /*unionSymbolOk*/
                 true
               ),
-              (sym) => fromRoot(
+              (sym) => fromRoot2(
                 sym,
                 4
                 /* SearchedPropertyFoundLocal */
@@ -289354,12 +289354,12 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
             );
             if (res2) return res2;
           }
-          const res = fromRoot(symbol);
+          const res = fromRoot2(symbol);
           if (res) return res;
           if (symbol.valueDeclaration && isParameterPropertyDeclaration(symbol.valueDeclaration, symbol.valueDeclaration.parent)) {
             const paramProps = checker.getSymbolsOfParameterPropertyDeclaration(cast(symbol.valueDeclaration, isParameter), symbol.name);
             Debug.assert(paramProps.length === 2 && !!(paramProps[0].flags & 1) && !!(paramProps[1].flags & 4));
-            return fromRoot(symbol.flags & 1 ? paramProps[1] : paramProps[0]);
+            return fromRoot2(symbol.flags & 1 ? paramProps[1] : paramProps[0]);
           }
           const exportSpecifier = getDeclarationOfKind(
             symbol,
@@ -289388,7 +289388,7 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
             } else {
               bindingElementPropertySymbol = getPropertySymbolOfObjectBindingPatternWithoutPropertyName(symbol, checker);
             }
-            return bindingElementPropertySymbol && fromRoot(
+            return bindingElementPropertySymbol && fromRoot2(
               bindingElementPropertySymbol,
               4
               /* SearchedPropertyFoundLocal */
@@ -289398,13 +289398,13 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
           const includeOriginalSymbolOfBindingElement = onlyIncludeBindingElementAtReferenceLocation;
           if (includeOriginalSymbolOfBindingElement) {
             const bindingElementPropertySymbol = getPropertySymbolOfObjectBindingPatternWithoutPropertyName(symbol, checker);
-            return bindingElementPropertySymbol && fromRoot(
+            return bindingElementPropertySymbol && fromRoot2(
               bindingElementPropertySymbol,
               4
               /* SearchedPropertyFoundLocal */
             );
           }
-          function fromRoot(sym, kind) {
+          function fromRoot2(sym, kind) {
             return firstDefined(checker.getRootSymbols(sym), (rootSymbol) => cbSymbol(
               sym,
               rootSymbol,
@@ -372837,6 +372837,10 @@ function heldBack(files2, suppressed, other2 = {}) {
     ...Object.entries(other2).map(([type, n]) => `${n} ${type} file${n === 1 ? " was" : "s were"} not checked: only JavaScript and TypeScript files are read`)
   ].filter(Boolean);
 }
+function uncheckedNote(names, why) {
+  const more = names.length > 10 ? ` and ${names.length - 10} more` : "";
+  return names.length && `${names.length} file(s) ${why} and were not checked: ${names.slice(0, 10).map((n) => cell(n)).join(", ")}${more}`;
+}
 function scanSummary(findings2, note2, notes2 = []) {
   if (!findings2.length) return `${["### ringosec: 0 findings", ...notes2, note2].filter(Boolean).join("\n\n")}
 `;
@@ -372878,7 +372882,6 @@ var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 var { files, skipped: skipped2, folders, other } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
-for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
 var sarifPath = join7(root, "ringosec.sarif");
 writeFileSync3(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
@@ -372887,17 +372890,23 @@ findings=${findings.length}
 var note = LOCKS.some((f) => existsSync5(join7(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : "";
 var held = heldBack(r.linted, r.suppressed, other);
 var named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " "));
-if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped2 || held.length)) {
-  const notes2 = [...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...held];
+var fromRoot = (file) => relative3(root, join7(dir, file)).split("\\").join("/");
+var unchecked = [
+  uncheckedNote(r.unparsed.map((x) => `${fromRoot(x.file)}:${x.line}`), "could not be parsed"),
+  uncheckedNote(r.crashes.map((x) => fromRoot(x.file)), "crashed a rule")
+].filter(Boolean);
+if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped2 || held.length || unchecked.length)) {
+  const notes2 = [...unchecked, ...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...held];
   appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note, notes2));
 }
+if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
+if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 if (skipped2) console.log(`ringosec: ${skippedText(skipped2, named)}`);
 for (const note2 of held) console.log(`::warning title=ringosec::${note2}`);
-if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
-if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
-for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(relative3(root, join7(dir, x.file)).split("\\").join("/"))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc2(x.error)}`);
+for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(fromRoot(x.file))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc2(x.error)}`);
 if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
-if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
+for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
+if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
 if (note) console.log(note);
 if (failOn === "finding" && findings.length) process.exit(1);

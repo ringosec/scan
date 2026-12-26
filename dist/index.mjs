@@ -372992,18 +372992,17 @@ async function getAll(path2, { fetch: fetch2, token }, pick = (value) => value, 
   const items = [];
   for (let url = `${API}${path2}`; url; ) {
     const what = `GitHub GET ${url}`;
-    let response, value;
+    let response, text, value;
     try {
-      response = await fetch2(url, {
+      ({ response, text } = await askGitHub(fetch2, url, {
+        method: "GET",
         headers: {
           accept: "application/vnd.github+json",
           "user-agent": "ringosec",
           ...token && { authorization: `Bearer ${token}` }
-        },
-        redirect: "error",
-        signal: AbortSignal.timeout(3e4)
-      });
-      value = await response.json();
+        }
+      }));
+      value = JSON.parse(text);
       if (response.ok) value = pick(value);
     } catch (error) {
       throw new Error(`${what} failed: ${response?.status ?? ""} ${token ? error.message.replaceAll(token, "***") : error.message}`);

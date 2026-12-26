@@ -6,22 +6,20 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
-import { olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
+import { lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, headline, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
 const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
 
-// The folder with the lockfile for `path`, as resolve.mjs picks it: a workspace uses the root one.
+// The folder with the lockfile for `path`, as resolve.mjs picks it.
 // Checked before the lockfile is read, so nothing from outside the repo is sent to OSV.
 export function lockDir(repo, path) {
   const top = realpathSync(repo);
-  let dir = resolve(top, path);
   const inside = (p) => p === top || p.startsWith(top + sep);
-  if (inside(dir) && !existsSync(join(dir, LOCK)) && existsSync(join(top, 'package.json'))
-    && JSON.parse(readFileSync(join(top, 'package.json'), 'utf8')).workspaces) dir = top;
-  const lock = join(dir, LOCK);
-  if (!inside(dir) || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
+  const dir = inside(resolve(top, path)) ? lockFolder(top, path) : null;
+  const lock = dir && join(dir, LOCK);
+  if (!dir || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
   // An old package-lock.json does not count when package.json names another package manager.
   const { read } = chooseLocks(dir);

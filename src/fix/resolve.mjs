@@ -1,7 +1,7 @@
 // Turns chosen upgrades into new package.json and lockfile contents. The repo is untrusted: npm runs on
 // temporary copies of the manifests, lockfile and a filtered .npmrc, resolves only, and runs no scripts.
 import { execFile } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
@@ -105,6 +105,23 @@ function readInside(root, file) {
   return readFileSync(real, 'utf8');
 }
 
+// The folder whose lockfile covers `path`: its own, or the root's when `path` is one of the root's workspaces.
+// The caller has checked that `path` is inside `top`.
+export function lockFolder(top, path) {
+  const dir = resolve(top, path);
+  if (!statSync(dir, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`there is no folder "${path}"`);
+  if (dir === top || [LOCK, SHRINKWRAP].some((f) => existsSync(join(dir, f))) || !existsSync(join(top, 'package.json'))) return dir;
+  let lock;
+  try {
+    if (!JSON.parse(readInside(top, 'package.json')).workspaces) return dir;
+    lock = JSON.parse(readInside(top, LOCK));
+  } catch {
+    return top; // the caller says what is wrong there, and plans nothing
+  }
+  // npm lists every workspace by its folder. An old lockfile has no such list, and the caller refuses it.
+  return !lock.packages || Object.hasOwn(lock.packages, relative(top, dir).split(sep).join('/')) ? top : dir;
+}
+
 // The folder that holds the lockfile npm would use for `path`, and the files npm needs from it.
 // `init --fix` calls it too, so what planning would refuse is said before there is a file to commit.
 export function readProject(repo, path) {
@@ -112,8 +129,7 @@ export function readProject(repo, path) {
   const wanted = resolve(top, path);
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path}" is outside the repo`);
   const has = (dir, file) => existsSync(join(dir, file));
-  let dir = wanted;
-  if (!has(dir, LOCK) && !has(dir, SHRINKWRAP) && has(top, 'package.json') && json(readInside(top, 'package.json'), 'package.json').workspaces) dir = top;
+  const dir = lockFolder(top, path);
   // npm prefers a shrinkwrap over package-lock.json, and the fix PR may only write package-lock.json.
   if (has(dir, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path}")`);
   if (!has(dir, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path}"`);

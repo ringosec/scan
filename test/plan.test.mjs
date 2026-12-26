@@ -150,7 +150,9 @@ test('open.mjs accepts every index of the plan', async () => {
 test('the lockfile read: workspace root; never outside the repo or past a shrinkwrap', async () => {
   const seen = [];
   const spy = async (packages) => { seen.push(packages.map((p) => p.name)); return []; };
-  const mono = repo({ 'package.json': { workspaces: ['pkg'] }, 'package-lock.json': lock(['alpha']), 'pkg/package.json': {} });
+  const locked = lock(['alpha']);
+  locked.packages.pkg = {}; // npm lists each workspace by its folder
+  const mono = repo({ 'package.json': { workspaces: ['pkg'] }, 'package-lock.json': locked, 'pkg/package.json': {} });
   await make({ repo: mono, path: 'pkg', lookup: spy });
   assert.deepEqual(seen, [['alpha']]);
   await assert.rejects(make({ path: '..', lookup: spy }), /outside the repo/);

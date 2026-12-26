@@ -112365,7 +112365,7 @@ ${lanes.join("\n")}
               return process.memoryUsage().heapUsed;
             },
             getFileSize(path2) {
-              const stat = statSync(path2);
+              const stat = statSync2(path2);
               if (stat == null ? void 0 : stat.isFile()) {
                 return stat.size;
               }
@@ -112409,7 +112409,7 @@ ${lanes.join("\n")}
             }
           };
           return nodeSystem;
-          function statSync(path2) {
+          function statSync2(path2) {
             try {
               return _fs.statSync(path2, statSyncOptions);
             } catch {
@@ -112468,7 +112468,7 @@ ${lanes.join("\n")}
               activeSession.post("Profiler.stop", (err, { profile }) => {
                 var _a;
                 if (!err) {
-                  if ((_a = statSync(profilePath)) == null ? void 0 : _a.isDirectory()) {
+                  if ((_a = statSync2(profilePath)) == null ? void 0 : _a.isDirectory()) {
                     profilePath = _path.join(profilePath, `${(/* @__PURE__ */ new Date()).toISOString().replace(/:/g, "-")}+P${process.pid}.cpuprofile`);
                   }
                   try {
@@ -112588,7 +112588,7 @@ ${lanes.join("\n")}
                 let stat;
                 if (typeof dirent === "string" || dirent.isSymbolicLink()) {
                   const name = combinePaths(path2, entry);
-                  stat = statSync(name);
+                  stat = statSync2(name);
                   if (!stat) {
                     continue;
                   }
@@ -112612,7 +112612,7 @@ ${lanes.join("\n")}
             return matchFiles(path2, extensions, excludes, includes, useCaseSensitiveFileNames2, process.cwd(), depth, getAccessibleFileSystemEntries, realpath);
           }
           function fileSystemEntryExists(path2, entryKind) {
-            const stat = statSync(path2);
+            const stat = statSync2(path2);
             if (!stat) {
               return false;
             }
@@ -112654,7 +112654,7 @@ ${lanes.join("\n")}
           }
           function getModifiedTime3(path2) {
             var _a;
-            return (_a = statSync(path2)) == null ? void 0 : _a.mtime;
+            return (_a = statSync2(path2)) == null ? void 0 : _a.mtime;
           }
           function setModifiedTime(path2, time) {
             try {
@@ -339315,7 +339315,7 @@ var require_fs = __commonJS({
     exports.fileExistsSync = fileExistsSync;
     exports.readFileSync = readFileSync6;
     exports.readJsonFileSync = readJsonFileSync;
-    exports.statSync = statSync;
+    exports.statSync = statSync2;
     exports.mkdirSync = mkdirSync3;
     exports.writeFileSync = writeFileSync4;
     exports.findFileUpward = findFileUpward;
@@ -339342,7 +339342,7 @@ var require_fs = __commonJS({
         return null;
       }
     }
-    function statSync(filePath) {
+    function statSync2(filePath) {
       try {
         return fs2.statSync(filePath);
       } catch {
@@ -371924,7 +371924,7 @@ function allows(engines, version) {
 
 // src/fix/resolve.mjs
 import { execFile } from "node:child_process";
-import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync2, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync2, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join as join3, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -371997,13 +371997,25 @@ function readInside(root2, file) {
   if (!real.startsWith(root2 + sep)) throw new Error(`${file} points outside the repo`);
   return readFileSync2(real, "utf8");
 }
+function lockFolder(top, path2) {
+  const dir2 = resolve(top, path2);
+  if (!statSync(dir2, { throwIfNoEntry: false })?.isDirectory()) throw new Error(`there is no folder "${path2}"`);
+  if (dir2 === top || [LOCK, SHRINKWRAP].some((f) => existsSync3(join3(dir2, f))) || !existsSync3(join3(top, "package.json"))) return dir2;
+  let lock;
+  try {
+    if (!JSON.parse(readInside(top, "package.json")).workspaces) return dir2;
+    lock = JSON.parse(readInside(top, LOCK));
+  } catch {
+    return top;
+  }
+  return !lock.packages || Object.hasOwn(lock.packages, relative(top, dir2).split(sep).join("/")) ? top : dir2;
+}
 function readProject(repo, path2) {
   const top = realpathSync(repo);
   const wanted = resolve(top, path2);
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path2}" is outside the repo`);
   const has = (dir3, file) => existsSync3(join3(dir3, file));
-  let dir2 = wanted;
-  if (!has(dir2, LOCK) && !has(dir2, SHRINKWRAP) && has(top, "package.json") && json(readInside(top, "package.json"), "package.json").workspaces) dir2 = top;
+  const dir2 = lockFolder(top, path2);
   if (has(dir2, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path2}")`);
   if (!has(dir2, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path2}"`);
   const prefix = relative(top, dir2);
@@ -372319,11 +372331,10 @@ var LOCK2 = "package-lock.json";
 var ROUNDS = 5;
 function lockDir(repo, path2) {
   const top = realpathSync2(repo);
-  let dir2 = resolve2(top, path2);
   const inside = (p) => p === top || p.startsWith(top + sep2);
-  if (inside(dir2) && !existsSync4(join4(dir2, LOCK2)) && existsSync4(join4(top, "package.json")) && JSON.parse(readFileSync3(join4(top, "package.json"), "utf8")).workspaces) dir2 = top;
-  const lock = join4(dir2, LOCK2);
-  if (!inside(dir2) || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
+  const dir2 = inside(resolve2(top, path2)) ? lockFolder(top, path2) : null;
+  const lock = dir2 && join4(dir2, LOCK2);
+  if (!dir2 || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync4(join4(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
   const { read } = chooseLocks(dir2);
   const other = !read.includes("package-lock.json") && read[0];

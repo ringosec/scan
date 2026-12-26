@@ -6,7 +6,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { weeklyPrs } from '../scripts/merge-rate.mjs';
+import { weeklyPrs } from '../src/fix/report.mjs';
 import { runFix } from '../src/fix/action.mjs';
 import { prBody } from '../src/fix/body.mjs';
 import { branchFor, openFixPr } from '../src/fix/open.mjs';

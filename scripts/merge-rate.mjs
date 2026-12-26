@@ -13,80 +13,10 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isBot, isFixBranch, isOurs, isUpdate } from '../src/fix/open.mjs';
+import { outcomeOf, REPO, weeklyPrs } from '../src/fix/report.mjs';
 
-const API = 'https://api.github.com';
 const DAY = 86_400_000;
 const MIN_REPOS = 3;
-export const REPO = /^[\w-][\w.-]*\/[\w.-]+$/;
-
-async function getAll(path, { fetch, token }, pick = (value) => value) {
-  const items = [];
-  for (let url = `${API}${path}`; url;) {
-    const what = `GitHub GET ${url}`;
-    let response, value;
-    try {
-      response = await fetch(url, {
-        headers: {
-          accept: 'application/vnd.github+json',
-          'user-agent': 'ringosec',
-          ...(token && { authorization: `Bearer ${token}` }),
-        },
-        redirect: 'error',
-        signal: AbortSignal.timeout(30_000),
-      });
-      value = await response.json();
-      if (response.ok) value = pick(value);
-    } catch (error) {
-      throw new Error(`${what} failed: ${response?.status ?? ''} ${token ? error.message.replaceAll(token, '***') : error.message}`);
-    }
-    if (!response.ok || !Array.isArray(value)) throw new Error(`${what}: ${response.status} ${value?.message ?? 'not a list'}`);
-    items.push(...value);
-    url = /<([^>]+)>;\s*rel="next"/.exec(response.headers.get('link') ?? '')?.[1];
-    if (url && !url.startsWith(`${API}/`)) throw new Error(`${what}: the next page is not on ${API}`);
-  }
-  return items;
-}
-
-/** Our weekly fix PRs in `repo`, opened from `since` up to, not including, `until`. */
-export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
-  return (await getAll(`/repos/${repo}/pulls?state=all&per_page=100`, http)).filter((pr) => {
-    const created = Date.parse(pr.created_at);
-    if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
-    return isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
-      && created >= since && created < until;
-  });
-}
-
-// The added and removed lines, without the places and the lines around them. Undefined if GitHub left the patch out.
-const changed = (file) => file.patch?.split('\n').filter((l) => /^[+-]/.test(l)).join('\n');
-
-function compare(ours, final) {
-  const before = new Map(ours.map((f) => [f.filename, f]));
-  let same = ours.length > 0 && ours.length === final.length;
-  for (const file of final) {
-    const our = before.get(file.filename);
-    if (!our) return 'edited';
-    if (our.sha && our.sha === file.sha && our.status === file.status) continue;
-    same = false;
-    const [a, b] = [changed(our), changed(file)];
-    if (a !== undefined && b !== undefined && a !== b) return 'edited';
-  }
-  return same ? 'unedited' : 'updated';
-}
-
-/** What happened to one of them: 'unedited', 'updated' (from base, see the top), 'edited', 'closed' or 'open'. */
-export async function outcomeOf(repo, pr, http) {
-  if (!pr.merged_at) return pr.state === 'open' ? 'open' : 'closed';
-  const commits = await getAll(`/repos/${repo}/pulls/${pr.number}/commits?per_page=100`, http);
-  const [first, ...rest] = commits;
-  if (!first || !isOurs(first) || !rest.every(isUpdate)) return 'edited';
-  if (!rest.length) return 'unedited';
-  return compare(
-    await getAll(`/repos/${repo}/commits/${first.sha}?per_page=100`, http, (value) => value?.files),
-    await getAll(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`, http),
-  );
-}
 
 async function measure(repo, { since, now, ...http }) {
   const counts = { opened: 0, unedited: 0, updated: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0 };

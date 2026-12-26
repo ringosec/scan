@@ -85,6 +85,8 @@ test('init a second time changes nothing and says so', () => {
 });
 
 const PIN = /npm install -g .*"github:ringosec\/scan#[0-9a-f]{40}"/;
+// The scan needs a lockfile, so init writes a job for another CI only when there is one.
+const LOCKED = { 'package-lock.json': '{"lockfileVersion":3,"packages":{}}' };
 const HOSTS = [
   ['.gitlab-ci.yml', ['git@gitlab.com:acme/app.git', 'https://gitlab.acme.io/x/app.git'], (d) => d.ringosec.script.join('\n')],
   ['bitbucket-pipelines.yml', ['git@bitbucket.org:acme/app.git'], (d) => d.pipelines['pull-requests']['**'][0].step.script[0]],
@@ -93,7 +95,7 @@ const HOSTS = [
 for (const [file, remotes, command] of HOSTS) {
   test(`init writes a valid, pinned ${file} for its host, once, and commits nothing`, () => {
     for (const remote of remotes) {
-      const dir = repo({}, remote);
+      const dir = repo(LOCKED, remote);
       const r = run('init', dir);
       assert.equal(r.status, 0, r.stderr);
       const text = read(dir, file);
@@ -107,7 +109,7 @@ for (const [file, remotes, command] of HOSTS) {
   });
 
   test(`init leaves an existing ${file} alone and prints what to add`, () => {
-    const dir = repo({ [file]: 'mine: 1\n' }, remotes[0]);
+    const dir = repo({ ...LOCKED, [file]: 'mine: 1\n' }, remotes[0]);
     const r = run('init', dir);
     assert.equal(r.status, 0, r.stderr);
     assert.equal(read(dir, file), 'mine: 1\n');
@@ -117,7 +119,7 @@ for (const [file, remotes, command] of HOSTS) {
 }
 
 test('on GitLab, findings are a warning and a check that could not run fails the job', () => {
-  const dir = repo({}, 'git@gitlab.com:acme/app.git');
+  const dir = repo(LOCKED, 'git@gitlab.com:acme/app.git');
   run('init', dir);
   assert.deepEqual(yaml(read(dir, '.gitlab-ci.yml')).ringosec.allow_failure, { exit_codes: 1 });
 });
@@ -134,7 +136,7 @@ function jobExit(line, npm, scan) {
 
 test('findings pass; a failed install or an unfinished scan never does', () => {
   for (const [file, remotes, command] of HOSTS) {
-    const dir = repo({}, remotes[0]);
+    const dir = repo(LOCKED, remotes[0]);
     run('init', dir);
     const doc = yaml(read(dir, file));
     for (const [npm, scan, passes] of RUNS) {
@@ -142,22 +144,22 @@ test('findings pass; a failed install or an unfinished scan never does', () => {
       assert.equal(code === 0 || code === doc.ringosec?.allow_failure.exit_codes, passes, `${file}: npm ${npm}, scan ${scan}`);
     }
   }
-  const other = run('init', repo({}, 'git@git.acme.io:x/app.git')).stdout.split('\n').find((l) => PIN.test(l));
+  const other = run('init', repo(LOCKED, 'git@git.acme.io:x/app.git')).stdout.split('\n').find((l) => PIN.test(l));
   for (const [npm, scan, passes] of RUNS) assert.equal(jobExit(other, npm, scan) === 0, passes, `other: npm ${npm}, scan ${scan}`);
   // The Jenkins stage reads the status itself: 1 is unstable, more is an error.
-  const stage = run('init', repo({ Jenkinsfile: '' }, 'git@git.acme.io:x/app.git')).stdout.match(/script: '(.*)'\)/)[1];
+  const stage = run('init', repo({ ...LOCKED, Jenkinsfile: '' }, 'git@git.acme.io:x/app.git')).stdout.match(/script: '(.*)'\)/)[1];
   for (const [npm, scan, passes] of RUNS) assert.equal(jobExit(stage, npm, scan) <= 1, passes, `Jenkins: npm ${npm}, scan ${scan}`);
 });
 
 test('a repo with a Jenkinsfile gets a stage to paste, wherever it is hosted', () => {
   for (const remote of ['git@git.acme.io:x/app.git', 'git@bitbucket.org:acme/app.git', 'git@github.com:acme/app.git']) {
-    const dir = repo({ Jenkinsfile: 'pipeline {}\n' }, remote);
+    const dir = repo({ ...LOCKED, Jenkinsfile: 'pipeline {}\n' }, remote);
     const r = run('init', dir);
     assert.equal(r.status, 0, r.stderr);
     assert.match(r.stdout, /stage\('ringosec'\)/);
     assert.match(r.stdout, PIN);
     assert.equal(read(dir, 'Jenkinsfile'), 'pipeline {}\n');
-    assert.equal(git(dir, 'status', '--porcelain').trim(), '?? Jenkinsfile');
+    assert.equal(git(dir, 'status', '--porcelain').trim(), '?? Jenkinsfile\n?? package-lock.json');
   }
   const both = repo({ Jenkinsfile: '', '.github/x': '' });
   run('init', both);
@@ -165,9 +167,9 @@ test('a repo with a Jenkinsfile gets a stage to paste, wherever it is hosted', (
 });
 
 test('an unknown host gets one command and no file; the weekly fix says it is GitHub only for now', () => {
-  const dir = repo({}, 'git@git.acme.io:x/app.git');
+  const dir = repo(LOCKED, 'git@git.acme.io:x/app.git');
   assert.match(run('init', dir).stdout, PIN);
-  assert.equal(git(dir, 'status', '--porcelain'), '');
+  assert.equal(git(dir, 'status', '--porcelain').trim(), '?? package-lock.json');
   const fix = run('init', dir, '--fix');
   assert.equal(fix.status, 2);
   assert.match(fix.stdout, /github\.com only for now/);

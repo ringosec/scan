@@ -8,7 +8,7 @@ import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
-import { init } from './init.mjs';
+import { init, lockFolders } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
@@ -154,20 +154,6 @@ function rootAbove(dir) {
   } catch {
     return null;
   }
-}
-
-// Tracked folders below dir with a lockfile, and whether we can read it. They are only named, never scanned.
-function lockFolders(dir) {
-  const listed = execFileSync('git', ['ls-files', '-z', '--', ...LOCKS.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
-  const folders = new Set(listed.split('\0').filter(Boolean).map((f) => dirname(f)).filter((f) => !f.split('/').includes('node_modules')));
-  return [...folders].sort(order).map((folder) => {
-    try {
-      readLockfiles(join(dir, folder));
-      return { folder, readable: true };
-    } catch {
-      return { folder, readable: false };
-    }
-  });
 }
 
 const folderWord = (dir, folder) => shellWord(relative(process.cwd(), join(dir, folder)) || '.');

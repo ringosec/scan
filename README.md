@@ -213,7 +213,7 @@ Not on GitHub Actions? The same command sets up the scan of your code and lockfi
 | Jenkins | prints a stage for your `Jenkinsfile` |
 | Another one | prints the command to run |
 
-If the file is already there, it prints what to add. `ringosec init --fix` writes the GitHub workflow only. For GitLab, set it up by hand: see [GitLab](#gitlab).
+With no lockfile at the top, the job scans each folder that has one. If the file is already there, it prints what to add. `ringosec init --fix` writes the GitHub workflow only. For GitLab, set it up by hand: see [GitLab](#gitlab).
 
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
 If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the

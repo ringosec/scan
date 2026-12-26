@@ -1,6 +1,6 @@
 // `ringosec init` on Azure: the pipeline's trigger names the repo's own default branch. Real git repos in tmp. No network.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
@@ -18,6 +18,7 @@ function init(branch, detach) {
   git('symbolic-ref', 'HEAD', `refs/heads/${branch}`);
   git('-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', 'commit', '-q', '--allow-empty', '-m', 'base');
   git('remote', 'add', 'origin', 'https://acme@dev.azure.com/acme/app/_git/app');
+  writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{}}');
   if (detach) git('checkout', '-q', '--detach');
   const r = spawnSync('node', [resolve('src/cli.mjs'), 'init', dir], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);

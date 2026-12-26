@@ -1,9 +1,9 @@
 // `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite (a job for another folder is added at the end), no network.
-import { spawnSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, relative, sep } from 'node:path';
-import { LOCKS, parseJson, readLockfile, RELOCK } from './advisories.mjs';
+import { LOCKS, parseJson, readLockfile, readLockfiles, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
 import { notCheckedOut } from './checkout.mjs';
@@ -170,23 +170,79 @@ ${SHOWN}`;
 
 const has = (root, f) => existsSync(join(root, f));
 
+/** Tracked folders below dir with a lockfile, and whether we can read it. */
+export function lockFolders(dir) {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', ...LOCKS.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
+  const folders = new Set(listed.split('\0').filter(Boolean).map((f) => dirname(f)).filter((f) => !f.split('/').includes('node_modules')));
+  return [...folders].sort().map((folder) => {
+    try {
+      readLockfiles(join(dir, folder));
+      return { folder, readable: true };
+    } catch {
+      return { folder, readable: false };
+    }
+  });
+}
+
+/** The folders the job has to name: none when the lockfile is at the top. `stop` says why no job can pass. */
+function jobFolders(root) {
+  const stop = (why) => ({ stop: `${why}\nNo file was written.` });
+  const top = LOCKS.some((f) => has(root, f));
+  const all = top ? [] : lockFolders(root);
+  const folders = all.filter((o) => o.readable).map((o) => o.folder);
+  if (!folders.length) {
+    try {
+      readLockfiles(root);
+    } catch (e) {
+      return stop(`The scan would fail in your CI: ${e.message}${all.length ? `\nLockfiles that cannot be read: ${all.map((o) => JSON.stringify(o.folder)).join(', ')}` : ''}`);
+    }
+  }
+  for (const folder of folders) {
+    const why = refused(folder) ?? (/[$\p{Cf}]/u.test(folder) ? 'it has a $ or an invisible character' : undefined);
+    if (why) return stop(`The job cannot name the folder ${JSON.stringify(folder)}: ${why}.`);
+  }
+  const unread = all.filter((o) => !o.readable).map((o) => JSON.stringify(o.folder));
+  const note = folders.length ? `The job scans only the folders with a lockfile: ${folders.join(', ')}.\n${unread.length ? `Left out, their lockfile cannot be read: ${unread.join(', ')}.\n` : ''}\n` : '';
+  return { folders, note };
+}
+
+/** `text` with one scan per folder. Every folder runs, and the worst exit code is the job's. */
+function scanEach(text, folders) {
+  if (!folders.length) return text;
+  const names = folders.map((f) => shell(f.startsWith('-') ? `./${f}` : f)).join(' ');
+  const each = (scan) => `code=0; for f in ${names}; do ${scan} "$f" || { s=$?; [ $s -le $code ] || code=$s; }; done`;
+  const run = `npm install -g ${PACKAGE} && { ${each('ringosec scan')}; [ $code -le 1 ]; }`;
+  const yaml = (line) => `'${line.replaceAll("'", "''")}'`;
+  const groovy = (line) => line.replace(/[\\']/g, '\\$&');
+  return text
+    .replaceAll(`- ${RUN}`, () => `- ${yaml(run)}`)
+    .replaceAll(`- script: ${RUN}`, () => `- script: ${yaml(run)}`)
+    .replaceAll(RUN, () => run)
+    .replaceAll('- ringosec scan\n', () => `- ${yaml(`${each('ringosec scan')}; exit $code`)}\n`)
+    .replaceAll(`"$d/bin/ringosec" scan'`, () => `${groovy(`${each('"$d/bin/ringosec" scan')}; exit $code`)}'`);
+}
+
 // The CI file for the host, or what to paste when the repository already has one.
 function otherCi(root, remote) {
   const found = OTHER.find((c) => has(root, c.file));
-  if (!found && has(root, 'Jenkinsfile')) return { out: `Add this stage to your Jenkinsfile. The agent needs Node 20.19 or later and git:\n\n${JENKINS_STAGE}\nFindings mark the build unstable; a check that could not run fails it. No file was written.`, code: 0 };
+  const already = found && readFileSync(join(root, found.file), 'utf8').includes('github:ringosec/scan');
+  if (already) return { out: `${found.file} already runs ringosec. Nothing was changed.`, code: 0 };
+  const { folders, note: scanned, stop } = jobFolders(root);
+  if (stop) return { out: stop, code: 2 };
+  if (!found && has(root, 'Jenkinsfile')) return { out: `Add this stage to your Jenkinsfile. The agent needs Node 20.19 or later and git:\n\n${scanEach(JENKINS_STAGE, folders)}\n${scanned}Findings mark the build unstable; a check that could not run fails it. No file was written.`, code: 0 };
   const ci = found ?? OTHER.find((c) => c.at.test(remote));
-  if (!ci) return { out: RECIPE, code: 0 };
+  if (!ci) return { out: `${scanEach(RECIPE, folders)}${scanned && `\n\n${scanned.trim()}`}`, code: 0 };
   const path = join(root, ci.file);
   // Only the Azure file names a branch: GitLab has a variable for it, Bitbucket runs on pull requests.
-  const { text, note } = ci.text.includes('[main, master]') ? onBranch(ci.text, defaultBranch(root), true) : { text: ci.text, note: '' };
+  const file = scanEach(ci.text, folders);
+  const { text, note } = file.includes('[main, master]') ? onBranch(file, defaultBranch(root), true) : { text: file, note: '' };
   try {
     writeFileSync(path, text, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    if (readFileSync(path, 'utf8').includes('github:ringosec/scan')) return { out: `${ci.file} already runs ringosec. Nothing was changed.`, code: 0 };
-    return { out: `${ci.file} already exists, so nothing was written. ${ci.where}:\n\n${ci.add}\n${SHOWN}`, code: 0 };
+    return { out: `${ci.file} already exists, so nothing was written. ${ci.where}:\n\n${scanEach(ci.add, folders)}\n${scanned}${SHOWN}`, code: 0 };
   }
-  return { out: `Wrote ${ci.file}:\n\n${text}\n${note}${ci.next ?? NEXT}`, code: 0 };
+  return { out: `Wrote ${ci.file}:\n\n${text}\n${scanned}${note}${ci.next ?? NEXT}`, code: 0 };
 }
 
 const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';

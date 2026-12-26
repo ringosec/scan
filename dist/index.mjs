@@ -324781,14 +324781,14 @@ var require_re = __commonJS({
       return value;
     };
     var createToken = (name, value, isGlobal) => {
-      const safe = makeSafeRegex(value);
+      const safe2 = makeSafeRegex(value);
       const index = R++;
       debug2(name, index, value);
       t[name] = index;
       src[index] = value;
-      safeSrc[index] = safe;
+      safeSrc[index] = safe2;
       re[index] = new RegExp(value, isGlobal ? "g" : void 0);
-      safeRe[index] = new RegExp(safe, isGlobal ? "g" : void 0);
+      safeRe[index] = new RegExp(safe2, isGlobal ? "g" : void 0);
     };
     createToken("NUMERICIDENTIFIER", "0|[1-9]\\d*");
     createToken("NUMERICIDENTIFIERLOOSE", "\\d+");
@@ -352837,9 +352837,9 @@ var require_no_zip_slip = __commonJS({
       const alwaysExits = (statement) => EXITS.has(statement.type) || statement.type === "BlockStatement" && statement.body.some((inner) => EXITS.has(inner.type));
       const isGuardClause = (statement) => {
         if (statement.type !== "IfStatement") return false;
-        const safe = safeOutcome(statement.test);
-        if (safe === "false") return alwaysExits(statement.consequent);
-        return safe === "true" && statement.alternate != null && alwaysExits(statement.alternate);
+        const safe2 = safeOutcome(statement.test);
+        if (safe2 === "false") return alwaysExits(statement.consequent);
+        return safe2 === "true" && statement.alternate != null && alwaysExits(statement.alternate);
       };
       const statementsOf = (container) => {
         if (container.type === "BlockStatement" || container.type === "Program") {
@@ -352882,10 +352882,10 @@ var require_no_zip_slip = __commonJS({
           }
           if (isCheckedAfterBinding(current)) return true;
           if (current.type === "IfStatement") {
-            const safe = safeOutcome(current.test);
-            if (child === current.test && safe !== null) return true;
-            if (child === current.consequent && safe === "true") return true;
-            if (child === current.alternate && safe === "false") return true;
+            const safe2 = safeOutcome(current.test);
+            if (child === current.test && safe2 !== null) return true;
+            if (child === current.consequent && safe2 === "true") return true;
+            if (child === current.alternate && safe2 === "false") return true;
           }
           const list = statementsOf(current);
           if (list !== null) {
@@ -366594,8 +366594,8 @@ var require_no_unsafe_deserialization = __commonJS({
           const args = node2.arguments;
           const hasUntrustedInput = args.some((arg) => isUntrustedInput(arg)) || isAlwaysUnsafeSink(node2);
           if (hasUntrustedInput) {
-            const safe = safetyChecker.isSafe(node2, context);
-            if (!safe) {
+            const safe2 = safetyChecker.isSafe(node2, context);
+            if (!safe2) {
               let messageId = "unsafeDeserialization";
               const calleeText = sourceCode.getText(node2.callee);
               if (calleeText.includes("yaml") || calleeText.includes("YAML")) {
@@ -367440,9 +367440,9 @@ var require_no_improper_sanitization = __commonJS({
               const init = constInitializer2(expr);
               if (init === void 0) return false;
               resolving.add(init);
-              const safe = isSafeText(init);
+              const safe2 = isSafeText(init);
               resolving.delete(init);
-              return safe;
+              return safe2;
             }
             if (expr.type === "UnaryExpression") return true;
             if (expr.type === "BinaryExpression") {
@@ -371423,7 +371423,9 @@ var leftOut = (dir2, f) => {
 };
 var OTHER2 = /\.(vue|svelte|astro)$/;
 var listFiles = (dir2, which = []) => {
-  const tracked = execFileSync("git", ["ls-files", "-z", ...which], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const git = (...args) => execFileSync("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const submodules2 = new Set(which.length ? [] : git("-s").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1)));
+  const tracked = git(...which).filter((f) => !submodules2.has(f));
   const all = tracked.filter((f) => CODE.test(f)), other2 = {};
   for (const f of tracked) {
     const type = OTHER2.exec(f)?.[0];
@@ -371435,7 +371437,7 @@ var listFiles = (dir2, which = []) => {
     if (folder === null) files2.push(f);
     else folders2.add(folder);
   }
-  return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort(), other: other2 };
+  return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort(), other: other2, submodules: [...submodules2] };
 };
 var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
@@ -372969,11 +372971,13 @@ function skippedText(skipped3, folders2) {
   const more = folders2.length > 10 ? ` and ${folders2.length - 10} more folders` : "";
   return `${skipped3} build output or fixture file${skipped3 === 1 ? "" : "s"} skipped, in ${folders2.slice(0, 10).join(", ")}${more}`;
 }
-function heldBack(files2, suppressed, other2 = {}) {
+function heldBack(files2, suppressed, other2 = {}, submodules2 = []) {
+  const more = submodules2.length > 10 ? ` and ${submodules2.length - 10} more` : "";
   return [
     suppressed && `${suppressed} finding${suppressed === 1 ? "" : "s"} turned off by inline comments, not listed`,
     !files2 && "no JS or TS file was checked",
-    ...Object.entries(other2).map(([type, n]) => `${n} ${type} file${n === 1 ? " was" : "s were"} not checked: only JavaScript and TypeScript files are read`)
+    ...Object.entries(other2).map(([type, n]) => `${n} ${type} file${n === 1 ? " was" : "s were"} not checked: only JavaScript and TypeScript files are read`),
+    submodules2.length && `${submodules2.length} submodule${submodules2.length === 1 ? " was" : "s were"} not checked: ${submodules2.slice(0, 10).join(", ")}${more}`
   ].filter(Boolean);
 }
 function uncheckedNote(names, why) {
@@ -373024,7 +373028,7 @@ if (outside || !statSync2(dir, { throwIfNoEntry: false })?.isDirectory()) {
   console.log(`::error title=ringosec::path: ${esc2(outside ? `${path2} is outside the checkout` : `there is no folder ${path2}`)}`);
   process.exit(1);
 }
-var { files, skipped: skipped2, folders, other } = listFiles(dir);
+var { files, skipped: skipped2, folders, other, submodules } = listFiles(dir);
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 var sarifPath = join7(root, "ringosec.sarif");
@@ -373033,21 +373037,22 @@ if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif
 findings=${findings.length}
 `);
 var note = LOCKS.some((f) => existsSync5(join7(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : "";
-var held = heldBack(r.linted, r.suppressed, other);
-var named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " "));
+var safe = (f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ");
+var named = folders.map(safe);
+var held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));
 var fromRoot = (file) => relative3(root, join7(dir, file)).split("\\").join("/");
 var unchecked = [
   uncheckedNote(r.unparsed.map((x) => `${fromRoot(x.file)}:${x.line}`), "could not be parsed"),
   uncheckedNote(r.crashes.map((x) => fromRoot(x.file)), "crashed a rule")
 ].filter(Boolean);
 if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped2 || held.length || unchecked.length)) {
-  const notes2 = [...unchecked, ...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...held];
+  const notes2 = [...unchecked, ...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...heldBack(r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
   appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note, notes2));
 }
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 if (skipped2) console.log(`ringosec: ${skippedText(skipped2, named)}`);
-for (const note2 of held) console.log(`::warning title=ringosec::${note2}`);
+for (const note2 of held) console.log(`::warning title=ringosec::${esc2(note2)}`);
 for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(fromRoot(x.file))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc2(x.error)}`);
 if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);

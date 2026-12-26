@@ -28,11 +28,13 @@ export function skippedText(skipped, folders) {
   const more = folders.length > 10 ? ` and ${folders.length - 10} more folders` : '';
   return `${skipped} build output or fixture file${skipped === 1 ? '' : 's'} skipped, in ${folders.slice(0, 10).join(', ')}${more}`;
 }
-export function heldBack(files, suppressed, other = {}) {
+export function heldBack(files, suppressed, other = {}, submodules = []) {
+  const more = submodules.length > 10 ? ` and ${submodules.length - 10} more` : '';
   return [
     suppressed && `${suppressed} finding${suppressed === 1 ? '' : 's'} turned off by inline comments, not listed`,
     !files && 'no JS or TS file was checked',
     ...Object.entries(other).map(([type, n]) => `${n} ${type} file${n === 1 ? ' was' : 's were'} not checked: only JavaScript and TypeScript files are read`),
+    submodules.length && `${submodules.length} submodule${submodules.length === 1 ? ' was' : 's were'} not checked: ${submodules.slice(0, 10).join(', ')}${more}`,
   ].filter(Boolean);
 }
 

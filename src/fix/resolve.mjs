@@ -56,6 +56,7 @@ const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-
 const OTHER_NODE = 'this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it';
 const OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
 
+const oldNpm = (v) => `this job runs npm ${v}, which cannot work with this project's lockfile version; put Node 16 or newer in .nvmrc or .node-version and commit it`;
 const blockedBy = (blocked, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked });
 
 const json = (text, file) => {
@@ -213,6 +214,10 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         });
     };
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
+
+    // npm 6 comes with Node 14 and older, and reads and writes only lockfile version 1.
+    const version = (await npm(['--version'])).stdout.trim();
+    if (/^[1-6]\.\d+\.\d+$/.test(version)) return blockedBy(oldNpm(version));
 
     // The project's own rules can refuse this npm or Node for every command; then no upgrade is to blame.
     if (manifestOf('package.json').devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l))) {

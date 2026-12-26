@@ -372198,6 +372198,7 @@ var codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
 var OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
+var oldNpm = (v) => `this job runs npm ${v}, which cannot work with this project's lockfile version; put Node 16 or newer in .nvmrc or .node-version and commit it`;
 var blockedBy = (blocked2, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: blocked2 });
 var json = (text, file) => {
   try {
@@ -372312,6 +372313,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       });
     };
     const resolving = ["--package-lock-only", "--package-lock=true", "--dry-run=false", `--before=${cutoff.toISOString()}`];
+    const version = (await npm(["--version"])).stdout.trim();
+    if (/^[1-6]\.\d+\.\d+$/.test(version)) return blockedBy(oldNpm(version));
     if (manifestOf("package.json").devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l))) {
       const refusal = await npm(["ci", "--dry-run"]).then(() => null, (e) => e);
       const code2 = refusal && codeOf(refusal);
@@ -372327,17 +372330,17 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const young = (v) => new Date(times[v]) > cutoff;
       const published = fixes.length ? [json((await npm(["view", name, "versions", "--json"])).stdout, "npm view")].flat() : [];
       const fits = published.filter((v) => /^\d+\.\d+\.\d+$/.test(v) && line(v) === line(target) && Object.hasOwn(times, v) && !young(v) && !skip.has(`${name}@${v}`) && installed2.every((c) => compare(c.version, v) <= 0) && fixes.some((a) => compare(a.fixed, v) <= 0)).sort(compare).reverse();
-      const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
+      const found = fits.length ? await lookupAdvisories(fits.map((version2) => ({ name, version: version2 })), osv) : [];
       const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
       const known2 = [...open3, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith("MAL-"));
-      for (const version of fits) {
-        const left2 = idsAt(version);
+      for (const version2 of fits) {
+        const left2 = idsAt(version2);
         if (left2.every((id) => known2.includes(id)) && fixes.some((a) => !left2.includes(a.id))) {
           const late2 = Object.fromEntries(fixes.filter((a) => left2.includes(a.id)).map((a) => {
             const own = idsAt(a.fixed).find((id) => !known2.includes(id));
             return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
           }));
-          return { target: version, open: left2, late: late2 };
+          return { target: version2, open: left2, late: late2 };
         }
       }
       const left = fits.length ? idsAt(fits[0]) : [];
@@ -372415,7 +372418,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       try {
         const packages = json(project.files[LOCK], LOCK).packages;
         const own = new Set(manifests2.flatMap((f) => specs(json(project.files[f], f)).map(([n]) => n)));
-        const refuses = async (of, range, version) => RANGE.test(range) && (VERSION2.test(range) ? range !== version : !await allows2(of, range, version));
+        const refuses = async (of, range, version2) => RANGE.test(range) && (VERSION2.test(range) ? range !== version2 : !await allows2(of, range, version2));
         const older2 = new Map(sameLine(packages, name, target).filter((c) => compare(c.version, target) < 0).map((c) => [c.key, c.version]));
         const found = /* @__PURE__ */ new Map();
         for (const [key, e] of Object.entries(packages)) {
@@ -372460,13 +372463,13 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const at = (name) => packages[`node_modules/${name}`]?.version;
       if (!at(first)) return REASONS2.ERESOLVE;
       const direct = new Set(manifests2.flatMap((f) => specs(manifestOf(f)).map(([n]) => n)));
-      const fits = async (name, range, version) => range === void 0 || range === version || !VERSION2.test(range) && await allows2(name, range, version);
+      const fits = async (name, range, version2) => range === void 0 || range === version2 || !VERSION2.test(range) && await allows2(name, range, version2);
       const moves = /* @__PURE__ */ new Map([[first, target]]);
-      for (const [name, version] of moves) {
-        const needs = (await versionsFrom(name, at(name))).find((v) => v.version === version)?.peerDependencies ?? {};
+      for (const [name, version2] of moves) {
+        const needs = (await versionsFrom(name, at(name))).find((v) => v.version === version2)?.peerDependencies ?? {};
         for (const other2 of direct) {
           if (!at(other2) || moves.has(other2)) continue;
-          const matches2 = async (v, peers) => await fits(name, peers?.[name], version) && await fits(other2, needs[other2], v);
+          const matches2 = async (v, peers) => await fits(name, peers?.[name], version2) && await fits(other2, needs[other2], v);
           if (await matches2(at(other2), packages[`node_modules/${other2}`].peerDependencies)) continue;
           for (const v of await versionsFrom(other2, at(other2))) {
             if (!skip.has(`${other2}@${v.version}`) && await matches2(v.version, v.peerDependencies)) {
@@ -372618,7 +372621,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     }
     async function later(u) {
       const higher = (await versionsFrom(u.name, u.target)).map((v) => v.version).filter((v) => compare(v, u.target) > 0).reverse();
-      const found = await advisoriesOf2(higher.map((version) => ({ name: u.name, version })));
+      const found = await advisoriesOf2(higher.map((version2) => ({ name: u.name, version: version2 })));
       const idsAt = (v) => found.filter((a) => a.version === v).map((a) => a.id);
       return higher.filter((v) => idsAt(v).every((id) => u.open?.includes(id))).slice(0, LATER_TRIES).map((target) => ({ ...u, target, ...u.open && { open: idsAt(target) } }));
     }

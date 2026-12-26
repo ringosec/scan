@@ -250,18 +250,24 @@ const NO_TEST = 'This repository has no test script, so no pull request can be o
 // A script of only echo, true, : or exit 0 tests nothing. Anything else, a pipe or $(...) included, may be a real one.
 const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
 
+// Watch mode never ends, also with CI set. Only a tool started directly, in the foreground, with the flag on: `node
+// build.js --watch` passes the flag to a script of its own, and a wrong match would stop a setup that works.
+const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"'&|;]+)*|jest(?:\s+[^\s"'&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
+const WATCH = 'The test script runs in watch mode, so it never ends and no pull request can be opened yet. Set test-command under `with:` in the file to one that ends.';
+
 // The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.
 function noTest(root) {
-  let scripts;
+  let scripts, why = NO_TEST;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-    if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
+    if (scripts?.test && WATCHING.test(scripts.test)) why = WATCH;
+    else if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
   } catch {
     return `${NO_TEST}\n\n`;
   }
-  const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]));
-  if (!other) return `${NO_TEST}\n\n`;
-  return `${NO_TEST} For example:
+  const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]) && !WATCHING.test(scripts[name]));
+  if (!other) return `${why}\n\n`;
+  return `${why} For example:
 
   test-command: npm run ${other}
 

@@ -96,15 +96,17 @@ import(require("url").pathToFileURL(process.argv[1])).then((m) => {
 }
 
 # The default command needs a real test script, and one of only echo, true, : or exit 0 tests nothing (the same
-# rule as in src/init.mjs); a custom one is taken as it is. With none, name a script
+# rule as in src/init.mjs); a custom one is taken as it is. One in watch mode would use up the whole time limit. With none, name a script
 # the repo has: one of five fixed names, its own tests first, never other text from package.json, which is untrusted.
 if [ "$TEST_COMMAND" = 'npm test' ]; then
   hint=$(node -e '
 const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); // a byte order mark, as in parseJson
 const nothing = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
-if (scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
-const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string" && !nothing.test(scripts[name]));
-console.log("no PR: package.json has no test script" + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : ""));
+const watching = /(?:^|&&|;)\s*(?:\w+=[^\s"\x27&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"\x27&|;]+)*|jest(?:\s+[^\s"\x27&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
+const watch = scripts?.test && watching.test(scripts.test);
+if (!watch && scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
+const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string" && !nothing.test(scripts[name]) && !watching.test(scripts[name]));
+console.log("no PR: " + (watch ? "the test script runs in watch mode and never ends" : "package.json has no test script") + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : ""));
 ' "$TARGET_PATH/package.json") || hint='no PR: package.json has no test script'
   [ -z "$hint" ] || finish none '' "$hint" '' ''
 fi

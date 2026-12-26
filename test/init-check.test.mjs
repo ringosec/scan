@@ -84,6 +84,17 @@ test('init --fix prefers the project\'s own test script under another name, and 
   assert.ok(r.stdout.includes('\n  test-command: npm run build\n'), r.stdout);
 });
 
+// Watch mode never ends; the second list must never be stopped.
+const WATCHES = ['node --test --watch', 'node --watch --test test/', 'npx jest --watchAll', 'jest src --watch', 'NODE_ENV=test jest --watch --silent', 'npm run build && node --test --watch'];
+const ENDS = ['node --test', 'jest --watch=false', 'jest --watchAll=false', 'jest --watchAll --watchAll=false', 'node build.js --watch', 'jest --watchman=false', 'jest --watchPathIgnorePatterns x', 'echo --watch && node --test', 'node --watch server.js & node --test', 'ng test', 'react-scripts test'];
+
+test('init --fix says when the test script never ends, and only then', () => {
+  const warned = (test, more) => initFix({ 'package.json': JSON.stringify({ scripts: { test, ...more } }), 'package-lock.json': LOCK }).stdout;
+  for (const s of WATCHES) assert.match(warned(s), /runs in watch mode, so it never ends.*Set test-command/, s);
+  for (const s of ENDS) assert.doesNotMatch(warned(s), /watch mode|no test script/, s);
+  assert.ok(warned(WATCHES[0], { 'test:unit': WATCHES[0], 'test:ci': 'node --test' }).includes('\n  test-command: npm run test:ci\n'));
+});
+
 test('init --fix names no command when there is none, or when there are tests', () => {
   for (const scripts of [{}, { build: '' }, { build: 1 }, { 'build:evil`x`': 'x', lint: 'x' }]) {
     const r = initFix({ 'package.json': JSON.stringify({ scripts }), 'package-lock.json': LOCK });

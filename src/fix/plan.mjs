@@ -85,7 +85,7 @@ export async function planFix({
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
     // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   listed = otherMajor(listed, kept);

@@ -1,0 +1,87 @@
+// Days to merge and fixed advisories in the monthly report, read from the PR text that prBody really writes.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { prBody } from '../src/fix/body.mjs';
+import { run } from '../scripts/monthly-report.mjs';
+
+const BOT = { login: 'github-actions[bot]', id: 41898282 };
+const HUMAN = { login: 'someone', id: 7 };
+const [A, B, C, OPEN, SKIPPED, LOGGED] = ['2222', '3333', '4444', '5555', '6666', '7777'].map((x) => `GHSA-${x}-cfgh-jmpq`);
+const commit = (author) => ({
+  author, committer: { login: 'web-flow' }, parents: [{}],
+  commit: { message: 'fix(deps): ringosec weekly upgrade', verification: { verified: true } },
+});
+const pr = (number, mergedAt, body, over = {}) => ({
+  number, created_at: '2026-02-01T00:00:00Z', state: 'closed', merged_at: mergedAt, user: BOT, body, title: 't',
+  head: { ref: 'ringosec/fix', repo: { full_name: 'o/a' } }, commits: [commit(BOT)], ...over,
+});
+const advisory = (id) => ({ id, severity: 'HIGH', version: '1.0.0', fixed: '1.0.1', summary: 's', verdict: 'reachable', why: 'w' });
+const body = (ids, { open = [], listed = [], log = '' } = {}) => prBody({
+  upgrades: [{ name: 'x', from: ['1.0.0'], to: '1.0.1', severity: 'HIGH', verdict: 'reachable', why: 'w', advisories: ids.map(advisory), open: open.map(advisory) }],
+  listed, warnings: [],
+}, { log }).body;
+
+async function report(prs) {
+  const out = [], err = [];
+  const fetch = async (url) => {
+    const id = /\/pulls\/(\d+)\/commits$/.exec(new URL(url).pathname)?.[1];
+    return new Response(JSON.stringify(id ? prs.find((p) => p.number === Number(id)).commits : prs));
+  };
+  const code = await run(['--repo', 'o/a', '--month', '2026-02'], { fetch, now: new Date('2026-03-20T00:00:00Z'), env: {}, log: (l) => out.push(l), error: (l) => err.push(l) });
+  assert.equal(code, 0, err.join('\n'));
+  return out.join('\n');
+}
+// The row of one pull request in the table of merged ones.
+const row = (out, n) => out.split('### Merged pull requests')[1]?.split('\n').find((l) => l.includes(`/pull/${n})`));
+const link = (id) => `[\`${id}\`](https://github.com/advisories/${id})`;
+
+test('each merged pull request has its days and fixed advisories, and the month has a median', async () => {
+  const out = await report([
+    pr(1, '2026-02-02T00:00:00Z', body([A, B])),
+    pr(2, '2026-02-06T00:00:00Z', body([C])),
+    pr(3, null, body([LOGGED])),
+  ]);
+  assert.equal(row(out, 1), `| [#1](https://github.com/o/a/pull/1) | 1 day | ${link(A)} ${link(B)} |`);
+  assert.equal(row(out, 2), `| [#2](https://github.com/o/a/pull/2) | 5 days | ${link(C)} |`);
+  assert.equal(row(out, 3), undefined);
+  assert.match(out, /^Median time from opened to merged: 3 days$/m);
+  assert.doesNotMatch(out, new RegExp(LOGGED));
+});
+
+test('advisories that the pull request did not fix are left out', async () => {
+  const listed = [{ name: 'y', from: ['1.0.0'], to: '2.0.0', reason: 'major', verdict: 'reachable', advisories: [advisory(SKIPPED)] }];
+  const log = `- [${LOGGED}](https://osv.dev/vulnerability/${LOGGED}), HIGH`;
+  const text = body([A], { open: [OPEN], listed, log });
+  for (const id of [OPEN, SKIPPED, LOGGED]) assert.ok(text.includes(id), id);
+  const out = await report([pr(1, '2026-02-02T00:00:00Z', text)]);
+  assert.ok(row(out, 1).endsWith(`| ${link(A)} |`), row(out, 1));
+});
+
+test('advisories that the pull request only counts are counted here too', async () => {
+  const ids = [...'23456789cfgh'].map((x) => `GHSA-${x.repeat(4)}-cfgh-jmpq`);
+  // GitHub's web editor saves \r\n.
+  const out = await report([pr(1, '2026-02-02T00:00:00Z', body(ids).replaceAll('\n', '\r\n'))]);
+  assert.equal(row(out, 1).match(/github\.com\/advisories/g).length, 10);
+  assert.match(row(out, 1), / \+2 more \|$/);
+});
+
+test('a pull request merged after edits says so', async () => {
+  const out = await report([pr(1, '2026-02-01T06:00:00Z', body([A]), { commits: [commit(BOT), commit(HUMAN)] })]);
+  assert.equal(row(out, 1), `| [#1](https://github.com/o/a/pull/1) (merged after edits) | under 1 day | ${link(A)} |`);
+});
+
+test('missing and hostile advisory IDs are not recorded', async () => {
+  const hostile = ['GHSA-2222-cfgh-jmpq](https://evil.example)', 'GHSA-aaaa-cfgh-jmpq', 'GHSA-2222-cfgh-jmpq-x', '@everyone | <img>', 'CVE-2026-1'];
+  const mismatch = `- [${A}](https://evil.example/${A}), HIGH`;
+  const out = await report([pr(1, '2026-02-02T00:00:00Z', null), pr(2, '2026-02-02T00:00:00Z', body(hostile)), pr(3, '2026-02-02T00:00:00Z', mismatch)]);
+  for (const n of [1, 2, 3]) assert.ok(row(out, n).endsWith('| 1 day | not recorded |'), row(out, n));
+  assert.doesNotMatch(out, /evil|everyone|<img/);
+});
+
+test('the report says what it covers, also in a month with no pull request', async () => {
+  for (const prs of [[], [pr(1, null, '')], [pr(1, '2026-02-02T00:00:00Z', '')]]) {
+    const out = await report(prs);
+    assert.match(out, /^This covers the weekly fix pull requests only, not every open advisory in the repository\.$/m);
+    assert.equal(/Median/.test(out), Boolean(prs[0]?.merged_at));
+  }
+});

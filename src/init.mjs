@@ -280,6 +280,23 @@ function ciHints(root) {
   return `${services ? SERVICES : ''}${build && both && !noTest(root) ? BUILD_FIRST : ''}`;
 }
 
+const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';
+
+// A login in .npmrc for a host, and a locked package from that host. Nothing from either file is printed.
+// npmjs.org is left out: a lockfile does not show whether a package there is private.
+function needsLogin(project) {
+  try {
+    const hosts = readFileSync(join(project, '.npmrc'), 'utf8').split('\n')
+      .map((l) => l.match(/^\s*\/\/([^/\s]+)\/\S*:(_authToken|_auth|_password)\s*=/)?.[1].toLowerCase())
+      .filter((host) => host && host !== 'registry.npmjs.org');
+    const { packages } = JSON.parse(readFileSync(join(project, 'package-lock.json'), 'utf8'));
+    const from = Object.values(packages).map((p) => String(p.resolved).match(/^https?:\/\/([^/]+)\//)?.[1].toLowerCase());
+    return from.some((host) => hosts.includes(host)) ? PRIVATE : '';
+  } catch {
+    return ''; // no .npmrc
+  }
+}
+
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
 // The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
@@ -432,6 +449,6 @@ export function init(dir, { fix = false } = {}) {
     return existing(file, readFileSync(path, 'utf8'), text);
   }
   // The repository's workflows are about the folder at its top.
-  const warn = note + (fix ? noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
+  const warn = note + (fix ? needsLogin(project) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

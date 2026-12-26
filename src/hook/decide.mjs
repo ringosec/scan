@@ -1,13 +1,35 @@
 // Parsed installs in, hook output out. Only malware blocks; a source that fails is a warning, never a block.
 // Output carries names, versions, ids and dates only: advisory and registry text is untrusted.
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
-import { readLockfile } from '../advisories.mjs';
+import { existsSync, readFileSync } from 'node:fs';
+import { dirname, join, relative, sep } from 'node:path';
+import { coversWorkspace, parseJson, readLockfile } from '../advisories.mjs';
 import { isPackageName } from './parse.mjs';
 import { exactVersion, fetchPackage, resolveVersion } from './registry.mjs';
 
 const NEW_RELEASE_MS = 72 * 3_600_000;
 const DEADLINE_MS = 8000;
+
+// As in npm, a shrinkwrap wins over package-lock.json.
+const lockName = (tool, dir) => (tool === 'npm' && existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : LOCK[tool][0]);
+
+// Inside a workspace folder without its own lockfile, the tool reads the one at the workspace root.
+function lockHome(tool, dir) {
+  for (let at = dir; ; at = dirname(at)) {
+    const file = lockName(tool, at);
+    if (existsSync(join(at, file))) {
+      if (at === dir) return dir;
+      const folder = relative(at, dir).split(sep).join('/');
+      try {
+        if (tool !== 'npm') { if (coversWorkspace(at, folder)) return at; }
+        else {
+          const { packages } = parseJson(readFileSync(join(at, file), 'utf8'));
+          if (packages[''].workspaces && packages[folder]) return at;
+        }
+      } catch { /* not readable: this folder stays unchecked */ }
+    }
+    if (existsSync(join(at, '.git')) || dirname(at) === at) return dir;
+  }
+}
 
 // The lookup may not watch the signal itself, so the deadline is enforced here.
 const within = (signal, promise) => new Promise((done, fail) => {
@@ -95,10 +117,10 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
     const skip = (text) => warn.push(['', `not checked: ${text}`]);
     if (!(tool in LOCK)) return skip(`the ${tool} lockfile (only npm, pnpm and Yarn lockfiles are read)`);
     if (dir === null) return skip('the lockfile (the folder is not written out in the command)');
-    // As in npm, a shrinkwrap wins over package-lock.json.
-    const file = tool === 'npm' && existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : LOCK[tool][0];
+    const home = lockHome(tool, dir);
+    const file = lockName(tool, home);
     let all;
-    try { all = readLockfile(dir, { file }).packages; }
+    try { all = readLockfile(home, { file }).packages; }
     catch { return skip(`the lockfile (no readable ${file}${LOCK[tool][1]})`); }
     const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
     const invalid = all.length - packages.length;

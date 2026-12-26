@@ -199,6 +199,15 @@ function manifests(dir) {
   const root = readJson(join(dir, "package.json"));
   return [root, ...workspaceFiles(dir, root).map((p) => readJson(join(dir, p)))];
 }
+function coversWorkspace(dir, folder) {
+  if (fs.existsSync(join(dir, "pnpm-lock.yaml"))) {
+    const lines = fs.readFileSync(join(dir, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
+    const own = lines.slice(lines.indexOf("importers:") + 1);
+    const end = own.findIndex((l) => /^\S/.test(l));
+    return own.slice(0, end < 0 ? void 0 : end).some((l) => [`  ${folder}:`, `  '${folder}':`].includes(l.replace(/ \{\}$/, "")));
+  }
+  return fs.existsSync(join(dir, "yarn.lock")) && workspaceFiles(dir, readJson(join(dir, "package.json"))).includes(join(folder, "package.json"));
+}
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 function readYarn(dir, via) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
@@ -445,8 +454,8 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
 }
 
 // src/hook/decide.mjs
-import { existsSync as existsSync3 } from "node:fs";
-import { join as join3 } from "node:path";
+import { existsSync as existsSync3, readFileSync as readFileSync2 } from "node:fs";
+import { dirname as dirname2, join as join3, relative, sep } from "node:path";
 
 // src/hook/parse.mjs
 import { existsSync as existsSync2 } from "node:fs";
@@ -774,6 +783,26 @@ function resolveVersion(doc, spec) {
 // src/hook/decide.mjs
 var NEW_RELEASE_MS = 72 * 36e5;
 var DEADLINE_MS = 8e3;
+var lockName = (tool, dir) => tool === "npm" && existsSync3(join3(dir, "npm-shrinkwrap.json")) ? "npm-shrinkwrap.json" : LOCK[tool][0];
+function lockHome(tool, dir) {
+  for (let at = dir; ; at = dirname2(at)) {
+    const file = lockName(tool, at);
+    if (existsSync3(join3(at, file))) {
+      if (at === dir) return dir;
+      const folder = relative(at, dir).split(sep).join("/");
+      try {
+        if (tool !== "npm") {
+          if (coversWorkspace(at, folder)) return at;
+        } else {
+          const { packages } = parseJson(readFileSync2(join3(at, file), "utf8"));
+          if (packages[""].workspaces && packages[folder]) return at;
+        }
+      } catch {
+      }
+    }
+    if (existsSync3(join3(at, ".git")) || dirname2(at) === at) return dir;
+  }
+}
 var within = (signal, promise) => new Promise((done, fail) => {
   const abort = () => fail(signal.reason);
   if (signal.aborted) abort();
@@ -849,10 +878,11 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
     const skip = (text2) => warn.push(["", `not checked: ${text2}`]);
     if (!(tool in LOCK)) return skip(`the ${tool} lockfile (only npm, pnpm and Yarn lockfiles are read)`);
     if (dir === null) return skip("the lockfile (the folder is not written out in the command)");
-    const file = tool === "npm" && existsSync3(join3(dir, "npm-shrinkwrap.json")) ? "npm-shrinkwrap.json" : LOCK[tool][0];
+    const home = lockHome(tool, dir);
+    const file = lockName(tool, home);
     let all;
     try {
-      all = readLockfile(dir, { file }).packages;
+      all = readLockfile(home, { file }).packages;
     } catch {
       return skip(`the lockfile (no readable ${file}${LOCK[tool][1]})`);
     }

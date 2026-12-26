@@ -165,3 +165,25 @@ test('no build script in package.json, no line', () => {
   const files = { ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test' } }) };
   assert.ok(!fix(repo(ci({ steps: BUILD }), files)).out.includes('test-command: npm'));
 });
+
+test('system packages, docker compose and --legacy-peer-deps before the tests: said, and nothing of theirs is printed', () => {
+  const APT = /Your CI installs system packages before the tests\./, COMPOSE = /Your CI starts `docker compose` before the tests\./, PEERS = /Add `legacy-peer-deps=true` to\n\.npmrc/;
+  const npmrc = { ...PKG, '.npmrc': 'legacy-peer-deps=true\n' };
+  for (const [steps, said, files] of [
+    [['sudo apt-get update && sudo apt-get install -y secret-lib', 'npm test'], [APT]],
+    [['sudo apt-get -y install secret-lib', 'npm test'], [APT]],
+    [['docker compose -f secret.yml up -d', 'npm test'], [COMPOSE]],
+    [['docker-compose up -d secret', 'npm test'], [COMPOSE]],
+    [['npm ci --legacy-peer-deps', 'npm test'], [PEERS]],
+    [['npm ci --legacy-peer-deps', 'npm test'], [], npmrc],
+    [['sudo apt-get install -y secret-lib', 'docker compose up -d', 'npm test'], [APT, COMPOSE]],
+    [['npm test', 'sudo apt-get install -y secret-lib', 'docker compose up -d'], []],
+    [['sudo apt-get update', 'docker compose pull', 'make secret', 'npm test'], []],
+  ]) {
+    const { out } = fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files));
+    for (const hint of [APT, COMPOSE, PEERS]) assert.equal(hint.test(out), said.includes(hint), `${steps}\n${out}`);
+    assert.doesNotMatch(out, /secret/);
+  }
+  const { out } = fix(repo(ci({ steps: ['- run: docker compose up -d', '- run: npm run build', '- run: npm test'] })));
+  assert.ok(COMPOSE.test(out) && out.includes(LINE), out);
+});

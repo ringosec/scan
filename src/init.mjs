@@ -327,7 +327,14 @@ function preparation(command) {
   if (PLAYWRIGHT.test(command)) return `npx playwright install${command.includes(' --with-deps') ? ' --with-deps' : ''}`;
 }
 
-/** How the repository's own CI runs its tests: found is { script, steps before it, services, env }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
+// Steps before the tests that the weekly job lacks and that hold names of the repo's own: said, never printed.
+const SETUP = {
+  apt: /^(sudo )?apt(-get)?( -\S+)* install( |$)/,
+  compose: /^(sudo )?docker[ -]compose( .*)? up( |$)/,
+  legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
+};
+
+/** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
   const found = [];
   let pushOnly = true;
@@ -344,13 +351,14 @@ function ciNeeds(root) {
         // A job that runs in another folder tests something else.
         if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
-          const before = [];
+          const before = [], setup = [];
           for (const { run, env } of job.steps) {
             for (const command of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
               const known = preparation(command);
               if (known) before.push(known);
+              setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (script) found.push({ script, steps: [...before], services: job.services, env: job.env || env });
+              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env });
             }
           }
         }
@@ -363,6 +371,9 @@ function ciNeeds(root) {
 const PUSH_ONLY = 'Your CI does not run on pull requests, so it will not check the weekly fix PR. To change that, add a `pull_request`\ntrigger under `on:` in the workflow that runs the tests.\n\n';
 const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
 const ENV = 'Your CI sets environment variables for the tests. The weekly test job does not set them. If the tests need them, put\nthe ones that are not secret in `test-command:` under `with:`, for example `NAME=value npm test`.\n\n';
+const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
+const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
+const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
 const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
@@ -383,7 +394,11 @@ function ciHints(root) {
     if (name !== 'test') line = `Your CI runs ${quoted([...first, `npm run ${name}`])}, not \`npm test\`. ${addLine([...first, `npm run ${name}`])}`;
     else if (first.length) line = `Your CI runs ${quoted(first)} before the tests. ${addLine([...first, 'npm test'])}`;
   }
-  return `${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${line}`;
+  const setup = (kind) => runs.some((f) => f.setup.includes(kind));
+  let npmrc = '';
+  try { npmrc = readFileSync(join(root, '.npmrc'), 'utf8'); } catch {} // no .npmrc
+  const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(npmrc);
+  return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

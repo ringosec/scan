@@ -107,6 +107,11 @@ const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name
 console.log("no PR: package.json has no test script" + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : ""));
 ' "$TARGET_PATH/package.json") || hint='no PR: package.json has no test script'
   [ -z "$hint" ] || finish none '' "$hint" '' ''
+  # Read now, before any package runs. Used only if the tests fail on the base commit; "if", because the cause is unknown.
+  build_first=$(node -e '
+const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, ""));
+if (scripts.build && !/\bbuild\b/.test(`${scripts.pretest} ${scripts.test}`)) console.log(". If the tests need a build first, set test-command: npm run build && npm test.");
+' "$TARGET_PATH/package.json") || build_first=
 fi
 
 out_of_time() { # what-happened base-exit exit
@@ -173,7 +178,7 @@ attempt base
 base=$rc
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
-[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input; .nvmrc or .node-version sets the Node version${missing:+. $missing}" "$base" ''
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} .nvmrc or .node-version sets the Node version${missing:+. $missing}" "$base" ''
 rc= tried=0 broken=0
 total=$(echo $sets | wc -w)
 total=$((total))

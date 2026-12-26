@@ -39,6 +39,13 @@ function fence(text, info = '') {
   return `${mark}${info}\n${text}\n${mark}`;
 }
 
+// The last 20 lines of what a command printed, in a fence, or '' if it printed nothing. try.sh uses it too.
+export function lastLines(log) {
+  const lines = String(log ?? '').split(/\r\n|\r|\n/);
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  return lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : '';
+}
+
 // A pipe ends a table cell even inside a code span, and a backslash before it confuses the escape.
 export const cell = (value, max = 100) => code(String(value).replaceAll('|', '¦'), max);
 
@@ -162,8 +169,6 @@ const AGAIN = new Map([
 
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, flaky, log, projectUrl }) {
   const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
-  const lines = String(log ?? '').split(/\r\n|\r|\n/);
-  while (lines.length && !lines.at(-1).trim()) lines.pop();
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl)
     : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
   const url = ours ? ` [Job log](${runUrl})` : '';
@@ -172,7 +177,7 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   return [
     '## Test run',
     `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ''}${url}`,
-    lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : 'No test output was captured.',
+    lastLines(log) || 'No test output was captured.',
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : 'click **Approve workflows to run**.',
   ].join('\n');

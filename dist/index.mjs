@@ -371631,6 +371631,11 @@ function fence(text, info = "") {
 ${text}
 ${mark}`;
 }
+function lastLines(log) {
+  const lines = String(log ?? "").split(/\r\n|\r|\n/);
+  while (lines.length && !lines.at(-1).trim()) lines.pop();
+  return lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "";
+}
 var cell = (value, max = 100) => code(String(value).replaceAll("|", "\xA6"), max);
 var some = (list, max, format, join8) => [
   ...list.slice(0, max).map((item) => format(item)),
@@ -371722,8 +371727,6 @@ var AGAIN = /* @__PURE__ */ new Map([
 ]);
 function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, log, projectUrl }) {
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
-  const lines = String(log ?? "").split(/\r\n|\r|\n/);
-  while (lines.length && !lines.at(-1).trim()) lines.pop();
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
   const url = ours ? ` [Job log](${runUrl})` : "";
   const shown = asRun(command);
@@ -371732,7 +371735,7 @@ Ran` : code(shown);
   return [
     "## Test run",
     `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ""}${url}`,
-    lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join("\n")) : "No test output was captured.",
+    lastLines(log) || "No test output was captured.",
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
   ].join("\n");

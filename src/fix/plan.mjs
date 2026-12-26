@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { chooseLocks, lookupAdvisories, readLockfile } from '../advisories.mjs';
+import { chooseLocks, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, headline, isMajor, select } from './select.mjs';
@@ -118,7 +118,7 @@ export async function planFix({
     .map(({ without, includes, files }) => ({ without, includes, files }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   // The names in the lockfile now: the job that writes the PR compares the tested lockfile with them.
-  const had = [...namesIn(JSON.parse(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
+  const had = [...namesIn(parseJson(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
   const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
@@ -154,10 +154,10 @@ function namesIn(locked) {
 // Adds the Node range the project states to each upgrade whose old versions all allow the oldest Node in it.
 function withNode(dir, upgrades) {
   const file = join(dir, 'package.json');
-  const states = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8'))?.engines?.node : undefined;
+  const states = existsSync(file) ? parseJson(readFileSync(file, 'utf8'))?.engines?.node : undefined;
   const oldest = lowest(states);
   if (!oldest) return upgrades;
-  const packages = installed(JSON.parse(readFileSync(join(dir, LOCK), 'utf8')).packages);
+  const packages = installed(parseJson(readFileSync(join(dir, LOCK), 'utf8')).packages);
   return upgrades.map((u) => (packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest))
     ? { ...u, statesNode: states } : u));
 }
@@ -166,7 +166,7 @@ function withNode(dir, upgrades) {
 function asInstalled({ upgrades, listed, warnings, had }, files) {
   const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
   let locked;
-  try { locked = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
+  try { locked = parseJson(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
   const packages = installed(locked);
   const names = new Set(upgrades.map((u) => u.name));
   const after = namesIn(locked);

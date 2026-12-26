@@ -3,7 +3,7 @@ import { spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, relative, sep } from 'node:path';
-import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
+import { LOCKS, parseJson, readLockfile, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
 
@@ -190,7 +190,7 @@ const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()
 function noTest(root) {
   let scripts;
   try {
-    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
     if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
   } catch {
     return `${NO_TEST}\n\n`;
@@ -279,7 +279,7 @@ function ciHints(root) {
   const { services, build } = ciNeeds(root);
   let scripts;
   try {
-    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
   } catch {}
   const both = ['build', 'test'].every((name) => typeof scripts?.[name] === 'string');
   return `${services ? SERVICES : ''}${build && both && !noTest(root) ? BUILD_FIRST : ''}`;
@@ -294,7 +294,7 @@ function needsLogin(project) {
     const hosts = readFileSync(join(project, '.npmrc'), 'utf8').split('\n')
       .map((l) => l.match(/^\s*\/\/([^/\s]+)\/\S*:(_authToken|_auth|_password)\s*=/)?.[1].toLowerCase())
       .filter((host) => host && host !== 'registry.npmjs.org');
-    const { packages } = JSON.parse(readFileSync(join(project, 'package-lock.json'), 'utf8'));
+    const { packages } = parseJson(readFileSync(join(project, 'package-lock.json'), 'utf8'));
     const from = Object.values(packages).map((p) => String(p.resolved).match(/^https?:\/\/([^/]+)\//)?.[1].toLowerCase());
     return from.some((host) => hosts.includes(host)) ? PRIVATE : '';
   } catch {
@@ -309,7 +309,7 @@ const NPM_RULE = 'This project only allows certain npm versions (devEngines in p
 function engineRules(project, root) {
   const read = (folder, name) => { try { return readFileSync(join(folder, name), 'utf8'); } catch { return ''; } };
   let manifest;
-  try { manifest = JSON.parse(read(project, 'package.json')); } catch { return ''; }
+  try { manifest = parseJson(read(project, 'package.json')); } catch { return ''; }
   const stops = (rule) => [rule].flat().some((r) => r && !['warn', 'ignore'].includes(r.onFail));
   const strict = /^\s*engine-strict\s*=\s*true\s*$/m.test(read(project, '.npmrc')) && manifest?.engines?.node;
   const named = manifest?.volta?.node || ['.nvmrc', '.node-version'].some((f) => read(project, f) || read(root, f));

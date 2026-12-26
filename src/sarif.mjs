@@ -1,6 +1,7 @@
 // SARIF 2.1.0, the format of GitHub's Security tab. The Action writes code findings; the CLI adds advisories.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { parseJson } from './advisories.mjs';
 
 const result = (ruleId, level, text, uri, startLine) => ({
   ruleId, level, message: { text },
@@ -32,7 +33,7 @@ function lockLines(dir, file) {
   if (file === 'package-lock.json') {
     const lineOf = new Map();
     lines.forEach((l, i) => { const key = /^\s*("(?:[^"\\]|\\.)*"): \{/.exec(l)?.[1]; if (key) lineOf.set(JSON.parse(key), i); });
-    for (const [key, { name, version }] of Object.entries(JSON.parse(text).packages)) add(`${name ?? key.split('node_modules/').at(-1)}@${version}`, lineOf.get(key) ?? -1);
+    for (const [key, { name, version }] of Object.entries(parseJson(text).packages)) add(`${name ?? key.split('node_modules/').at(-1)}@${version}`, lineOf.get(key) ?? -1);
   } else if (file === 'yarn.lock') {
     // Yarn 2+ names the installed package in "resolution"; Yarn 1 has only the key, where an alias reads mm@npm:minimist@1.2.5.
     const berry = lines.includes('__metadata:');

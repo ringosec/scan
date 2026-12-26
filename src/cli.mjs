@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, RELOCK, chooseLocks, coversWorkspace, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
+import { LOCKS, RELOCK, chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
@@ -72,7 +72,7 @@ async function untrackedFiles(dir) {
 function noDependencies(dir) {
   try {
     if (['pnpm-workspace.yaml', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
-    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    const pkg = parseJson(readFileSync(join(dir, 'package.json'), 'utf8'));
     return !pkg.workspaces && ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every((f) => !Object.keys(pkg[f] ?? {}).length);
   } catch {
     return false;
@@ -144,7 +144,7 @@ function rootAbove(dir) {
     }
     const root = lockDir(top, prefix);
     readLockfile(root);
-    const member = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
+    const member = parseJson(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
     return member ? up : null;
   } catch {
     return null;

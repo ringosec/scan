@@ -37,7 +37,7 @@ function readLock(dir, file, only) {
     throw new Error(other ? `${other} is not supported; ${only}` : `no package-lock.json in ${dir}; ${only}`);
   }
   let lock;
-  try { lock = JSON.parse(fs.readFileSync(path, 'utf8')); }
+  try { lock = readJson(path); }
   catch (e) { throw new Error(`package-lock.json is not valid JSON: ${e.message}`); }
   if (!isObject(lock)) throw new Error('malformed package-lock.json: not an object');
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
@@ -177,7 +177,9 @@ function workspaceFiles(dir, root) {
   return [...new Set(find(globs.filter((g) => !g.startsWith('!'))))].filter((p) => !not.has(p));
 }
 
-const readJson = (path) => JSON.parse(fs.readFileSync(path, 'utf8'));
+/** JSON the user wrote. Some Windows editors save a byte order mark first; npm drops it too. */
+export const parseJson = (text) => JSON.parse(text.replace(/^\uFEFF/, ''));
+const readJson = (path) => parseJson(fs.readFileSync(path, 'utf8'));
 
 // The package.json of the root and of each workspace.
 function manifests(dir) {
@@ -311,7 +313,7 @@ const LOCK_OF = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.
 export function chooseLocks(dir) {
   const there = LOCKS.filter((f) => fs.existsSync(join(dir, f)));
   let named;
-  try { named = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).packageManager)?.[1]]; }
+  try { named = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(readJson(join(dir, 'package.json')).packageManager)?.[1]]; }
   catch { /* no readable package.json names nothing */ }
   const read = there.includes(named) ? [named] : there;
   return { read, ignored: there.filter((f) => !read.includes(f)) };

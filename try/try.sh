@@ -86,7 +86,7 @@ finish() { # result index reason base-exit exit
 # the repo has: one of three fixed names, never other text from package.json, which is untrusted.
 if [ "$TEST_COMMAND" = 'npm test' ]; then
   hint=$(node -e '
-const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1]));
+const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); // a byte order mark, as in parseJson
 const nothing = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
 if (scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
 const other = ["build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string");

@@ -119,6 +119,17 @@ include:
 - The limits above on npm, upgrades and hostile packages apply here too. Package names and versions go to
   `api.osv.dev` and the npm registry, and the jobs fetch this repo from GitHub.
 
+### Turn it off
+
+- Delete `.github/workflows/ringosec-fix.yml` and commit. To pause instead: Actions > ringosec fix > `…` > Disable workflow.
+- Close the open PR and delete its branch, `ringosec/fix` (a subfolder's may end in `-dir-…`).
+- If nothing else needs it, turn "Allow GitHub Actions to create and approve pull requests" back off.
+- A closed, unmerged PR's versions are not offered again. To get one again, edit that PR's description
+  and delete the package from its last line.
+- GitLab: delete the `include` and the `ringosec-fix` schedule (deactivate it to pause), revoke the token, delete
+  `RINGOSEC_TOKEN`, then close the merge request and delete `ringosec/fix`. Closed versions work the same way.
+- The weekly fix sends us nothing, so there is nothing to delete on our side.
+
 ## New packages in a pull request (optional)
 
 This writes the packages a pull request adds to the job summary: name, age and known advisories. It also

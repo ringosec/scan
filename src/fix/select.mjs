@@ -81,7 +81,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     // If npm refuses the major we picked, plan.mjs selects again with it in `stuck`, and the other one gets the place.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
-    else if (out.upgrades.length >= cap) list('cap');
+    else if (out.upgrades.length >= cap) out.listed.push({ ...p, reason: 'cap', cap });
     else out.upgrades.push(p);
   }
   return out;

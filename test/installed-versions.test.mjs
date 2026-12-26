@@ -35,11 +35,11 @@ test('the table shows the installed version, and the marker keeps the target so 
   assert.match(body(0), /<!-- ringosec leaf@1\.0\.1 z@1\.0\.1 -->/);
 });
 
-test('a listed package that moved anyway says so, one that did not says nothing', () => {
-  assert.match(line(body(0), '- `moved`'), /The upgrades above also changed it: now installed `0\.2\.5`\./);
-  assert.match(line(body(0), '- `leaf` `2.0.0`'), /now installed `1\.0\.3`, `2\.0\.4`\./);
-  assert.match(line(body(0), '- `gone`'), /The upgrades above also removed it\./);
-  assert.doesNotMatch(line(body(0), '- `still`'), /The upgrades above/);
+test('a listed package that was fixed on the way says so, one that did not says nothing', () => {
+  assert.match(line(body(0), '- `moved`'), /^- `moved` `0\.1\.0` → `0\.2\.5`: /);
+  assert.match(line(body(0), '- `leaf` `2.0.0`'), /→ `1\.0\.3`, `2\.0\.4`: /);
+  assert.match(line(body(0), '- `gone`'), /→ no longer installed: /);
+  assert.doesNotMatch(line(body(0), '- `still`'), /→ `0\.1\.0`|The upgrades above/);
 });
 
 test('a smaller set is read from its own lockfile, older copies too', () => {

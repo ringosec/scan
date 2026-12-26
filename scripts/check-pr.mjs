@@ -70,7 +70,7 @@ for (const line of lines) {
     // "- [id](url), SEVERITY, `old` fixed in `new`: `summary`"
     const found = id && /, `+ ?([^`]+?) ?`+ fixed in `+ ?([^`]+?) ?`+: /.exec(line);
     if (found) advisories.push({ id, name: heading, old: [found[1]], to: table.get(heading)?.to, fixed: found[2] });
-  } else if (section === 'Not in this PR') {
+  } else if (section === 'Not in this PR' || section === 'Also fixed by these upgrades') {
     if (/^- and \d+ more packages$/.test(line)) { say(null, `${line.slice(2)} left out: not named in the body`); continue; }
     const item = /^- (?:\*\*Warning:\*\* )?(`+) ?([^`]+?) ?\1([^:]*):/.exec(line);
     if (!item) continue;
@@ -78,6 +78,13 @@ for (const line of lines) {
     const from = spans(versions.split('→')[0]);
     const moved = / The upgrades above also (?:changed it: now installed (.*)|removed it)\.$/.exec(line);
     if (moved && hidden(moved[1] ?? '')) say(null, `${name}: the installed versions the body does not show`);
+    if (section !== 'Not in this PR') {
+      const now = spans(versions.split('→')[1] ?? '');
+      if (hidden(versions)) say(null, `${name}: the installed versions the body does not show`);
+      leftOut.push({ name, from, now });
+      for (const id of linked(line)) advisories.push({ id, name, old: from, gone: now });
+      continue;
+    }
     leftOut.push({ name, from, now: moved && spans(moved[1] ?? '') });
     for (const id of linked(line)) advisories.push({ id, name, old: from });
   }
@@ -114,15 +121,16 @@ const agrees = marked.length === table.size && marked.map(pair).every(([name, v]
 say(agrees, `the hidden marker names the same upgrades as the table (marker: ${marked.join(' ') || 'none'})`);
 
 // Only names and versions go to OSV, and one call answers for every pair.
-const pairs = new Map(advisories.flatMap(({ name, old, to }) => [...old, ...(to ? [to] : [])]
+const pairs = new Map(advisories.flatMap(({ name, old, to, gone = [] }) => [...old, ...(to ? [to] : []), ...gone]
   .map((version) => [`${name}@${version}`, { name, version }])));
 const known = await lookupAdvisories([...pairs.values()]);
 const hit = (id, name, version) => known.find((a) => a.id === id && a.package === name && a.version === version);
 const said = new Set();
-for (const { id, name, old, to, fixed } of advisories) {
+for (const { id, name, old, to, fixed, gone = [] } of advisories) {
   const covered = old.map((v) => hit(id, name, v)).find(Boolean);
   const claims = [[Boolean(covered), `${id} is in OSV and covers ${name} ${old.join(' or ')}`]];
   if (to) claims.push([!hit(id, name, to), `${id} does not cover ${name} ${to}`]);
+  for (const v of gone) claims.push([!hit(id, name, v), `${id} does not cover ${name} ${v}`]);
   // OSV lists one "fixed" per affected range; a version it does not cover has none to compare.
   if (fixed && covered) claims.push([covered.fixed === fixed, `${id}: ${name} ${covered.version} is fixed in ${fixed}`]);
   for (const [ok, claim] of claims) if (!said.has(claim)) { said.add(claim); say(ok, claim); }

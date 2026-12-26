@@ -114,13 +114,23 @@ function newPackages({ added = [], removed = 0 }, it, max) {
     + (removed ? ` ${count(removed)} ${removed === 1 ? 'is' : 'are'} no longer installed.` : '');
 }
 
+// A left-out package that the upgrades fixed on the way.
+function fixedToo(p) {
+  const now = p.now.length ? some(p.now, 5, (v) => code(v, 60), ', ') : 'no longer installed';
+  return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ', ')} → ${now}: ${links([...p.advisories, ...(p.open ?? [])])}`;
+}
+
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
-function skipped(p, { projectUrl }, plain) {
+function skipped(p, { projectUrl }, plain, inPr) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === 'closed' && Number.isInteger(p.heldBy?.number)) {
     // Not "reopen it": GitHub refuses that once the branch holds a newer PR's commit.
     const pr = `${projectUrl ? '!' : '#'}${p.heldBy.number}`;
     reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
+  }
+  // Without a pull request nothing can be merged first.
+  if (p.reason === 'cap' && Number.isInteger(p.cap)) {
+    reason = `over the limit of ${p.cap} packages for one pull request${inPr ? '; a later run takes it after this one is merged' : ''}.`;
   }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
@@ -207,10 +217,16 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
       `If you close this ${it} without merging it, the same versions are not offered again.`,
     ] : []),
   ].join('\n');
-  const rest = [...warnings, ...listed];
+  const also = listed.filter((p) => p.fixed);
+  const alsoFixed = also.length && [
+    '## Also fixed by these upgrades',
+    ...also.slice(0, others).map(fixedToo),
+    ...(also.length > others ? [`- and ${also.length - others} more packages`] : []),
+  ].join('\n');
+  const rest = [...warnings, ...listed.filter((p) => !p.fixed)];
   const notHere = rest.length && [
     `## Not in this ${it}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run, plain)),
+    ...rest.slice(0, others).map((p) => skipped(p, run, plain, upgrades.length > 0)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
   ].join('\n');
   // select.mjs reads the marker back from closed PRs, so it keeps the planned versions and stays last.
@@ -220,6 +236,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
+    alsoFixed,
     newPackages({ added, removed }, it, Math.min(20, others)),
     testRun(run),
     check(upgrades, run, advisories),

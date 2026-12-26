@@ -371591,7 +371591,7 @@ function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE
     else if (skip.has(`${p.name}@${p.to}`)) list("closed");
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
-    else if (out.upgrades.length >= cap) list("cap");
+    else if (out.upgrades.length >= cap) out.listed.push({ ...p, reason: "cap", cap });
     else out.upgrades.push(p);
   }
   return out;
@@ -371684,11 +371684,18 @@ function newPackages({ added = [], removed = 0 }, it2, max) {
   return `## Packages this ${it2} adds
 ${count(added.length).replace(" ", " new ")}: ${shown.join(", ")}${added.length > max ? ` and ${added.length - max} more` : ""}.` + (removed ? ` ${count(removed)} ${removed === 1 ? "is" : "are"} no longer installed.` : "");
 }
-function skipped(p, { projectUrl }, plain2) {
+function fixedToo(p) {
+  const now = p.now.length ? some(p.now, 5, (v) => code(v, 60), ", ") : "no longer installed";
+  return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ", ")} \u2192 ${now}: ${links([...p.advisories, ...p.open ?? []])}`;
+}
+function skipped(p, { projectUrl }, plain2, inPr) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === "closed" && Number.isInteger(p.heldBy?.number)) {
     const pr = `${projectUrl ? "!" : "#"}${p.heldBy.number}`;
     reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
+  }
+  if (p.reason === "cap" && Number.isInteger(p.cap)) {
+    reason = `over the limit of ${p.cap} packages for one pull request${inPr ? "; a later run takes it after this one is merged" : ""}.`;
   }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
@@ -371762,10 +371769,16 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
       `If you close this ${it2} without merging it, the same versions are not offered again.`
     ] : []
   ].join("\n");
-  const rest = [...warnings, ...listed];
+  const also = listed.filter((p) => p.fixed);
+  const alsoFixed = also.length && [
+    "## Also fixed by these upgrades",
+    ...also.slice(0, others).map(fixedToo),
+    ...also.length > others ? [`- and ${also.length - others} more packages`] : []
+  ].join("\n");
+  const rest = [...warnings, ...listed.filter((p) => !p.fixed)];
   const notHere = rest.length && [
     `## Not in this ${it2}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run2, plain2)),
+    ...rest.slice(0, others).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
     ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
   ].join("\n");
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
@@ -371773,6 +371786,7 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
+    alsoFixed,
     newPackages({ added, removed }, it2, Math.min(20, others)),
     testRun(run2),
     check(upgrades, run2, advisories),
@@ -372695,7 +372709,8 @@ async function planFix({
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   const had = [...namesIn(parseJson(readFileSync4(join4(dir2, LOCK2), "utf8")).packages).keys()];
-  const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had };
+  const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
+  const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
@@ -372724,11 +372739,36 @@ function withNode(dir2, upgrades) {
   const packages = installed(parseJson(readFileSync4(join4(dir2, LOCK2), "utf8")).packages);
   return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
 }
-function asInstalled({ upgrades, listed, warnings, had }, files2) {
-  const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
+var lockedIn = (files2) => parseJson(files2[Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2)]).packages;
+async function stillCovered(sets, listed, advisories, lookup) {
+  const names = new Set(listed.map((p) => p.name));
+  const found = /* @__PURE__ */ new Map();
+  for (const files2 of sets) {
+    let locked;
+    try {
+      locked = installed(lockedIn(files2));
+    } catch {
+      continue;
+    }
+    for (const { name, version } of locked) if (names.has(name) && version) found.set(`${name}@${version}`, { name, version });
+  }
+  const known = (a) => `${a.package}@${a.version}`;
+  const before = new Set(advisories.map(known));
+  const fresh = [...found].filter(([key]) => !before.has(key));
+  let more;
+  try {
+    more = fresh.length ? await lookup(fresh.map(([, p]) => p)) : [];
+  } catch {
+    return {};
+  }
+  const out = Object.fromEntries([...found.keys()].map((key) => [key, []]));
+  for (const a of [...advisories, ...more]) if (Object.hasOwn(out, known(a))) out[known(a)].push(a.id);
+  return out;
+}
+function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) {
   let locked;
   try {
-    locked = parseJson(files2[file]).packages;
+    locked = lockedIn(files2);
   } catch {
     return { upgrades, listed, warnings };
   }
@@ -372741,6 +372781,12 @@ function asInstalled({ upgrades, listed, warnings, had }, files2) {
     const same = names.has(p.name) ? p.from.every((v) => now.includes(v)) : now.join() === p.before.join();
     return same ? p : { ...p, now };
   };
+  const done = (p) => {
+    if (!p.now || !p.advisories?.length) return p;
+    const ids = new Set([...p.advisories, ...p.open ?? []].map((a) => a.id));
+    const clear = (v) => Object.hasOwn(covered, `${p.name}@${v}`) && !covered[`${p.name}@${v}`].some((id) => ids.has(id));
+    return p.now.every(clear) ? { ...p, fixed: true } : p;
+  };
   return {
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
@@ -372750,7 +372796,7 @@ function asInstalled({ upgrades, listed, warnings, had }, files2) {
       const along = u.along?.filter((a) => !names.has(a.name) && versionsOf(packages, a.name).includes(a.to));
       return { ...u, now, needsNode: newer ? engines.node : void 0, remaining: olderCopies(locked, u.name, u.to), ...along && { along } };
     }),
-    listed: listed.map(left),
+    listed: listed.map(left).map(done),
     warnings: warnings.map(left),
     ...had && {
       added: [...after2].filter(([name]) => !old.has(name)).map(([name, versions]) => ({ name, versions: [...versions].sort(compare) })),
@@ -372758,9 +372804,9 @@ function asInstalled({ upgrades, listed, warnings, had }, files2) {
     }
   };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had }, index, noInstall) {
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall) {
   const n = Number(index);
-  if (n === 0) return asInstalled({ upgrades, listed, warnings, had }, group);
+  if (n === 0) return asInstalled({ upgrades, listed, warnings, had, covered }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -372776,7 +372822,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had }, i
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   const kept = upgrades.filter(has);
-  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had }, set.files);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered }, set.files);
 }
 
 // src/fix/action.mjs

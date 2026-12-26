@@ -118,7 +118,8 @@ export async function planFix({
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   // The names in the lockfile now: the job that writes the PR compares the tested lockfile with them.
   const had = [...namesIn(parseJson(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
-  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had };
+  const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
+  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
 }
@@ -161,11 +162,33 @@ function withNode(dir, upgrades) {
     ? { ...u, statesNode: states } : u));
 }
 
+const lockedIn = (files) => parseJson(files[Object.keys(files).find((f) => f.split('/').at(-1) === LOCK)]).packages;
+
+// "name@version" -> the ids that cover it, for each version of the listed packages that a file set installs.
+// A version that is not in here was not looked up.
+async function stillCovered(sets, listed, advisories, lookup) {
+  const names = new Set(listed.map((p) => p.name));
+  const found = new Map();
+  for (const files of sets) {
+    let locked;
+    try { locked = installed(lockedIn(files)); } catch { continue; } // not npm's lockfile
+    for (const { name, version } of locked) if (names.has(name) && version) found.set(`${name}@${version}`, { name, version });
+  }
+  const known = (a) => `${a.package}@${a.version}`;
+  const before = new Set(advisories.map(known));
+  const fresh = [...found].filter(([key]) => !before.has(key));
+  let more;
+  // The upgrades themselves are checked in resolve.mjs, so a failure here only keeps these packages under "left out".
+  try { more = fresh.length ? await lookup(fresh.map(([, p]) => p)) : []; } catch { return {}; }
+  const out = Object.fromEntries([...found.keys()].map((key) => [key, []]));
+  for (const a of [...advisories, ...more]) if (Object.hasOwn(out, known(a))) out[known(a)].push(a.id);
+  return out;
+}
+
 // What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
-function asInstalled({ upgrades, listed, warnings, had }, files) {
-  const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
+function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files) {
   let locked;
-  try { locked = parseJson(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
+  try { locked = lockedIn(files); } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
   const packages = installed(locked);
   const names = new Set(upgrades.map((u) => u.name));
   const after = namesIn(locked);
@@ -175,6 +198,13 @@ function asInstalled({ upgrades, listed, warnings, had }, files) {
     // Another major of an upgraded package: only its own versions count.
     const same = names.has(p.name) ? p.from.every((v) => now.includes(v)) : now.join() === p.before.join();
     return same ? p : { ...p, now };
+  };
+  // Changed, and none of its advisories covers a version that is installed now.
+  const done = (p) => {
+    if (!p.now || !p.advisories?.length) return p;
+    const ids = new Set([...p.advisories, ...(p.open ?? [])].map((a) => a.id));
+    const clear = (v) => Object.hasOwn(covered, `${p.name}@${v}`) && !covered[`${p.name}@${v}`].some((id) => ids.has(id));
+    return p.now.every(clear) ? { ...p, fixed: true } : p;
   };
   return {
     upgrades: upgrades.map((u) => {
@@ -187,7 +217,7 @@ function asInstalled({ upgrades, listed, warnings, had }, files) {
       const along = u.along?.filter((a) => !names.has(a.name) && versionsOf(packages, a.name).includes(a.to));
       return { ...u, now, needsNode: newer ? engines.node : undefined, remaining: olderCopies(locked, u.name, u.to), ...(along && { along }) };
     }),
-    listed: listed.map(left), warnings: warnings.map(left),
+    listed: listed.map(left).map(done), warnings: warnings.map(left),
     ...(had && {
       added: [...after].filter(([name]) => !old.has(name)).map(([name, versions]) => ({ name, versions: [...versions].sort(compare) })),
       removed: had.filter((name) => !after.has(name)).length,
@@ -199,9 +229,9 @@ function asInstalled({ upgrades, listed, warnings, had }, files) {
  * prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`.
  * `noInstall` is try.sh's list of the sets where `npm ci` failed ("0,2", or "none"); anything else counts as unknown.
  */
-export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had }, index, noInstall) {
+export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall) {
   const n = Number(index);
-  if (n === 0) return asInstalled({ upgrades, listed, warnings, had }, group);
+  if (n === 0) return asInstalled({ upgrades, listed, warnings, had, covered }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -219,5 +249,5 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, h
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   const kept = upgrades.filter(has);
-  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had }, set.files);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered }, set.files);
 }

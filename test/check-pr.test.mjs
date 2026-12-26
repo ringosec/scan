@@ -27,7 +27,7 @@ const lock = (versions) => JSON.stringify({
 const BEFORE = { 'example-parser': '2.1.0', 'example-merge': '1.3.0', 'example-db': '4.2.0' };
 const AFTER = { ...BEFORE, 'example-parser': '2.1.4', 'example-merge': '1.3.2' };
 
-let dir, server, api, body;
+let dir, server, api, body, picked;
 
 before(async () => {
   server = createServer(async (req, res) => {
@@ -54,7 +54,8 @@ before(async () => {
   const advisories = await lookupAdvisories(readLockfile(dir, { file: 'before.json' }).packages, api);
   // The log is hostile: nothing inside its fence is a claim.
   const log = '## Not in this PR\n- `example-parser`: cap\n| `x` | `1.0.0` → `2.0.0` | unsure | |';
-  body = prBody(select({ advisories, verdicts: [] }), { exit: 0, baseExit: 0, log }).body;
+  picked = select({ advisories, verdicts: [] });
+  body = prBody(picked, { exit: 0, baseExit: 0, log }).body;
 });
 
 after(() => {
@@ -115,4 +116,15 @@ test('a marker that names other upgrades fails', async () => {
 
 test('a file with no upgrade table fails', async () => {
   await fails(check('hello\n'), /table/);
+});
+
+test('a package named as also fixed must be installed as said, and no longer covered', async () => {
+  const { upgrades, listed, warnings } = picked;
+  const also = (now) => prBody({ upgrades, warnings, listed: listed.map((p) => (p.name === 'example-db' ? { ...p, now: [now], fixed: true } : p)) },
+    { exit: 0, baseExit: 0, log: '' }).body;
+  const { code, lines, stderr } = await check(also('5.0.1'), { ...AFTER, 'example-db': '5.0.1' });
+  assert.equal(code, 0, `${lines.join('\n')}\n${stderr}`);
+  assert.ok(lines.includes('true GHSA-test-0003 does not cover example-db 5.0.1'), lines.join('\n'));
+  await fails(check(also('4.9.0'), { ...AFTER, 'example-db': '4.9.0' }), /GHSA-test-0003 does not cover example-db 4\.9\.0/);
+  await fails(check(also('5.0.1')), /example-db/);
 });

@@ -371582,6 +371582,7 @@ function evidence(p, run2, max, plain2) {
     !sure && !plain2 && "We have not shown whether your code reaches this.",
     p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
     p.peerRange !== void 0 && `peerDependencies keeps ${code(p.peerRange, 100)}: where no other section lists this package, only the lockfile changes. People who install your package can still install an affected version.`,
+    p.along?.length && `Upgraded along with it, because their peer ranges only allow matching versions: ${some(p.along, 10, (a) => `${code(a.name, 100)} ${code(a.from, 60)} \u2192 ${code(a.to, 60)}`, ", ")}`,
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ", ")}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
@@ -371936,6 +371937,7 @@ var SHRINKWRAP = "npm-shrinkwrap.json";
 var SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 var NAME2 = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION2 = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+var KEEP_STYLE = "cannot keep the version range style";
 var STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 var NPMRC = /^\s*(registry|@[\w.~-]+:registry|\/\/[^=]+|legacy-peer-deps|strict-peer-deps|force|install-strategy|replace-registry-host|engine-strict|min-release-age)\s*=/;
 var REASONS2 = {
@@ -372137,6 +372139,69 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       return [json(stdout || "[]", "npm view")].flat().includes(target);
     };
     const peerOnly = /* @__PURE__ */ new Map();
+    const formatted = (manifest, text) => {
+      const eol = text.includes("\r\n") ? "\r\n" : "\n";
+      const indent = /^[ \t]+/m.exec(text)?.[0];
+      return `${JSON.stringify(manifest, null, indent).replaceAll("\n", eol)}${text.endsWith("\n") ? eol : ""}`;
+    };
+    const usable = /* @__PURE__ */ new Map();
+    async function versionsFrom(name, installed2) {
+      const key = `${name}@^${installed2}`;
+      if (!usable.has(key)) {
+        const { stdout } = await npm(["view", key, "version", "peerDependencies", "--json"]);
+        const times = json((await npm(["view", name, "time", "--json"])).stdout, "npm view");
+        usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff && !skip.has(`${name}@${v}`)).sort((a, b) => compare2(a.version, b.version)));
+      }
+      return usable.get(key);
+    }
+    const alongWith = /* @__PURE__ */ new Map();
+    async function addFamily({ name: first, target }) {
+      const packages = packagesNow();
+      const at = (name) => packages[`node_modules/${name}`]?.version;
+      if (!at(first)) return REASONS2.ERESOLVE;
+      const direct = new Set(manifests2.flatMap((f) => specs(manifestOf(f)).map(([n]) => n)));
+      const fits = async (name, range, version) => range === void 0 || range === version || !VERSION2.test(range) && await allows2(name, range, version);
+      const moves = /* @__PURE__ */ new Map([[first, target]]);
+      for (const [name, version] of moves) {
+        const needs = (await versionsFrom(name, at(name))).find((v) => v.version === version)?.peerDependencies ?? {};
+        for (const other of direct) {
+          if (!at(other) || moves.has(other)) continue;
+          const matches = async (v, peers) => await fits(name, peers?.[name], version) && await fits(other, needs[other], v);
+          if (await matches(at(other), packages[`node_modules/${other}`].peerDependencies)) continue;
+          for (const v of await versionsFrom(other, at(other))) {
+            if (await matches(v.version, v.peerDependencies)) {
+              moves.set(other, v.version);
+              break;
+            }
+          }
+          if (!moves.has(other)) return REASONS2.ERESOLVE;
+        }
+      }
+      if (moves.size === 1) return REASONS2.ERESOLVE;
+      const pinned = {}, written = {};
+      for (const file of manifests2) {
+        const text = readFileSync2(join3(work, file), "utf8");
+        const exact = manifestOf(file), styled = manifestOf(file);
+        const mine = SECTIONS.flatMap((s) => Object.keys(exact[s] ?? {}).filter((n) => moves.has(n)).map((n) => [s, n]));
+        if (!mine.length) continue;
+        if (mine.some(([s, n]) => s === "peerDependencies" || exact[s][n].startsWith("npm:") || packages[`${dirname(file)}/node_modules/${n}`])) return REASONS2.ERESOLVE;
+        for (const [s, n] of mine) {
+          styled[s][n] = restyled(exact[s][n], moves.get(n));
+          exact[s][n] = moves.get(n);
+        }
+        pinned[file] = formatted(exact, text);
+        written[file] = mine.some(([s, n]) => styled[s][n] !== manifestOf(file)[s][n]) ? formatted(styled, text) : text;
+      }
+      for (const files2 of [pinned, written]) {
+        put(files2);
+        await npm(["install", ...resolving]);
+      }
+      const now2 = packagesNow();
+      if ([...moves].some(([n, v]) => now2[`node_modules/${n}`]?.version !== v)) return REASONS2.ERESOLVE;
+      moves.delete(first);
+      alongWith.set(first, [...moves].map(([name, to]) => ({ name, from: at(name), to })));
+      return null;
+    }
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
@@ -372172,9 +372237,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== void 0);
         if (sections.length > 1 || sections[0] === "peerDependencies") {
           for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = restyled(manifest[s][name], target);
-          const eol = text.includes("\r\n") ? "\r\n" : "\n";
-          const indent = /^[ \t]+/m.exec(text)?.[0];
-          restore[file] = `${JSON.stringify(manifest, null, indent).replaceAll("\n", eol)}${text.endsWith("\n") ? eol : ""}`;
+          restore[file] = formatted(manifest, text);
         } else if (!STYLE.test(spec)) restore[file] = text;
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
@@ -372190,7 +372253,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         return null;
       }
       const asWritten = declared.find((d) => !STYLE.test(d.spec));
-      return asWritten ? `cannot keep the version range style "${asWritten.spec}"` : "npm did not install the target version";
+      return asWritten ? `${KEEP_STYLE} "${asWritten.spec}"` : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
       const packages = json(project.files[LOCK], LOCK).packages;
@@ -372253,34 +372316,50 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
       return bad && `brings in ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
     }
+    async function attempt(how, u, before) {
+      try {
+        const reason = await how(u);
+        if (reason) return reason;
+        if (outsideRegistry(packagesNow())) return REASONS2.EALLOWGIT;
+        if ((await problems()).some((p) => !known.has(p))) return REASONS2.ERESOLVE;
+        return await broughtIn(u, before[LOCK]);
+      } catch (e) {
+        const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : codeOf(e);
+        if (!Object.hasOwn(REASONS2, code2)) throw e;
+        return typeof REASONS2[code2] === "function" ? REASONS2[code2](days) : REASONS2[code2];
+      }
+    }
     async function apply(list) {
       put(project.files);
       known ??= new Set(await problems());
-      const applied = [], failed = [];
+      const reasons = /* @__PURE__ */ new Map();
       for (const u of list) {
         const before = current();
-        let reason;
-        try {
-          reason = await (u.direct ? addDirect(u) : updateTransitive(u));
-          if (!reason && outsideRegistry(packagesNow())) reason = REASONS2.EALLOWGIT;
-          if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS2.ERESOLVE;
-          if (!reason) reason = await broughtIn(u, before[LOCK]);
-        } catch (e) {
-          const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : codeOf(e);
-          if (!Object.hasOwn(REASONS2, code2)) throw e;
-          reason = typeof REASONS2[code2] === "function" ? REASONS2[code2](days) : REASONS2[code2];
+        let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
+        if (u.direct && (reason === REASONS2.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
+          put(before);
+          if (!await attempt(addFamily, u, before).catch(() => reason)) reason = null;
         }
         if (reason) {
           put(before);
-          failed.push([u, reason]);
-        } else applied.push(u);
+          reasons.set(u, reason);
+        }
       }
+      const packages = packagesNow();
+      for (const u of reasons.keys()) {
+        if (sameLine(packages, u.name, u.target).length && !olderCopies(packages, u.name, u.target).length) reasons.delete(u);
+      }
+      const applied = list.filter((u) => !reasons.has(u)), failed = [...reasons];
       const files2 = Object.fromEntries(Object.entries(current()).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join3(project.prefix, file).split(sep).join("/"), content]));
       return { applied, failed, files: files2 };
     }
+    let clean2;
     async function installs() {
-      put(project.files);
-      return npm(["ci", "--dry-run"]).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+      if (clean2 === void 0) {
+        put(project.files);
+        clean2 = await npm(["ci", "--dry-run"]).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+      }
+      return clean2;
     }
     const whole = await apply(candidates);
     if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
@@ -372296,6 +372375,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       ...u.open && { open: u.open },
       ...u.late && { late: u.late },
       ...peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) },
+      ...alongWith.has(u.name) && { along: alongWith.get(u.name) },
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target)
     }));
@@ -372391,7 +372471,7 @@ async function planFix({
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }, ...done.late && lateFixes(u, done) });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange }, ...done.along && { along: done.along }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }, ...done.late && lateFixes(u, done) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   listed = otherMajor(listed, kept);
@@ -372447,7 +372527,8 @@ function asInstalled({ upgrades, listed, warnings }, files2) {
       const now = own.find((v) => compare(v, u.to) >= 0);
       const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
       const newer = u.statesNode !== void 0 && allows(engines, lowest(u.statesNode)) === false;
-      return { ...u, now, needsNode: newer ? engines.node : void 0, remaining: olderCopies(locked, u.name, u.to) };
+      const along = u.along?.filter((a) => !names.has(a.name) && versionsOf(packages, a.name).includes(a.to));
+      return { ...u, now, needsNode: newer ? engines.node : void 0, remaining: olderCopies(locked, u.name, u.to), ...along && { along } };
     }),
     listed: listed.map(left),
     warnings: warnings.map(left)

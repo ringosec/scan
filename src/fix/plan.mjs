@@ -88,7 +88,7 @@ export async function planFix({
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
     // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange }), ...(done.along && { along: done.along }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
   listed = otherMajor(listed, kept);
@@ -160,7 +160,9 @@ function asInstalled({ upgrades, listed, warnings }, files) {
       const now = own.find((v) => compare(v, u.to) >= 0);
       const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
       const newer = u.statesNode !== undefined && allows(engines, lowest(u.statesNode)) === false;
-      return { ...u, now, needsNode: newer ? engines.node : undefined, remaining: olderCopies(locked, u.name, u.to) };
+      // One that is an upgrade itself has its own row; one this set does not hold did not move.
+      const along = u.along?.filter((a) => !names.has(a.name) && versionsOf(packages, a.name).includes(a.to));
+      return { ...u, now, needsNode: newer ? engines.node : undefined, remaining: olderCopies(locked, u.name, u.to), ...(along && { along }) };
     }),
     listed: listed.map(left), warnings: warnings.map(left),
   };

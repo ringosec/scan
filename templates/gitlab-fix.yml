@@ -14,11 +14,24 @@
 # 2. Settings > CI/CD > Variables: set "Minimum role to use pipeline variables" to "No one allowed".
 # 3. A weekly pipeline schedule on the default branch with the description `ringosec-fix`.
 #    Older GitLab: add the schedule variable RINGOSEC_FIX=1 instead (needs pipeline variables).
-# 4. A runner with the Docker or Kubernetes executor. Keep the branch `ringosec/fix` unprotected.
+# 4. A runner with the Docker or Kubernetes executor. Keep our branches unprotected: `ringosec/fix` (the repo
+#    root) and `ringosec/fix-dir-<folder>-<hash>` (one per `path` folder).
 # 5. Only if the plan job gets 401 or 403 listing merge requests (older GitLab): add a `read_api` token as
 #    RINGOSEC_READ_TOKEN with environment scope `ringosec-plan`, and after the include add
 #    `ringosec-plan: { environment: { name: ringosec-plan } }`. Unscoped, it would reach the test job.
-# After you replace the token, delete an existing `ringosec/fix` branch: it no longer verifies as ours.
+# After you replace the token, delete the existing `ringosec/fix` and `ringosec/fix-dir-…` branches: they no
+# longer verify as ours.
+# With `path` set, an older version used `ringosec/fix`: merge or close that merge request.
+#
+# Two folders: including this file twice still gives one set of jobs (the names are the same). Keep one
+# include and give each folder its own weekly schedule, told apart by its description. After the include:
+#   .ringosec:
+#     rules:
+#       - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "ringosec-fix web"'
+#         variables: { RINGOSEC_PATH: web }
+#       - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "ringosec-fix api"'
+#         variables: { RINGOSEC_PATH: api }
+# Tested: each folder gets its own branch and merge request. Not tried on GitLab: this override.
 #
 # What keeps the token from the test job (the one that installs packages and runs your tests):
 # GitLab hands an environment-scoped variable only to jobs that declare that environment, and only

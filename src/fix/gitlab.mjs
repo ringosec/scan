@@ -7,15 +7,14 @@
 // parent and tree, keyed by the token: a commit a person made, amended or rebased does not verify.
 import { execFileSync } from 'node:child_process';
 import { createHash, createHmac } from 'node:crypto';
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prBody } from './body.mjs';
-import { BRANCH, choose, folderOf } from './open.mjs';
-import { planFix, selectionFor } from './plan.mjs';
+import { branchFor, choose, folderOf } from './open.mjs';
+import { lockDir, planFix, selectionFor } from './plan.mjs';
 
-const REF = `refs/heads/${BRANCH}`;
 const HEADLINE = 'fix(deps): ringosec weekly upgrade';
 const MIN_DAYS = 6;
 const TRY_JOB = 'ringosec-try';
@@ -69,9 +68,12 @@ async function all(api, token, path) {
   }
 }
 
-// Our merge requests in one state: from our branch, and not from a fork.
-const mergeRequests = async (api, token, projectId, state) =>
-  (await all(api, token, `/projects/${projectId}/merge_requests?state=${state}&source_branch=${encodeURIComponent(BRANCH)}`))
+// The folder's branch, by the plan job's checked output: never by the file set the test job chose.
+const branchOf = (planText) => branchFor(folderOf(Object.keys(JSON.parse(planText).group)));
+
+// Our merge requests in one state: from the folder's branch, and not from a fork.
+const mergeRequests = async (api, token, projectId, state, branch) =>
+  (await all(api, token, `/projects/${projectId}/merge_requests?state=${state}&source_branch=${encodeURIComponent(branch)}`))
     .filter((m) => String(m.source_project_id) === String(projectId));
 
 // git in an empty bare repository. The token travels in the environment, not in the arguments or a file.
@@ -111,27 +113,29 @@ function ourFiles(git, oid, token) {
   return parents.length === 1 && files && signed === signature(token, parents[0].slice('parent '.length), tree, files) ? files : null;
 }
 
-async function write(git, gitlab, files, { api, projectId, remote, base, baseSha, title, body, token, now }) {
+async function write(git, gitlab, files, { planText, api, projectId, remote, base, baseSha, title, body, token, now }) {
+  const branch = branchOf(planText);
+  const ref = `refs/heads/${branch}`;
   const refuse = (reason) => ({ result: 'refused', reason });
   const project = `/projects/${projectId}`;
-  const mine = await mergeRequests(api, gitlab, projectId, 'opened');
+  const mine = await mergeRequests(api, gitlab, projectId, 'opened', branch);
   if (mine.length > 1 || (mine[0] && mine[0].target_branch !== base)) {
-    return refuse(`an open merge request from ${BRANCH} has another target branch`);
+    return refuse(`an open merge request from ${branch} has another target branch`);
   }
   const mr = mine[0];
   const names = JSON.stringify(files.map(([path]) => path).sort());
 
   git(['init', '-q', '--bare']);
-  const head = git(['ls-remote', remote, REF]).split('\t')[0];
-  if (mr && !head) throw new Error(`git ls-remote: no commit for ${BRANCH}`);
+  const head = git(['ls-remote', remote, ref]).split('\t')[0];
+  if (mr && !head) throw new Error(`git ls-remote: no commit for ${branch}`);
   if (head) {
     git(['fetch', '-q', '--depth=1', remote, head]);
     const signed = ourFiles(git, head, token);
     // A commit we did not sign is only replaced once it was merged: exactly this head, into this base.
-    const finished = async () => !mr && (await mergeRequests(api, gitlab, projectId, 'merged'))
+    const finished = async () => !mr && (await mergeRequests(api, gitlab, projectId, 'merged', branch))
       .some((m) => m.sha === head && m.target_branch === base);
     if (signed === null && !await finished()) {
-      return refuse(`${BRANCH} has a commit that is not ours (or was made with an earlier token); merge or delete the branch to resume`);
+      return refuse(`${branch} has a commit that is not ours (or was made with an earlier token); merge or delete the branch to resume`);
     }
     if (mr) {
       const at = { result: 'unchanged', number: mr.iid, url: mr.web_url };
@@ -161,11 +165,11 @@ async function write(git, gitlab, files, { api, projectId, remote, base, baseSha
     extra: { GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email },
   });
   // Moves the branch only if it is still where we saw it ('' = still absent).
-  const move = (from, to) => git(['push', '-q', `--force-with-lease=${REF}:${from}`, remote, `${to}:${REF}`]);
+  const move = (from, to) => git(['push', '-q', `--force-with-lease=${ref}:${from}`, remote, `${to}:${ref}`]);
   try {
     move(head, oid);
   } catch (error) {
-    if (git(['ls-remote', remote, REF]).split('\t')[0] !== head) return refuse(`${BRANCH} moved while we were writing; nothing was changed`);
+    if (git(['ls-remote', remote, ref]).split('\t')[0] !== head) return refuse(`${branch} moved while we were writing; nothing was changed`);
     throw error;
   }
 
@@ -173,7 +177,7 @@ async function write(git, gitlab, files, { api, projectId, remote, base, baseSha
     const saved = mr
       ? await call(api, gitlab, `${project}/merge_requests/${mr.iid}`, { method: 'PUT', data: { title, description: body } })
       : await call(api, gitlab, `${project}/merge_requests`, {
-        method: 'POST', data: { title, description: body, source_branch: BRANCH, target_branch: base, remove_source_branch: true },
+        method: 'POST', data: { title, description: body, source_branch: branch, target_branch: base, remove_source_branch: true },
       });
     return mr
       ? { result: 'updated', reason: 'new files for the open merge request', number: saved.iid, url: saved.web_url }
@@ -184,7 +188,7 @@ async function write(git, gitlab, files, { api, projectId, remote, base, baseSha
       try {
         move(oid, head);
       } catch (undo) {
-        error.message += `. ${BRANCH} could not be put back: ${undo.message}`;
+        error.message += `. ${branch} could not be put back: ${undo.message}`;
       }
     }
     throw error;
@@ -222,10 +226,14 @@ export async function openFixMr({ now = new Date(), ...input }) {
 async function plan(env) {
   // The job token can list merge requests on current GitLab; an older one needs a read_api token.
   const token = env.RINGOSEC_READ_TOKEN ? { 'private-token': env.RINGOSEC_READ_TOKEN } : { 'job-token': need(env, 'CI_JOB_TOKEN') };
-  const closed = await mergeRequests(need(env, 'CI_API_V4_URL'), token, need(env, 'CI_PROJECT_ID'), 'closed');
+  const repo = env.CI_PROJECT_DIR || process.cwd();
+  const path = env.RINGOSEC_PATH?.trim() || '.';
+  // The folder with the lockfile, as the plan's file paths name it: a workspace uses the root.
+  const folder = relative(realpathSync(repo), lockDir(repo, path)).split(sep).join('/');
+  const closed = await mergeRequests(need(env, 'CI_API_V4_URL'), token, need(env, 'CI_PROJECT_ID'), 'closed', branchFor(folder));
   const out = await planFix({
-    repo: env.CI_PROJECT_DIR || process.cwd(),
-    path: env.RINGOSEC_PATH?.trim() || '.',
+    repo,
+    path,
     closed: closed.map((m) => String(m.description ?? '')),
   });
   mkdirSync(DIR, { recursive: true });
@@ -281,6 +289,7 @@ async function open(env) {
   const selection = selectionFor(chosen, tried.index);
   const files = Number(tried.index) ? chosen.leaveOneOut[Number(tried.index) - 1].files : chosen.group;
   const { title, body: quoted } = prBody(selection, {
+    branch: branchOf(text),
     folder: folderOf(Object.keys(files)),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: tried.node,

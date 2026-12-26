@@ -8,7 +8,7 @@ import { runFix } from './fix/action.mjs';
 import { weeklyFixReads } from './fix/plan.mjs';
 import { cell } from './fix/body.mjs';
 import { plain, toSarif, toUri } from './sarif.mjs';
-import { dependencyNote, hasWeeklyFix, heldBack, scanSummary, skippedText } from './summary.mjs';
+import { dependencyNote, hasWeeklyFix, heldBack, scanSummary, skippedText, uncheckedNote } from './summary.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
 if (process.env.RINGOSEC_MODE) {
@@ -40,8 +40,6 @@ const findings = r.findings
   .map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split('\\').join('/') }))
   .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 
-for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc(f.message)}`);
-
 const sarifPath = join(root, 'ringosec.sarif');
 writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
@@ -49,18 +47,26 @@ const note = LOCKS.some((f) => existsSync(join(dir, f))) ? dependencyNote(weekly
 const held = heldBack(r.linted, r.suppressed, other);
 // Folder names come from the scanned repo: no control characters in the log, a code span in the summary.
 const named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' '));
-if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || held.length)) {
-  const notes = [...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...held];
+// An unparsed or crashed file's path, from the repo root like a finding's.
+const fromRoot = (file) => relative(root, join(dir, file)).split('\\').join('/');
+const unchecked = [
+  uncheckedNote(r.unparsed.map((x) => `${fromRoot(x.file)}:${x.line}`), 'could not be parsed'),
+  uncheckedNote(r.crashes.map((x) => fromRoot(x.file)), 'crashed a rule'),
+].filter(Boolean);
+if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || held.length || unchecked.length)) {
+  const notes = [...unchecked, ...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...held];
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note, notes));
 }
 
+// What was not checked comes first: GitHub shows only the first 10 warnings of a step.
+if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
+if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 if (skipped) console.log(`ringosec: ${skippedText(skipped, named)}`);
 for (const note of held) console.log(`::warning title=ringosec::${note}`);
-if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
-if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
-for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(relative(root, join(dir, x.file)).split('\\').join('/'))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc(x.error)}`);
+for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(fromRoot(x.file))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc(x.error)}`);
 if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
-if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
+for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc(f.message)}`);
+if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
 if (note) console.log(note);
 if (failOn === 'finding' && findings.length) process.exit(1);

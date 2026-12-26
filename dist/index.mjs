@@ -371956,6 +371956,9 @@ var SILENT = "the npm registry did not answer, so the upgrades could not be chec
 var DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
 var codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
+var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
+var OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
+var blockedBy = (blocked2, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: blocked2 });
 var json = (text, file) => {
   try {
     return JSON.parse(text);
@@ -372057,6 +372060,12 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
     });
     const resolving = ["--package-lock-only", "--package-lock=true", "--dry-run=false", `--before=${cutoff.toISOString()}`];
+    if (manifestOf("package.json").devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l))) {
+      const refusal = await npm(["ci", "--dry-run"]).then(() => null, (e) => e);
+      const code2 = refusal && codeOf(refusal);
+      if (code2 === "EBADENGINE") return blockedBy(OTHER_NODE);
+      if (code2 === "EBADDEVENGINES") return blockedBy(/Invalid devEngines\.runtime/.test(refusal.stderr) ? OTHER_NODE : OTHER_NPM);
+    }
     const dropped = [];
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
     const valid = upgrades.filter((u) => NAME2.test(u.name) && VERSION2.test(u.target) || drop(u, "not a valid package name and exact version") === 0);
@@ -372271,7 +372280,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     }
     const whole = await apply(candidates);
     if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
-      return { upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: LEGACY };
+      return blockedBy(LEGACY, dropped);
     }
     for (const [u, reason] of whole.failed) drop(u, reason);
     put(project.files);

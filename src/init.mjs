@@ -297,6 +297,20 @@ function needsLogin(project) {
   }
 }
 
+const NODE_RULE = 'This project only allows certain Node versions, and npm stops on any other. The weekly job runs the newest LTS unless .nvmrc or .node-version names one: add the version you use.\n\n';
+const NPM_RULE = 'This project only allows certain npm versions (devEngines in package.json), and npm stops on any other. The weekly job uses the npm that comes with its Node version. If that one is not allowed, it opens no PR.\n\n';
+
+// The runner's Node and npm are not known here, so this says what can happen. No value from the files is printed.
+function engineRules(project, root) {
+  const read = (folder, name) => { try { return readFileSync(join(folder, name), 'utf8'); } catch { return ''; } };
+  let manifest;
+  try { manifest = JSON.parse(read(project, 'package.json')); } catch { return ''; }
+  const stops = (rule) => [rule].flat().some((r) => r && !['warn', 'ignore'].includes(r.onFail));
+  const strict = /^\s*engine-strict\s*=\s*true\s*$/m.test(read(project, '.npmrc')) && manifest?.engines?.node;
+  const named = manifest?.volta?.node || ['.nvmrc', '.node-version'].some((f) => read(project, f) || read(root, f));
+  return `${!named && (strict || stops(manifest?.devEngines?.runtime)) ? NODE_RULE : ''}${stops(manifest?.devEngines?.packageManager) ? NPM_RULE : ''}`;
+}
+
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
 // The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
@@ -449,6 +463,6 @@ export function init(dir, { fix = false } = {}) {
     return existing(file, readFileSync(path, 'utf8'), text);
   }
   // The repository's workflows are about the folder at its top.
-  const warn = note + (fix ? needsLogin(project) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
+  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

@@ -40,6 +40,10 @@ const DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AG
 const codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 
 const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
+const OTHER_NODE = 'this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it';
+const OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
+
+const blockedBy = (blocked, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked });
 
 const json = (text, file) => {
   try { return JSON.parse(text); }
@@ -178,6 +182,14 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       // SIGTERM is our own time limit.
       .catch((e) => { throw e.signal === 'SIGTERM' || DOWN.test(codeOf(e)) ? new Error(SILENT) : e; });
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
+
+    // The project's own rules can refuse this npm or Node for every command; then no upgrade is to blame.
+    if (manifestOf('package.json').devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l))) {
+      const refusal = await npm(['ci', '--dry-run']).then(() => null, (e) => e);
+      const code = refusal && codeOf(refusal);
+      if (code === 'EBADENGINE') return blockedBy(OTHER_NODE);
+      if (code === 'EBADDEVENGINES') return blockedBy(/Invalid devEngines\.runtime/.test(refusal.stderr) ? OTHER_NODE : OTHER_NPM);
+    }
 
     const dropped = [];
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
@@ -424,7 +436,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     const whole = await apply(candidates);
     if (whole.failed.some(([, reason]) => reason === REASONS.ERESOLVE) && !await installs()) {
-      return { upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: LEGACY };
+      return blockedBy(LEGACY, dropped);
     }
     for (const [u, reason] of whole.failed) drop(u, reason);
     put(project.files);

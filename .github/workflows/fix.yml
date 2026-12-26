@@ -46,6 +46,7 @@ jobs:
           path: ${{ inputs.path }}
         env:
           RINGOSEC_MODE: plan
+          RINGOSEC_DRY_RUN: ${{ inputs.dry-run }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json
           GITHUB_TOKEN: ${{ github.token }}
       - if: steps.plan.outputs.plan-sha256 != ''

@@ -45,6 +45,12 @@ async function get(env, path) {
   return response.json();
 }
 
+// Some events, such as a schedule, may leave the repository out of the payload.
+async function defaultBranch(env) {
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
+  return event.repository?.default_branch ?? (await get(env, '')).default_branch;
+}
+
 const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
 // The folder's own branch, and ringosec/fix, where its PRs went before.
 const branchesOf = (folder) => [...new Set([branchFor(folder), BRANCH])];
@@ -106,6 +112,12 @@ async function plan(env) {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
+
+  // The PR targets the branch the run started from. Only "false" writes, as in open: a dry run may start anywhere.
+  if (env.RINGOSEC_DRY_RUN === 'false') {
+    const main = await defaultBranch(env);
+    if (need(env, 'GITHUB_REF_NAME') !== main) return nothing(`it was not started from the default branch. Start it from ${main}.`);
+  }
 
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';

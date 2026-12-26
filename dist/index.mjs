@@ -371839,7 +371839,8 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
     return { result: "unchanged", reason, number: shared.number, url: shared.html_url };
   }
   const mine = await openPulls(get2, repo, branch);
-  if (mine.length > 1 || mine[0] && mine[0].base?.ref !== base) refuse(`an open PR from ${branch} targets another base branch`);
+  const other = mine.find((p) => p.base?.ref !== base) ?? mine[1];
+  if (other) refuse(`#${other.number} from ${branch} targets another base branch: ${other.html_url} (close or merge it first)`);
   const pr = mine[0];
   const ref = await rest("GET", `/git/ref/heads/${branch}`, void 0, { missing: true });
   const head = ref?.object?.sha ?? null;
@@ -372415,6 +372416,10 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return response.json();
 }
+async function defaultBranch(env) {
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync4(env.GITHUB_EVENT_PATH, "utf8")) : {};
+  return event.repository?.default_branch ?? (await get(env, "")).default_branch;
+}
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
 async function closedBodies(env, folder) {
@@ -372463,6 +372468,10 @@ async function plan(env) {
     console.log(`ringosec: no PR: ${esc(reason)}`);
     summary(env, `ringosec: no PR: ${reason}${rest}`);
   };
+  if (env.RINGOSEC_DRY_RUN === "false") {
+    const main = await defaultBranch(env);
+    if (need(env, "GITHUB_REF_NAME") !== main) return nothing(`it was not started from the default branch. Start it from ${main}.`);
+  }
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
   const folder = folderOf([lockPath(repo, lockDir(repo, path2))]);

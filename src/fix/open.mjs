@@ -141,7 +141,8 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     return { result: 'unchanged', reason, number: shared.number, url: shared.html_url };
   }
   const mine = await openPulls(get, repo, branch);
-  if (mine.length > 1 || (mine[0] && mine[0].base?.ref !== base)) refuse(`an open PR from ${branch} targets another base branch`);
+  const other = mine.find((p) => p.base?.ref !== base) ?? mine[1];
+  if (other) refuse(`#${other.number} from ${branch} targets another base branch: ${other.html_url} (close or merge it first)`);
   const pr = mine[0];
 
   const ref = await rest('GET', `/git/ref/heads/${branch}`, undefined, { missing: true });

@@ -51,6 +51,9 @@ const isLate = (e) => e.message === LATE;
 // An extra try that cannot even ask the registry leaves `value`; one that is out of time ends the run.
 const unlessLate = (value) => (e) => { if (isLate(e)) throw e; return value; };
 const codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
+const firstThree = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
+// The line for an upgrade that is left out although it fixes some: the reader can choose.
+const tradeOffText = (version, fixed, but) => `${version} would fix ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'} but ${but}, so it is left out. Your call.`;
 
 const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
 const OTHER_NODE = 'this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it';
@@ -259,8 +262,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       const left = fits.length ? idsAt(fits[0]) : [];
       const adds = left.filter((id) => !known.includes(id));
       const fixed = fixes.filter((a) => !left.includes(a.id)).length;
-      return { tradeOff: adds.length > 0 && fixed > 0 && !left.some((id) => id.startsWith('MAL-')) && `${fits[0]} would fix ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'} but add ${adds.length} `
-        + `(${adds.slice(0, 3).join(', ')}${adds.length > 3 ? ` and ${adds.length - 3} more` : ''}), so it is left out. Your call.` };
+      return { tradeOff: adds.length > 0 && fixed > 0 && !left.some((id) => id.startsWith('MAL-'))
+        && tradeOffText(fits[0], fixed, `add ${adds.length} (${firstThree(adds)})`) };
     }
 
     const candidates = [];
@@ -561,6 +564,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       for (const [id, p] of fresh) asked.set(id, found.filter((a) => a.package === p.name && a.version === p.version));
       return pairs.flatMap((p) => asked.get(`${p.name}@${p.version}`));
     }
+    const choices = new Map(); // upgrade -> what it would fix and bring in; the reason itself keeps its BRINGS_IN start
     async function broughtIn(u, lockBefore) {
       const had = new Set(pairsIn(lockBefore).map((p) => `${p.name}@${p.version}`));
       const hits = await advisoriesOf(pairsIn(current()[LOCK])
@@ -569,8 +573,21 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       // An advisory the project already had is not something this upgrade adds.
       const names = new Set(hits.map((a) => a.package));
       const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
-      const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
-      return bad && `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+      const added = hits.filter((a) => !old.has(`${a.package} ${a.id}`));
+      if (!added.length) return undefined;
+      const fixed = new Set(u.fixes?.map((a) => a.id).filter((id) => !u.open?.includes(id))).size;
+      if (fixed && !added.some((a) => a.severity === 'MALWARE')) {
+        const ids = new Map(); // "name version" -> its new advisories
+        for (const a of added) {
+          const of = `${a.package} ${a.version}`;
+          ids.set(of, (ids.get(of) ?? new Set()).add(a.id));
+        }
+        const each = [...ids].map(([of, list]) => [of, firstThree([...list])]);
+        choices.set(u, tradeOffText(u.target, fixed, `bring in ${each.length === 1
+          ? `${each[0][0]}, which has ${each[0][1]}` : firstThree(each.map(([of, list]) => `${of} (${list})`))}`));
+      }
+      const [bad] = added;
+      return `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
     }
 
     // Higher versions of the same major to try instead, newest first. None has an advisory the target does not have.
@@ -623,7 +640,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
             break;
           }
         }
-        if (reason) { put(before); reasons.set(u, reason); }
+        if (reason) { put(before); reasons.set(u, (reason.startsWith(BRINGS_IN) && choices.get(u)) || reason); }
       }
       // One that failed alone can still have been brought to its target by an upgrade after it.
       const packages = packagesNow();

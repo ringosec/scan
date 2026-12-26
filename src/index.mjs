@@ -49,6 +49,8 @@ if (skipped) console.log(`ringosec: ${skippedText(skipped, named)}`);
 for (const note of held) console.log(`::warning title=ringosec::${note}`);
 if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
+for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(relative(root, join(dir, x.file)).split('\\').join('/'))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc(x.error)}`);
+if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
 if (failOn === 'finding' && findings.length) process.exit(1);

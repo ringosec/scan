@@ -103,7 +103,13 @@ export async function scan(dir, files = listFiles(dir).files) {
   const first = await lint(dir, rules, files);
   const isRetry = (r) => /\.jsx?$/.test(r.filePath) && unparsed(r);
   const again = await lint(dir, [...rules, commonjs], first.results.filter(isRetry).map((r) => r.filePath.slice(dir.length + 1)));
-  const results = [...first.results.filter((r) => !isRetry(r)), ...again.results];
+  // Neither way parsed: keep the error of the one that got further, the other stopped at a valid import or return.
+  const stop = (r) => r.messages.find((m) => m.fatal);
+  const further = (r) => {
+    const before = first.results.find((f) => f.filePath === r.filePath), a = stop(before), b = stop(r);
+    return b && (a.line - b.line || a.column - b.column) > 0 ? before : r;
+  };
+  const results = [...first.results.filter((r) => !isRetry(r)), ...again.results.map(further)];
   const crashes = [...first.crashes, ...again.crashes];
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
@@ -115,11 +121,12 @@ export async function scan(dir, files = listFiles(dir).files) {
   const everyRule = results.flatMap((r) => reported(r, r.messages).map(toFinding(r)));
   // What an `eslint-disable` comment turned off: the owner's choice, so it is counted and not listed.
   const suppressed = results.reduce((n, r) => n + mergeSame(reported(r, r.suppressedMessages)).length, 0);
-  const parseErrors = results.reduce((n, r) => n + r.messages.filter((m) => m.fatal && own(m)).length, 0);
+  const notParsed = results.flatMap((r) => r.messages.filter((m) => m.fatal && own(m))
+    .map((m) => ({ file: r.filePath.slice(dir.length + 1).split('\\').join('/'), line: m.line || 1, error: m.message.replace(/^Parsing error: /, '').split('\n')[0] })));
   const byRule = {};
   for (const f of findings) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   // Guard: a scan that linted nothing is broken, not clean.
   if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
-  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, everyRule, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, everyRule, byRule, mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
 }

@@ -41,7 +41,7 @@ test('findings an inline comment turned off are counted, and the repo is not cal
   assert.match(log, said);
   assert.match(summary, said);
   const { code } = JSON.parse(cli(dir, '--json').stdout);
-  assert.deepEqual(Object.keys(code), ['ran', 'files', 'skipped', 'mcpRules', 'parseErrors', 'crashes', 'findings']);
+  assert.deepEqual(Object.keys(code), ['ran', 'files', 'skipped', 'mcpRules', 'parseErrors', 'unparsed', 'crashes', 'findings']);
 }));
 
 test('build, coverage and out are scanned unless they sit next to a package.json', () => inRepo({ 'src/coverage/policy.js': BAD, 'src/out/x.js': BAD, 'src/build/y.js': BAD }, (dir) => {

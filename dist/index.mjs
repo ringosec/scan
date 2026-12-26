@@ -371058,7 +371058,12 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const first = await lint(dir2, rules, files2);
   const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
   const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map((r2) => r2.filePath.slice(dir2.length + 1)));
-  const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results];
+  const stop = (r2) => r2.messages.find((m) => m.fatal);
+  const further = (r2) => {
+    const before = first.results.find((f) => f.filePath === r2.filePath), a = stop(before), b = stop(r2);
+    return b && (a.line - b.line || a.column - b.column) > 0 ? before : r2;
+  };
+  const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results.map(further)];
   const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
@@ -371067,12 +371072,12 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));
   const everyRule = results.flatMap((r2) => reported(r2, r2.messages).map(toFinding(r2)));
   const suppressed = results.reduce((n, r2) => n + mergeSame(reported(r2, r2.suppressedMessages)).length, 0);
-  const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
+  const notParsed = results.flatMap((r2) => r2.messages.filter((m) => m.fatal && own(m)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1).split("\\").join("/"), line: m.line || 1, error: m.message.replace(/^Parsing error: /, "").split("\n")[0] })));
   const byRule = {};
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
 }
 
 // src/fix/action.mjs
@@ -372521,6 +372526,8 @@ if (skipped2) console.log(`ringosec: ${skippedText(skipped2, named)}`);
 for (const note of held) console.log(`::warning title=ringosec::${note}`);
 if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
+for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(relative3(root, join7(dir, x.file)).split("\\").join("/"))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc2(x.error)}`);
+if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
 if (failOn === "finding" && findings.length) process.exit(1);

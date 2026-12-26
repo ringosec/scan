@@ -371926,15 +371926,14 @@ async function sharedBranchPr(get2, repo, folder) {
     if (folders2.includes(folder)) return pr;
   }
 }
-async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
+async function standing({ rest }, files2, { repo, base, baseSha, now }) {
   const get2 = (path2) => rest("GET", path2);
   const folder = folderOf(files2.map(([path2]) => path2));
   const branch = branchFor(folder);
-  const fullRef = `refs/heads/${branch}`;
   const shared = folder && await sharedBranchPr(get2, repo, folder);
   if (shared) {
     const reason = `#${shared.number} on ${BRANCH} already holds this folder; merge or close it first`;
-    return { result: "unchanged", reason, number: shared.number, url: shared.html_url };
+    return { stop: { result: "unchanged", reason, number: shared.number, url: shared.html_url } };
   }
   const mine = await openPulls(get2, repo, branch);
   const other2 = mine.find((p) => p.base?.ref !== base) ?? mine[1];
@@ -371949,21 +371948,29 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
       throw new Error(`GitHub compare: cannot read every commit on ${branch}`);
     }
     const finished = async () => !pr && (await pullsOf(get2, repo, "closed", branch)).some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
-    if (!await onlyOurs(get2, head, diff) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
+    if (!await onlyOurs(get2, head, diff) && !await finished()) {
+      refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume${pr ? `: ${pr.html_url}` : ""}`);
+    }
     if (pr) {
       const folders2 = lockFolders(diff.files.map((f) => f.filename));
       if (diff.files.length && (folders2.length !== 1 || folders2[0] !== folder)) {
         refuse(`the open PR from ${branch} is not for this folder, or its folder cannot be told; merge or close it to resume`);
       }
       const same = diff.files.length === files2.length && files2.every(([path2, text]) => diff.files.some((f) => f.filename === path2 && f.sha === blobSha(text)));
-      if (same) return { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url };
+      if (same) return { stop: { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url } };
       const age = now - Date.parse(pr.created_at);
       if (Number.isNaN(age)) throw new Error("GitHub pulls: no creation date");
       if (age < MIN_DAYS * 864e5) {
-        return { result: "unchanged", reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url };
+        return { stop: { result: "unchanged", reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url } };
       }
     }
   }
+  return { branch, pr, head };
+}
+async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
+  const { stop, branch, pr, head } = await standing({ rest }, files2, { repo, base, baseSha, now });
+  if (stop) return stop;
+  const fullRef = `refs/heads/${branch}`;
   const { node_id: repositoryId } = await rest("GET", "");
   const move = (...refUpdates) => graphql(
     "mutation($input: UpdateRefsInput!) { updateRefs(input: $input) { clientMutationId } }",
@@ -372011,6 +372018,14 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
   } catch (error) {
     if (error instanceof Refused) return { result: "refused", reason: error.message };
     if ([403, 422, void 0].includes(error.status) && /repository rule/i.test(error.message)) error.message += ` ${RULE}`;
+    throw error;
+  }
+}
+async function stopsPr({ api = "https://api.github.com", fetch: fetch2 = globalThis.fetch, now = /* @__PURE__ */ new Date(), files: files2, ...input2 }) {
+  try {
+    return (await standing(github({ ...input2, api, fetch: fetch2 }), Object.entries(files2), { ...input2, now })).stop;
+  } catch (error) {
+    if (error instanceof Refused) return { result: "refused", reason: error.message };
     throw error;
   }
 }
@@ -372911,6 +372926,27 @@ ${RULE}`);
   } catch {
   }
 }
+async function stopped(env, files2, left) {
+  if (env.RINGOSEC_DRY_RUN !== "false") return false;
+  let stop;
+  try {
+    stop = await stopsPr({
+      files: files2,
+      repo: need(env, "GITHUB_REPOSITORY"),
+      base: need(env, "GITHUB_REF_NAME"),
+      baseSha: need(env, "GITHUB_SHA"),
+      token: need(env, "GITHUB_TOKEN")
+    });
+  } catch (error) {
+    console.log(`ringosec: the open PR was not checked: ${esc(error.message)}`);
+  }
+  if (!stop) return false;
+  const todo = /merge/.test(stop.reason) ? "" : ". Merge it, or close it to skip these upgrades";
+  const line2 = `the tests did not run: ${stop.reason}${stop.url ? `: ${stop.url}` : ""}${todo}`;
+  console.log(`::${stop.result === "refused" ? "warning" : "notice"} title=ringosec::${esc(line2)}`);
+  summary(env, `ringosec: ${line2}${left}`);
+  return true;
+}
 async function plan(env) {
   const file = need(env, "RINGOSEC_PLAN_FILE");
   const nothing = (reason, rest = "") => {
@@ -372943,13 +372979,14 @@ ${line2}`);
     }
     return;
   }
+  const left = notes(out.plan.listed, out.plan.warnings);
+  if (await stopped(env, out.plan.group, left)) return;
   mkdirSync2(dirname2(file), { recursive: true });
   writeFileSync2(file, out.text, "utf8");
   const asked = folderId(relative2(resolve3(repo), resolve3(repo, path2)).split(sep3).join("/"));
   appendFileSync(need(env, "GITHUB_OUTPUT"), `plan-sha256=${out.sha256}
 ${asked && `artifact=ringosec-plan-${asked}
 `}`);
-  const left = notes(out.plan.listed, out.plan.warnings);
   if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);

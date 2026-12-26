@@ -152,15 +152,16 @@ async function sharedBranchPr(get, repo, folder) {
   }
 }
 
-async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now }) {
+// What the PRs and the branch on GitHub allow, by GET calls only: `stop` when nothing is to be written, else the
+// open PR and the branch's commit, if any. Throws Refused when someone else's work is in the way.
+async function standing({ rest }, files, { repo, base, baseSha, now }) {
   const get = (path) => rest('GET', path);
   const folder = folderOf(files.map(([path]) => path));
   const branch = branchFor(folder);
-  const fullRef = `refs/heads/${branch}`;
   const shared = folder && await sharedBranchPr(get, repo, folder);
   if (shared) {
     const reason = `#${shared.number} on ${BRANCH} already holds this folder; merge or close it first`;
-    return { result: 'unchanged', reason, number: shared.number, url: shared.html_url };
+    return { stop: { result: 'unchanged', reason, number: shared.number, url: shared.html_url } };
   }
   const mine = await openPulls(get, repo, branch);
   const other = mine.find((p) => p.base?.ref !== base) ?? mine[1];
@@ -179,7 +180,9 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     // Someone else's commit is only replaced once it was merged: exactly this head, into this base.
     const finished = async () => !pr && (await pullsOf(get, repo, 'closed', branch))
       .some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
-    if (!await onlyOurs(get, head, diff) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
+    if (!await onlyOurs(get, head, diff) && !await finished()) {
+      refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume${pr ? `: ${pr.html_url}` : ''}`);
+    }
     if (pr) {
       // The root's branch can still hold another folder's PR from an older version.
       const folders = lockFolders(diff.files.map((f) => f.filename));
@@ -188,14 +191,22 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
       }
       const same = diff.files.length === files.length
         && files.every(([path, text]) => diff.files.some((f) => f.filename === path && f.sha === blobSha(text)));
-      if (same) return { result: 'unchanged', reason: 'the open PR already has the same files', number: pr.number, url: pr.html_url };
+      if (same) return { stop: { result: 'unchanged', reason: 'the open PR already has the same files', number: pr.number, url: pr.html_url } };
       const age = now - Date.parse(pr.created_at);
       if (Number.isNaN(age)) throw new Error('GitHub pulls: no creation date');
       if (age < MIN_DAYS * 86_400_000) {
-        return { result: 'unchanged', reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url };
+        return { stop: { result: 'unchanged', reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url } };
       }
     }
   }
+
+  return { branch, pr, head };
+}
+
+async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now }) {
+  const { stop, branch, pr, head } = await standing({ rest }, files, { repo, base, baseSha, now });
+  if (stop) return stop;
+  const fullRef = `refs/heads/${branch}`;
 
   const { node_id: repositoryId } = await rest('GET', '');
   // Moves refs in one atomic step, and only if each still points where we last saw it.
@@ -277,6 +288,20 @@ export async function openFixPr({ api = 'https://api.github.com', fetch = global
     if (error instanceof Refused) return { result: 'refused', reason: error.message };
     // A repository rule refused a write to our branch: REST answers 422 or 403, GraphQL has no status.
     if ([403, 422, undefined].includes(error.status) && /repository rule/i.test(error.message)) error.message += ` ${RULE}`;
+    throw error;
+  }
+}
+
+/**
+ * The plan job's early look, so no tests run for a PR that open() would not write. Only GET calls.
+ *
+ * @returns {Promise<{result: 'unchanged'|'refused', reason: string, url?: string}|undefined>} undefined: go on
+ */
+export async function stopsPr({ api = 'https://api.github.com', fetch = globalThis.fetch, now = new Date(), files, ...input }) {
+  try {
+    return (await standing(github({ ...input, api, fetch }), Object.entries(files), { ...input, now })).stop;
+  } catch (error) {
+    if (error instanceof Refused) return { result: 'refused', reason: error.message };
     throw error;
   }
 }

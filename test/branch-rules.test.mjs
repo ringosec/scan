@@ -122,6 +122,7 @@ async function plan(t, rules, dryRun = 'false') {
       return Response.json({ id: 'GHSA-a', affected: [{ package: { ecosystem: 'npm', name: 'alpha' }, ranges: [{ type: 'SEMVER', events }] }] });
     }
     assert.equal(hostname, 'api.github.com');
+    if (pathname.includes('/git/ref/')) return Response.json({}, { status: 404 }); // no ringosec branch yet
     const [, branch] = pathname.split('/rules/branches/');
     if (!branch) return Response.json([]);
     asked.push(branch);
@@ -130,7 +131,7 @@ async function plan(t, rules, dryRun = 'false') {
   const before = process.exitCode;
   await runFix({
     RINGOSEC_MODE: 'plan', RINGOSEC_PLAN_FILE: at('plan.json'), RINGOSEC_DRY_RUN: dryRun, GITHUB_WORKSPACE: dir,
-    GITHUB_REPOSITORY: 'o/r', GITHUB_REF_NAME: 'main', GITHUB_EVENT_PATH: at('event.json'), GITHUB_TOKEN: 't',
+    GITHUB_REPOSITORY: 'o/r', GITHUB_SHA: 'a'.repeat(40), GITHUB_REF_NAME: 'main', GITHUB_EVENT_PATH: at('event.json'), GITHUB_TOKEN: 't',
     GITHUB_STEP_SUMMARY: at('summary'), GITHUB_OUTPUT: at('output'),
   });
   const failed = process.exitCode !== before;

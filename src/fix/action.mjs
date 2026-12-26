@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } 
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { prBody } from './body.mjs';
-import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING } from './open.mjs';
+import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING, stopsPr } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
 
@@ -121,6 +121,26 @@ async function warnRules(env, folder) {
   } catch {}
 }
 
+// Why the tests need not run: open() would not write the PR now. A check that fails says nothing.
+async function stopped(env, files, left) {
+  // A dry run always shows a result.
+  if (env.RINGOSEC_DRY_RUN !== 'false') return false;
+  let stop;
+  try {
+    stop = await stopsPr({
+      files, repo: need(env, 'GITHUB_REPOSITORY'), base: need(env, 'GITHUB_REF_NAME'), baseSha: need(env, 'GITHUB_SHA'), token: need(env, 'GITHUB_TOKEN'),
+    });
+  } catch (error) {
+    console.log(`ringosec: the open PR was not checked: ${esc(error.message)}`);
+  }
+  if (!stop) return false;
+  const todo = /merge/.test(stop.reason) ? '' : '. Merge it, or close it to skip these upgrades';
+  const line = `the tests did not run: ${stop.reason}${stop.url ? `: ${stop.url}` : ''}${todo}`;
+  console.log(`::${stop.result === 'refused' ? 'warning' : 'notice'} title=ringosec::${esc(line)}`);
+  summary(env, `ringosec: ${line}${left}`);
+  return true;
+}
+
 async function plan(env) {
   const file = need(env, 'RINGOSEC_PLAN_FILE');
   const nothing = (reason, rest = '') => {
@@ -155,13 +175,16 @@ async function plan(env) {
     return;
   }
 
+  // After the plan, not before: its malware warning must come every week.
+  const left = notes(out.plan.listed, out.plan.warnings);
+  if (await stopped(env, out.plan.group, left)) return;
+
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, out.text, 'utf8');
   // Two calls of the workflow in one run need two artifact names. By the folder asked for: workspaces share a lockfile.
   const asked = folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
   // There may be no PR after the tests, so what was left out is said here too.
-  const left = notes(out.plan.listed, out.plan.warnings);
   if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);

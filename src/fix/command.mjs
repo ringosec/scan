@@ -42,10 +42,11 @@ const left = ({ listed, warnings }) => (listed.length + warnings.length ? ['', '
  */
 export async function fix(dir, options = {}) {
   let top;
-  try { top = realpathSync(git(dir, 'rev-parse', '--show-toplevel').replace(/\n$/, '')); } catch {
+  // native: Windows can name a folder by its short form (RUNNER~1), and git answers with the long one.
+  try { top = realpathSync.native(git(dir, 'rev-parse', '--show-toplevel').replace(/\n$/, '')); } catch {
     throw new Error(`${dir} is not in a git repository, so an upgrade could not be undone`);
   }
-  const path = relative(top, realpathSync(dir)) || '.';
+  const path = relative(top, realpathSync.native(dir)) || '.';
   const named = (d, file) => relative(top, join(d, file)).split(sep).join('/');
   const root = lockDir(top, path);
   refuseUncommitted(top, [named(root, 'package.json'), named(root, 'package-lock.json'), named(join(top, path), 'package.json')]);

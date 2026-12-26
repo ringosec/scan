@@ -309,11 +309,20 @@ function plainJobs(text) {
 
 // Only these exact commands count, so nothing from the workflow is ever printed.
 const TESTS = /^(npm (run )?test|npm t|(pnpm|yarn)( run)? test)( |$)/;
-const BUILDS = /^(npm run|(pnpm|yarn)( run)?) build$/;
+const SCRIPTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (build|codegen|generate)$/;
+const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| webkit| chrome| msedge)*$/;
+
+/** The same step in our own words, or undefined for one we do not know. */
+function preparation(command) {
+  const script = command.match(SCRIPTS)?.[1];
+  if (script) return `npm run ${script}`;
+  if (command === 'npx prisma generate') return 'npx prisma generate';
+  if (PLAYWRIGHT.test(command)) return `npx playwright install${command.includes(' --with-deps') ? ' --with-deps' : ''}`;
+}
 
 /** What the repository's own test jobs have that the weekly one does not. Symlinks are not followed. */
 function ciNeeds(root) {
-  const needs = {};
+  const needs = { steps: new Set() };
   try {
     const dir = join(realpathSync(root), '.github', 'workflows');
     for (const name of readdirSync(dir)) {
@@ -326,12 +335,13 @@ function ciNeeds(root) {
         // A job that runs in another folder tests something else.
         if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
-          let built = false;
+          const before = [];
           for (const command of job.run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
-            if (BUILDS.test(command)) built = true;
+            const step = preparation(command);
+            if (step) before.push(step);
             if (!TESTS.test(command)) continue;
             needs.services ||= job.services;
-            needs.build ||= built;
+            for (const s of before) needs.steps.add(s);
           }
         }
       } catch {} // one unreadable file says nothing
@@ -341,16 +351,17 @@ function ciNeeds(root) {
 }
 
 const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
-const BUILD_FIRST = 'Your CI runs `npm run build` before the tests. Add this line under `with:` in the file:\n\n  test-command: npm run build && npm test\n\n';
+const stepsFirst = (steps) => `Your CI runs ${steps.map((s) => `\`${s}\``).join(' and ')} before the tests. Add this line under \`with:\` in the file:\n\n  test-command: ${steps.join(' && ')} && npm test\n\n`;
 
 function ciHints(root) {
-  const { services, build } = ciNeeds(root);
+  const { services, steps } = ciNeeds(root);
   let scripts;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
   } catch {}
-  const both = ['build', 'test'].every((name) => typeof scripts?.[name] === 'string');
-  return `${services ? SERVICES : ''}${build && both && !noTest(root) ? BUILD_FIRST : ''}`;
+  const has = (name) => typeof scripts?.[name] === 'string';
+  const first = [...steps].filter((s) => !s.startsWith('npm run ') || has(s.slice('npm run '.length)));
+  return `${services ? SERVICES : ''}${first.length && has('test') && !noTest(root) ? stepsFirst(first) : ''}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

@@ -67,6 +67,31 @@ test('a build before the tests prints the line to add', () => {
   }
 });
 
+test('other preparation before the tests: one line, in the order CI runs it', () => {
+  const scripts = { test: 'node --test', build: 'tsc', codegen: 'x', generate: 'x' };
+  const files = { ...PKG, 'package.json': JSON.stringify({ scripts }) };
+  for (const [steps, command] of [
+    [['npx playwright install --with-deps'], 'npx playwright install --with-deps'],
+    [['npx playwright install chromium'], 'npx playwright install'],
+    [['npx playwright install firefox --with-deps'], 'npx playwright install --with-deps'],
+    [['npx prisma generate'], 'npx prisma generate'],
+    [['npm run codegen'], 'npm run codegen'],
+    [['pnpm generate'], 'npm run generate'],
+    [['npx prisma generate', 'npm run build', 'npx playwright install', 'npm run build'], 'npx prisma generate && npm run build && npx playwright install'],
+  ]) {
+    const { out } = fix(repo(ci({ steps: ['npm ci', ...steps, 'npm test'].map((s) => `- run: ${s}`) }), files));
+    assert.ok(out.includes(`\n  test-command: ${command} && npm test\n`), `${steps}\n${out}`);
+  }
+  for (const steps of [
+    ['npm test', 'npx prisma generate'],
+    ['npx prisma generate --schema SECRET_TEXT', 'npm test'],
+    ['npx playwright install $(id)', 'npm test'],
+    ['npm run prepare-db', 'npm test'],
+  ]) assert.ok(!fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files)).out.includes('test-command: np'), steps[0]);
+  // A script that package.json does not have.
+  assert.ok(!fix(repo(ci({ steps: ['- run: npm run codegen', '- run: npm test'] }))).out.includes('test-command: np'));
+});
+
 test('both', () => {
   const { out } = fix(repo(ci({ services: true, steps: BUILD })));
   assert.match(out, SERVICES);

@@ -205,7 +205,8 @@ async function report(env) {
   try {
     const text = await monthlyReport(need(env, 'GITHUB_REPOSITORY'), month, {
       token: need(env, 'GITHUB_TOKEN'),
-      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.any([init.signal, limit]) }),
+      fetch,
+      signal: limit,
     });
     if (text) summary(env, `\n${text}`);
   } catch (error) {

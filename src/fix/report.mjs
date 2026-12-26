@@ -1,28 +1,28 @@
 // What the weekly fix did in one repository in one month (UTC), as Markdown. Read-only, GitHub REST: it needs
 // contents: read and pull-requests: read. scripts/monthly-report.mjs prints it, the plan job adds it once a month.
 import { cell } from './body.mjs';
-import { isBot, isFixBranch, isOurs, isUpdate } from './open.mjs';
+import { askGitHub, isBot, isFixBranch, isOurs, isUpdate } from './open.mjs';
 import { blocked as packagesIn } from './select.mjs';
 
 const API = 'https://api.github.com';
 export const REPO = /^[\w-][\w.-]*\/[\w.-]+$/;
 
-async function getAll(path, { fetch, token }, pick = (value) => value, last = () => false) {
+async function getAll(path, { fetch, token, signal }, pick = (value) => value, last = () => false) {
   const items = [];
   for (let url = `${API}${path}`; url;) {
     const what = `GitHub GET ${url}`;
-    let response, value;
+    let response, text, value;
     try {
-      response = await fetch(url, {
+      ({ response, text } = await askGitHub(fetch, url, {
+        method: 'GET',
+        signal,
         headers: {
           accept: 'application/vnd.github+json',
           'user-agent': 'ringosec',
           ...(token && { authorization: `Bearer ${token}` }),
         },
-        redirect: 'error',
-        signal: AbortSignal.timeout(30_000),
-      });
-      value = await response.json();
+      }));
+      value = JSON.parse(text);
       if (response.ok) value = pick(value);
     } catch (error) {
       throw new Error(`${what} failed: ${response?.status ?? ''} ${token ? error.message.replaceAll(token, '***') : error.message}`);

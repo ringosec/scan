@@ -21,6 +21,10 @@ code.files: integer
 code.skipped: integer
 code.mcpRules: boolean
 code.parseErrors: integer
+code.unparsed: array
+code.unparsed[].file: string
+code.unparsed[].line: integer
+code.unparsed[].error: string
 code.crashes: array
 code.crashes[].file: string
 code.crashes[].error: string
@@ -69,6 +73,7 @@ before(async () => {
   const full = folder({
     'finding.js': 'export const run = (input) => eval(input);\n',
     'unreadable.js': 'export const a = 1;\n',
+    'broken.js': 'const = ;\n',
     'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {}, 'node_modules/dep': { version: '1.0.0' } } }),
   });
   execFileSync('git', ['init', '-q'], { cwd: full });

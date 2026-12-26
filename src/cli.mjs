@@ -53,7 +53,7 @@ async function code(dir) {
     const findings = r.findings
       .map(({ file, line, rule, message }) => ({ file: file.split('\\').join('/'), line, rule, message }))
       .sort((a, b) => order(a.file, b.file) || a.line - b.line || order(a.rule, b.rule) || order(a.message, b.message));
-    const result = { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, crashes: r.crashes, findings };
+    const result = { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, unparsed: r.unparsed, crashes: r.crashes, findings };
     // For the text report only: not enumerable, so --json keeps its shape.
     return Object.defineProperties(result, { folders: { value: folders }, suppressed: { value: r.suppressed } });
   } catch (e) {
@@ -99,7 +99,9 @@ function report(c, d, fixes, none, { read, ignored }, untracked) {
     for (const f of c.findings) out.push(`  ${f.file}:${f.line} ${f.rule}  ${f.message}`);
     if (untracked) out.push(`  ${plural(untracked, 'new file')} ${untracked === 1 ? 'is' : 'are'} not in git yet and ${untracked === 1 ? 'was' : 'were'} not checked`);
     if (!c.mcpRules) out.push('  MCP rules skipped: no tracked file mentions MCP');
-    if (c.parseErrors) out.push(`  ${plural(c.parseErrors, 'file')} could not be parsed and were not checked`);
+    if (c.parseErrors) out.push(`  ${plural(c.parseErrors, 'file')} could not be parsed and ${c.parseErrors === 1 ? 'was' : 'were'} not checked`);
+    for (const x of c.unparsed.slice(0, 10)) out.push(`    ${x.file}:${x.line} ${x.error}`);
+    if (c.parseErrors > 10) out.push(`    and ${c.parseErrors - 10} more`);
     for (const x of c.crashes) out.push(`  not checked, a rule crashed: ${x.file}: ${x.error}`);
   }
   out.push('');

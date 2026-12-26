@@ -11,13 +11,26 @@
       "description": "The check of the repository's JavaScript and TypeScript files.",
       "oneOf": [
         {
-          "required": ["ran", "files", "skipped", "mcpRules", "parseErrors", "crashes", "findings"],
+          "required": ["ran", "files", "skipped", "mcpRules", "parseErrors", "unparsed", "crashes", "findings"],
           "properties": {
             "ran": { "type": "boolean", "const": true, "description": "True when the code check ran." },
             "files": { "type": "integer", "description": "The number of files that were linted." },
             "skipped": { "type": "integer", "description": "The number of build output or fixture files that were not linted." },
             "mcpRules": { "type": "boolean", "description": "False when the MCP rules were skipped because no tracked file mentions MCP." },
             "parseErrors": { "type": "integer", "description": "The number of parse errors; a file that could not be parsed was not checked." },
+            "unparsed": {
+              "type": "array",
+              "description": "The files that could not be parsed, so were not checked.",
+              "items": {
+                "type": "object",
+                "required": ["file", "line", "error"],
+                "properties": {
+                  "file": { "type": "string", "description": "The path of the file, relative to the scanned folder, with forward slashes." },
+                  "line": { "type": "integer", "description": "The line where parsing stopped, starting at 1." },
+                  "error": { "type": "string", "description": "What the parser says is wrong." }
+                }
+              }
+            },
             "crashes": {
               "type": "array",
               "description": "Files that were not checked because linting them failed.",

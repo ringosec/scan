@@ -64,8 +64,8 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 
 - `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `insta`, `instal`, `isnt`, `isnta`, `isntal`, `isntall`, `it`, `install-test`, `ic`, `install-clean`, `isntall-clean`, `clean-install`, `install-ci-test`, `cit`, `clean-install-test`, `sit`
 - `npx`, `bunx` (a program already in `node_modules/.bin` is skipped)
-- `pnpm add`, `install`, `i`, `dlx`
-- `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`
+- `pnpm add`, `install`, `i`, `dlx`, and `pnpx`
+- `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
 
 A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read, and a `yarn.lock` with workspaces needs Node 22 or later: you get a "not checked" warning.
@@ -77,7 +77,7 @@ Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 -
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `bash -c`, `xargs`, `$(…)` or backticks, or a package name held in a variable.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.
-- `update`, `upgrade`, `dedupe`, `npm create`, `npm init <x>`, `yarn workspace <name> add`.
+- `update`, `upgrade`, `dedupe`, `npm create`, `npm init <x>`, `yarn workspaces foreach`.
 - An agent editing `package.json` by hand, installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.
 

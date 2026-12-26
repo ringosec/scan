@@ -148,3 +148,13 @@ test('every install alias npm lists, and value flags before the package', () => 
     assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
   }
 });
+
+test('yarn workspace, pnpx and yarnpkg', () => {
+  for (const c of ['yarn workspace web add bad', 'yarn workspace @s/web add -D bad', 'yarn --cwd sub workspace web add bad', 'yarn workspace web dlx bad',
+    'pnpx bad', 'pnpx bad arg', 'pnpx --package=bad run-it', 'yarnpkg add bad', 'yarnpkg workspace web add bad']) is(c, ['bad']);
+  for (const c of ['yarnpkg install', 'yarn workspace web install']) assert.deepEqual(locks(c), [`yarn:${root}`], c);
+  for (const c of ['yarn workspace web run build', 'yarn workspace web build add', 'yarn workspaces foreach run add', 'yarn workspace', 'yarn workspace web',
+    'yarn workspace add bad', 'pnpx', 'pnpx --version', 'yarnpkg build']) {
+    assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
+  }
+});

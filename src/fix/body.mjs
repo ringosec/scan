@@ -102,7 +102,12 @@ function evidence(p, run, max, plain) {
 
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
 function skipped(p, { projectUrl }, plain) {
-  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  if (p.reason === 'closed' && Number.isInteger(p.heldBy?.number)) {
+    // Not "reopen it": GitHub refuses that once the branch holds a newer PR's commit.
+    const pr = `${projectUrl ? '!' : '#'}${p.heldBy.number}`;
+    reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
+  }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : '';

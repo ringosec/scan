@@ -49,10 +49,10 @@ const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, 'package-
 // The folder's own branch, and ringosec/fix, where its PRs went before.
 const branchesOf = (folder) => [...new Set([branchFor(folder), BRANCH])];
 
-// Bodies of our PRs that were closed without merging: their upgrades are not proposed again.
-async function closedBodies(env, folder) {
+// Our PRs that were closed without merging: their upgrades are not proposed again.
+async function closedPrs(env, folder) {
   const repo = need(env, 'GITHUB_REPOSITORY');
-  const bodies = [];
+  const closed = [];
   for (const branch of branchesOf(folder)) {
     const head = encodeURIComponent(`${repo.split('/')[0]}:${branch}`);
     for (let page = 1; ; page++) {
@@ -66,12 +66,12 @@ async function closedBodies(env, folder) {
             .map((f) => f.filename).filter((f) => f.split('/').at(-1) === 'package-lock.json');
           if (locks.length && !locks.includes(`${folder}/package-lock.json`)) continue;
         }
-        bodies.push(String(p.body ?? ''));
+        closed.push({ number: p.number, body: String(p.body ?? '') });
       }
       if (pulls.length < 100) break;
     }
   }
-  return bodies;
+  return closed;
 }
 
 // Our open PR when every upgrade in it is already in the lockfile, else undefined.
@@ -110,7 +110,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';
   const folder = folderOf([lockPath(repo, lockDir(repo, path))]);
-  const out = await planFix({ repo, path, closed: await closedBodies(env, folder) });
+  const out = await planFix({ repo, path, closed: await closedPrs(env, folder) });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));

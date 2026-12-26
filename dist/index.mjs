@@ -371585,7 +371585,11 @@ ${openLine(p.open, max * 40)}`
   ].filter(Boolean).join("\n");
 }
 function skipped(p, { projectUrl }, plain2) {
-  const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  if (p.reason === "closed" && Number.isInteger(p.heldBy?.number)) {
+    const pr = `${projectUrl ? "!" : "#"}${p.heldBy.number}`;
+    reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
+  }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
   const unsure = p.verdict === "unsure" && !(plain2 && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : "";
@@ -372246,9 +372250,18 @@ async function planFix({
   const { packages } = readLockfile(dir2);
   const advisories = await lookup(packages, osv);
   const stuck = /* @__PURE__ */ new Map();
-  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  const prs = (closed ?? []).map((c) => typeof c === "string" ? { body: c } : c);
+  const bodies = prs.map((pr) => pr.body);
+  const newest = new Map(prs.toSorted((a, b) => (a.number ?? 0) - (b.number ?? 0)).flatMap((pr) => [...blocked([pr.body])].map((pair) => [pair, pr.number])));
+  const movedTo = /* @__PURE__ */ new Map();
+  const named2 = (list) => list.map((p) => {
+    if (p.reason !== "closed") return p;
+    const pair = movedTo.get(`${p.name}@${p.to}`) ?? `${p.name}@${p.to}`;
+    return { ...p, heldBy: { number: newest.get(pair), pair } };
+  });
+  const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck });
   let { upgrades, listed, warnings } = pick();
-  const nothing = (reason) => ({ nothing: reason, listed, warnings });
+  const nothing = (reason) => ({ nothing: reason, listed: named2(listed), warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
   const resolveAll = () => resolveSets({
@@ -372258,7 +372271,7 @@ async function planFix({
     cache,
     osv,
     now,
-    skip: blocked(closed ?? []),
+    skip: blocked(bodies),
     upgrades: upgrades.map(({ name, to, direct, open: open3 }) => ({ name, target: to, direct, ...open3 && { open: open3.map((a) => a.id) } }))
   });
   let out = await resolveAll();
@@ -372267,6 +372280,7 @@ async function planFix({
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
+      if (gone?.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
     ({ upgrades, listed, warnings } = pick());
     out = await resolveAll();
@@ -372275,9 +372289,13 @@ async function planFix({
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) } });
-    else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
+    else {
+      const gone = out.dropped.find((d) => d.name === u.name);
+      if (gone.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
+      listed.push({ ...u, reason: gone.reason });
+    }
   }
-  listed = otherMajor(listed, kept);
+  listed = named2(otherMajor(listed, kept));
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
@@ -372373,9 +372391,9 @@ async function get(env, path2) {
 }
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
-async function closedBodies(env, folder) {
+async function closedPrs(env, folder) {
   const repo = need(env, "GITHUB_REPOSITORY");
-  const bodies = [];
+  const closed = [];
   for (const branch of branchesOf(folder)) {
     const head = encodeURIComponent(`${repo.split("/")[0]}:${branch}`);
     for (let page = 1; ; page++) {
@@ -372387,12 +372405,12 @@ async function closedBodies(env, folder) {
           const locks = (await get(env, `/pulls/${p.number}/files?per_page=100`)).map((f) => f.filename).filter((f) => f.split("/").at(-1) === "package-lock.json");
           if (locks.length && !locks.includes(`${folder}/package-lock.json`)) continue;
         }
-        bodies.push(String(p.body ?? ""));
+        closed.push({ number: p.number, body: String(p.body ?? "") });
       }
       if (pulls.length < 100) break;
     }
   }
-  return bodies;
+  return closed;
 }
 async function donePr(env, repo, path2, folder) {
   const base = need(env, "GITHUB_REF_NAME");
@@ -372422,7 +372440,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
   const folder = folderOf([lockPath(repo, lockDir(repo, path2))]);
-  const out = await planFix({ repo, path: path2, closed: await closedBodies(env, folder) });
+  const out = await planFix({ repo, path: path2, closed: await closedPrs(env, folder) });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));

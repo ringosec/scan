@@ -45,7 +45,7 @@ export function weeklyFixReads(dir) {
  * @param {object} input
  * @param {string} input.repo the checkout
  * @param {string} [input.path] folder with the package.json and lockfile, relative to repo
- * @param {string[]} [input.closed] bodies of earlier closed, unmerged PRs
+ * @param {(string | {number: number, body: string})[]} [input.closed] earlier closed, unmerged PRs, or only their bodies
  * @param {number} [input.cap] most packages in one PR
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {Date} [input.now] for the release age cutoff
@@ -60,14 +60,24 @@ export async function planFix({
   const { packages } = readLockfile(dir);
   const advisories = await lookup(packages, osv);
   const stuck = new Map();
-  const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
+  const prs = (closed ?? []).map((c) => (typeof c === 'string' ? { body: c } : c));
+  const bodies = prs.map((pr) => pr.body);
+  // Which PR holds an upgrade back: the newest one that names it. A target can have moved onto the version it names.
+  const newest = new Map(prs.toSorted((a, b) => (a.number ?? 0) - (b.number ?? 0)).flatMap((pr) => [...blocked([pr.body])].map((pair) => [pair, pr.number])));
+  const movedTo = new Map();
+  const named = (list) => list.map((p) => {
+    if (p.reason !== 'closed') return p;
+    const pair = movedTo.get(`${p.name}@${p.to}`) ?? `${p.name}@${p.to}`;
+    return { ...p, heldBy: { number: newest.get(pair), pair } };
+  });
+  const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck });
   let { upgrades, listed, warnings } = pick();
-  const nothing = (reason) => ({ nothing: reason, listed, warnings });
+  const nothing = (reason) => ({ nothing: reason, listed: named(listed), warnings });
   if (!advisories.length) return nothing('no known advisories in package-lock.json');
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   const resolveAll = () => resolveSets({
-    repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
+    repo, path, registry, cache, osv, now, skip: blocked(bodies),
     upgrades: upgrades.map(({ name, to, direct, open }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }) })),
   });
   let out = await resolveAll();
@@ -77,6 +87,7 @@ export async function planFix({
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
+      if (gone?.reason === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
     ({ upgrades, listed, warnings } = pick());
     out = await resolveAll();
@@ -86,9 +97,13 @@ export async function planFix({
     const done = out.upgraded.find((d) => d.name === u.name);
     // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
-    else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
+    else {
+      const gone = out.dropped.find((d) => d.name === u.name);
+      if (gone.reason === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
+      listed.push({ ...u, reason: gone.reason });
+    }
   }
-  listed = otherMajor(listed, kept);
+  listed = named(otherMajor(listed, kept));
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.
   const changes = (files) => Object.keys(files).length > 0;
   if (!changes(out.group)) return nothing('every upgrade could not be resolved; each is listed with its reason');

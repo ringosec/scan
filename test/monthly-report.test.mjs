@@ -57,9 +57,9 @@ test('every count is the one merge-rate gives for the same pull requests', async
 
 test('each pull request has its link and outcome, and only merged packages count as upgraded', async () => {
   const { out } = await report(FEB, fake(PRS));
-  assert.match(out, /^\| \[#2\]\(https:\/\/github\.com\/o\/a\/pull\/2\) \| merged unedited \| `lodash@4\.17\.21`, `@a\/b@1\.2\.3` \|$/m);
-  assert.match(out, /^\| \[#3\]\(\S+\/pull\/3\) \| merged after edits \| `ws@8\.17\.1` \|$/m);
-  assert.match(out, /^\| \[#4\]\(\S+\/pull\/4\) \| closed unmerged \| `closed-one@1\.0\.0` \|$/m);
+  assert.match(out, /^\| \[#2\]\(https:\/\/github\.com\/o\/a\/pull\/2\) \| merged unedited \| `lodash@4\.17\.21` \(lowest fixed version\), `@a\/b@1\.2\.3` \(lowest fixed version\) \|$/m);
+  assert.match(out, /^\| \[#3\]\(\S+\/pull\/3\) \| merged after edits \| `ws@8\.17\.1` \(lowest fixed version\) \|$/m);
+  assert.match(out, /^\| \[#4\]\(\S+\/pull\/4\) \| closed unmerged \| `closed-one@1\.0\.0` \(lowest fixed version\) \|$/m);
   assert.match(out, /^\| \[#5\]\(\S+\/pull\/5\) \| still open \| not recorded \|$/m);
   assert.doesNotMatch(out, /pull\/[16]\b/);
   const upgraded = out.split('\n').find((l) => l.startsWith('Packages upgraded'));

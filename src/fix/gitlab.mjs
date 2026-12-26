@@ -12,7 +12,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prBody } from './body.mjs';
-import { BRANCH, choose } from './open.mjs';
+import { BRANCH, choose, folderOf } from './open.mjs';
 import { planFix, selectionFor } from './plan.mjs';
 
 const REF = `refs/heads/${BRANCH}`;
@@ -127,7 +127,10 @@ async function write(git, gitlab, files, { api, projectId, remote, base, baseSha
   if (head) {
     git(['fetch', '-q', '--depth=1', remote, head]);
     const signed = ourFiles(git, head, token);
-    if (signed === null) {
+    // A commit we did not sign is only replaced once it was merged: exactly this head, into this base.
+    const finished = async () => !mr && (await mergeRequests(api, gitlab, projectId, 'merged'))
+      .some((m) => m.sha === head && m.target_branch === base);
+    if (signed === null && !await finished()) {
       return refuse(`${BRANCH} has a commit that is not ours (or was made with an earlier token); merge or delete the branch to resume`);
     }
     if (mr) {
@@ -274,7 +277,11 @@ async function open(env) {
 
   const projectUrl = need(env, 'CI_PROJECT_URL');
   const baseSha = need(env, 'CI_COMMIT_SHA');
-  const { title, body: quoted } = prBody(selectionFor(JSON.parse(text), tried.index), {
+  const chosen = JSON.parse(text);
+  const selection = selectionFor(chosen, tried.index, tried['no-install']);
+  const files = Number(tried.index) ? chosen.leaveOneOut[Number(tried.index) - 1].files : chosen.group;
+  const { title, body: quoted } = prBody(selection, {
+    folder: folderOf(Object.keys(files)),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: tried.node,
     projectUrl,

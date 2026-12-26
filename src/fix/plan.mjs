@@ -1,10 +1,12 @@
 // Turns a repo's dependency advisories into the plan the weekly fix workflow runs: plan.json, its exact
 // text and sha256. There are no reachability verdicts yet, so every upgrade is marked unsure.
+import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { lookupAdvisories, readLockfile } from '../advisories.mjs';
-import { resolveUpgrades } from './resolve.mjs';
+import { allows, lowest } from './node-range.mjs';
+import { olderCopies, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
@@ -26,6 +28,17 @@ export function lockDir(repo, path) {
   return dir;
 }
 
+// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
+export function weeklyFixReads(dir) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+    readLockfile(lockDir(top, '.'));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * @param {object} input
  * @param {string} input.repo the checkout
@@ -41,7 +54,8 @@ export async function planFix({
   repo, path = '.', closed, cap, registry, cache, osv, now,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
-  const { packages } = readLockfile(lockDir(repo, path));
+  const dir = lockDir(repo, path);
+  const { packages } = readLockfile(dir);
   const advisories = await lookup(packages, osv);
   const stuck = new Map();
   const pick = () => select({ advisories, verdicts: [], closed, cap, stuck });
@@ -52,11 +66,12 @@ export async function planFix({
 
   const resolveAll = () => resolveSets({
     repo, path, registry, cache, osv, now, skip: blocked(closed ?? []),
-    upgrades: upgrades.map(({ name, to, direct }) => ({ name, target: to, direct })),
+    upgrades: upgrades.map(({ name, to, direct, open }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }) })),
   });
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
-  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some((p) => p.reason === 'cap'); round++) {
+  const waits = (p) => p.reason === 'cap' || (p.reason === 'other-major' && out.dropped.some((d) => d.name === p.name));
+  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
@@ -67,9 +82,11 @@ export async function planFix({
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining });
+    // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }) });
     else listed.push({ ...u, reason: out.dropped.find((d) => d.name === u.name).reason });
   }
+  listed = otherMajor(listed, kept);
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.
   const changes = (files) => Object.keys(files).length > 0;
   if (!changes(out.group)) return nothing('every upgrade could not be resolved; each is listed with its reason');
@@ -77,20 +94,38 @@ export async function planFix({
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files))
     .map(({ without, includes, files }) => ({ without, includes, files }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const plan = { group: out.group, leaveOneOut, upgrades: before(kept), listed: before(listed), warnings: before(warnings) };
+  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings) };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
 }
 
 const versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 
+// A listed major may say that the pull request upgrades the other one only while it does.
+const otherMajor = (listed, upgrades) => listed.map((p) => (p.reason === 'other-major' && !upgrades.some((u) => u.name === p.name)
+  ? { ...p, reason: 'other-major-out' } : p));
+
+// The installed packages in a lockfile's `packages`, one per place.
+const installed = (locked) => Object.entries(locked).filter(([key]) => key.includes('node_modules/'))
+  .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version, engines: e.engines }));
+
+// Adds the Node range the project states to each upgrade whose old versions all allow the oldest Node in it.
+function withNode(dir, upgrades) {
+  const file = join(dir, 'package.json');
+  const states = existsSync(file) ? JSON.parse(readFileSync(file, 'utf8'))?.engines?.node : undefined;
+  const oldest = lowest(states);
+  if (!oldest) return upgrades;
+  const packages = installed(JSON.parse(readFileSync(join(dir, LOCK), 'utf8')).packages);
+  return upgrades.map((u) => (packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest))
+    ? { ...u, statesNode: states } : u));
+}
+
 // What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
 function asInstalled({ upgrades, listed, warnings }, files) {
   const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
-  let packages;
-  try { packages = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
-  packages = Object.entries(packages).filter(([key]) => key.includes('node_modules/'))
-    .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version }));
+  let locked;
+  try { locked = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
+  const packages = installed(locked);
   const names = new Set(upgrades.map((u) => u.name));
   const left = (p) => {
     const now = versionsOf(packages, p.name);
@@ -102,25 +137,38 @@ function asInstalled({ upgrades, listed, warnings }, files) {
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
       // The lowest one at or past the target; `to` stays the target, which the marker of a closed PR is compared with.
-      return { ...u, now: own.find((v) => compare(v, u.to) >= 0), remaining: own.filter((v) => compare(v, u.to) < 0) };
+      const now = own.find((v) => compare(v, u.to) >= 0);
+      const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
+      const newer = u.statesNode !== undefined && allows(engines, lowest(u.statesNode)) === false;
+      return { ...u, now, needsNode: newer ? engines.node : undefined, remaining: olderCopies(locked, u.name, u.to) };
     }),
     listed: listed.map(left), warnings: warnings.map(left),
   };
 }
 
-/** prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`. */
-export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index) {
+/**
+ * prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`.
+ * `noInstall` is try.sh's list of the sets where `npm ci` failed ("0,2", or "none"); anything else counts as unknown.
+ */
+export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index, noInstall) {
   const n = Number(index);
   if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
+  const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? '') ? noInstall.split(',').filter((s) => s !== 'none').map(Number) : undefined;
+  const what = (sets, tests) => {
+    const failed = broken && sets.filter((s) => broken.includes(s)).length;
+    if (failed === 0) return tests;
+    return failed === sets.length ? 'npm ci failed' : 'npm ci or the tests failed';
+  };
   const why = (u) => {
-    if (!set.without) return 'left out: the tests failed with every larger set that was tried.';
+    if (!set.without) return `left out: ${what([...Array(n).keys()], 'the tests failed')} with every larger set that was tried.`;
     return u.name === set.without
-      ? 'left out: the tests did not pass with every upgrade together.'
+      ? `left out: ${what([0], 'the tests did not pass')} with every upgrade together.`
       : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
-  return asInstalled({ upgrades: upgrades.filter(has), listed: [...listed, ...out], warnings }, set.files);
+  const kept = upgrades.filter(has);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings }, set.files);
 }

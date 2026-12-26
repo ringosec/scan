@@ -1,9 +1,11 @@
 // `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite, no network.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
-import { LOCKS, readLockfile } from './advisories.mjs';
+import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
+import { readProject } from './fix/resolve.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
 // RINGO is the commit the v1 tag points at.
@@ -39,6 +41,8 @@ jobs:
       - uses: github/codeql-action/upload-sarif@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         # No code scanning, or a pull request from a fork: the upload fails, the job must not.
         continue-on-error: true
+        # Upload also when fail-on: finding fails the scan step.
+        if: \${{ !cancelled() && steps.scan.outputs.sarif }}
         with:
           sarif_file: \${{ steps.scan.outputs.sarif }}
 `,
@@ -72,7 +76,11 @@ Change one setting: repository Settings > Actions > General > turn on
 organization owner has to turn it on.
 
 Then commit the file to your default branch, start the workflow by hand (Actions > ringosec fix >
-Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.`,
+Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.
+
+In a public repository, GitHub turns off scheduled workflows after 60 days without repository
+activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
+https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows`,
 };
 
 // Other CI tools run the CLI. CLI is a commit on main whose scan reads pnpm and Yarn lockfiles too. Bump by hand.
@@ -195,6 +203,28 @@ It only proves that this command still passes, not that the project works.
 
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
+// The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
+function defaultBranch(root) {
+  const usual = ['heads', 'remotes/origin'].flatMap((d) => [`refs/${d}/main`, `refs/${d}/master`]);
+  for (const [ref, prefix] of [['refs/remotes/origin/HEAD', 'refs/remotes/origin/'], ['HEAD', 'refs/heads/']]) {
+    if (ref === 'HEAD' && git(root, ['for-each-ref', ...usual]).stdout) return;
+    const found = git(root, ['symbolic-ref', '-q', ref]).stdout.replace(/\n$/, '');
+    if (found.startsWith(prefix)) return found.slice(prefix.length);
+  }
+}
+
+const BY_HAND = 'Your default branch has a name this file cannot hold. Add it under `push:` > `branches:` by hand.\n\n';
+
+// The scan workflow with its push filter on the default branch. The name is untrusted: it is escaped for
+// GitHub's filter patterns, then for single-quoted YAML. main and master are in the file already.
+function onBranch(text, branch) {
+  if (!branch || branch === 'main' || branch === 'master') return { text, note: '' };
+  // GitHub reads ${{ as an expression, YAML takes no such characters, and U+FFFD is a byte that was not UTF-8.
+  if (/\$\{\{|[\p{Cc}\p{Cf}\u2028\u2029\uFFFD]/u.test(branch)) return { text, note: BY_HAND };
+  const pattern = branch.replace(/^!|[*?+[\]\\]/g, '\\$&').replaceAll("'", "''");
+  return { text: text.replace('[main, master]', () => `['${pattern}']`), note: '' };
+}
+
 const PROJECT = ['package.json', 'npm-shrinkwrap.json', ...LOCKS];
 
 /** Why the weekly workflow cannot take this folder as its `path`, or undefined. */
@@ -220,6 +250,44 @@ function elsewhere(root, cwd) {
   return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor the first one:\n  ringosec init --fix ${shell(first)}`;
 }
 
+// A workflow without what is the owner's to choose (these settings, and a `with:` left empty by them) or
+// does nothing (comments, which init words differently from one version to the next).
+function shared(text) {
+  let inside = -1; // the indent of a setting whose value goes on over the next lines
+  return text.replaceAll('\r\n', '\n').split('\n').filter((line) => {
+    const indent = line.search(/\S/);
+    if (inside >= 0 && (indent > inside || indent < 0)) return false;
+    inside = /^\s*(dry-run|path|test-command|fail-on):/.test(line) ? indent : -1;
+    return inside < 0 && !/^( {4}with:\s*$|\s*#)/.test(line);
+  }).join('\n').trimEnd() + '\n';
+}
+
+/** What to say about a file that is already there. Yours is never written to. */
+function existing(file, yours, ours) {
+  const same = 'Nothing was changed.';
+  if (yours === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
+  // Offline, so a commit that is not RINGO is another one, not an older one.
+  const lines = [];
+  yours.split('\n').forEach((line, i) => {
+    const pin = line.match(/uses:\s*['"]?ringosec\/scan[\w./-]*@([0-9a-f]{40})\b/)?.[1];
+    if (pin && pin !== RINGO) lines.push(`${file}:${i + 1} uses another Ringo commit. To get this version, change it there:\n  from ${pin}\n  to   ${RINGO}`);
+  });
+  const a = shared(yours).replace(/(ringosec\/scan[\w./-]*@)[0-9a-f]{40}\b([ \t]+#.*)?/g, `$1${RINGO}`);
+  const b = shared(ours);
+  if (a === b && !lines.length) return { out: `${file} is up to date; only your own settings or comments differ. ${same}`, code: 0 };
+  const start = lines.length ? `${lines.join('\n')}\n\nNothing was written.` : `${file} already exists, so nothing was written.`;
+  if (a === b) return { out: start, code: 2 };
+  const tmp = mkdtempSync(join(tmpdir(), 'ringosec-init-'));
+  try {
+    writeFileSync(join(tmp, 'yours'), a);
+    writeFileSync(join(tmp, 'init'), b);
+    const diff = git(tmp, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', 'yours', 'init']).stdout;
+    return { out: `${start} ${lines.length ? 'Other differences, yours' : 'Yours'} (-) against what init writes (+):\n\n${diff}`, code: 2 };
+  } finally {
+    rmSync(tmp, { recursive: true, force: true });
+  }
+}
+
 /** Returns what to print and the exit status. */
 export function init(dir, { fix = false } = {}) {
   const top = git(dir, ['rev-parse', '--show-toplevel']);
@@ -237,6 +305,8 @@ export function init(dir, { fix = false } = {}) {
 
   let { file, text, next } = fix ? FIX : SCAN;
   let project = root; // the folder with the package.json and lockfile the weekly run uses
+  let note = '';
+  if (!fix) ({ text, note } = onBranch(text, defaultBranch(root)));
   // What the weekly run would refuse, said before there is a file to commit.
   if (fix) {
     // The folder named, from the top. One with no package.json or lockfile of its own is not a project.
@@ -246,7 +316,8 @@ export function init(dir, { fix = false } = {}) {
       project = lockDir(root, folder || '.');
       readLockfile(project);
     } catch (e) {
-      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${folder ? '' : elsewhere(root, dir)}`, code: 2 };
+      const step = e.message.startsWith('lockfileVersion') ? ` To go on, ${RELOCK}, then \`ringosec init --fix\` again.` : '';
+      return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${step}${folder ? '' : elsewhere(root, dir)}`, code: 2 };
     }
     const path = relative(realpathSync(root), realpathSync(project)).split(sep).join('/');
     if (path) {
@@ -254,6 +325,14 @@ export function init(dir, { fix = false } = {}) {
       if (why) return { out: `The weekly fix cannot use the folder ${JSON.stringify(path)}: ${why}. Rename it. No file was written.`, code: 2 };
       // Single-quoted YAML has one escape: a doubled quote. A function, so `$` in the name stays as it is.
       text = text.replace('    with:\n', (line) => `${line}      path: '${path.replaceAll("'", "''")}'\n`);
+    }
+    // Planning's own check, for git and file dependencies. Without a package.json, the warning below covers it.
+    if (has(project, 'package.json')) {
+      try {
+        readProject(root, path || '.');
+      } catch (e) {
+        return { out: `${e.message.replace(/\s+/g, ' ').replace(/[\p{Cc}\p{Cf}]/gu, '')}. No file was written.`, code: 2 };
+      }
     }
   }
 
@@ -263,10 +342,8 @@ export function init(dir, { fix = false } = {}) {
     writeFileSync(path, text, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    if (readFileSync(path, 'utf8') === text) return { out: `${file} is already set up. Nothing was changed.`, code: 0 };
-    const diff = git(root, ['diff', '--no-index', '--no-color', '--no-ext-diff', '--', file, '-'], text).stdout;
-    return { out: `${file} already exists, so nothing was written. Yours (-) against what init writes (+):\n\n${diff}`, code: 2 };
+    return existing(file, readFileSync(path, 'utf8'), text);
   }
-  const warn = fix ? noTest(project) : '';
+  const warn = fix ? noTest(project) : note;
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

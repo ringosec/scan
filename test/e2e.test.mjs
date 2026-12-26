@@ -20,7 +20,7 @@ const api = []; // GitHub calls: { method, url, body }
 let server, base, closed, repos = 0;
 
 // name -> versions. `vuln` has a fix on its line, `big` only in a new major, `again` was closed before.
-const PACKAGES = { vuln: ['1.0.0', '1.0.1'], big: ['1.0.0', '2.0.0'], again: ['1.0.0', '1.0.1'] };
+const PACKAGES = { vuln: ['1.0.0', '1.0.1'], big: ['1.0.0', '2.0.0'], again: ['1.0.0', '1.0.1'], evil: ['1.0.0'] };
 const FIXED = { vuln: '1.0.1', big: '2.0.0', again: '1.0.1' };
 
 function answer(req, body) {
@@ -41,7 +41,10 @@ function answer(req, body) {
   }
   if (url.pathname === '/v1/querybatch') {
     return { results: JSON.parse(body).queries.map(({ package: { name }, version }) => (
-      version === '1.0.0' && FIXED[name] ? { vulns: [{ id: `GHSA-${name}` }] } : {})) };
+      name === 'evil' ? { vulns: [{ id: 'MAL-2026-1' }] } : version === '1.0.0' && FIXED[name] ? { vulns: [{ id: `GHSA-${name}` }] } : {})) };
+  }
+  if (url.pathname === '/v1/vulns/MAL-2026-1') {
+    return { id: 'MAL-2026-1', summary: 'steals tokens', affected: [{ package: { ecosystem: 'npm', name: 'evil' }, versions: ['1.0.0'] }] };
   }
   if (url.pathname.startsWith('/v1/vulns/')) {
     const name = url.pathname.split('GHSA-')[1];
@@ -190,6 +193,15 @@ test('plan, then open: two dry runs give the same body and write nothing; "false
   assert.equal(real.code, 0, real.stdout);
   assert.match(real.stdout, /ringosec: opened: .*pull\/7/);
   assert.equal(JSON.parse(writes().find((c) => c.url === '/repos/acme/app/pulls').body).base, 'trunk');
+});
+
+test('malware with no fix is one warning, also when other packages get upgrades', async () => {
+  const planned = await action(checkout('vuln', 'evil'), planEnv(join(tmp, 'evil.json')));
+  assert.equal(planned.code, 0, planned.stdout + planned.stderr);
+  assert.match(planned.stdout, /1 upgrade\(s\) to test/);
+  const warnings = planned.stdout.split('\n').filter((l) => l.startsWith('::warning'));
+  assert.equal(warnings.length, 1, planned.stdout);
+  assert.match(warnings[0], /evil@1\.0\.0/);
 });
 
 test('a tampered plan or a bad index is refused with no API call', async () => {

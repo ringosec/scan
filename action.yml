@@ -18,6 +18,8 @@ outputs:
     description: Number of findings.
   plan-sha256:
     description: Set by the weekly fix workflow's plan step when there is something to test.
+  artifact:
+    description: The name of the plan's artifact for a project in a subfolder. Set with plan-sha256.
 runs:
   using: node24
   main: dist/index.mjs

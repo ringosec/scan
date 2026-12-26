@@ -204,6 +204,7 @@ test('init --fix writes the weekly workflow: dry run on, least permissions, and 
   assert.match(r.stdout, /Allow GitHub Actions to create and approve pull requests/);
   assert.match(r.stdout, /organization/);
   assert.match(r.stdout, /Nothing was committed/);
+  assert.match(r.stdout, /public repository[^.]*60 days[\s\S]*Actions tab[\s\S]*https:\/\/docs\.github\.com\//, 'GitHub can stop the weekly run');
   const doc = yaml(text);
   assert.ok('schedule' in doc.true && 'workflow_dispatch' in doc.true);
   assert.deepEqual(doc.permissions, {});
@@ -323,4 +324,52 @@ test('--fix belongs to init', () => {
   const r = run('scan', '--fix', repo());
   assert.equal(r.status, 2);
   assert.match(r.stderr, /--fix/);
+});
+
+const OLD = 'a'.repeat(40);
+const pinOf = (text) => text.match(/ringosec\/scan\S*@([0-9a-f]{40})/)[1];
+const setUp = (args, change) => {
+  const dir = repo(NPM);
+  run('init', ...args, dir);
+  const file = args.length ? FIX : SCAN;
+  const text = read(dir, file);
+  const mine = change(text, pinOf(text));
+  writeFileSync(join(dir, file), mine);
+  const r = run('init', ...args, dir);
+  assert.equal(read(dir, file), mine, 'the file is never written');
+  return { ...r, file, mine, pin: pinOf(text) };
+};
+
+test('init again on another Ringo commit names the one line to change, and no diff', () => {
+  for (const args of [[], ['--fix']]) {
+    const { status, stdout, file, mine, pin } = setUp(args, (text, now) => text.replace(now, OLD));
+    const line = mine.split('\n').findIndex((l) => l.includes(OLD)) + 1;
+    assert.equal(status, 2, stdout);
+    assert.ok(stdout.startsWith(`${file}:${line} `), stdout);
+    assert.ok(stdout.includes(OLD) && stdout.includes(pin), stdout);
+    assert.doesNotMatch(stdout, /older|newer|outdated|^@@/m);
+  }
+});
+
+const OWN = `      dry-run: false\n      path: 'apps/web'\n      test-command: |\n        npm run build\n\n        npm run check\n`;
+test('init --fix again leaves your own settings out of it', () => {
+  const same = setUp(['--fix'], (text) => text.replace('      dry-run: true\n', OWN));
+  assert.equal(same.status, 0, same.stdout);
+  assert.match(same.stdout, /up to date/);
+  const reworded = setUp(['--fix'], (text) => text.replace(/^# Written.*$/m, '# Worded by an older init'));
+  assert.equal(reworded.status, 0, reworded.stdout);
+  const gone = setUp(['--fix'], (text) => text.replace('    with:\n      dry-run: true\n', ''));
+  assert.equal(gone.status, 0, gone.stdout);
+  const old = setUp(['--fix'], (text, now) => text.replace('      dry-run: true\n', OWN).replace(now, `${OLD} # v0`));
+  assert.equal(old.status, 2);
+  assert.doesNotMatch(old.stdout, /dry-run|apps\/web|test-command|npm run/);
+});
+
+test('init again shows any other difference after the line to change', () => {
+  const r = setUp(['--fix'], (text, now) => text.replace('dry-run: true', 'dry-run: false').replace(now, OLD).replace('17 6 * * 1', '0 3 * * 2'));
+  assert.equal(r.status, 2);
+  assert.match(r.stdout, /^-.*0 3 \* \* 2/m);
+  assert.match(r.stdout, /^\+.*17 6 \* \* 1/m);
+  assert.doesNotMatch(r.stdout, /^[-+].*(dry-run: |uses:)/m);
+  assert.ok(r.stdout.indexOf(OLD) < r.stdout.indexOf('@@'));
 });

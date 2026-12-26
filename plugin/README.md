@@ -30,6 +30,24 @@ Copy `plugin/dist/cursor.mjs` from this repo to `~/.cursor/ringosec.mjs`, and ad
 
 Malware is refused. A warning is sent with `"permission": "allow"`, and Cursor's page does not say whether that skips your approval prompt. When there is nothing to report, the hook gives no answer. To turn it off, remove the entry.
 
+## Codex
+
+The same check for Codex. **Tested with a stub that follows [Codex's hooks page](https://learn.chatgpt.com/docs/hooks), not yet in a real Codex session.**
+
+Copy `plugin/dist/hook.mjs` from this repo to `~/.codex/ringosec.mjs`, and add this to `~/.codex/hooks.json`:
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      { "matcher": "^Bash$", "hooks": [{ "type": "command", "command": "node ~/.codex/ringosec.mjs", "timeout": 15 }] }
+    ]
+  }
+}
+```
+
+Then run `/hooks` in Codex and trust the hook: it does not run before that. Malware is refused, and a warning is shown without approving anything. To turn it off, remove the entry.
+
 ## What it does
 
 | What it finds | What happens |
@@ -44,7 +62,7 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 
 ## Which commands are checked
 
-- `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `isntall`, `it`, `install-test`, `cit`, `ic`, `install-clean`, `clean-install`
+- `npm install`, `i`, `add`, `ci`, `exec`, and the aliases `in`, `ins`, `inst`, `insta`, `instal`, `isnt`, `isnta`, `isntal`, `isntall`, `it`, `install-test`, `ic`, `install-clean`, `isntall-clean`, `clean-install`, `install-ci-test`, `cit`, `clean-install-test`, `sit`
 - `npx`, `bunx` (a program already in `node_modules/.bin` is skipped)
 - `pnpm add`, `install`, `i`, `dlx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`

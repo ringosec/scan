@@ -63,6 +63,19 @@ test('dropped by resolve moves to listed with its reason', async () => {
   assert.equal(plan.listed[1].to, '1.0.1');
 });
 
+test('open advisories go to resolve, and only the ones that cover the target stay open', async () => {
+  const seen = [];
+  const { plan } = await make({
+    lookup: async () => [advisory('alpha'), advisory('alpha', { id: 'GHSA-stays', fixed: null }), advisory('alpha', { id: 'GHSA-gone', fixed: '2.0.0' })],
+    resolveSets: async ({ upgrades }) => {
+      seen.push(...upgrades);
+      return { upgraded: upgrades.map((u) => ({ ...u, remaining: [], open: ['GHSA-stays'] })), group: files('group'), leaveOneOut: [], dropped: [] };
+    },
+  });
+  assert.deepEqual(seen, [{ name: 'alpha', target: '1.0.1', direct: true, open: ['GHSA-gone', 'GHSA-stays'] }]);
+  assert.deepEqual(plan.upgrades[0].open.map((a) => a.id), ['GHSA-stays']);
+});
+
 test('the plan names the version resolve installed, and resolve gets the closed pairs', async () => {
   const seen = [];
   const { plan } = await make({ closed: ['<!-- ringosec alpha@1.0.2 -->'], resolveSets: async (input) => {
@@ -80,7 +93,7 @@ test('each index gives prBody only the upgrades its file set holds; empty sets a
   assert.deepEqual(plan.leaveOneOut, [{ without: 'beta', includes: ['alpha'], files: files('no-beta') }]);
   assert.deepEqual(selectionFor(plan, 0).upgrades.map((u) => u.name), ['alpha', 'beta']);
   assert.equal(prBody(selectionFor(plan, 0)).title, 'fix(deps): upgrade 2 packages with known advisories');
-  const one = selectionFor(plan, '1');
+  const one = selectionFor(plan, '1', 'none');
   assert.deepEqual(one.upgrades.map((u) => u.name), ['alpha']);
   assert.match(one.listed.find((p) => p.name === 'beta').reason, /tests did not pass/);
   assert.match(prBody(one).body, /<!-- ringosec alpha@1\.0\.1 -->/);

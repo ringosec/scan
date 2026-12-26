@@ -200,3 +200,36 @@ test('a build command is shown as it ran, never as passing tests', async () => {
   assert.match(body, /`npm ci && npm run build` on Node/);
   assert.doesNotMatch(title + body, /tests? pass/i);
 });
+
+// Until the reachability check exists, no upgrade has a verdict. Say so once, and show what is known.
+const found = (name, severity) => ({ package: name, version: '1.0.0', id: `GHSA-${name}`, severity, fixed: '1.0.1', relation: 'direct', summary: 'Reads too far' });
+const THREE = [found('one', 'CRITICAL'), found('two', 'HIGH'), found('three', 'LOW')];
+
+test('without any verdict, unsure is said once and each row shows its severity', async () => {
+  const noFix = { ...found('four', 'HIGH'), fixed: null };
+  const { body } = await render(await select({ advisories: [...THREE, noFix], verdicts: [] }));
+  assert.equal(body.match(/unsure/gi)?.length, 1, body);
+  assert.match(body, /^\| Package \| From → to \| Severity \| Advisory \|$/m);
+  for (const { package: name, severity } of THREE) assert.match(body, new RegExp(`^\\| \`${name}\` \\|.*\\| ${severity} \\|`, 'm'));
+  assert.match(body, /does not check yet whether your code reaches/);
+  assert.match(body, /^- `four` `1\.0\.0`: no fixed version is published\./m);
+  assert.doesNotMatch(body, /no reachability verdict|We have not shown/);
+  assert.equal(body.match(/without merging/g)?.length, 1, body);
+  assert.match(body, /<!-- ringosec one@1\.0\.1 two@1\.0\.1 three@1\.0\.1 -->\n$/);
+  inert(body);
+});
+
+test('one real verdict keeps the verdict column and the reasons', async () => {
+  const verdicts = [{ pkg: 'two', version: '1.0.0', rule: 'GHSA-two', verdict: 'reachable', why: 'your code calls two' }];
+  const { body } = await render(await select({ advisories: THREE, verdicts }));
+  assert.match(body, /\| Verdict \|/);
+  assert.match(body, /^### `one`: unsure$/m);
+  assert.match(body, /We have not shown whether your code reaches this\./);
+});
+
+test('a closed upgrade is not offered again, a later fixed version is', async () => {
+  const { body } = await render(await select({ advisories: [THREE[0]], verdicts: [] }));
+  assert.match(body, /same versions are not offered again/);
+  assert.deepEqual((await select({ advisories: [THREE[0]], verdicts: [], closed: [body] })).upgrades, []);
+  assert.equal((await select({ advisories: [{ ...THREE[0], fixed: '1.0.2' }], verdicts: [], closed: [body] })).upgrades.length, 1);
+});

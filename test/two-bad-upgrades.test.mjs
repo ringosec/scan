@@ -60,7 +60,7 @@ test('two of five upgrades break the tests: one good upgrade still gets its PR',
     const output = readFileSync(join(tmp, 'output'), 'utf8');
     assert.match(output, /^result=green$/m, output);
 
-    const { upgrades, listed } = selectionFor(plan, /^index=(\d+)$/m.exec(output)[1]);
+    const { upgrades, listed } = selectionFor(plan, /^index=(\d+)$/m.exec(output)[1], /^no-install=(.*)$/m.exec(output)[1]);
     assert.deepEqual(upgrades.map((u) => u.name), ['c']);
     assert.deepEqual(listed.map((u) => u.name), ['a', 'b', 'd', 'e']);
     for (const u of listed) assert.equal(u.reason, 'left out: the tests failed with every larger set that was tried.');

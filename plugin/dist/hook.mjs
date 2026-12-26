@@ -270,7 +270,7 @@ async function call(url, body, ms = 2e4, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
-        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === "TimeoutError" });
+        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: true });
       });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => {
@@ -290,6 +290,27 @@ function fixesAll(vulns, name, version) {
   }
 }
 var RANK = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
+function pastKnownRange(vuln, name, version) {
+  let past = false;
+  for (const a of vuln.affected ?? []) {
+    if (a.package?.ecosystem !== "npm" || a.package.name !== name) continue;
+    if (a.versions?.includes(version)) return false;
+    const [, op, limit] = /^(<=?) *(\d+\.\d+\.\d+(?:-[\w.-]+)?)$/.exec(a.database_specific?.last_known_affected_version_range ?? "") ?? [];
+    const beyond = limit && compareVersions(version, limit) >= (op === "<" ? 0 : 1);
+    for (const range of a.ranges ?? []) {
+      if (range.type !== "SEMVER" && range.type !== "ECOSYSTEM") continue;
+      let inside = false;
+      for (const e of range.events ?? []) {
+        if (e.introduced !== void 0) inside ||= e.introduced === "0" || compareVersions(version, e.introduced) >= 0;
+        else if (e.fixed !== void 0) inside &&= compareVersions(version, e.fixed) < 0;
+        else if (e.last_affected !== void 0) inside &&= compareVersions(version, e.last_affected) <= 0;
+      }
+      if (inside && !beyond) return false;
+      past ||= inside;
+    }
+  }
+  return past;
+}
 async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || "https://api.osv.dev", { partial = false, detailMs = 4e3, fixes } = {}) {
   const hits = /* @__PURE__ */ new Map();
   let pending = packages.map((p) => ({ p }));
@@ -324,6 +345,7 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
       if (vuln.withdrawn) return;
       const severity = isMalware(vuln) ? "MALWARE" : String(vuln.database_specific?.severity ?? "UNKNOWN").toUpperCase();
       for (const p of hits.get(id)) {
+        if (pastKnownRange(vuln, p.name, p.version)) continue;
         const fixed = fixedIn(vuln, p.name, p.version);
         if (fixed) fixable.set(p, [...fixable.get(p) ?? [], vuln]);
         out.push({ package: p.name, version: p.version, id, severity, fixed, relation: p.direct ? "direct" : "transitive", summary: vuln.summary ?? "" });
@@ -423,12 +445,13 @@ var NPM_VALUE_FLAGS = ["-c", "-L", "-m", "-w", "--filter", ...`_auth access allo
 var VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
   npx: NPM_VALUE_FLAGS,
-  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter"],
-  yarn: ["--registry"],
-  bun: ["--registry", "--filter"],
+  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter", "--loglevel"],
+  yarn: ["--registry", "--mode"],
+  bun: ["--registry", "--filter", "--backend"],
   bunx: []
 };
 var DIR_FLAGS = { npm: ["--prefix", "-C"], npx: ["--prefix"], pnpm: ["--prefix", "--dir", "-C"], yarn: ["--prefix", "--cwd"], bun: ["--prefix", "--cwd"], bunx: [] };
+var takesValue = (tool, flag, next) => VALUE_FLAGS[tool].includes(flag) || tool === "pnpm" && flag === "--color" && /^(always|auto|never)$/.test(next);
 var PREFIXES = {
   sudo: [
     "-u",
@@ -497,7 +520,7 @@ function readArgs(args, tool, run) {
       const v = value();
       if (v !== void 0) packages.push(v);
     } else if (DIR_FLAGS[tool].includes(flag)) dir = value() ?? null;
-    else if (VALUE_FLAGS[tool].includes(flag)) value();
+    else if (takesValue(tool, flag, args[i + 1])) value();
     else if (flag === "-g" || flag === "--global") global = true;
     else if (["-v", "--version", "-h", "--help"].includes(flag)) info = true;
   }
@@ -506,7 +529,7 @@ function readArgs(args, tool, run) {
 function subcommand(args, tool) {
   for (let i = 0; i < args.length; i++) {
     if (!args[i].startsWith("-")) return i;
-    if (VALUE_FLAGS[tool].includes(args[i]) || DIR_FLAGS[tool].includes(args[i])) i++;
+    if (takesValue(tool, args[i], args[i + 1]) || DIR_FLAGS[tool].includes(args[i])) i++;
   }
   return -1;
 }
@@ -517,8 +540,8 @@ function isLocalBin(name, cwd) {
   }
   return false;
 }
-var NPM_INSTALL = ["in", "ins", "inst", "isntall", "it", "install-test"];
-var NPM_CI = ["ci", "cit", "ic", "install-clean", "clean-install"];
+var NPM_INSTALL = ["in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall", "it", "install-test"];
+var NPM_CI = ["ci", "ic", "install-clean", "isntall-clean", "clean-install", "install-ci-test", "cit", "clean-install-test", "sit"];
 function classify(tool, args) {
   if (tool === "npx" || tool === "bunx") return { kind: "run", args, local: true };
   const at = subcommand(args, tool);

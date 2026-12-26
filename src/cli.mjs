@@ -5,8 +5,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
-import { lockDir } from './fix/plan.mjs';
+import { LOCKS, RELOCK, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
+import { lockDir, weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -124,17 +124,6 @@ function report(c, d, fixes, none, { read, ignored }, untracked) {
   return out.map(safe).join('\n');
 }
 
-// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
-function weeklyFixReads(dir) {
-  try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
-    readLockfile(lockDir(top, '.'));
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 // The way up from a workspace member to the top of the repository, when the lockfile there lists the member.
 // ponytail: npm only, as lockDir is, and only a workspace root at the top of the repository.
 function rootAbove(dir) {
@@ -201,7 +190,7 @@ function nextStep(c, d, dir, others, ignored, untracked) {
       return `run \`${scanCommand(dir, first.folder)}\` to check the dependencies there.${others}`;
     }
     if (d.error.startsWith('no package-lock.json') && !existsSync(join(dir, 'package.json'))) return 'there is no package.json here, so only the code was checked. To check dependencies, run `ringosec scan` on the folder that has it.';
-    return 'run `npm install --package-lock-only` next to package.json, then `ringosec scan` again.';
+    return `${RELOCK}, then \`ringosec scan\` again.`;
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';

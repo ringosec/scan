@@ -17,6 +17,7 @@ const RECORDS = {
   'GHSA-test-0001': { name: 'example-parser', fixed: '2.1.4' },
   'GHSA-test-0002': { name: 'example-merge', fixed: '1.3.2' },
   'GHSA-test-0003': { name: 'example-db', fixed: '5.0.0' },
+  'GHSA-test-0004': { name: 'example-merge', fixed: '2.0.0' },
 };
 const below = (a, b) => a.localeCompare(b, 'en', { numeric: true }) < 0;
 const lock = (versions) => JSON.stringify({
@@ -83,6 +84,12 @@ test('a body made by prBody passes, and the test run is not called true', async 
   assert.ok(lines.every((l) => /^(true|not checked) /.test(l)), lines.join('\n'));
   assert.ok(lines.some((l) => l.startsWith('not checked') && /test run/.test(l)));
   assert.ok(lines.some((l) => l.startsWith('true') && /example-db.*unchanged/.test(l)));
+});
+
+test('an advisory named as still open must cover the new version', async () => {
+  const { lines } = await check(body);
+  assert.ok(lines.includes('true GHSA-test-0004 still covers example-merge 1.3.2'), lines.join('\n'));
+  await fails(check(body.replaceAll('GHSA-test-0004', 'GHSA-test-0002')), /GHSA-test-0002 still covers example-merge/);
 });
 
 test('one version changed in the table fails', async () => {

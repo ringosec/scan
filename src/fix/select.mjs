@@ -1,7 +1,7 @@
 // Picks what goes into the weekly fix PR and what is only listed. Pure: no network, no files.
 const SEVERITY = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 const VERDICT = ['reachable', 'unsure', 'unreachable'];
-const NO_VERDICT = { verdict: 'unsure', why: 'no reachability verdict' };
+export const NO_VERDICT = { verdict: 'unsure', why: 'no reachability verdict' };
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const rank = (list, v) => (list.indexOf(v) + 1 || list.length);
@@ -64,13 +64,19 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     byLine.set(group, entry);
   }
 
-  const packages = [...byLine.values()].map(({ name, direct, advisories: taken }) => {
-    taken.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
+  const packages = [...byLine.values()].map(({ name, direct, advisories: all }) => {
+    all.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
       || order(a.id, b.id) || compare(a.version, b.version));
+    // One advisory with no fix, or only a major one, does not hold back the others: it is named as still open.
+    // Malware does: the package is never upgraded to a version that still has it.
+    const fixable = (a) => a.fixed && !isMajor(a.version, a.fixed);
+    const partly = all.some(fixable) && !all.some((a) => !fixable(a) && a.severity === 'MALWARE');
+    const taken = partly ? all.filter(fixable) : all;
+    const open = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
     const to = taken.some((a) => !a.fixed) ? null : taken.map((a) => a.fixed).sort(compare).at(-1);
     const severity = SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))];
-    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken };
+    return { name, from, to, verdict: taken[0].verdict, severity, direct, why: taken[0].why, advisories: taken, ...(open.length && { open }) };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity)
     || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
 
@@ -84,7 +90,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     } else if (p.from.some((v) => isMajor(v, p.to))) list('major');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
-    // ponytail: if npm refuses the major we picked, the other waits; try it in resolve.mjs if that shows up.
+    // If npm refuses the major we picked, plan.mjs selects again with it in `stuck`, and the other one gets the place.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
     else if (out.upgrades.length >= cap) list('cap');
     else out.upgrades.push(p);

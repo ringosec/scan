@@ -15,7 +15,8 @@ branch. It starts as a dry run: go to Actions > ringosec fix > Run workflow, the
 summary shows the pull request it would open, or why there is none.
 
 It also scans your JavaScript and TypeScript for security bugs and marks them on the pull request. The
-scan runs on your runner and makes no network request:
+scan runs on your runner and makes no network request. It does not check your dependencies for known
+advisories; the weekly fix and `ringosec scan` do. To add it:
 
 ```yaml
 - uses: actions/checkout@v5
@@ -32,14 +33,24 @@ scan runs on your runner and makes no network request:
 ## Code scanning (optional)
 
 ```yaml
-- uses: ringosec/scan@v1
-  id: scan
-- uses: github/codeql-action/upload-sarif@v4
-  with:
-    sarif_file: ${{ steps.scan.outputs.sarif }}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # for private repositories
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ringosec/scan@v1
+        id: scan
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() && steps.scan.outputs.sarif }}
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
 ```
 
-That step needs `security-events: write`.
+The `if:` line uploads the findings also when `fail-on: finding` fails the scan.
 
 ## Weekly fix PR
 
@@ -67,14 +78,21 @@ jobs:
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened.
 - CI on the PR waits until someone clicks **Approve workflows to run**.
+- In a public repository, GitHub turns off scheduled workflows after 60 days without repository
+  activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
+  [GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
 - github.com only: GitHub Enterprise Server is not supported.
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
+- Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
-- Calls with different `path` values share one queue where only one waits, and share one branch and
-  PR. Use one per repo for now.
+- Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
+- Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
+  `package.json`. Without one, they run on the newest LTS.
+- Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
+  once per project folder.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
@@ -174,7 +192,7 @@ Not on GitHub Actions? The same command sets up the scan of your code and lockfi
 | Jenkins | prints a stage for your `Jenkinsfile` |
 | Another one | prints the command to run |
 
-If the file is already there, it prints what to add. The weekly fix runs on GitHub only for now.
+If the file is already there, it prints what to add. `ringosec init --fix` writes the GitHub workflow only. For GitLab, set it up by hand: see [GitLab](#gitlab).
 
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
 If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the

@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // Step 4 proof: how many of the weekly fix PRs were merged unedited. Read-only, GitHub REST.
 //
-// A PR counts when our bot opened it from ringosec/fix in that repo, inside the window.
-// "Merged unedited" means its only commit is ours. Any other merge is "after edits".
+// A PR counts when our bot opened it from ringosec/fix or a folder's branch in that repo, inside the window.
+// "Merged unedited" means its only commit is ours, or the others are "Update branch" clicks that left our change as
+// it was. If GitHub cannot show that it did, the PR is "updated from base": in n, but not in the rate's top number.
+// Any other merge is "after edits".
 // n, the denominator, is every counted PR at least 7 days old. Younger ones are left out whatever happened to
 // them: counting quick merges but not PRs still waiting would raise the rate. A repo counts towards the 3 only
 // if it adds to n.
@@ -11,14 +13,14 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { BRANCH, isBot, isOurs } from '../src/fix/open.mjs';
+import { isBot, isFixBranch, isOurs } from '../src/fix/open.mjs';
 
 const API = 'https://api.github.com';
 const DAY = 86_400_000;
 const MIN_REPOS = 3;
 export const REPO = /^[\w-][\w.-]*\/[\w.-]+$/;
 
-async function getAll(path, { fetch, token }) {
+async function getAll(path, { fetch, token }, pick = (value) => value) {
   const items = [];
   for (let url = `${API}${path}`; url;) {
     const what = `GitHub GET ${url}`;
@@ -34,6 +36,7 @@ async function getAll(path, { fetch, token }) {
         signal: AbortSignal.timeout(30_000),
       });
       value = await response.json();
+      if (response.ok) value = pick(value);
     } catch (error) {
       throw new Error(`${what} failed: ${response?.status ?? ''} ${token ? error.message.replaceAll(token, '***') : error.message}`);
     }
@@ -50,20 +53,45 @@ export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
   return (await getAll(`/repos/${repo}/pulls?state=all&per_page=100`, http)).filter((pr) => {
     const created = Date.parse(pr.created_at);
     if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
-    return pr.head?.ref === BRANCH && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
+    return isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
       && created >= since && created < until;
   });
 }
 
-/** What happened to one of them: 'unedited', 'edited', 'closed' or 'open'. */
+// "Update branch": a merge that GitHub made and signed.
+const isUpdate = (c) => c.commit?.verification?.verified === true && c.committer?.login === 'web-flow' && c.parents?.length === 2;
+// The added and removed lines, without the places and the lines around them. Undefined if GitHub left the patch out.
+const changed = (file) => file.patch?.split('\n').filter((l) => /^[+-]/.test(l)).join('\n');
+
+function compare(ours, final) {
+  const before = new Map(ours.map((f) => [f.filename, f]));
+  let same = ours.length > 0 && ours.length === final.length;
+  for (const file of final) {
+    const our = before.get(file.filename);
+    if (!our) return 'edited';
+    if (our.sha && our.sha === file.sha && our.status === file.status) continue;
+    same = false;
+    const [a, b] = [changed(our), changed(file)];
+    if (a !== undefined && b !== undefined && a !== b) return 'edited';
+  }
+  return same ? 'unedited' : 'updated';
+}
+
+/** What happened to one of them: 'unedited', 'updated' (from base, see the top), 'edited', 'closed' or 'open'. */
 export async function outcomeOf(repo, pr, http) {
   if (!pr.merged_at) return pr.state === 'open' ? 'open' : 'closed';
   const commits = await getAll(`/repos/${repo}/pulls/${pr.number}/commits?per_page=100`, http);
-  return commits.length === 1 && isOurs(commits[0]) ? 'unedited' : 'edited';
+  const [first, ...rest] = commits;
+  if (!first || !isOurs(first) || !rest.every(isUpdate)) return 'edited';
+  if (!rest.length) return 'unedited';
+  return compare(
+    await getAll(`/repos/${repo}/commits/${first.sha}?per_page=100`, http, (value) => value?.files),
+    await getAll(`/repos/${repo}/pulls/${pr.number}/files?per_page=100`, http),
+  );
 }
 
 async function measure(repo, { since, now, ...http }) {
-  const counts = { opened: 0, unedited: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0 };
+  const counts = { opened: 0, unedited: 0, updated: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0 };
   for (const pr of await weeklyPrs(repo, { since, ...http })) {
     counts.opened += 1;
     if (now - Date.parse(pr.created_at) < 7 * DAY) {
@@ -100,8 +128,9 @@ function options(argv) {
   };
 }
 
+const updated = (c) => (c.updated ? `, updated from base ${c.updated}` : '');
 const line = (name, c) => `${name}: opened ${c.opened}, merged unedited ${c.unedited}, merged after edits ${c.edited}, `
-  + `closed unmerged ${c.closed}, still open ${c.open}, under 7 days ${c.young}, n ${c.n}`;
+  + `closed unmerged ${c.closed}, still open ${c.open}, under 7 days ${c.young}, n ${c.n}${updated(c)}`;
 
 /** Prints the counts and returns the exit code. */
 export async function run(argv, { fetch = globalThis.fetch, now = new Date(), env = process.env, log = console.log, error = console.error } = {}) {
@@ -123,7 +152,7 @@ export async function run(argv, { fetch = globalThis.fetch, now = new Date(), en
     }
     log(line('total', total));
     const rate = total.unedited / total.n;
-    log(`rate: ${total.n ? `${total.unedited}/${total.n} = ${(rate * 100).toFixed(1)}%` : 'none, n is 0'}`);
+    log(`rate: ${total.n ? `${total.unedited}/${total.n} = ${(rate * 100).toFixed(1)}%` : 'none, n is 0'}${updated(total)}`);
 
     const withPrs = results.filter(([, c]) => c.n).length;
     const failed = [

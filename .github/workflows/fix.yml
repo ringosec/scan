@@ -20,7 +20,7 @@ on:
 permissions: {}
 cache-mode: none
 concurrency:
-  group: ringosec-fix
+  group: ringosec-fix-${{ inputs.path }}
   cancel-in-progress: false
 
 jobs:
@@ -32,20 +32,14 @@ jobs:
       pull-requests: read
     outputs:
       plan-sha256: ${{ steps.plan.outputs.plan-sha256 }}
+      artifact: ${{ steps.plan.outputs.artifact }}
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           persist-credentials: false
-      - id: nvmrc
-        shell: bash
-        env:
-          TARGET_PATH: ${{ inputs.path }}
-        run: for f in "$TARGET_PATH/.nvmrc" .nvmrc; do if [ -f "$f" ]; then echo "file=$f" >>"$GITHUB_OUTPUT"; break; fi; done
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: $/node
         with:
-          node-version: ${{ steps.nvmrc.outputs.file == '' && 'lts/*' || '' }}
-          node-version-file: ${{ steps.nvmrc.outputs.file }}
-          package-manager-cache: false
+          path: ${{ inputs.path }}
       - id: plan
         uses: $/
         with:
@@ -57,7 +51,7 @@ jobs:
       - if: steps.plan.outputs.plan-sha256 != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ringosec-plan
+          name: ${{ steps.plan.outputs.artifact || 'ringosec-plan' }}
           path: ${{ runner.temp }}/ringosec/plan.json
           if-no-files-found: error
           retention-days: 1
@@ -75,6 +69,7 @@ jobs:
       index: ${{ steps.try.outputs.index }}
       base-exit: ${{ steps.try.outputs.base-exit }}
       exit: ${{ steps.try.outputs.exit }}
+      no-install: ${{ steps.try.outputs.no-install }}
       node: ${{ steps.try.outputs.node }}
       log: ${{ steps.try.outputs.log }}
     steps:
@@ -83,18 +78,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ringosec-plan
+          name: ${{ needs.plan.outputs.artifact || 'ringosec-plan' }}
           path: ${{ runner.temp }}/ringosec
-      - id: nvmrc
-        shell: bash
-        env:
-          TARGET_PATH: ${{ inputs.path }}
-        run: for f in "$TARGET_PATH/.nvmrc" .nvmrc; do if [ -f "$f" ]; then echo "file=$f" >>"$GITHUB_OUTPUT"; break; fi; done
-      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+      - uses: $/node
         with:
-          node-version: ${{ steps.nvmrc.outputs.file == '' && 'lts/*' || '' }}
-          node-version-file: ${{ steps.nvmrc.outputs.file }}
-          package-manager-cache: false
+          path: ${{ inputs.path }}
       - id: try
         uses: $/try
         with:
@@ -114,7 +102,7 @@ jobs:
     steps:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ringosec-plan
+          name: ${{ needs.plan.outputs.artifact || 'ringosec-plan' }}
           path: ${{ runner.temp }}/ringosec
       - uses: $/
         env:
@@ -127,5 +115,6 @@ jobs:
           RINGOSEC_NODE: ${{ needs.try.outputs.node }}
           RINGOSEC_BASE_EXIT: ${{ needs.try.outputs.base-exit }}
           RINGOSEC_EXIT: ${{ needs.try.outputs.exit }}
+          RINGOSEC_NO_INSTALL: ${{ needs.try.outputs.no-install }}
           RINGOSEC_LOG: ${{ needs.try.outputs.log }}
           GITHUB_TOKEN: ${{ github.token }}

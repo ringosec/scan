@@ -21,6 +21,11 @@
               "description": "The number of .vue, .svelte and .astro files, by file type. They were not checked. Left out when there are none.",
               "additionalProperties": { "type": "integer" }
             },
+            "submodules": {
+              "type": "array",
+              "description": "The paths of the git submodules, relative to the scanned folder. They were not checked. Left out when there are none.",
+              "items": { "type": "string" }
+            },
             "mcpRules": { "type": "boolean", "description": "False when the MCP rules were skipped because no tracked file mentions MCP." },
             "parseErrors": { "type": "integer", "description": "The number of parse errors; a file that could not be parsed was not checked." },
             "unparsed": {

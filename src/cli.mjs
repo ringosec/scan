@@ -124,7 +124,8 @@ function report(c, d, fixes, none, { read, ignored }, untracked) {
     }
     if (groups.size < n) out.push('  To see each advisory, run the scan with --json.');
     const { workspace, git, file, noVersion } = d.skipped;
-    out.push(`  skipped: ${plural(workspace, 'workspace link')}, ${git} git, ${file} file, ${noVersion} without a version`);
+    const kinds = [workspace && plural(workspace, 'workspace link'), git && `${git} git`, file && `${file} file`, noVersion && `${noVersion} without a version`].filter(Boolean);
+    if (kinds.length) out.push(`  skipped: ${kinds.join(', ')}`);
   }
   if (ignored.length) out.push(`  lockfile read: ${read[0]}, which packageManager names; not read: ${ignored.join(', ')}`);
   else if (read.length > 1) out.push(`  lockfiles read: ${read.join(', ')}`);

@@ -373388,7 +373388,15 @@ if (outside || !statSync2(dir, { throwIfNoEntry: false })?.isDirectory()) {
   console.log(`::error title=ringosec::path: ${esc2(outside ? `${path2} is outside the checkout` : `there is no folder ${path2}`)}`);
   process.exit(1);
 }
-var { files, skipped: skipped2, folders, other, submodules } = listFiles(dir);
+var inCheckout;
+try {
+  inCheckout = listFiles(dir);
+} catch (e) {
+  if (!/not a git repository \(or any/.test(e.stderr)) throw e;
+  console.log("::error title=ringosec::nothing is checked out here. Add this step before ringosec/scan: - uses: actions/checkout@v5");
+  process.exit(1);
+}
+var { files, skipped: skipped2, folders, other, submodules } = inCheckout;
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative3(root, join7(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 var sarifPath = join7(root, "ringosec.sarif");

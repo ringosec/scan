@@ -104,6 +104,15 @@ function evidence(p, run, max, plain) {
   ].filter(Boolean).join('\n');
 }
 
+// The packages that were not in the lockfile before, so that a long lockfile change is explained.
+function newPackages({ added = [], removed = 0 }, it, max) {
+  if (!added.length) return null;
+  const count = (n) => `${n} ${n === 1 ? 'package' : 'packages'}`;
+  const shown = added.slice(0, max).map((p) => some(p.versions, 3, (v) => code(`${p.name}@${v}`, 120), ', '));
+  return `## Packages this ${it} adds\n${count(added.length).replace(' ', ' new ')}: ${shown.join(', ')}${added.length > max ? ` and ${added.length - max} more` : ''}.`
+    + (removed ? ` ${count(removed)} ${removed === 1 ? 'is' : 'are'} no longer installed.` : '');
+}
+
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
 function skipped(p, { projectUrl }, plain) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
@@ -175,7 +184,7 @@ function check(upgrades, run, max) {
   return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }
 
-function render({ upgrades, listed, warnings }, run, advisories, others) {
+function render({ upgrades, listed, warnings, added, removed }, run, advisories, others) {
   // No upgrade has a verdict: show how serious each one is, and say the rest once.
   const plain = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it = run.projectUrl ? 'merge request' : 'PR';
@@ -203,6 +212,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
+    newPackages({ added, removed }, it, Math.min(20, others)),
     testRun(run),
     check(upgrades, run, advisories),
     notHere,
@@ -213,7 +223,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
 }
 
 /**
- * @param {{upgrades: object[], listed: object[], warnings: object[]}} selection as returned by select()
+ * @param {{upgrades: object[], listed: object[], warnings: object[], added?: object[], removed?: number}} selection as returned by selectionFor()
  * @param {object} [run] the test run; every field is optional
  * @param {string} [run.command] default "npm ci && npm test"
  * @param {string} [run.node] exact Node version

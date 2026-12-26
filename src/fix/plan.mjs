@@ -114,7 +114,9 @@ export async function planFix({
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files))
     .map(({ without, includes, files }) => ({ without, includes, files }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings) };
+  // The names in the lockfile now: the job that writes the PR compares the tested lockfile with them.
+  const had = [...namesIn(JSON.parse(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
+  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
 }
@@ -139,6 +141,13 @@ const otherMajor = (listed, upgrades) => listed.map((p) => (p.reason === 'other-
 const installed = (locked) => Object.entries(locked).filter(([key]) => key.includes('node_modules/'))
   .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version, engines: e.engines }));
 
+// Each installed name with its versions, sorted.
+function namesIn(locked) {
+  const names = new Map();
+  for (const { name, version } of installed(locked)) names.set(name, (names.get(name) ?? new Set()).add(version));
+  return new Map([...names].sort(([a], [b]) => (a < b ? -1 : 1)));
+}
+
 // Adds the Node range the project states to each upgrade whose old versions all allow the oldest Node in it.
 function withNode(dir, upgrades) {
   const file = join(dir, 'package.json');
@@ -151,12 +160,14 @@ function withNode(dir, upgrades) {
 }
 
 // What the tested lockfile really holds: npm can go past a target, and can move a package nobody asked for.
-function asInstalled({ upgrades, listed, warnings }, files) {
+function asInstalled({ upgrades, listed, warnings, had }, files) {
   const file = Object.keys(files).find((f) => f.split('/').at(-1) === LOCK);
   let locked;
   try { locked = JSON.parse(files[file]).packages; } catch { return { upgrades, listed, warnings }; } // not npm's lockfile: the plan's versions stay
   const packages = installed(locked);
   const names = new Set(upgrades.map((u) => u.name));
+  const after = namesIn(locked);
+  const old = new Set(had);
   const left = (p) => {
     const now = versionsOf(packages, p.name);
     // Another major of an upgraded package: only its own versions count.
@@ -173,6 +184,10 @@ function asInstalled({ upgrades, listed, warnings }, files) {
       return { ...u, now, needsNode: newer ? engines.node : undefined, remaining: olderCopies(locked, u.name, u.to) };
     }),
     listed: listed.map(left), warnings: warnings.map(left),
+    ...(had && {
+      added: [...after].filter(([name]) => !old.has(name)).map(([name, versions]) => ({ name, versions: [...versions].sort(compare) })),
+      removed: had.filter((name) => !after.has(name)).length,
+    }),
   };
 }
 
@@ -180,9 +195,9 @@ function asInstalled({ upgrades, listed, warnings }, files) {
  * prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`.
  * `noInstall` is try.sh's list of the sets where `npm ci` failed ("0,2", or "none"); anything else counts as unknown.
  */
-export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index, noInstall) {
+export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had }, index, noInstall) {
   const n = Number(index);
-  if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
+  if (n === 0) return asInstalled({ upgrades, listed, warnings, had }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -200,5 +215,5 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group },
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   const kept = upgrades.filter(has);
-  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings }, set.files);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had }, set.files);
 }

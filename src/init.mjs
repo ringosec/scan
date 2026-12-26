@@ -1,10 +1,9 @@
-// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite, no network.
+// `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite (a job for another folder is added at the end), no network.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, sep } from 'node:path';
-import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
-import { folderName } from './fix/open.mjs';
+import { dirname, join, posix, relative, sep } from 'node:path';
+import { LOCKS, parseJson, readLockfile, RELOCK } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
 
@@ -191,7 +190,7 @@ const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()
 function noTest(root) {
   let scripts;
   try {
-    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
     if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
   } catch {
     return `${NO_TEST}\n\n`;
@@ -280,7 +279,7 @@ function ciHints(root) {
   const { services, build } = ciNeeds(root);
   let scripts;
   try {
-    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+    scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
   } catch {}
   const both = ['build', 'test'].every((name) => typeof scripts?.[name] === 'string');
   return `${services ? SERVICES : ''}${build && both && !noTest(root) ? BUILD_FIRST : ''}`;
@@ -295,7 +294,7 @@ function needsLogin(project) {
     const hosts = readFileSync(join(project, '.npmrc'), 'utf8').split('\n')
       .map((l) => l.match(/^\s*\/\/([^/\s]+)\/\S*:(_authToken|_auth|_password)\s*=/)?.[1].toLowerCase())
       .filter((host) => host && host !== 'registry.npmjs.org');
-    const { packages } = JSON.parse(readFileSync(join(project, 'package-lock.json'), 'utf8'));
+    const { packages } = parseJson(readFileSync(join(project, 'package-lock.json'), 'utf8'));
     const from = Object.values(packages).map((p) => String(p.resolved).match(/^https?:\/\/([^/]+)\//)?.[1].toLowerCase());
     return from.some((host) => hosts.includes(host)) ? PRIVATE : '';
   } catch {
@@ -310,7 +309,7 @@ const NPM_RULE = 'This project only allows certain npm versions (devEngines in p
 function engineRules(project, root) {
   const read = (folder, name) => { try { return readFileSync(join(folder, name), 'utf8'); } catch { return ''; } };
   let manifest;
-  try { manifest = JSON.parse(read(project, 'package.json')); } catch { return ''; }
+  try { manifest = parseJson(read(project, 'package.json')); } catch { return ''; }
   const stops = (rule) => [rule].flat().some((r) => r && !['warn', 'ignore'].includes(r.onFail));
   const strict = /^\s*engine-strict\s*=\s*true\s*$/m.test(read(project, '.npmrc')) && manifest?.engines?.node;
   const named = manifest?.volta?.node || ['.nvmrc', '.node-version'].some((f) => read(project, f) || read(root, f));
@@ -361,9 +360,11 @@ function elsewhere(root, cwd) {
   const folders = git(root, ['ls-files', '-z', '--', '*/package-lock.json']).stdout.split('\0').filter(Boolean)
     .map((f) => dirname(f)).filter((f) => !refused(f) && !/\p{Cf}/u.test(f)).slice(0, 3);
   if (!folders.length) return '';
-  let first = relative(realpathSync(cwd), join(realpathSync(root), folders[0])) || '.';
-  if (first.startsWith('-')) first = `./${first}`;
-  return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor the first one:\n  ringosec init --fix ${shell(first)}`;
+  const commands = folders.map((f) => {
+    const from = relative(realpathSync(cwd), join(realpathSync(root), f)) || '.';
+    return `  ringosec init --fix ${shell(from.startsWith('-') ? `./${from}` : from)}`;
+  });
+  return `\n\nThese folders have a package-lock.json:\n${folders.map((f) => `  ${f}`).join('\n')}\n\nFor each one, run:\n${commands.join('\n')}`;
 }
 
 // A workflow without what is the owner's to choose (these settings, and a `with:` left empty by them) or
@@ -378,57 +379,84 @@ function shared(text) {
   }).join('\n').trimEnd() + '\n';
 }
 
-/** The folder each weekly fix job in this workflow is for: '' for the top, null when it cannot be read for sure. */
-function folders(text) {
-  const lines = text.split(/\r?\n/).map((l) => (/^\s*#/.test(l) ? '' : l));
-  const indent = (i) => lines[i].search(/\S/);
-  // The lines after `from`, in one direction, that are indented by at least `least`.
-  const reach = (from, step, least) => {
-    let i = from + step;
-    while (i in lines && (indent(i) < 0 || indent(i) >= least)) i += step;
-    return i;
-  };
-  return lines.flatMap((line, at) => {
-    if (!/^\s*uses:\s*['"]?ringosec\/scan\/\.github\/workflows\/fix\.yml@/.test(line)) return [];
-    const job = indent(at);
-    let i = reach(at, -1, job) + 1;
-    const end = reach(at, 1, job);
-    while (i < end && !(indent(i) === job && /^\s*with\s*:/.test(lines[i]))) i++;
-    if (i === end) return [''];
-    if (!/^\s*with:\s*(#.*)?$/.test(lines[i])) return [null];
-    const last = reach(i, 1, job + 1);
-    const settings = lines.slice(i + 1, last).filter(Boolean);
-    const level = Math.min(...settings.map((l) => l.search(/\S/)).filter((n) => n >= 0));
-    const path = settings.find((l) => l.search(/\S/) === level && /^\s*['"]?path['"]?\s*:/.test(l));
-    if (!path) return [''];
-    const [, single, double, plain] = path.match(/^\s*path:\s+(?:'((?:[^']|'')+)'|"([^"\\]+)"|([\w./][\w./@-]*))\s*(?:\s#.*)?$/) ?? [];
-    const value = single?.replaceAll("''", "'") ?? double ?? plain;
-    // YAML reads a bare 010 or null as something else than text.
-    if (!value || value.includes('${{') || (plain && (!Number.isNaN(Number(plain)) || /^(true|false|null)$/i.test(plain)))) return [null];
-    return [folderName(value)];
-  });
+// The folder a job's `with:` names, or null when it cannot be read from the text.
+function jobPath(body) {
+  if (/^ {4}with:[ \t]*[^ \t\n#]/m.test(body)) return null; // { flow style }
+  const found = body.match(/^[ \t]+['"]?path['"]?[ \t]*:.*$/gm) ?? [];
+  if (!found.length) return '.';
+  const value = found.length === 1 && found[0].match(/^ {6}path:[ \t]+(?:'((?:[^']|'')*)'|"([^"\\]*)"|([^\s'"#[\]{}&*!|>%@`$][^#]*?))[ \t]*(?:[ \t]#.*)?$/);
+  if (!value) return null;
+  const path = value[1]?.replaceAll("''", "'") ?? value[2] ?? value[3];
+  // Only GitHub knows what an expression says, and YAML reads a bare 010 or null as something else than text.
+  if (!path || path.includes('${{') || (value[3] && (!Number.isNaN(Number(path)) || /^(true|false|null|~)$/i.test(path)))) return null;
+  return posix.join('.', path, '.');
 }
 
-/** What to say about a file that is already there. Yours is never written to. */
-function existing(file, yours, ours) {
-  const same = 'Nothing was changed.';
-  if (yours === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
-  const [asked] = folders(ours);
-  const has = folders(yours);
-  if (asked !== undefined && has.length && !has.includes(asked)) {
-    const name = (f) => (f ? JSON.stringify(f).replace(/[\p{Cc}\p{Cf}]/gu, '') : 'the top folder');
-    const what = has.includes(null)
-      ? `covers a folder that Ringo cannot read for sure, so it may not cover ${name(asked)}`
-      : `covers ${has.map(name).join(' and ')}. It does not cover ${name(asked)}`;
-    return { out: `${file} ${what}. ${same}\nThe weekly fix handles one folder per repository for now: the one in \`path:\` under \`with:\`, or the top folder without it.`, code: 2 };
+const CALL = /ringosec\/scan\/\.github\/workflows\/fix\.yml@/;
+
+// The jobs of a workflow, read as text: two spaces in, under a plain `jobs:`. `safe` says a job may be added
+// after the last line: nothing follows the jobs and every one of them was understood.
+function readJobs(text) {
+  const lines = text.match(/[^\n]*\n|[^\n]+/g) ?? [];
+  const start = lines.findIndex((l) => /^jobs:[ \t]*(#.*)?\r?\n?$/.test(l));
+  const jobs = [];
+  let safe = start >= 0;
+  let end = safe ? start + 1 : lines.length;
+  for (; end < lines.length && !/^[^\s#]/.test(lines[end]); end++) {
+    const line = lines[end].replace(/\r?\n$/, '');
+    const name = line.match(/^ {2}([^\s#][^:]*):[ \t]*(#.*)?$/)?.[1];
+    if (name) jobs.push({ name: name.replace(/^(['"])(.*)\1$/, '$2'), from: end, to: end + 1 });
+    else if (/^\s*[^\s#]/.test(line)) {
+      if (!jobs.length || !line.startsWith('   ')) safe = false;
+      if (jobs.length) jobs.at(-1).to = end + 1;
+    }
   }
+  for (const job of jobs) {
+    job.body = lines.slice(job.from + 1, job.to).join('').replaceAll('\r', '');
+    const fix = job.body.split('\n').some((l) => /^ {4}uses:/.test(l) && CALL.test(l));
+    job.path = fix ? jobPath(job.body) : undefined;
+  }
+  safe &&= end === lines.length && jobs.some((j) => j.path !== undefined) && jobs.every((j) => j.path !== null);
+  return { lines, start, end, jobs, safe };
+}
+
+// The weekly fix file is there: compare the job for this folder, or add one. Text is only ever added at
+// the end, so what the owner wrote stays byte for byte.
+function addJob(root, file, yours, ours, folder) {
+  // Not a file with our job in it: show how it differs.
+  if (!CALL.test(yours)) return existing(file, yours, ours);
+  const { lines, start, end, jobs, safe } = readJobs(yours);
+  const mine = jobs.find((j) => j.path === folder);
+  if (mine) {
+    // With other jobs beside it, only this one is compared, under the name init gives it.
+    const view = jobs.length > 1 ? [...lines.slice(0, start + 1), '  fix:\n', ...lines.slice(mine.from + 1, mine.to), ...lines.slice(end)].join('') : yours;
+    return existing(file, yours, ours, view);
+  }
+
+  const taken = new Set(jobs.map((j) => j.name.toLowerCase()));
+  const base = `fix-${folder === '.' ? 'root' : folder.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}`;
+  let name = base;
+  for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+  const job = ours.slice(ours.indexOf('  fix:\n')).replace('fix', name);
+  if (!safe || !lstatSync(join(root, file)).isFile()) {
+    return { out: `${file} cannot be changed safely, so nothing was written. If it has no job for ${JSON.stringify(folder)}, add this one under \`jobs:\`:\n\n${job}`, code: 2 };
+  }
+  const eol = yours.includes('\r\n') ? '\r\n' : '\n';
+  appendFileSync(join(root, file), `${yours.endsWith('\n') ? '' : eol}${job.replaceAll('\n', eol)}`);
+  return { added: job };
+}
+
+/** What to say about a file that is already there. Yours is never written to. `view` is the part compared. */
+function existing(file, yours, ours, view = yours) {
+  const same = 'Nothing was changed.';
+  if (view === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
   // Offline, so a commit that is not RINGO is another one, not an older one.
   const lines = [];
   yours.split('\n').forEach((line, i) => {
     const pin = line.match(/uses:\s*['"]?ringosec\/scan[\w./-]*@([0-9a-f]{40})\b/)?.[1];
     if (pin && pin !== RINGO) lines.push(`${file}:${i + 1} uses another Ringo commit. To get this version, change it there:\n  from ${pin}\n  to   ${RINGO}`);
   });
-  const a = shared(yours).replace(/(ringosec\/scan[\w./-]*@)[0-9a-f]{40}\b([ \t]+#.*)?/g, `$1${RINGO}`);
+  const a = shared(view).replace(/(ringosec\/scan[\w./-]*@)[0-9a-f]{40}\b([ \t]+#.*)?/g, `$1${RINGO}`);
   const b = shared(ours);
   if (a === b && !lines.length) return { out: `${file} is up to date; only your own settings or comments differ. ${same}`, code: 0 };
   const start = lines.length ? `${lines.join('\n')}\n\nNothing was written.` : `${file} already exists, so nothing was written.`;
@@ -472,6 +500,7 @@ export function init(dir, { fix = false, dry = false } = {}) {
   let { file, text, next } = fix ? FIX : SCAN;
   let project = root; // the folder with the package.json and lockfile the weekly run uses
   let note = '';
+  let folderPath = '.'; // the folder the weekly fix's job is for
   if (!fix) ({ text, note } = onBranch(text, defaultBranch(root)));
   // What the weekly run would refuse, said before there is a file to commit.
   if (fix) {
@@ -486,6 +515,7 @@ export function init(dir, { fix = false, dry = false } = {}) {
       return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${step}${folder ? '' : elsewhere(root, dir)}`, code: 2 };
     }
     const path = relative(realpathSync(root), realpathSync(project)).split(sep).join('/');
+    folderPath = path || '.';
     if (path) {
       const why = refused(path);
       if (why) return { out: `The weekly fix cannot use the folder ${JSON.stringify(path)}: ${why}. Rename it. No file was written.`, code: 2 };
@@ -512,14 +542,20 @@ export function init(dir, { fix = false, dry = false } = {}) {
 
   if (dry) return { out: '', code: 0 };
   const path = join(root, file);
+  let added;
   mkdirSync(dirname(path), { recursive: true });
   try {
     writeFileSync(path, text, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
-    return existing(file, readFileSync(path, 'utf8'), text);
+    const yours = readFileSync(path, 'utf8');
+    if (!fix) return existing(file, yours, text);
+    const result = addJob(root, file, yours, text, folderPath);
+    if (!result.added) return result;
+    added = result.added;
   }
   // The repository's workflows are about the folder at its top.
   const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
-  return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
+  const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
+  return { out: `${did}\n${warn}${next}`, code: 0 };
 }

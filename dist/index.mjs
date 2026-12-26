@@ -371002,7 +371002,7 @@ function readLock(dir2, file, only) {
   }
   let lock;
   try {
-    lock = JSON.parse(fs.readFileSync(path2, "utf8"));
+    lock = readJson(path2);
   } catch (e) {
     throw new Error(`package-lock.json is not valid JSON: ${e.message}`);
   }
@@ -371139,7 +371139,8 @@ function workspaceFiles(dir2, root2) {
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
   return [...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p));
 }
-var readJson = (path2) => JSON.parse(fs.readFileSync(path2, "utf8"));
+var parseJson = (text) => JSON.parse(text.replace(/^\uFEFF/, ""));
+var readJson = (path2) => parseJson(fs.readFileSync(path2, "utf8"));
 function manifests(dir2) {
   const root2 = readJson(join(dir2, "package.json"));
   return [root2, ...workspaceFiles(dir2, root2).map((p) => readJson(join(dir2, p)))];
@@ -371267,7 +371268,7 @@ function chooseLocks(dir2) {
   const there = LOCKS.filter((f) => fs.existsSync(join(dir2, f)));
   let named2;
   try {
-    named2 = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(JSON.parse(fs.readFileSync(join(dir2, "package.json"), "utf8")).packageManager)?.[1]];
+    named2 = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(readJson(join(dir2, "package.json")).packageManager)?.[1]];
   } catch {
   }
   const read = there.includes(named2) ? [named2] : there;
@@ -372085,7 +372086,7 @@ var OTHER_NPM = 'this project asks for another npm version than this job runs (d
 var blockedBy = (blocked2, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: blocked2 });
 var json = (text, file) => {
   try {
-    return JSON.parse(text);
+    return parseJson(text);
   } catch (e) {
     throw new Error(`${file} is not valid JSON: ${e.message}`);
   }
@@ -372122,8 +372123,8 @@ function lockFolder(top, path2) {
   if (dir2 === top || [LOCK, SHRINKWRAP].some((f) => existsSync3(join3(dir2, f))) || !existsSync3(join3(top, "package.json"))) return dir2;
   let lock;
   try {
-    if (!JSON.parse(readInside(top, "package.json")).workspaces) return dir2;
-    lock = JSON.parse(readInside(top, LOCK));
+    if (!parseJson(readInside(top, "package.json")).workspaces) return dir2;
+    lock = parseJson(readInside(top, LOCK));
   } catch {
     return top;
   }
@@ -372640,7 +372641,7 @@ async function planFix({
   }
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const had = [...namesIn(JSON.parse(readFileSync4(join4(dir2, LOCK2), "utf8")).packages).keys()];
+  const had = [...namesIn(parseJson(readFileSync4(join4(dir2, LOCK2), "utf8")).packages).keys()];
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
@@ -372664,17 +372665,17 @@ function namesIn(locked) {
 }
 function withNode(dir2, upgrades) {
   const file = join4(dir2, "package.json");
-  const states = existsSync4(file) ? JSON.parse(readFileSync4(file, "utf8"))?.engines?.node : void 0;
+  const states = existsSync4(file) ? parseJson(readFileSync4(file, "utf8"))?.engines?.node : void 0;
   const oldest = lowest(states);
   if (!oldest) return upgrades;
-  const packages = installed(JSON.parse(readFileSync4(join4(dir2, LOCK2), "utf8")).packages);
+  const packages = installed(parseJson(readFileSync4(join4(dir2, LOCK2), "utf8")).packages);
   return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
 }
 function asInstalled({ upgrades, listed, warnings, had }, files2) {
   const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
   let locked;
   try {
-    locked = JSON.parse(files2[file]).packages;
+    locked = parseJson(files2[file]).packages;
   } catch {
     return { upgrades, listed, warnings };
   }

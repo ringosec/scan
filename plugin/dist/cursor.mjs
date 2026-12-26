@@ -32,7 +32,7 @@ function readLock(dir, file, only) {
   }
   let lock;
   try {
-    lock = JSON.parse(fs.readFileSync(path, "utf8"));
+    lock = readJson(path);
   } catch (e) {
     throw new Error(`package-lock.json is not valid JSON: ${e.message}`);
   }
@@ -169,7 +169,8 @@ function workspaceFiles(dir, root) {
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
   return [...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p));
 }
-var readJson = (path) => JSON.parse(fs.readFileSync(path, "utf8"));
+var parseJson = (text) => JSON.parse(text.replace(/^\uFEFF/, ""));
+var readJson = (path) => parseJson(fs.readFileSync(path, "utf8"));
 function manifests(dir) {
   const root = readJson(join(dir, "package.json"));
   return [root, ...workspaceFiles(dir, root).map((p) => readJson(join(dir, p)))];

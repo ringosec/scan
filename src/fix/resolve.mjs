@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync,
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
-import { lookupAdvisories } from '../advisories.mjs';
+import { lookupAdvisories, parseJson } from '../advisories.mjs';
 import { compare } from './select.mjs';
 
 const run = promisify(execFile);
@@ -50,7 +50,7 @@ const OTHER_NPM = 'this project asks for another npm version than this job runs 
 const blockedBy = (blocked, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked });
 
 const json = (text, file) => {
-  try { return JSON.parse(text); }
+  try { return parseJson(text); }
   catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
 };
 
@@ -110,8 +110,8 @@ export function lockFolder(top, path) {
   if (dir === top || [LOCK, SHRINKWRAP].some((f) => existsSync(join(dir, f))) || !existsSync(join(top, 'package.json'))) return dir;
   let lock;
   try {
-    if (!JSON.parse(readInside(top, 'package.json')).workspaces) return dir;
-    lock = JSON.parse(readInside(top, LOCK));
+    if (!parseJson(readInside(top, 'package.json')).workspaces) return dir;
+    lock = parseJson(readInside(top, LOCK));
   } catch {
     return top; // the caller says what is wrong there, and plans nothing
   }

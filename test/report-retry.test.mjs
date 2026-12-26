@@ -43,6 +43,14 @@ test('the token is not in the error', async () => {
   await assert.rejects(run, (error) => /failed: +no route for \*\*\*$/.test(error.message) && !error.message.includes(TOKEN));
 });
 
+test('no try starts after the limit, also when it ends between two tries', async () => {
+  const limit = new AbortController();
+  let calls = 0;
+  const fetch = async () => { calls++; setTimeout(() => limit.abort(new Error('time is up')), 50); return Response.json({}, { status: 502 }); };
+  await assert.rejects(monthlyReport('o/r', '2026-02', { token: TOKEN, fetch, signal: limit.signal }), /time is up/);
+  assert.equal(calls, 1);
+});
+
 test('a 404 is asked once', async () => {
   const { calls, run } = github({ status: 404, body: { message: 'Not Found' } });
   await assert.rejects(run, /: 404 Not Found$/);

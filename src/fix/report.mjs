@@ -7,7 +7,7 @@ import { blocked as packagesIn } from './select.mjs';
 const API = 'https://api.github.com';
 export const REPO = /^[\w-][\w.-]*\/[\w.-]+$/;
 
-async function getAll(path, { fetch, token }, pick = (value) => value, last = () => false) {
+async function getAll(path, { fetch, token, signal }, pick = (value) => value, last = () => false) {
   const items = [];
   for (let url = `${API}${path}`; url;) {
     const what = `GitHub GET ${url}`;
@@ -15,6 +15,7 @@ async function getAll(path, { fetch, token }, pick = (value) => value, last = ()
     try {
       ({ response, text } = await askGitHub(fetch, url, {
         method: 'GET',
+        signal,
         headers: {
           accept: 'application/vnd.github+json',
           'user-agent': 'ringosec',

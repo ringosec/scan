@@ -69,21 +69,22 @@ export function choose({ planText, planSha256, index, repo, baseSha }) {
 }
 
 // One request to GitHub, and its text. A GET is tried twice more after a short failure. A write is never repeated:
-// it may have worked although the answer was lost.
+// it may have worked although the answer was lost. init.signal is the caller's own limit: once it ends, nothing is tried again.
 export async function askGitHub(fetch, url, init) {
   const waits = init.method === 'GET' ? [1000, 3000] : [];
   for (let i = 0; ; i++) {
     let response, text, failure;
     try {
-      response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(30_000) });
+      response = await fetch(url, { ...init, redirect: 'error', signal: AbortSignal.any([AbortSignal.timeout(30_000), ...(init.signal ? [init.signal] : [])]) });
       text = await response.text();
     } catch (error) {
       failure = error;
     }
     const asked = failure ? 0 : (Number(response.headers.get('retry-after')) || 0) * 1000;
     const again = failure || response.status === 429 || response.status >= 500;
-    if (again && i < waits.length && asked <= 10_000) {
+    if (again && i < waits.length && asked <= 10_000 && !init.signal?.aborted) {
       await new Promise((done) => setTimeout(done, Math.max(waits[i], asked)));
+      init.signal?.throwIfAborted();
       continue;
     }
     if (failure) throw failure;

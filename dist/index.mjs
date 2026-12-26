@@ -371925,15 +371925,16 @@ async function askGitHub(fetch2, url, init) {
   for (let i = 0; ; i++) {
     let response, text, failure;
     try {
-      response = await fetch2(url, { ...init, redirect: "error", signal: AbortSignal.timeout(3e4) });
+      response = await fetch2(url, { ...init, redirect: "error", signal: AbortSignal.any([AbortSignal.timeout(3e4), ...init.signal ? [init.signal] : []]) });
       text = await response.text();
     } catch (error) {
       failure = error;
     }
     const asked = failure ? 0 : (Number(response.headers.get("retry-after")) || 0) * 1e3;
     const again = failure || response.status === 429 || response.status >= 500;
-    if (again && i < waits.length && asked <= 1e4) {
+    if (again && i < waits.length && asked <= 1e4 && !init.signal?.aborted) {
       await new Promise((done) => setTimeout(done, Math.max(waits[i], asked)));
+      init.signal?.throwIfAborted();
       continue;
     }
     if (failure) throw failure;
@@ -372988,7 +372989,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, cov
 
 // src/fix/report.mjs
 var API = "https://api.github.com";
-async function getAll(path2, { fetch: fetch2, token }, pick = (value) => value, last = () => false) {
+async function getAll(path2, { fetch: fetch2, token, signal }, pick = (value) => value, last = () => false) {
   const items = [];
   for (let url = `${API}${path2}`; url; ) {
     const what = `GitHub GET ${url}`;
@@ -372996,6 +372997,7 @@ async function getAll(path2, { fetch: fetch2, token }, pick = (value) => value, 
     try {
       ({ response, text } = await askGitHub(fetch2, url, {
         method: "GET",
+        signal,
         headers: {
           accept: "application/vnd.github+json",
           "user-agent": "ringosec",
@@ -373276,7 +373278,8 @@ async function report(env) {
   try {
     const text = await monthlyReport(need(env, "GITHUB_REPOSITORY"), month, {
       token: need(env, "GITHUB_TOKEN"),
-      fetch: (url, init) => fetch(url, { ...init, signal: AbortSignal.any([init.signal, limit]) })
+      fetch,
+      signal: limit
     });
     if (text) summary(env, `
 ${text}`);

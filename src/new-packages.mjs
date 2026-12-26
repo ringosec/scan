@@ -37,21 +37,29 @@ function lockedAt(dir, base, now) {
   } finally { rmSync(tmp, { recursive: true, force: true }); }
 }
 
-// Days since this version was published; null when the public registry does not have it.
-async function age({ name, version }, registry) {
-  let res;
-  try {
-    res = await fetch(`${registry}/${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(30_000) });
-    if (res.status === 404) return null;
-    if (!res.ok) throw new Error(`status ${res.status}`);
-    const at = Date.parse((await res.json()).time?.[version]);
-    return Number.isNaN(at) ? null : Math.floor((Date.now() - at) / 86_400_000);
-  } catch (e) { throw new Error(`the npm registry did not answer for ${name}: ${e.message}`); }
+// Days since this version was published; null when the public registry does not have it. Tries again after 429, 5xx and
+// a failed connection, as advisories.mjs does.
+async function age({ name, version }, registry, waits = [1000, 3000]) {
+  for (let i = 0; ; i++) {
+    let again = true;
+    try {
+      const res = await fetch(`${registry}/${encodeURIComponent(name)}`, { signal: AbortSignal.timeout(30_000) });
+      again = res.status === 429 || res.status >= 500;
+      if (res.status === 404) return null;
+      if (!res.ok) throw new Error(`status ${res.status}`);
+      const at = Date.parse((await res.json()).time?.[version]);
+      return Number.isNaN(at) ? null : Math.floor((Date.now() - at) / 86_400_000);
+    } catch (e) {
+      if (!again || e.name === 'TimeoutError' || i === waits.length) throw e;
+      await new Promise((done) => setTimeout(done, waits[i]));
+    }
+  }
 }
 
 /**
  * Packages whose name is not in the lockfile at the base, and those whose name was there but whose version
  * was not and has a known advisory (marked `changed`). A move to a version without one is not listed.
+ * A package whose age could not be read has `ageError` instead of `days`.
  */
 export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org') {
   const { read } = chooseLocks(dir);
@@ -64,8 +72,14 @@ export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM
     p.advisories = advisories.filter((a) => a.package === p.name && a.version === p.version);
   }
   const listed = moved.filter((p) => !p.changed || p.advisories.length);
+  let down; // why, once a whole group got no answer: the rest is not asked
   for (let i = 0; i < listed.length; i += 8) {
-    await Promise.all(listed.slice(i, i + 8).map(async (p) => { p.days = await age(p, registry); }));
+    const group = listed.slice(i, i + 8);
+    await Promise.all(group.map(async (p) => {
+      if (down) p.ageError = down;
+      else try { p.days = await age(p, registry); } catch (e) { p.ageError = e.cause?.code ?? e.message; }
+    }));
+    if (group.every((p) => p.ageError)) down = group[0].ageError;
   }
   return listed;
 }

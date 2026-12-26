@@ -444,14 +444,24 @@ function existing(file, yours, ours) {
   }
 }
 
+// People with two GitHub accounts name the host in ~/.ssh/config (git@github.com-work:acme/app.git), so ssh is asked for the
+// real one. `ssh -G` reads the config and connects to nothing. A host that starts with a dash is never passed on.
+function onGitHub(url) {
+  if (/(^|[@/.])github\.com[:/]/.test(url)) return true;
+  const host = (/^ssh:\/\/(?:[^@/]*@)?([^-:/@][^:/@]*)/.exec(url) ?? /^(?:[^@/:]*@)?([^-:/@][^:/@]*):(?!\/\/)/.exec(url))?.[1];
+  if (!host) return false;
+  const asked = spawnSync('ssh', ['-G', '--', host], { encoding: 'utf8', timeout: 5000 });
+  return asked.status === 0 && /^hostname (ssh\.)?github\.com$/im.test(asked.stdout);
+}
+
 /** Returns what to print and the exit status. With `dry`, stops before the file is written, so exit 0 means it would be. */
 export function init(dir, { fix = false, dry = false } = {}) {
   const top = git(dir, ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) throw new Error(`${dir} is not in a git repository; run \`ringosec init\` inside one`);
   const root = top.stdout.replace(/\n$/, '');
   const remote = git(root, ['remote', 'get-url', 'origin']);
-  // An SSH host alias hides github.com, so a .github folder counts too.
-  if (remote.status === 0 && !/(^|[@/.])github\.com[:/]/.test(remote.stdout) && !existsSync(join(root, '.github'))) {
+  // A .github folder counts too, for an alias that ssh cannot tell us about here.
+  if (remote.status === 0 && !existsSync(join(root, '.github')) && !onGitHub(remote.stdout.trim())) {
     if (fix) return { out: "The weekly fix runs on github.com only for now, and this repository's origin is elsewhere. No file was written. `ringosec init` sets up the scan here.", code: 2 };
     return otherCi(root, remote.stdout.trim());
   }

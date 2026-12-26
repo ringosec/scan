@@ -34,7 +34,16 @@ if (outside || !statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
   process.exit(1);
 }
 
-const { files, skipped, folders, other, submodules } = listFiles(dir);
+let inCheckout;
+try {
+  inCheckout = listFiles(dir);
+} catch (e) {
+  // Only git's "no repository here or above". Any other git failure keeps its own message.
+  if (!/not a git repository \(or any/.test(e.stderr)) throw e;
+  console.log('::error title=ringosec::nothing is checked out here. Add this step before ringosec/scan: - uses: actions/checkout@v5');
+  process.exit(1);
+}
+const { files, skipped, folders, other, submodules } = inCheckout;
 const r = await scan(dir, files);
 const findings = r.findings
   .map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split('\\').join('/') }))

@@ -87,5 +87,5 @@ test('--version prints the version in package.json', () => {
 });
 
 test('the usage error names every command', () => {
-  assert.match(run(repo(PKG), 'scna').err, /^ringosec: expected: scan \[path\], new \[path\] --base <ref> or init \[path\]\n/);
+  assert.match(run(repo(PKG), 'scna').err, /^ringosec: expected: scan \[path\], new \[path\] --base <ref>, fix \[path\] or init \[path\]\n/);
 });

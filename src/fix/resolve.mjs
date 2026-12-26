@@ -3,7 +3,7 @@
 import { execFile } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, posix, relative, resolve, sep } from 'node:path';
+import { basename, dirname, isAbsolute, join, posix, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { lookupAdvisories, parseJson } from '../advisories.mjs';
 import { ageDays, pnpmTools, readPnpmProject } from './pnpm.mjs';
@@ -56,6 +56,16 @@ const codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 const firstThree = (list) => `${list.slice(0, 3).join(', ')}${list.length > 3 ? ` and ${list.length - 3} more` : ''}`;
 // The line for an upgrade that is left out although it fixes some: the reader can choose.
 const tradeOffText = (version, fixed, but) => `${version} would fix ${fixed} ${fixed === 1 ? 'advisory' : 'advisories'} but ${but}, so it is left out. Your call.`;
+
+// [program, args] that run npm. On Windows npm is npm.cmd, which starts only through a shell; a shell would read names
+// and paths as commands, so node runs npm's own script instead. A relative PATH entry could be the repo's, so it is skipped.
+export function npmStart(args, platform = process.platform, path = process.env.PATH) {
+  if (platform !== 'win32') return ['npm', args];
+  const cli = (path ?? '').split(';').filter((dir) => isAbsolute(dir) && existsSync(join(dir, 'npm.cmd')))
+    .map((dir) => join(dir, 'node_modules', 'npm', 'bin', 'npm-cli.js')).find((file) => existsSync(file));
+  if (!cli) throw new Error('npm was not found on PATH, so no upgrade could be checked');
+  return [process.execPath, [cli, ...args]];
+}
 
 const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
 const OTHER_NODE = 'this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it';
@@ -238,7 +248,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const npm = async (args) => {
       const left = Math.ceil(deadline - Date.now());
       if (left <= 0) throw new Error(LATE);
-      return run('npm', [...args, ...common], { cwd: work, env, timeout: Math.min(180_000, left), maxBuffer: 64 * 1024 * 1024 })
+      return run(...npmStart([...args, ...common]), { cwd: work, env, timeout: Math.min(180_000, left), maxBuffer: 64 * 1024 * 1024 })
         // SIGTERM is our own time limit.
         .catch((e) => {
           if (e.signal === 'SIGTERM' && left < 180_000) throw new Error(LATE);

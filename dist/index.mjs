@@ -74943,7 +74943,7 @@ var require_posix = __commonJS({
       assertArg$1(pathObject);
       return _format("/", pathObject);
     }
-    function isAbsolute(path2) {
+    function isAbsolute2(path2) {
       assertPath(path2);
       return path2.length > 0 && isPosixPathSeparator(path2.charCodeAt(0));
     }
@@ -75010,12 +75010,12 @@ var require_posix = __commonJS({
         path2 = fromFileUrl(path2);
       }
       assertArg(path2);
-      const isAbsolute2 = isPosixPathSeparator(path2.charCodeAt(0));
+      const isAbsolute3 = isPosixPathSeparator(path2.charCodeAt(0));
       const trailingSeparator = isPosixPathSeparator(path2.charCodeAt(path2.length - 1));
-      path2 = normalizeString(path2, !isAbsolute2, "/", isPosixPathSeparator);
-      if (path2.length === 0 && !isAbsolute2) path2 = ".";
+      path2 = normalizeString(path2, !isAbsolute3, "/", isPosixPathSeparator);
+      if (path2.length === 0 && !isAbsolute3) path2 = ".";
       if (path2.length > 0 && trailingSeparator) path2 += "/";
-      if (isAbsolute2) return `/${path2}`;
+      if (isAbsolute3) return `/${path2}`;
       return path2;
     }
     function join11(path2, ...paths) {
@@ -75041,9 +75041,9 @@ var require_posix = __commonJS({
         name: ""
       };
       if (path2.length === 0) return ret;
-      const isAbsolute2 = isPosixPathSeparator(path2.charCodeAt(0));
+      const isAbsolute3 = isPosixPathSeparator(path2.charCodeAt(0));
       let start;
-      if (isAbsolute2) {
+      if (isAbsolute3) {
         ret.root = "/";
         start = 1;
       } else {
@@ -75079,7 +75079,7 @@ var require_posix = __commonJS({
       preDotState === 0 || // The (right-most) trimmed path component is exactly '..'
       preDotState === 1 && startDot === end - 1 && startDot === startPart + 1) {
         if (end !== -1) {
-          if (startPart === 0 && isAbsolute2) {
+          if (startPart === 0 && isAbsolute3) {
             ret.base = ret.name = path2.slice(1, end);
           } else {
             ret.base = ret.name = path2.slice(startPart, end);
@@ -75087,7 +75087,7 @@ var require_posix = __commonJS({
         }
         ret.base = ret.base || "/";
       } else {
-        if (startPart === 0 && isAbsolute2) {
+        if (startPart === 0 && isAbsolute3) {
           ret.name = path2.slice(1, startDot);
           ret.base = path2.slice(1, end);
         } else {
@@ -75098,7 +75098,7 @@ var require_posix = __commonJS({
       }
       if (startPart > 0) {
         ret.dir = stripTrailingSeparators(path2.slice(0, startPart - 1), isPosixPathSeparator);
-      } else if (isAbsolute2) ret.dir = "/";
+      } else if (isAbsolute3) ret.dir = "/";
       return ret;
     }
     function cwd(errorMessage) {
@@ -75207,7 +75207,7 @@ var require_posix = __commonJS({
       });
     }
     function toFileUrl(path2) {
-      if (!isAbsolute(path2)) {
+      if (!isAbsolute2(path2)) {
         throw new TypeError(`Path must be absolute: received "${path2}"`);
       }
       const url = new URL("file:///");
@@ -75525,7 +75525,7 @@ var require_posix = __commonJS({
     exports.format = format;
     exports.fromFileUrl = fromFileUrl;
     exports.globToRegExp = globToRegExp;
-    exports.isAbsolute = isAbsolute;
+    exports.isAbsolute = isAbsolute2;
     exports.isGlob = isGlob;
     exports.join = join11;
     exports.joinGlobs = joinGlobs;
@@ -75777,7 +75777,7 @@ var require_windows = __commonJS({
       assertArg$1(pathObject);
       return _format("\\", pathObject);
     }
-    function isAbsolute(path2) {
+    function isAbsolute2(path2) {
       assertPath(path2);
       const len = path2.length;
       if (len === 0) return false;
@@ -75857,11 +75857,11 @@ var require_windows = __commonJS({
       const len = path2.length;
       let rootEnd = 0;
       let device;
-      let isAbsolute2 = false;
+      let isAbsolute3 = false;
       const code2 = path2.charCodeAt(0);
       if (len > 1) {
         if (isPathSeparator(code2)) {
-          isAbsolute2 = true;
+          isAbsolute3 = true;
           if (isPathSeparator(path2.charCodeAt(1))) {
             let j = 2;
             let last = j;
@@ -75896,7 +75896,7 @@ var require_windows = __commonJS({
             rootEnd = 2;
             if (len > 2) {
               if (isPathSeparator(path2.charCodeAt(2))) {
-                isAbsolute2 = true;
+                isAbsolute3 = true;
                 rootEnd = 3;
               }
             }
@@ -75907,21 +75907,21 @@ var require_windows = __commonJS({
       }
       let tail;
       if (rootEnd < len) {
-        tail = normalizeString(path2.slice(rootEnd), !isAbsolute2, "\\", isPathSeparator);
+        tail = normalizeString(path2.slice(rootEnd), !isAbsolute3, "\\", isPathSeparator);
       } else {
         tail = "";
       }
-      if (tail.length === 0 && !isAbsolute2) tail = ".";
+      if (tail.length === 0 && !isAbsolute3) tail = ".";
       if (tail.length > 0 && isPathSeparator(path2.charCodeAt(len - 1))) {
         tail += "\\";
       }
       if (device === void 0) {
-        if (isAbsolute2) {
+        if (isAbsolute3) {
           if (tail.length > 0) return `\\${tail}`;
           else return "\\";
         }
         return tail;
-      } else if (isAbsolute2) {
+      } else if (isAbsolute3) {
         if (tail.length > 0) return `${device}\\${tail}`;
         else return `${device}\\`;
       }
@@ -76101,11 +76101,11 @@ var require_windows = __commonJS({
         if (len === 0) continue;
         let rootEnd = 0;
         let device = "";
-        let isAbsolute2 = false;
+        let isAbsolute3 = false;
         const code2 = path2.charCodeAt(0);
         if (len > 1) {
           if (isPathSeparator(code2)) {
-            isAbsolute2 = true;
+            isAbsolute3 = true;
             if (isPathSeparator(path2.charCodeAt(1))) {
               let j = 2;
               let last = j;
@@ -76141,7 +76141,7 @@ var require_windows = __commonJS({
               rootEnd = 2;
               if (len > 2) {
                 if (isPathSeparator(path2.charCodeAt(2))) {
-                  isAbsolute2 = true;
+                  isAbsolute3 = true;
                   rootEnd = 3;
                 }
               }
@@ -76149,7 +76149,7 @@ var require_windows = __commonJS({
           }
         } else if (isPathSeparator(code2)) {
           rootEnd = 1;
-          isAbsolute2 = true;
+          isAbsolute3 = true;
         }
         if (device.length > 0 && resolvedDevice.length > 0 && device.toLowerCase() !== resolvedDevice.toLowerCase()) {
           continue;
@@ -76159,7 +76159,7 @@ var require_windows = __commonJS({
         }
         if (!resolvedAbsolute) {
           resolvedTail = `${path2.slice(rootEnd)}\\${resolvedTail}`;
-          resolvedAbsolute = isAbsolute2;
+          resolvedAbsolute = isAbsolute3;
         }
         if (resolvedAbsolute && resolvedDevice.length > 0) break;
       }
@@ -76256,7 +76256,7 @@ var require_windows = __commonJS({
       });
     }
     function toFileUrl(path2) {
-      if (!isAbsolute(path2)) {
+      if (!isAbsolute2(path2)) {
         throw new TypeError(`Path must be absolute: received "${path2}"`);
       }
       const [, hostname, pathname] = path2.match(/^(?:[/\\]{2}([^/\\]+)(?=[/\\](?:[^/\\]|$)))?(.*)/);
@@ -76599,7 +76599,7 @@ var require_windows = __commonJS({
     exports.format = format;
     exports.fromFileUrl = fromFileUrl;
     exports.globToRegExp = globToRegExp;
-    exports.isAbsolute = isAbsolute;
+    exports.isAbsolute = isAbsolute2;
     exports.isGlob = isGlob;
     exports.join = join11;
     exports.joinGlobs = joinGlobs;
@@ -372257,7 +372257,7 @@ function readNotNow(repo, now = /* @__PURE__ */ new Date()) {
 import { execFile } from "node:child_process";
 import { existsSync as existsSync6, mkdirSync as mkdirSync3, mkdtempSync, readFileSync as readFileSync6, realpathSync as realpathSync4, rmSync as rmSync2, statSync, writeFileSync as writeFileSync3 } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join as join6, posix as posix2, relative as relative3, resolve as resolve3, sep as sep4 } from "node:path";
+import { basename, dirname, isAbsolute, join as join6, posix as posix2, relative as relative3, resolve as resolve3, sep as sep4 } from "node:path";
 import { promisify } from "node:util";
 
 // src/fix/pnpm.mjs
@@ -372626,6 +372626,12 @@ var unlessLate = (value) => (e) => {
 var codeOf3 = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 var firstThree = (list) => `${list.slice(0, 3).join(", ")}${list.length > 3 ? ` and ${list.length - 3} more` : ""}`;
 var tradeOffText = (version, fixed, but) => `${version} would fix ${fixed} ${fixed === 1 ? "advisory" : "advisories"} but ${but}, so it is left out. Your call.`;
+function npmStart(args, platform = process.platform, path2 = process.env.PATH) {
+  if (platform !== "win32") return ["npm", args];
+  const cli = (path2 ?? "").split(";").filter((dir2) => isAbsolute(dir2) && existsSync6(join6(dir2, "npm.cmd"))).map((dir2) => join6(dir2, "node_modules", "npm", "bin", "npm-cli.js")).find((file) => existsSync6(file));
+  if (!cli) throw new Error("npm was not found on PATH, so no upgrade could be checked");
+  return [process.execPath, [cli, ...args]];
+}
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
 var OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
@@ -372760,7 +372766,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const npm = async (args) => {
       const left = Math.ceil(deadline - Date.now());
       if (left <= 0) throw new Error(LATE);
-      return run("npm", [...args, ...common], { cwd: work, env, timeout: Math.min(18e4, left), maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
+      return run(...npmStart([...args, ...common]), { cwd: work, env, timeout: Math.min(18e4, left), maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
         if (e.signal === "SIGTERM" && left < 18e4) throw new Error(LATE);
         throw e.signal === "SIGTERM" || DOWN.test(codeOf3(e)) ? new Error(SILENT) : e;
       });

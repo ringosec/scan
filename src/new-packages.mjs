@@ -1,11 +1,11 @@
-// The packages a branch adds: the lockfile now against the one where the branch left its base.
+// The packages a branch adds or moves to another version: the lockfile now against the one where the branch left its base.
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { LOCKS, chooseLocks, lookupAdvisories, readLockfiles } from './advisories.mjs';
 
-function namesAt(dir, base, now) {
+function lockedAt(dir, base, now) {
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
   let start;
   try { start = git('merge-base', '--end-of-options', base, 'HEAD').trim(); }
@@ -13,7 +13,7 @@ function namesAt(dir, base, now) {
   const tmp = mkdtempSync(join(tmpdir(), 'ringosec-base-'));
   try {
     const there = LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim());
-    if (!there.length) return new Set(); // the branch adds the lockfile, so every package is new
+    if (!there.length) return []; // the branch adds the lockfile, so every package is new
     for (const f of there) writeFileSync(join(tmp, f), git('show', `${start}:./${f}`));
     if (there.includes('yarn.lock')) {
       // yarn.lock does not say which packages are the project's own, so the reader needs every package.json too.
@@ -21,7 +21,7 @@ function namesAt(dir, base, now) {
       execFileSync('tar', ['-xf', '-', '-C', tmp], { input, stdio: 'pipe' });
     }
     const same = there.filter((f) => now.includes(f)); // a move to another package manager has none
-    return new Set(readLockfiles(tmp, same.length ? same : there).packages.map((p) => p.name));
+    return readLockfiles(tmp, same.length ? same : there).packages;
   } catch (e) {
     throw new Error(`could not read the lockfile at "${base}": ${e.message.split('\n')[0]}`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
@@ -39,17 +39,23 @@ async function age({ name, version }, registry) {
   } catch (e) { throw new Error(`the npm registry did not answer for ${name}: ${e.message}`); }
 }
 
-/** Packages whose name is not in the lockfile at the base. An upgrade of a package that was there is not new. */
+/**
+ * Packages whose name is not in the lockfile at the base, and those whose name was there but whose version
+ * was not and has a known advisory (marked `changed`). A move to a version without one is not listed.
+ */
 export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org') {
   const { read } = chooseLocks(dir);
-  const before = namesAt(dir, base, read);
-  const added = readLockfiles(dir, read).packages.filter((p) => !before.has(p.name));
-  const advisories = await lookupAdvisories(added);
-  for (let i = 0; i < added.length; i += 8) {
-    await Promise.all(added.slice(i, i + 8).map(async (p) => {
-      p.days = await age(p, registry);
-      p.advisories = advisories.filter((a) => a.package === p.name && a.version === p.version);
-    }));
+  const before = lockedAt(dir, base, read);
+  const names = new Set(before.map((p) => p.name)), versions = new Set(before.map((p) => `${p.name}@${p.version}`));
+  const moved = readLockfiles(dir, read).packages.filter((p) => !versions.has(`${p.name}@${p.version}`));
+  const advisories = await lookupAdvisories(moved);
+  for (const p of moved) {
+    p.changed = names.has(p.name);
+    p.advisories = advisories.filter((a) => a.package === p.name && a.version === p.version);
   }
-  return added;
+  const listed = moved.filter((p) => !p.changed || p.advisories.length);
+  for (let i = 0; i < listed.length; i += 8) {
+    await Promise.all(listed.slice(i, i + 8).map(async (p) => { p.days = await age(p, registry); }));
+  }
+  return listed;
 }

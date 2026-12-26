@@ -33,31 +33,44 @@ function setUp(first, ...others) {
   const again = (folder) => {
     const before = readFileSync(file, 'utf8');
     const { status, stdout } = init(folder);
-    assert.equal(readFileSync(file, 'utf8'), before, 'the file is never written');
-    return { status, stdout };
+    const now = readFileSync(file, 'utf8');
+    assert.ok(now.startsWith(before), 'what was there stays as it was');
+    return { status, stdout, more: now.slice(before.length) };
   };
   return { again, edit };
 }
-const notCovered = ({ status, stdout }, has, asked) => {
-  assert.equal(status, 2, stdout);
-  assert.ok(stdout.includes(`covers ${has}`) && stdout.includes(`not cover ${asked}`), stdout);
-  assert.doesNotMatch(stdout, /up to date|already set up|^@@/m);
-};
-const fine = ({ status, stdout }) => {
+// The folder got a job of its own, after the others.
+const added = ({ status, stdout, more }, path) => {
   assert.equal(status, 0, stdout);
+  assert.match(more, /^ {2}fix-[a-z0-9-]+:\n/);
+  assert.equal(more.match(/^ {4}uses: /gm)?.length, 1, more);
+  assert.equal(more.match(/^ {6}path: '(.*)'$/m)?.[1], path, more);
+  assert.ok(stdout.includes('Added a job') && stdout.includes(more), stdout);
+};
+// Whether the folder is covered cannot be read, so say so and write nothing.
+const unsure = ({ status, stdout, more }, asked) => {
+  assert.equal(status, 2, stdout);
+  assert.equal(more, '');
+  assert.ok(stdout.includes('nothing was written') && stdout.includes(`no job for ${asked}`), stdout);
+  assert.doesNotMatch(stdout, /up to date|already set up/);
+};
+const fine = ({ status, stdout, more }) => {
+  assert.equal(status, 0, stdout);
+  assert.equal(more, '');
   assert.match(stdout, /up to date|already set up/);
 };
 
-test('set up for web, then asked for api: names both, exit 2', () => {
+test('set up for web, then asked for api and the top: a job for each', () => {
   const { again } = setUp('web', 'api', '.');
-  notCovered(again('api'), '"web"', '"api"');
-  notCovered(again('.'), '"web"', 'the top folder');
-  fine(again('web'));
+  added(again('api'), 'api');
+  added(again('.'), undefined);
+  for (const folder of ['web', 'api', '.']) fine(again(folder));
 });
 
 test('set up for the top, then asked for api', () => {
   const { again } = setUp('.', 'api');
-  notCovered(again('api'), 'the top folder', '"api"');
+  added(again('api'), 'api');
+  fine(again('api'));
   fine(again('.'));
 });
 
@@ -66,26 +79,29 @@ test('web, ./web and web/ are one folder, however it is quoted', () => {
     const { again, edit } = setUp('web', 'api');
     edit("path: 'web'", `path: ${value}`);
     fine(again('web'));
-    notCovered(again('api'), '"web"', '"api"');
+    added(again('api'), 'api');
   }
 });
 
 test('a path that cannot be read for sure does not count as covered', () => {
-  for (const value of ['${{ vars.DIR }}', "'${{ vars.DIR }}'", '>-\n        web', '*dir', '"we\\x62"']) {
+  for (const value of ['${{ vars.DIR }}', "'${{ vars.DIR }}'", '>-\n        web', '*dir', '"we\\x62"', '010', 'null']) {
     const { again, edit } = setUp('web');
     edit("path: 'web'", `path: ${value}`);
-    notCovered(again('web'), 'a folder', '"web"');
+    unsure(again('web'), '"web"');
   }
   const { again, edit } = setUp('web');
   edit("    with:\n      path: 'web'\n      dry-run: true\n", '    with: { path: web, dry-run: true }\n');
-  notCovered(again('web'), 'a folder', '"web"');
+  unsure(again('web'), '"web"');
 });
 
-test('a second job of your own counts, and so does any indent', () => {
+test('a job of your own counts', () => {
   const { again, edit } = setUp('web', 'api', 'docs');
   edit('jobs:\n', "jobs:\n  api:\n    with:\n      path: api\n    uses: ringosec/scan/.github/workflows/fix.yml@v1\n");
-  assert.doesNotMatch(again('api').stdout, /not cover/);
-  notCovered(again('docs'), '"api" and "web"', '"docs"');
+  assert.equal(again('api').more, '');
+  added(again('docs'), 'docs');
+  const quoted = setUp('web');
+  quoted.edit("path: 'web'", '"path": web');
+  unsure(quoted.again('web'), '"web"');
 });
 
 test("your own test-command alone is still up to date", () => {

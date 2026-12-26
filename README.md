@@ -94,7 +94,8 @@ jobs:
   `package.json`, else `.tool-versions`, `mise.toml` or `engines.node` when it allows one major.
   Without one, they run on the newest LTS.
 - Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
-  once per project folder.
+  once per project folder. The commit pinned above does not do that yet: until the pin moves, use one
+  job per repo.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
@@ -213,6 +214,9 @@ If the file is already there, it prints what to add. `ringosec init --fix` write
 `ringosec init --fix` writes the [weekly fix](#weekly-fix-pr) workflow instead, with `dry-run: true`.
 If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the
 command inside it: the workflow still goes to `.github/workflows` at the top, with `path: 'web'`.
+With several projects, run it once for each (`ringosec init --fix api`, then `ringosec init --fix web`). The
+one file gets a job per folder, each with `dry-run: true`; the lines already there are not changed. If a job
+cannot be added safely, nothing is written and the job to paste is printed.
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read

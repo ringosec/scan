@@ -170,7 +170,7 @@ const otherMajor = (listed, upgrades) => listed.map((p) => (p.reason === 'other-
 
 // The installed packages in a lockfile's `packages`, one per place.
 const installed = (locked) => Object.entries(locked).filter(([key]) => key.includes('node_modules/'))
-  .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version, engines: e.engines }));
+  .map(([key, e]) => ({ name: e.name ?? key.split('node_modules/').at(-1), version: e.version, engines: e.engines, dev: e.dev === true }));
 
 // Each installed name with its versions, sorted.
 function namesIn(locked) {
@@ -234,7 +234,14 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files) {
     const clear = (v) => Object.hasOwn(covered, `${p.name}@${v}`) && !covered[`${p.name}@${v}`].some((id) => ids.has(id));
     return p.now.every(clear) ? { ...p, fixed: true } : p;
   };
+  // Only development tools moved: every copy of each one is `dev` in the lockfile. If it cannot be told, no.
+  const moved = new Set(upgrades.flatMap((u) => [u.name, ...(u.along ?? []).map((a) => a.name)]));
+  const devOnly = moved.size > 0 && [...moved].every((name) => {
+    const copies = packages.filter((p) => p.name === name);
+    return copies.length > 0 && copies.every((p) => p.dev);
+  });
   return {
+    devOnly,
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
       // The lowest one at or past the target; `to` stays the target, which the marker of a closed PR is compared with.

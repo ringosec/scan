@@ -12,10 +12,9 @@ import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { prBody } from './body.mjs';
-import { branchFor, choose, folderOf } from './open.mjs';
+import { branchFor, choose, folderOf, headlineFor } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 
-const HEADLINE = 'fix(deps): ringosec weekly upgrade';
 const MIN_DAYS = 6;
 const TRY_JOB = 'ringosec-try';
 const DIR = 'ringosec-plan';
@@ -161,7 +160,7 @@ async function write(git, gitlab, files, { planText, api, projectId, remote, bas
   const tree = git(['write-tree'], index);
   const who = { name: user.name || 'ringosec', email: user.commit_email || user.email || 'ringosec@noreply.invalid' };
   const oid = git(['commit-tree', tree, '-p', baseSha], {
-    input: `${HEADLINE}\n\nRingosec-Files: ${names}\nRingosec-Signature: ${signature(token, baseSha, tree, names)}\n`,
+    input: `${headlineFor(title)}\n\nRingosec-Files: ${names}\nRingosec-Signature: ${signature(token, baseSha, tree, names)}\n`,
     extra: { GIT_AUTHOR_NAME: who.name, GIT_AUTHOR_EMAIL: who.email, GIT_COMMITTER_NAME: who.name, GIT_COMMITTER_EMAIL: who.email },
   });
   // Moves the branch only if it is still where we saw it ('' = still absent).

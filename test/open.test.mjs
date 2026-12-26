@@ -264,3 +264,9 @@ test('a failed body update puts the old commit back', async () => {
   await assert.rejects(run(server), /502/);
   assert.equal(server.state.branch, HEAD);
 });
+
+test('the commit has the same type as the title, since a squash merge can use either', async () => {
+  const { state, fetch } = fake();
+  await run({ fetch }, { title: 'chore(deps-dev): upgrade 1 package with known advisories' });
+  assert.equal(state.commit.message.headline, 'chore(deps-dev): ringosec weekly upgrade');
+});

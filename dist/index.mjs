@@ -371853,14 +371853,15 @@ function prBody(selection, run2 = {}) {
     body = render(selection, run2, advisories, others);
     if (body.length <= LIMIT) break;
   }
-  return { title: `fix(deps): upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories`, body };
+  return { title: `${selection.devOnly ? "chore(deps-dev)" : "fix(deps)"}: upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories`, body };
 }
 
 // src/fix/open.mjs
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 var BRANCH = "ringosec/fix";
-var HEADLINE = "fix(deps): ringosec weekly upgrade";
+var HEADLINES = ["fix(deps): ringosec weekly upgrade", "chore(deps-dev): ringosec weekly upgrade"];
+var headlineFor = (title) => HEADLINES[title.startsWith("chore(deps-dev): ") ? 1 : 0];
 var BOT = { login: "github-actions[bot]", id: 41898282 };
 var ZERO = "0".repeat(40);
 var MIN_DAYS = 6;
@@ -371963,7 +371964,7 @@ function github({ repo, token, api, fetch: fetch2 }) {
   return { rest, graphql };
 }
 var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
-var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
+var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && HEADLINES.includes(c.commit.message.split("\n")[0]) && c.parents?.length === 1;
 var isUpdate = (c) => c.commit?.verification?.verified === true && c.committer?.login === "web-flow" && c.parents?.length === 2;
 async function onlyOurs(get2, head, { commits, files: files2 }) {
   if (commits.every(isOurs)) return true;
@@ -372052,7 +372053,7 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
       {
         branch: { repositoryNameWithOwner: repo, branchName: staging },
         expectedHeadOid: baseSha,
-        message: { headline: HEADLINE },
+        message: { headline: headlineFor(title) },
         fileChanges: { additions: files2.map(([path2, text]) => ({ path: path2, contents: Buffer.from(text).toString("base64") })) }
       }
     );
@@ -372863,7 +372864,7 @@ function lateFixes(u, { open: open3, late }) {
 }
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 var otherMajor = (listed, upgrades) => listed.map((p) => p.reason === "other-major" && !upgrades.some((u) => u.name === p.name) ? { ...p, reason: "other-major-out" } : p);
-var installed = (locked) => Object.entries(locked).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version, engines: e.engines }));
+var installed = (locked) => Object.entries(locked).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version, engines: e.engines, dev: e.dev === true }));
 function namesIn(locked) {
   const names = /* @__PURE__ */ new Map();
   for (const { name, version } of installed(locked)) names.set(name, (names.get(name) ?? /* @__PURE__ */ new Set()).add(version));
@@ -372925,7 +372926,13 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) 
     const clear = (v) => Object.hasOwn(covered, `${p.name}@${v}`) && !covered[`${p.name}@${v}`].some((id) => ids.has(id));
     return p.now.every(clear) ? { ...p, fixed: true } : p;
   };
+  const moved = new Set(upgrades.flatMap((u) => [u.name, ...(u.along ?? []).map((a) => a.name)]));
+  const devOnly = moved.size > 0 && [...moved].every((name) => {
+    const copies = packages.filter((p) => p.name === name);
+    return copies.length > 0 && copies.every((p) => p.dev);
+  });
   return {
+    devOnly,
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
       const now = own.find((v) => compare(v, u.to) >= 0);

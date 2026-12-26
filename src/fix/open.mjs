@@ -5,7 +5,9 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 
 export const BRANCH = 'ringosec/fix';
-const HEADLINE = 'fix(deps): ringosec weekly upgrade';
+const HEADLINES = ['fix(deps): ringosec weekly upgrade', 'chore(deps-dev): ringosec weekly upgrade'];
+// The commit gets the title's type: a squash merge can use either as its message.
+export const headlineFor = (title) => HEADLINES[title.startsWith('chore(deps-dev): ') ? 1 : 0];
 const BOT = { login: 'github-actions[bot]', id: 41898282 };
 const ZERO = '0'.repeat(40);
 const MIN_DAYS = 6;
@@ -130,7 +132,7 @@ function github({ repo, token, api, fetch }) {
 export const isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
 export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author)
   && c.committer?.login === 'web-flow'
-  && c.commit.message.split('\n')[0] === HEADLINE && c.parents?.length === 1;
+  && HEADLINES.includes(c.commit.message.split('\n')[0]) && c.parents?.length === 1;
 // A merge GitHub made and signed: "Update branch", but its conflict editor makes the same, so check the files too.
 export const isUpdate = (c) => c.commit?.verification?.verified === true && c.committer?.login === 'web-flow' && c.parents?.length === 2;
 
@@ -245,7 +247,7 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
       {
         branch: { repositoryNameWithOwner: repo, branchName: staging },
         expectedHeadOid: baseSha,
-        message: { headline: HEADLINE },
+        message: { headline: headlineFor(title) },
         fileChanges: { additions: files.map(([path, text]) => ({ path, contents: Buffer.from(text).toString('base64') })) },
       },
     );

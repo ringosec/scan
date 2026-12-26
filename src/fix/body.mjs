@@ -253,7 +253,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
 }
 
 /**
- * @param {{upgrades: object[], listed: object[], warnings: object[], added?: object[], removed?: number}} selection as returned by selectionFor()
+ * @param {{upgrades: object[], listed: object[], warnings: object[], devOnly?: boolean, added?: object[], removed?: number}} selection as returned by selectionFor()
  * @param {object} [run] the test run; every field is optional
  * @param {string} [run.command] default "npm ci && npm test"
  * @param {string} [run.node] exact Node version
@@ -278,5 +278,6 @@ export function prBody(selection, run = {}) {
     body = render(selection, run, advisories, others);
     if (body.length <= LIMIT) break;
   }
-  return { title: `fix(deps): upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories`, body };
+  // `chore` for development tools only: semantic-release publishes a version for every `fix`.
+  return { title: `${selection.devOnly ? 'chore(deps-dev)' : 'fix(deps)'}: upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories`, body };
 }

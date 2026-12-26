@@ -372236,8 +372236,10 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         hits = added();
       }
       if (asked2.open) u = { ...u, open: all.map((a) => a.id) };
-      if (hits.length) {
-        drop(asked2, `the target has its own advisory, ${hits[0].id}`);
+      const own = hits.length && `the target has its own advisory, ${hits[0].id}`;
+      if (own) u = asked2;
+      if (own && !asked2.fixes?.length) {
+        drop(u, own);
         continue;
       }
       if (u.target !== asked2.target && skip.has(`${u.name}@${u.target}`)) {
@@ -372250,17 +372252,17 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       } catch (e) {
         const code2 = codeOf(e);
         if (code2 === "E401" || code2 === "E403") {
-          drop(u, REFUSED);
+          drop(u, own || REFUSED);
           continue;
         }
         if (code2 !== "E404") throw e;
         times = {};
       }
-      if (!Object.hasOwn(times, u.target)) drop(u, "not published in the registry");
-      else if (new Date(times[u.target]) > cutoff) {
+      if (!Object.hasOwn(times, u.target)) drop(u, own || "not published in the registry");
+      else if (own || new Date(times[u.target]) > cutoff) {
         const instead = await older(asked2, times);
         if (instead) candidates.push({ ...asked2, ...instead });
-        else drop(u, `published less than ${days} days ago`);
+        else drop(u, own || `published less than ${days} days ago`);
       } else candidates.push(u);
     }
     const restyled = (spec, target) => STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ""}${target}` : spec;

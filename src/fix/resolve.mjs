@@ -153,8 +153,8 @@ export function readProject(repo, path) {
  * @param upgrades [{ name, target, direct, open?, fixes? }] in the order to try them; a target with its own advisory
  *        moves to that advisory's fixed version on the same major, and `upgraded` names the one used.
  *        `open`: advisory ids the plan already lists as not fixed; the target may have those
- *        `fixes`: [{ id, fixed }] what the target fixes; when it is too new, an older version that fixes some is
- *        used, and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
+ *        `fixes`: [{ id, fixed }] what the target fixes; when it is too new or has its own advisory, a version that
+ *        fixes some and adds none is used, and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
@@ -251,21 +251,23 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         hits = added();
       }
       if (asked.open) u = { ...u, open: all.map((a) => a.id) };
-      if (hits.length) { drop(asked, `the target has its own advisory, ${hits[0].id}`); continue; }
+      const own = hits.length && `the target has its own advisory, ${hits[0].id}`;
+      if (own) u = asked;
+      if (own && !asked.fixes?.length) { drop(u, own); continue; }
       if (u.target !== asked.target && skip.has(`${u.name}@${u.target}`)) { drop(u, 'closed'); continue; }
       let times;
       try { times = json((await npm(['view', u.name, 'time', '--json'])).stdout, 'npm view'); }
       catch (e) {
         const code = codeOf(e);
-        if (code === 'E401' || code === 'E403') { drop(u, REFUSED); continue; }
+        if (code === 'E401' || code === 'E403') { drop(u, own || REFUSED); continue; }
         if (code !== 'E404') throw e;
         times = {};
       }
-      if (!Object.hasOwn(times, u.target)) drop(u, 'not published in the registry');
-      else if (new Date(times[u.target]) > cutoff) {
+      if (!Object.hasOwn(times, u.target)) drop(u, own || 'not published in the registry');
+      else if (own || new Date(times[u.target]) > cutoff) {
         const instead = await older(asked, times);
         if (instead) candidates.push({ ...asked, ...instead });
-        else drop(u, `published less than ${days} days ago`);
+        else drop(u, own || `published less than ${days} days ago`);
       }
       else candidates.push(u);
     }

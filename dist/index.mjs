@@ -366737,7 +366737,7 @@ var require_no_insecure_comparison = __commonJS({
           walkPattern(pattern);
           return keys;
         };
-        const namesIn = (expr) => {
+        const namesIn2 = (expr) => {
           const out = [];
           const visited = /* @__PURE__ */ new Set();
           const walk = (n) => {
@@ -366909,7 +366909,7 @@ var require_no_insecure_comparison = __commonJS({
           };
           return visit(expr, "", 0) && sources.length > 0 ? sources : null;
         };
-        const isPotentialSecret = (expr) => namesIn(expr).flatMap(nameSegments).some((segment) => secretKeywords.has(segment));
+        const isPotentialSecret = (expr) => namesIn2(expr).flatMap(nameSegments).some((segment) => secretKeywords.has(segment));
         if ((node2.operator === "===" || node2.operator === "!==") && (isPotentialSecret(node2.left) || isPotentialSecret(node2.right))) {
           const isLengthComparison = (expr) => {
             return expr.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(expr) === "length";
@@ -371546,6 +371546,13 @@ function evidence(p, run2, max, plain2) {
 ${openLine(p.open, max * 40)}`
   ].filter(Boolean).join("\n");
 }
+function newPackages({ added = [], removed = 0 }, it2, max) {
+  if (!added.length) return null;
+  const count = (n) => `${n} ${n === 1 ? "package" : "packages"}`;
+  const shown = added.slice(0, max).map((p) => some(p.versions, 3, (v) => code(`${p.name}@${v}`, 120), ", "));
+  return `## Packages this ${it2} adds
+${count(added.length).replace(" ", " new ")}: ${shown.join(", ")}${added.length > max ? ` and ${added.length - max} more` : ""}.` + (removed ? ` ${count(removed)} ${removed === 1 ? "is" : "are"} no longer installed.` : "");
+}
 function skipped(p, { projectUrl }, plain2) {
   const reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
@@ -371601,7 +371608,7 @@ function check(upgrades, run2, max) {
 ${fence(commands, "sh")}
 Open each ${linked ? "file:line link above; open each " : ""}advisory link for the fixed version.`;
 }
-function render({ upgrades, listed, warnings }, run2, advisories, others) {
+function render({ upgrades, listed, warnings, added, removed }, run2, advisories, others) {
   const plain2 = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it2 = run2.projectUrl ? "merge request" : "PR";
   const table = upgrades.length && [
@@ -371626,6 +371633,7 @@ function render({ upgrades, listed, warnings }, run2, advisories, others) {
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
+    newPackages({ added, removed }, it2, Math.min(20, others)),
     testRun(run2),
     check(upgrades, run2, advisories),
     notHere,
@@ -372246,13 +372254,19 @@ async function planFix({
   if (!changes(out.group)) return nothing("every upgrade could not be resolved; each is listed with its reason");
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings) };
+  const had = [...namesIn(JSON.parse(readFileSync3(join3(dir2, LOCK2), "utf8")).packages).keys()];
+  const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
 }
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 var otherMajor = (listed, upgrades) => listed.map((p) => p.reason === "other-major" && !upgrades.some((u) => u.name === p.name) ? { ...p, reason: "other-major-out" } : p);
 var installed = (locked) => Object.entries(locked).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version, engines: e.engines }));
+function namesIn(locked) {
+  const names = /* @__PURE__ */ new Map();
+  for (const { name, version } of installed(locked)) names.set(name, (names.get(name) ?? /* @__PURE__ */ new Set()).add(version));
+  return new Map([...names].sort(([a], [b]) => a < b ? -1 : 1));
+}
 function withNode(dir2, upgrades) {
   const file = join3(dir2, "package.json");
   const states = existsSync3(file) ? JSON.parse(readFileSync3(file, "utf8"))?.engines?.node : void 0;
@@ -372261,7 +372275,7 @@ function withNode(dir2, upgrades) {
   const packages = installed(JSON.parse(readFileSync3(join3(dir2, LOCK2), "utf8")).packages);
   return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
 }
-function asInstalled({ upgrades, listed, warnings }, files2) {
+function asInstalled({ upgrades, listed, warnings, had }, files2) {
   const file = Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2);
   let locked;
   try {
@@ -372271,6 +372285,8 @@ function asInstalled({ upgrades, listed, warnings }, files2) {
   }
   const packages = installed(locked);
   const names = new Set(upgrades.map((u) => u.name));
+  const after2 = namesIn(locked);
+  const old = new Set(had);
   const left = (p) => {
     const now = versionsOf(packages, p.name);
     const same = names.has(p.name) ? p.from.every((v) => now.includes(v)) : now.join() === p.before.join();
@@ -372285,12 +372301,16 @@ function asInstalled({ upgrades, listed, warnings }, files2) {
       return { ...u, now, needsNode: newer ? engines.node : void 0, remaining: olderCopies(locked, u.name, u.to) };
     }),
     listed: listed.map(left),
-    warnings: warnings.map(left)
+    warnings: warnings.map(left),
+    ...had && {
+      added: [...after2].filter(([name]) => !old.has(name)).map(([name, versions]) => ({ name, versions: [...versions].sort(compare) })),
+      removed: had.filter((name) => !after2.has(name)).length
+    }
   };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index, noInstall) {
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had }, index, noInstall) {
   const n = Number(index);
-  if (n === 0) return asInstalled({ upgrades, listed, warnings }, group);
+  if (n === 0) return asInstalled({ upgrades, listed, warnings, had }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -372306,7 +372326,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group }, index,
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   const kept = upgrades.filter(has);
-  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings }, set.files);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had }, set.files);
 }
 
 // src/fix/action.mjs

@@ -104,11 +104,52 @@ function readPnpm(dir) {
   }
   return { packages: sorted(found), skipped };
 }
+function spread(glob) {
+  const no = () => new Error(`the workspace pattern "${glob.slice(0, 60)}" is not supported`);
+  if (/[!+@?*]\(|\\|\.\.\d|\.\.[a-z]\}|\{[^,}]*\}/i.test(glob)) throw no();
+  let done = [glob];
+  while (done.some((g) => /\{[^{}]*\}/.test(g))) {
+    done = done.flatMap((g) => {
+      const [all, inner] = /\{([^{}]*)\}/.exec(g) ?? [];
+      return all === void 0 ? g : inner.split(",").map((x) => g.replace(all, () => x));
+    });
+    if (done.length > 1e3) throw no();
+  }
+  if (done.some((g) => /[{}]/.test(g))) throw no();
+  return done;
+}
+function matches(name, part) {
+  if (name.startsWith(".") && !part.startsWith(".")) return false;
+  const want = part.match(/\[[!^]?\]?[^\]]*\]|[^]/g);
+  const one = (w2, c) => w2 === "?" || (w2.length === 1 ? w2 === c : new RegExp(`^[${/^\[[!^]/.test(w2) ? "^" : ""}${w2.slice(1, -1).replace(/^[!^]/, "").replace(/[\]^[]/g, "\\$&")}]$`).test(c));
+  let n = 0, w = 0, star = -1, from = 0;
+  while (n < name.length) {
+    if (want[w] === "*") [star, from] = [w++, n];
+    else if (w < want.length && one(want[w], name[n])) {
+      w++;
+      n++;
+    } else if (star >= 0) [w, n] = [star + 1, ++from];
+    else return false;
+  }
+  return want.slice(w).every((x) => x === "*");
+}
+function step(dir, at, part) {
+  if (part !== "**" && !/[*?[]/.test(part)) return part === "node_modules" ? [] : [join(at, part)];
+  let inside;
+  try {
+    inside = fs.readdirSync(join(dir, at), { withFileTypes: true });
+  } catch {
+    return [];
+  }
+  const open = inside.filter((e) => e.name !== "node_modules");
+  if (part === "**") return [at, ...open.filter((e) => e.isDirectory() && !e.name.startsWith(".")).flatMap((e) => step(dir, join(at, e.name), part))];
+  return open.filter((e) => (e.isDirectory() || e.isSymbolicLink()) && matches(e.name, part)).map((e) => join(at, e.name));
+}
 function manifests(dir) {
   const read = (path) => JSON.parse(fs.readFileSync(path, "utf8"));
   const root = read(join(dir, "package.json"));
   const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
-  const find = (list) => !list.length ? [] : fs.globSync(list.map((g) => `${g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, "")}/package.json`), { cwd: dir, exclude: (name) => /(^|[\\/])node_modules$/.test(name) });
+  const find = (list) => list.flatMap((g) => spread(g.replace(/^!?(\.\/)?/, "").replace(/\/+$/, ""))).flatMap((g) => g.split("/").reduce((found, part) => [...new Set(found.flatMap((at) => step(dir, at, part)))], [""])).map((at) => join(at, "package.json")).filter((path) => fs.existsSync(join(dir, path)));
   const not = new Set(find(globs.filter((g) => g.startsWith("!"))));
   return [root, ...new Set(find(globs.filter((g) => !g.startsWith("!"))))].filter((p) => !not.has(p)).map((p) => p === root ? p : read(join(dir, p)));
 }

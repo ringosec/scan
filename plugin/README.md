@@ -68,7 +68,7 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`
 - `bun add`, `a`, `install`, `i`, `x`
 
-A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read, and a `yarn.lock` with workspaces needs Node 22 or later: you get a "not checked" warning.
+A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read: you get a "not checked" warning.
 
 Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 - 2`) are not: the install is blocked only if every published version is reported as malware, and warned otherwise.
 

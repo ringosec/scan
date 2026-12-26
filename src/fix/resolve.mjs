@@ -31,6 +31,8 @@ const REASONS = {
   EBADENGINE: 'does not support this Node version (EBADENGINE)',
 };
 
+const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
+
 const json = (text, file) => {
   try { return JSON.parse(text); }
   catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
@@ -128,7 +130,8 @@ export function readProject(repo, path) {
  *        `open`: advisory ids the plan already lists as not fixed; the target may have those
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @returns { upgraded: [{name,target,direct,remaining,open?}], group: {file: content},
- *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}] }
+ *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
+ *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
   const project = readProject(repo, path);
@@ -370,7 +373,16 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       return { applied, failed, files };
     }
 
+    // A project locked with --legacy-peer-deps and no .npmrc fails every upgrade; no upgrade is to blame.
+    async function installs() {
+      put(project.files);
+      return npm(['ci', '--dry-run']).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+    }
+
     const whole = await apply(candidates);
+    if (whole.failed.some(([, reason]) => reason === REASONS.ERESOLVE) && !await installs()) {
+      return { upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: LEGACY };
+    }
     for (const [u, reason] of whole.failed) drop(u, reason);
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));

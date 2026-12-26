@@ -73,7 +73,7 @@ export async function planFix({
   let out = await resolveAll();
   // ponytail: each round resolves the whole set again; resolve only the new ones if plans get slow.
   const waits = (p) => p.reason === 'cap' || (p.reason === 'other-major' && out.dropped.some((d) => d.name === p.name));
-  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
+  for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
@@ -81,6 +81,7 @@ export async function planFix({
     ({ upgrades, listed, warnings } = pick());
     out = await resolveAll();
   }
+  if (out.blocked) return nothing(out.blocked);
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);

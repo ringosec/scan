@@ -371944,6 +371944,7 @@ var REASONS2 = {
   EBADPLATFORM: "does not support this platform (EBADPLATFORM)",
   EBADENGINE: "does not support this Node version (EBADENGINE)"
 };
+var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var json = (text, file) => {
   try {
     return JSON.parse(text);
@@ -372223,7 +372224,14 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const files2 = Object.fromEntries(Object.entries(current()).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join3(project.prefix, file).split(sep).join("/"), content]));
       return { applied, failed, files: files2 };
     }
+    async function installs() {
+      put(project.files);
+      return npm(["ci", "--dry-run"]).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+    }
     const whole = await apply(candidates);
+    if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
+      return { upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: LEGACY };
+    }
     for (const [u, reason] of whole.failed) drop(u, reason);
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
@@ -372309,7 +372317,7 @@ async function planFix({
   });
   let out = await resolveAll();
   const waits = (p) => p.reason === "cap" || p.reason === "other-major" && out.dropped.some((d) => d.name === p.name);
-  for (let round = 1; round < ROUNDS && out.dropped.length && listed.some(waits); round++) {
+  for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
@@ -372317,6 +372325,7 @@ async function planFix({
     ({ upgrades, listed, warnings } = pick());
     out = await resolveAll();
   }
+  if (out.blocked) return nothing(out.blocked);
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);

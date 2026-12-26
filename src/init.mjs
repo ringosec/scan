@@ -259,15 +259,13 @@ function noTest(root) {
   } catch {
     return `${NO_TEST}\n\n`;
   }
-  const other = ['build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string');
+  const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]));
   if (!other) return `${NO_TEST}\n\n`;
   return `${NO_TEST} For example:
 
   test-command: npm run ${other}
 
-It only proves that this command still passes, not that the project works.
-
-`;
+${other.startsWith('test:') ? '' : 'It only proves that this command still passes, not that the project works.\n\n'}`;
 }
 
 // The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` block. Anything

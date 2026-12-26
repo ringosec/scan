@@ -70,6 +70,20 @@ test('init --fix with no test script names a command the repo already has', () =
   }
 });
 
+test('init --fix prefers the project\'s own test script under another name, and does not call it a weak check', () => {
+  for (const [scripts, line] of [
+    [{ build: 'x', 'test:unit': 'x' }, 'test-command: npm run test:unit'],
+    [{ 'test:ci': 'x', 'test:unit': 'x' }, 'test-command: npm run test:unit'],
+    [{ typecheck: 'x', 'test:ci': 'x' }, 'test-command: npm run test:ci'],
+  ]) {
+    const r = initFix({ 'package.json': JSON.stringify({ scripts }), 'package-lock.json': LOCK });
+    assert.ok(r.stdout.includes(`\n  ${line}\n`), r.stdout);
+    assert.doesNotMatch(r.stdout, /only proves/);
+  }
+  const r = initFix({ 'package.json': JSON.stringify({ scripts: { 'test:unit': 'echo later', build: 'x' } }), 'package-lock.json': LOCK });
+  assert.ok(r.stdout.includes('\n  test-command: npm run build\n'), r.stdout);
+});
+
 test('init --fix names no command when there is none, or when there are tests', () => {
   for (const scripts of [{}, { build: '' }, { build: 1 }, { 'build:evil`x`': 'x', lint: 'x' }]) {
     const r = initFix({ 'package.json': JSON.stringify({ scripts }), 'package-lock.json': LOCK });

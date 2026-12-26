@@ -224,6 +224,9 @@ test('no test script: the reason names a command the repo already has, and only 
     [{ build: 'x' }, 'test-command: npm run build'],
     [{ typecheck: 'x', build: 'x' }, 'test-command: npm run build'],
     [{ check: 'x' }, 'test-command: npm run check'],
+    [{ build: 'x', 'test:ci': 'x', 'test:unit': 'x' }, 'test-command: npm run test:unit'],
+    [{ build: 'x', 'test:ci': 'x' }, 'test-command: npm run test:ci'],
+    [{ build: 'x', 'test:unit': 'echo later' }, 'test-command: npm run build'],
   ]) assert.ok(tryRepo({ scripts }).out.reason.endsWith(line), line);
   for (const scripts of [{}, { build: '' }, { 'build\n::error::x': 'x' }]) {
     assert.equal(tryRepo({ scripts }).out.reason, 'no PR: package.json has no test script');

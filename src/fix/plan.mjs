@@ -6,7 +6,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
-import { olderCopies, resolveUpgrades } from './resolve.mjs';
+import { olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, headline, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
@@ -109,7 +109,12 @@ export async function planFix({
   listed = named(otherMajor(listed, kept));
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.
   const changes = (files) => Object.keys(files).length > 0;
-  if (!changes(out.group)) return nothing('every upgrade could not be resolved; each is listed with its reason');
+  if (!changes(out.group)) {
+    const why = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
+    return nothing(why.length && why.every((r) => r === REFUSED)
+      ? 'the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages'
+      : 'every upgrade could not be resolved; each is listed with its reason');
+  }
 
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files))
     .map(({ without, includes, files }) => ({ without, includes, files }));

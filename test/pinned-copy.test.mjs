@@ -81,7 +81,7 @@ test('only a pinned copy, alone or shared with another parent: the reason is the
   for (const dependencies of [{ pinned: '1.0.0' }, { loose: '1.0.0', pinned: '1.0.0' }]) {
     const out = await plan({ dependencies });
     assert.equal(out.plan, undefined);
-    assert.deepEqual(reasons(out), ["a parent's version range blocks the fixed version"]);
+    assert.deepEqual(reasons(out), ["a parent's version range blocks the fixed version: pinned 1.0.0 (in your package.json) asks for dep 1.0.0"]);
   }
 });
 

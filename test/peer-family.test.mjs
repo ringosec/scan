@@ -76,6 +76,7 @@ const versions = (out) => Object.fromEntries(Object.entries(JSON.parse(out.plan.
   .filter(([key]) => key).map(([key, e]) => [key.replace('node_modules/', ''), e.version]));
 const body = (out) => prBody(selectionFor(out.plan, 0), {}).body;
 const conflict = 'peer dependency conflict (ERESOLVE)';
+const holds = (name) => `${name} 1.0.0 (in your package.json) asks for k 1.0.0`;
 
 test('only one has an advisory: the one that needs its exact version moves along, and the PR says so', slow, async () => {
   const out = await plan(['k', 'kp'], ['k']);
@@ -110,12 +111,12 @@ test('no matching version on the same major, or one that is too new: the reason 
   for (const other of ['stuck', 'fresh']) {
     const out = await plan(['k', other], ['k']);
     assert.equal(out.plan, undefined, other);
-    assert.deepEqual(out.listed.map((l) => l.reason), [conflict]);
+    assert.deepEqual(out.listed.map((l) => l.reason), [`${conflict}: ${holds(other)}`]);
   }
 });
 
 test('one of the set cannot move: none of it does', slow, async () => {
   const out = await plan(['k', 'kp', 'stuck'], ['k']);
   assert.equal(out.plan, undefined);
-  assert.deepEqual(out.listed.map((l) => l.reason), [conflict]);
+  assert.deepEqual(out.listed.map((l) => l.reason), [`${conflict}: ${holds('stuck')}`]);
 });

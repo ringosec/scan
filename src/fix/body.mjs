@@ -116,7 +116,7 @@ function newPackages({ added = [], removed = 0 }, it, max) {
 
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
 function skipped(p, { projectUrl }, plain) {
-  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === 'closed' && Number.isInteger(p.heldBy?.number)) {
     // Not "reopen it": GitHub refuses that once the branch holds a newer PR's commit.
     const pr = `${projectUrl ? '!' : '#'}${p.heldBy.number}`;

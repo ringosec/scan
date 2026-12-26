@@ -371685,7 +371685,7 @@ function newPackages({ added = [], removed = 0 }, it2, max) {
 ${count(added.length).replace(" ", " new ")}: ${shown.join(", ")}${added.length > max ? ` and ${added.length - max} more` : ""}.` + (removed ? ` ${count(removed)} ${removed === 1 ? "is" : "are"} no longer installed.` : "");
 }
 function skipped(p, { projectUrl }, plain2) {
-  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason);
+  let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === "closed" && Number.isInteger(p.heldBy?.number)) {
     const pr = `${projectUrl ? "!" : "#"}${p.heldBy.number}`;
     reason = `${reason.slice(0, -1)}: ${pr}. To get it again, edit the description of ${pr} and delete ${code(p.heldBy.pair, 200)} from its last line.`;
@@ -372078,6 +372078,8 @@ var REASONS2 = {
   EBADPLATFORM: "does not support this platform (EBADPLATFORM)",
   EBADENGINE: "does not support this Node version (EBADENGINE)"
 };
+var PARENT = "a parent's version range blocks the fixed version";
+var RANGE = /^[\w.^~<>=*| +-]{1,80}$/;
 var REFUSED = "the registry refused to show this package";
 var SILENT = "the npm registry did not answer, so the upgrades could not be checked; run the workflow again later";
 var DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
@@ -372291,6 +372293,51 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       return usable.get(key);
     }
+    async function withHolders({ name, target }, reason) {
+      const peers = reason === REASONS2.ERESOLVE;
+      if (!peers && reason !== PARENT) return reason;
+      try {
+        const packages = json(project.files[LOCK], LOCK).packages;
+        const own = new Set(manifests2.flatMap((f) => specs(json(project.files[f], f)).map(([n]) => n)));
+        const refuses = async (of, range, version) => RANGE.test(range) && (VERSION2.test(range) ? range !== version : !await allows2(of, range, version));
+        const older2 = new Map(sameLine(packages, name, target).filter((c) => compare(c.version, target) < 0).map((c) => [c.key, c.version]));
+        const found = /* @__PURE__ */ new Map();
+        for (const [key, e] of Object.entries(packages)) {
+          const parent = nameAt(key, e);
+          const range = peers ? e.peerDependencies?.[name] : e.optionalDependencies?.[name] ?? e.dependencies?.[name];
+          if (!range || !key.includes("node_modules/") || !NAME2.test(parent) || !VERSION2.test(e.version)) continue;
+          let at = peers ? key.slice(0, key.lastIndexOf("node_modules/")) : `${key}/`;
+          while (at && !packages[`${at}node_modules/${name}`]) at = at.slice(0, Math.max(0, at.lastIndexOf("node_modules/")));
+          const installed2 = older2.get(`${at}node_modules/${name}`);
+          if (!installed2 || !await refuses(name, range, target) || peers && await refuses(name, range, installed2)) continue;
+          const yours = own.has(parent) && key.split("node_modules/").length === 2;
+          if (peers && yours) {
+            let free = false;
+            for (const v of await versionsFrom(parent, e.version)) {
+              const r2 = v.peerDependencies?.[name];
+              free ||= !r2 || r2 === target || !VERSION2.test(r2) && await allows2(name, r2, target);
+            }
+            if (free) continue;
+          }
+          const text = `${parent} ${e.version}${yours ? " (in your package.json)" : ""} asks for ${name} ${range}`;
+          found.set(text, yours);
+        }
+        const now2 = older2.get(`node_modules/${name}`);
+        if (peers && now2) {
+          const { stdout } = await npm(["view", `${name}@${target}`, "peerDependencies", "--json"]);
+          for (const [peer, range] of Object.entries(json(stdout || "{}", "npm view"))) {
+            const has = packages[`node_modules/${peer}`]?.version;
+            if (range === packages[`node_modules/${name}`].peerDependencies?.[peer] || !NAME2.test(peer) || !VERSION2.test(has)) continue;
+            if (await refuses(peer, range, has)) found.set(`${name} ${target} asks for ${peer} ${range}, and ${has} is installed`, true);
+          }
+        }
+        if (!found.size) return reason;
+        const texts = [...found].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).map(([text]) => text);
+        return `${reason}: ${texts.slice(0, 2).join("; ")}${texts.length > 2 ? `; +${texts.length - 2} more` : ""}`;
+      } catch {
+        return reason;
+      }
+    }
     const alongWith = /* @__PURE__ */ new Map();
     async function addFamily({ name: first, target }) {
       const packages = packagesNow();
@@ -372425,7 +372472,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const named2 = holding.map(({ path: path3, value }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value)}`).join(", ");
         if (named2) return `the override ${named2} in package.json holds it below the fixed version; it would need to allow ${target}`;
       }
-      return "a parent's version range blocks the fixed version";
+      return PARENT;
     }
     async function problems() {
       if (project.npmrc.some((l) => /^\s*(legacy-peer-deps|force)\s*=\s*true/.test(l))) return [];
@@ -372518,7 +372565,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }
-    for (const [u, reason] of whole.failed) drop(u, reason);
+    for (const [u, reason] of whole.failed) drop(u, await withHolders(u, reason));
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({

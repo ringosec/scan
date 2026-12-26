@@ -118,7 +118,8 @@ test('of two entries only the one that holds the package is named', { timeout: 1
 });
 
 test('the parent is the cause: its reason stays, also next to an override that is not', { timeout: 180_000 }, async () => {
-  assert.deepEqual(await blocked('plain', undefined, '6.3.0'), [PARENT]);
+  assert.deepEqual(await blocked('plain', undefined, '6.3.0'), [`${PARENT}: plain-parent 1.0.0 (in your package.json) asks for plain-leaf 6.3.0`]);
   publish('far-other', '1.0.0');
-  assert.deepEqual(await blocked('far', { 'far-other': { 'far-leaf': '6.3.0' } }, '6.3.0'), [PARENT]);
+  assert.deepEqual(await blocked('far', { 'far-other': { 'far-leaf': '6.3.0' } }, '6.3.0'),
+    [`${PARENT}: far-parent 1.0.0 (in your package.json) asks for far-leaf 6.3.0`]);
 });

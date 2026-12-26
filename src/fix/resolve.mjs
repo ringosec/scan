@@ -37,6 +37,10 @@ const REASONS = {
   EBADENGINE: 'does not support this Node version (EBADENGINE)',
 };
 
+const PARENT = "a parent's version range blocks the fixed version";
+// The ranges that are shown and passed to `npm view`: versions and comparators only, never a URL or an alias.
+const RANGE = /^[\w.^~<>=*| +-]{1,80}$/;
+
 export const REFUSED = 'the registry refused to show this package';
 // Not npm's own message: that holds the registry's text and an address that can carry a login.
 const SILENT = 'the npm registry did not answer, so the upgrades could not be checked; run the workflow again later';
@@ -306,6 +310,58 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       return usable.get(key);
     }
 
+    // The reason with the installed packages that hold the upgrade back, from the lockfile. Text only: it is added once
+    // the upgrade is already left out. Anything that cannot be read safely keeps the plain reason.
+    async function withHolders({ name, target }, reason) {
+      const peers = reason === REASONS.ERESOLVE;
+      if (!peers && reason !== PARENT) return reason;
+      try {
+        const packages = json(project.files[LOCK], LOCK).packages;
+        const own = new Set(manifests.flatMap((f) => specs(json(project.files[f], f)).map(([n]) => n)));
+        const refuses = async (of, range, version) => RANGE.test(range)
+          && (VERSION.test(range) ? range !== version : !await allows(of, range, version));
+        const older = new Map(sameLine(packages, name, target).filter((c) => compare(c.version, target) < 0).map((c) => [c.key, c.version]));
+        const found = new Map(); // text -> whether the project itself asks for that package
+        for (const [key, e] of Object.entries(packages)) {
+          const parent = nameAt(key, e);
+          const range = peers ? e.peerDependencies?.[name] : e.optionalDependencies?.[name] ?? e.dependencies?.[name];
+          if (!range || !key.includes('node_modules/') || !NAME.test(parent) || !VERSION.test(e.version)) continue;
+          // The copy this package loads: its own, or the nearest one above it. A peer is never its own.
+          let at = peers ? key.slice(0, key.lastIndexOf('node_modules/')) : `${key}/`;
+          while (at && !packages[`${at}node_modules/${name}`]) at = at.slice(0, Math.max(0, at.lastIndexOf('node_modules/')));
+          const installed = older.get(`${at}node_modules/${name}`);
+          if (!installed || !await refuses(name, range, target) || (peers && await refuses(name, range, installed))) continue;
+          const yours = own.has(parent) && key.split('node_modules/').length === 2;
+          // One of yours that has a newer version for the target was free to move along (addFamily): it holds nothing back.
+          if (peers && yours) {
+            let free = false;
+            for (const v of await versionsFrom(parent, e.version)) {
+              const r = v.peerDependencies?.[name];
+              free ||= !r || r === target || (!VERSION.test(r) && await allows(name, r, target));
+            }
+            if (free) continue;
+          }
+          const text = `${parent} ${e.version}${yours ? ' (in your package.json)' : ''} asks for ${name} ${range}`;
+          found.set(text, yours);
+        }
+        const now = older.get(`node_modules/${name}`);
+        if (peers && now) {
+          // Asked for this one version: for several, npm shows no peers at all when the first version has none.
+          const { stdout } = await npm(['view', `${name}@${target}`, 'peerDependencies', '--json']);
+          for (const [peer, range] of Object.entries(json(stdout || '{}', 'npm view'))) {
+            const has = packages[`node_modules/${peer}`]?.version;
+            if (range === packages[`node_modules/${name}`].peerDependencies?.[peer] || !NAME.test(peer) || !VERSION.test(has)) continue;
+            if (await refuses(peer, range, has)) found.set(`${name} ${target} asks for ${peer} ${range}, and ${has} is installed`, true);
+          }
+        }
+        if (!found.size) return reason;
+        const texts = [...found].sort(([a, x], [b, y]) => y - x || (a < b ? -1 : 1)).map(([text]) => text);
+        return `${reason}: ${texts.slice(0, 2).join('; ')}${texts.length > 2 ? `; +${texts.length - 2} more` : ''}`;
+      } catch {
+        return reason;
+      }
+    }
+
     const alongWith = new Map(); // upgrade name -> the packages that had to move with it
     // Packages that need each other at matching versions, as Angular's do, cannot move one at a time. Every direct
     // dependency whose peer range stops fitting, in either direction, moves to its lowest version that fits.
@@ -461,7 +517,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const named = holding.map(({ path, value }) => `${path.map((k) => `"${k}"`).join(' > ')}: ${JSON.stringify(value)}`).join(', ');
         if (named) return `the override ${named} in package.json holds it below the fixed version; it would need to allow ${target}`;
       }
-      return "a parent's version range blocks the fixed version";
+      return PARENT;
     }
 
     // An explicit install of a version that breaks a peer range exits 0 with only a warning, and so
@@ -576,7 +632,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     if (whole.failed.some(([, reason]) => reason === REASONS.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }
-    for (const [u, reason] of whole.failed) drop(u, reason);
+    for (const [u, reason] of whole.failed) drop(u, await withHolders(u, reason));
     put(project.files);
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({

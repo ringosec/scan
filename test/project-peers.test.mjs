@@ -93,7 +93,7 @@ test('with that line in .npmrc the same project gets its upgrades', { timeout: 1
 test('in a healthy project only the upgrade that really conflicts is left out', { timeout: 180_000 }, async () => {
   const out = await plan({ ...BROKEN, host: '1.0.0' }, { host: '1.1.0', other: '1.0.1' });
   assert.deepEqual(out.plan?.upgrades.map((u) => u.name), ['other']);
-  assert.deepEqual(out.plan.listed.map((p) => [p.name, p.reason]), [['host', 'peer dependency conflict (ERESOLVE)']]);
+  assert.deepEqual(out.plan.listed.map((p) => [p.name, p.reason]), [['host', 'peer dependency conflict (ERESOLVE): plugin 1.0.0 (in your package.json) asks for host ~1.0.0']]);
   assert.equal(ciRuns(), 1);
 });
 

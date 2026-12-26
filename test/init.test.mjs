@@ -257,7 +257,8 @@ test('init --fix run from inside the folder does the same', () => {
 });
 
 test('init --fix for a workspace member, or a folder that is no project, uses the top lockfile and no path', () => {
-  const root = { ...NPM, 'package.json': '{"workspaces":["pkg/*"],"scripts":{"test":"node --test"}}' };
+  // As npm writes it: the root lockfile lists each workspace by its folder.
+  const root = { 'package.json': '{"workspaces":["pkg/*"],"scripts":{"test":"node --test"}}', 'package-lock.json': '{"lockfileVersion":3,"packages":{"":{},"pkg/a":{}}}' };
   for (const [files, folder] of [[{ ...root, 'pkg/a/package.json': '{}' }, 'pkg/a'], [{ ...NPM, 'src/a.js': '' }, 'src']]) {
     const dir = repo(files);
     const r = run('init', '--fix', join(dir, folder));

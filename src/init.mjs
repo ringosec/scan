@@ -181,12 +181,15 @@ function otherCi(root, remote) {
 
 const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';
 
+// A script of only echo, true, : or exit 0 tests nothing. Anything else, a pipe or $(...) included, may be a real one.
+const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
+
 // The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.
 function noTest(root) {
   let scripts;
   try {
     scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-    if (scripts?.test && !scripts.test.includes('no test specified')) return '';
+    if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
   } catch {
     return `${NO_TEST}\n\n`;
   }

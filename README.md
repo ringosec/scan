@@ -91,7 +91,8 @@ jobs:
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
 - Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
-  `package.json`. Without one, they run on the newest LTS.
+  `package.json`, else `.tool-versions`, `mise.toml` or `engines.node` when it allows one major.
+  Without one, they run on the newest LTS.
 - Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
   once per project folder.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and

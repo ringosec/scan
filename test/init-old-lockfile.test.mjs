@@ -22,9 +22,9 @@ test('init --fix with lockfileVersion 1: names the command that rewrites it, wri
   assert.ok(!existsSync(join(dir, '.github')));
 });
 
-test('the README says init --fix writes the GitHub workflow only and GitLab is set up by hand', () => {
-  const readme = readFileSync('README.md', 'utf8');
+test('the docs say init --fix writes the GitHub workflow only and GitLab is set up by hand', () => {
+  const readme = readFileSync('docs/commands.md', 'utf8');
   assert.doesNotMatch(readme, /weekly fix runs on GitHub only/);
-  assert.match(readme, /`ringosec init --fix` writes the GitHub workflow only\. For GitLab, set it up by hand: see \[GitLab\]\(#gitlab\)\./);
-  assert.match(readme, /Not yet run on a real GitLab project/);
+  assert.match(readme, /`ringosec init --fix` writes the GitHub workflow only\. For GitLab, set it up by hand: see \[GitLab\]\(weekly-fix\.md#gitlab\)\./);
+  assert.match(readFileSync('docs/weekly-fix.md', 'utf8'), /Not yet run on a real GitLab project/);
 });

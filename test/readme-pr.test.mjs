@@ -1,4 +1,4 @@
-// The README's pull request workflow: its shell step, run as GitHub runs it, in a temporary git repo.
+// The pull request workflow in docs/commands.md: its shell step, run as GitHub runs it, in a temporary git repo.
 import { execFile, execFileSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,7 +7,7 @@ import { after, before, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { startStub, PLANTED } from './stub.mjs';
 
-const workflow = readFileSync('README.md', 'utf8').split('```yaml\n').slice(1).map((b) => b.split('\n```')[0]).find((b) => b.includes('ringosec new'));
+const workflow = readFileSync('docs/commands.md', 'utf8').split('```yaml\n').slice(1).map((b) => b.split('\n```')[0]).find((b) => b.includes('ringosec new'));
 const lock = (deps) => JSON.stringify({
   lockfileVersion: 3,
   packages: { '': { dependencies: deps }, ...Object.fromEntries(Object.entries(deps).map(([n, version]) => [`node_modules/${n}`, { version }])) },
@@ -35,7 +35,7 @@ after(() => { stub?.close(); rmSync(tmp, { recursive: true, force: true }); });
 beforeEach(() => rmSync(summary, { force: true }));
 
 function step(env = {}) {
-  assert.ok(workflow, 'the README has no workflow that runs `ringosec new`');
+  assert.ok(workflow, 'docs/commands.md has no workflow that runs `ringosec new`');
   const lines = workflow.split('\n');
   const at = lines.findIndex((l) => /^\s*(- )?run: \|$/.test(l));
   assert.notEqual(at, -1, 'no multi-line shell step');
@@ -78,7 +78,7 @@ test('a check that could not run fails the job', async () => {
 });
 
 test('the workflow can only read, has the full history, and pins every action to a commit', () => {
-  assert.ok(workflow, 'the README has no workflow that runs `ringosec new`');
+  assert.ok(workflow, 'docs/commands.md has no workflow that runs `ringosec new`');
   assert.match(workflow, /^permissions: \{ contents: read \}$/m);
   assert.doesNotMatch(workflow, /write|pull_request_target|secrets/);
   assert.match(workflow, /fetch-depth: 0/);
@@ -89,7 +89,7 @@ test('the workflow can only read, has the full history, and pins every action to
 
 test('the weekly fix example pins the same commit as ringosec init', () => {
   const init = readFileSync(new URL('../src/init.mjs', import.meta.url), 'utf8').match(/RINGO = '([0-9a-f]{40})'/)[1];
-  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+  const readme = readFileSync(new URL('../docs/weekly-fix.md', import.meta.url), 'utf8');
   assert.ok(readme.includes(`ringosec/scan/.github/workflows/fix.yml@${init}`));
   assert.ok(!readme.includes('<full commit sha>'));
 });

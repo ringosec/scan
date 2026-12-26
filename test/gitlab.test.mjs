@@ -346,8 +346,8 @@ test('the GitLab body never says pull request, and package text stays inside cod
   assert.match(prBody(selection, { repo: 'o/r' }).body, /## Not in this PR\n[\s\S]*for one pull request/);
 });
 
-test('README: the GitLab example uses inputs the template has, and says what is not proven', () => {
-  const readme = readFileSync(new URL('../README.md', import.meta.url), 'utf8');
+test('docs/weekly-fix.md: the GitLab example uses inputs the template has, and says what is not proven', () => {
+  const readme = readFileSync(new URL('../docs/weekly-fix.md', import.meta.url), 'utf8');
   const section = /\n### GitLab\n([\s\S]*?)\n##+ /.exec(readme)[1];
   assert.match(section, /not yet run on a real GitLab project/i);
   assert.match(section, /ringosec-open/);

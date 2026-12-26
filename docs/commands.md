@@ -1,0 +1,134 @@
+# Commands and inputs
+
+## Inputs
+
+| Input | Default | |
+|---|---|---|
+| `path` | `.` | Folder to scan |
+| `fail-on` | `none` | `finding` fails the step when there are findings |
+
+## Code scanning (optional)
+
+```yaml
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # for private repositories
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ringosec/scan@v1
+        id: scan
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() && steps.scan.outputs.sarif }}
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
+```
+
+The `if:` line uploads the findings also when `fail-on: finding` fails the scan.
+
+## New packages in a pull request (optional)
+
+This writes the packages a pull request adds to the job summary: name, age and known advisories. It also
+lists, as a changed version, a package the pull request moves to a version with a known advisory. It
+does not comment, and what it finds does not fail the job; a check that could not run does. It reads one
+folder's lockfile and names, in the job log, another folder whose lockfile the pull request changes. Add it as
+`.github/workflows/new-packages.yml`:
+
+```yaml
+name: new packages
+on: pull_request
+permissions: { contents: read }
+jobs:
+  new:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with: { fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with: { node-version: 24 }
+      - run: npm install -g "github:ringosec/scan#bd01f682c1a7b5d43382ce79035b40479d02bfc4"
+      - run: |
+          code=0
+          ringosec new --base "origin/$GITHUB_BASE_REF" > "$RUNNER_TEMP/new.txt" || code=$?
+          if [ "$code" -gt 1 ]; then exit 1; fi
+          if [ -s "$RUNNER_TEMP/new.txt" ]; then
+            { echo '```'; cat "$RUNNER_TEMP/new.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          fi
+```
+
+The names and versions of added packages and changed versions go to `api.osv.dev`. The names of the packages
+it lists go to registry.npmjs.org.
+
+## Command line
+
+The same code rules, plus known advisories for the packages in your lockfile, from a checkout of this
+repo (Node 20.19 or later):
+
+```sh
+npm ci
+node src/cli.mjs scan /path/to/your/repo          # add --json for machines
+```
+
+Two rules, slow regular expressions and check-then-use on files, leave out scripts you run by hand: a file that
+starts with `#!` or exports nothing, and takes no requests. The scan reads the file's text to decide, so it can miss one
+that passes outside input along.
+
+Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
+
+`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It also lists, as a changed version, a package the branch moves to a version with a known advisory; a move to a version without one is not listed. It exits 1 when anything listed has an advisory, and prints nothing when there is nothing to list. The names and versions of added packages and changed versions go to OSV. The names of the listed packages go to registry.npmjs.org.
+
+**What leaves your machine:** your source code never does. The package names and versions in your
+`package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+No signup, no telemetry.
+
+`--sarif <file>` also writes the code findings and the advisories as one SARIF file, which
+`github/codeql-action/upload-sarif` puts in GitHub's Security tab. The file is not written when a check
+did not run or did not finish.
+
+The `--json` output starts with `schemaVersion` and is described by [schema/scan-v1.json](../schema/scan-v1.json)
+(JSON Schema draft-07). New fields may be added within a version; removing a field or changing its type
+needs a new version, so ignore fields you do not know.
+
+`ringosec init [path]` writes `.github/workflows/ringosec.yml`, which scans the code on every pull
+request, pinned to a full commit SHA. It commits nothing and never overwrites a file.
+
+Not on GitHub Actions? The same command sets up the scan of your code and lockfile there:
+
+| Your CI | What `ringosec init` does |
+|---|---|
+| GitLab CI | writes `.gitlab-ci.yml` |
+| Bitbucket Pipelines | writes `bitbucket-pipelines.yml` |
+| Azure Pipelines | writes `azure-pipelines.yml` |
+| Jenkins | prints a stage for your `Jenkinsfile` |
+| Another one | prints the command to run |
+
+If the file is already there, it prints what to add. `ringosec init --fix` writes the GitHub workflow only. For GitLab, set it up by hand: see [GitLab](weekly-fix.md#gitlab).
+
+`ringosec init --fix` writes the [weekly fix](weekly-fix.md#weekly-fix-pr) workflow instead, with `dry-run: true`.
+If `package.json` and the lockfile are in a folder, name it (`ringosec init --fix web`) or run the
+command inside it: the workflow still goes to `.github/workflows` at the top, with `path: 'web'`.
+With several projects, run it once for each (`ringosec init --fix api`, then `ringosec init --fix web`). The
+one file gets a job per folder, each with `dry-run: true`; the lines already there are not changed. If a job
+cannot be added safely, nothing is written and the job to paste is printed.
+
+It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
+or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
+yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it
+names none, and says which. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
+for each. Workspace links and git or file dependencies are skipped and
+counted. It never runs your code or install scripts.
+
+Some code is left out: `node_modules`, `dist`, `.next`, fixtures, `*corpus` folders, `benchmarks/suites`, Yarn's
+own files (`.yarn/releases`, `.yarn/plugins`, `.yarn/sdks`, `.pnp.cjs`, `.pnp.loader.mjs`), `.d.ts` and minified
+(`.min.js`, `.min.cjs`, `.min.mjs`) files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
+scanned). The scan says how many files it skipped and in which folders. `.vue`, `.svelte` and `.astro` files are
+counted but not read, and the scan says how many there are. Findings that an inline ESLint
+comment turns off are counted and not listed: the comment is your choice. Git submodules are not checked, and the
+scan names them. While there are any of these, or when
+no file was checked, the scan never prints "clean". The exit status does not change.
+
+Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for
+example, OSV could not be reached).

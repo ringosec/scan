@@ -1,10 +1,13 @@
-// The README's opening names the weekly fix setup, its fix.yml pins match what `init --fix` writes, and it says when GitHub stops the weekly run.
-import { readFileSync } from 'node:fs';
+// The README is one page: it names the weekly fix setup and keeps the warnings; the reference is in docs/.
+// Every fix.yml pin matches what `init --fix` writes, and every relative link lands.
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRANCH } from '../src/fix/open.mjs';
 
 const readme = readFileSync('README.md', 'utf8');
+const weekly = existsSync('docs/weekly-fix.md') ? readFileSync('docs/weekly-fix.md', 'utf8') : '';
 
 test('`init --fix` comes before the first "## " heading', () => {
   assert.match(readme.split(/^## /m)[0], /ringosec init --fix/);
@@ -12,21 +15,56 @@ test('`init --fix` comes before the first "## " heading', () => {
 
 test('every fix.yml commit pinned in the README is the one init writes', () => {
   const ringo = readFileSync('src/init.mjs', 'utf8').match(/^const RINGO = '([0-9a-f]{40})';$/m)?.[1];
-  const pins = [...readme.matchAll(/fix\.yml@([^\s`)]+)/g)].map((m) => m[1]);
-  assert.ok(ringo && pins.length, 'no RINGO in src/init.mjs, or no fix.yml pin in the README');
+  const pins = [...(readme + weekly).matchAll(/fix\.yml@([^\s`)]+)/g)].map((m) => m[1]);
+  assert.ok(ringo && pins.length, 'no RINGO in src/init.mjs, or no fix.yml pin in the README or docs/weekly-fix.md');
   for (const pin of pins) assert.equal(pin, ringo);
 });
 
 test('the weekly fix section says GitHub can stop it in a quiet public repository', () => {
-  const section = readme.split(/^## /m).find((s) => s.startsWith('Weekly fix PR'));
+  const section = weekly.split(/^## /m).find((s) => s.startsWith('Weekly fix PR'));
   assert.match(section, /public repository[^.]*60 days[\s\S]*Actions tab[\s\S]*https:\/\/docs\.github\.com\//);
 });
 
 test('"Turn it off" names the file `init --fix` writes and the branch the PR comes from', () => {
-  const section = readme.split(/^##+ /m).find((s) => s.startsWith('Turn it off'));
-  assert.ok(section, 'no "Turn it off" section in the README');
+  const section = weekly.split(/^##+ /m).find((s) => s.startsWith('Turn it off'));
+  assert.ok(section, 'no "Turn it off" section in docs/weekly-fix.md');
   const file = readFileSync('src/init.mjs', 'utf8').match(/^const FIX = \{\n  file: '([^']+)',$/m)?.[1];
   assert.ok(file, 'no FIX.file in src/init.mjs');
   assert.ok(section.includes(`\`${file}\``), `the section does not name ${file}`);
   assert.ok(section.includes(`\`${BRANCH}\``), `the section does not name ${BRANCH}`);
+});
+
+test('README.md is at most 120 lines', () => {
+  const lines = readme.trimEnd().split('\n').length;
+  assert.ok(lines <= 120, `README.md has ${lines} lines`);
+});
+
+test('the warnings are in README.md itself: a hostile package, and what is sent where', () => {
+  const text = readme.replace(/\s+/g, ' ');
+  assert.ok(text.includes('a hostile package can fake a pass, and can read and send out your source during that job.'));
+  assert.ok(text.includes('Package names and versions go to `api.osv.dev` and the npm registry.'));
+});
+
+// Headings as GitHub turns them into anchors; code blocks hold no headings or links.
+const prose = (file) => readFileSync(file, 'utf8').replace(/^```[\s\S]*?^```$/gm, '');
+const anchors = (file) => [...prose(file).matchAll(/^#{1,6} (.+)$/gm)].map((m) => m[1].toLowerCase().replace(/[^\w\- ]/g, '').replaceAll(' ', '-'));
+
+test('every relative link and heading link in README.md and docs/ exists', () => {
+  const docs = existsSync('docs') ? readdirSync('docs').filter((f) => f.endsWith('.md')).map((f) => join('docs', f)) : [];
+  assert.ok(docs.includes(join('docs', 'weekly-fix.md')) && docs.includes(join('docs', 'commands.md')), `docs/ holds: ${docs}`);
+  for (const file of ['README.md', ...docs]) {
+    for (const [, link] of prose(file).matchAll(/\]\(([^)\s]+)\)/g)) {
+      if (/^[a-z]+:/i.test(link)) continue;
+      const [path, anchor] = link.split('#');
+      const target = path ? join(dirname(file), path) : file;
+      assert.ok(existsSync(target), `${file}: ${link} has no file`);
+      if (anchor) assert.ok(anchors(target).includes(anchor), `${file}: ${link} has no heading`);
+    }
+  }
+});
+
+test('the headings that links already point to are still in README.md', () => {
+  const have = anchors('README.md');
+  for (const old of ['inputs', 'code-scanning-optional', 'weekly-fix-pr', 'gitlab', 'turn-it-off',
+    'new-packages-in-a-pull-request-optional', 'command-line', 'claude-code-plugin', 'price']) assert.ok(have.includes(old), old);
 });

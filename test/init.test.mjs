@@ -352,7 +352,7 @@ test('init again on another Ringo commit names the one line to change, and no di
   }
 });
 
-const OWN = `      dry-run: false\n      path: 'apps/web'\n      test-command: |\n        npm run build\n\n        npm run check\n`;
+const OWN = `      dry-run: false\n      path: './'\n      test-command: |\n        npm run build\n\n        npm run check\n`;
 test('init --fix again leaves your own settings out of it', () => {
   const same = setUp(['--fix'], (text) => text.replace('      dry-run: true\n', OWN));
   assert.equal(same.status, 0, same.stdout);
@@ -363,7 +363,7 @@ test('init --fix again leaves your own settings out of it', () => {
   assert.equal(gone.status, 0, gone.stdout);
   const old = setUp(['--fix'], (text, now) => text.replace('      dry-run: true\n', OWN).replace(now, `${OLD} # v0`));
   assert.equal(old.status, 2);
-  assert.doesNotMatch(old.stdout, /dry-run|apps\/web|test-command|npm run/);
+  assert.doesNotMatch(old.stdout, /dry-run|path:|test-command|npm run/);
 });
 
 test('init again shows any other difference after the line to change', () => {

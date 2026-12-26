@@ -4,6 +4,7 @@ import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpath
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
+import { folderName } from './fix/open.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
 
@@ -377,10 +378,50 @@ function shared(text) {
   }).join('\n').trimEnd() + '\n';
 }
 
+/** The folder each weekly fix job in this workflow is for: '' for the top, null when it cannot be read for sure. */
+function folders(text) {
+  const lines = text.split(/\r?\n/).map((l) => (/^\s*#/.test(l) ? '' : l));
+  const indent = (i) => lines[i].search(/\S/);
+  // The lines after `from`, in one direction, that are indented by at least `least`.
+  const reach = (from, step, least) => {
+    let i = from + step;
+    while (i in lines && (indent(i) < 0 || indent(i) >= least)) i += step;
+    return i;
+  };
+  return lines.flatMap((line, at) => {
+    if (!/^\s*uses:\s*['"]?ringosec\/scan\/\.github\/workflows\/fix\.yml@/.test(line)) return [];
+    const job = indent(at);
+    let i = reach(at, -1, job) + 1;
+    const end = reach(at, 1, job);
+    while (i < end && !(indent(i) === job && /^\s*with\s*:/.test(lines[i]))) i++;
+    if (i === end) return [''];
+    if (!/^\s*with:\s*(#.*)?$/.test(lines[i])) return [null];
+    const last = reach(i, 1, job + 1);
+    const settings = lines.slice(i + 1, last).filter(Boolean);
+    const level = Math.min(...settings.map((l) => l.search(/\S/)).filter((n) => n >= 0));
+    const path = settings.find((l) => l.search(/\S/) === level && /^\s*['"]?path['"]?\s*:/.test(l));
+    if (!path) return [''];
+    const [, single, double, plain] = path.match(/^\s*path:\s+(?:'((?:[^']|'')+)'|"([^"\\]+)"|([\w./][\w./@-]*))\s*(?:\s#.*)?$/) ?? [];
+    const value = single?.replaceAll("''", "'") ?? double ?? plain;
+    // YAML reads a bare 010 or null as something else than text.
+    if (!value || value.includes('${{') || (plain && (!Number.isNaN(Number(plain)) || /^(true|false|null)$/i.test(plain)))) return [null];
+    return [folderName(value)];
+  });
+}
+
 /** What to say about a file that is already there. Yours is never written to. */
 function existing(file, yours, ours) {
   const same = 'Nothing was changed.';
   if (yours === ours) return { out: `${file} is already set up. ${same}`, code: 0 };
+  const [asked] = folders(ours);
+  const has = folders(yours);
+  if (asked !== undefined && has.length && !has.includes(asked)) {
+    const name = (f) => (f ? JSON.stringify(f).replace(/[\p{Cc}\p{Cf}]/gu, '') : 'the top folder');
+    const what = has.includes(null)
+      ? `covers a folder that Ringo cannot read for sure, so it may not cover ${name(asked)}`
+      : `covers ${has.map(name).join(' and ')}. It does not cover ${name(asked)}`;
+    return { out: `${file} ${what}. ${same}\nThe weekly fix handles one folder per repository for now: the one in \`path:\` under \`with:\`, or the top folder without it.`, code: 2 };
+  }
   // Offline, so a commit that is not RINGO is another one, not an older one.
   const lines = [];
   yours.split('\n').forEach((line, i) => {

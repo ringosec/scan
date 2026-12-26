@@ -28,7 +28,7 @@ function safePath(path) {
 
 const hash = (text) => createHash('sha256').update(text).digest('hex').slice(0, 12);
 // `web`, `./web` and `web/` are one folder; the repo root is ''.
-const folderName = (folder) => posix.join('.', folder, '.').replace(/^\.$/, '');
+export const folderName = (folder) => posix.join('.', folder, '.').replace(/^\.$/, '');
 // A folder as a short word that is safe in a git ref, a shell line and an artifact name, and its hash,
 // so two folders never share one. '' for the repo root.
 export function folderId(folder) {

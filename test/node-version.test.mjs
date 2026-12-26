@@ -50,11 +50,54 @@ test('an exact volta.node counts when neither file exists', () => {
   for (const node of ['>=20', 20, null, { a: 1 }]) assert.equal(chosen({ 'package.json': pkg({ volta: { node } }) }), is('lts/*'));
 });
 
-test('engines.node, a broken package.json or nothing at all: the newest LTS', () => {
-  assert.equal(chosen({ 'package.json': pkg({ engines: { node: '18.0.0' } }) }), is('lts/*'));
+test('a broken package.json or nothing at all: the newest LTS', () => {
   assert.equal(chosen({ 'package.json': '{' }), is('lts/*'));
   assert.equal(chosen({ 'package.json': 'null' }), is('lts/*'));
   assert.equal(chosen({}), is('lts/*'));
+});
+
+test('.tool-versions: the first version on the nodejs or node line, the project folder before the root', () => {
+  assert.equal(chosen({ '.tool-versions': '# ours\npython 3.12.1\nnodejs 20.11.1 18.19.0 # pinned\n' }), is('20.11.1'));
+  assert.equal(chosen({ '.tool-versions': 'node 22\r\n' }), is('22'));
+  assert.equal(chosen({ 'app/.tool-versions': 'nodejs 20.11.1', '.tool-versions': 'nodejs 22.1.0' }, 'app'), is('20.11.1'));
+  assert.equal(chosen({ 'app/.tool-versions': 'python 3.12.1', '.tool-versions': 'nodejs 22.1.0' }, 'app'), is('22.1.0'));
+});
+
+test('mise.toml: a plain node line under [tools] only', () => {
+  assert.equal(chosen({ 'mise.toml': '[env]\nnode = "18"\n\n[tools]\npython = "3.12"\nnode = "20" # pinned\n' }), is('20'));
+  assert.equal(chosen({ 'mise.toml': '[tools]\nnode = "22"', 'app/mise.toml': '[tools]\nnode = "20.11.1"' }, 'app'), is('20.11.1'));
+  for (const text of ['node = "20"', '[tools]\npython = "3"\n[env]\nnode = "20"', '[tools]\nnode = ["20", "22"]', '[tools]\n# node = "20"', '[tools.x]\nnode = "20"']) {
+    assert.equal(chosen({ 'mise.toml': text }), is('lts/*'), text);
+  }
+});
+
+test('engines.node counts only when it allows one major, and gives that major', () => {
+  for (const node of ['20', '20.x', '20.*', '^20', '^20.1.0', '~20.1', '20.11.1', 'v20', '=20.1.0']) {
+    assert.equal(chosen({ 'package.json': pkg({ engines: { node } }) }), is('20'), node);
+  }
+  for (const node of ['>=18', '18 || 20', '*', '<21', '20 - 22', '>=20 <21', 'x', '', 20, null, ['20']]) {
+    assert.equal(chosen({ 'package.json': pkg({ engines: { node } }) }), is('lts/*'), String(node));
+  }
+});
+
+test('today\'s three sources win over the new ones, which come in order and skip what does not fit', () => {
+  const all = { '.tool-versions': 'nodejs 20.1.0', 'mise.toml': '[tools]\nnode = "20.2.0"', 'package.json': pkg({ engines: { node: '^18' } }) };
+  assert.equal(chosen(all), is('20.1.0'));
+  assert.equal(chosen({ ...all, '.nvmrc': '22' }), is('22'));
+  assert.equal(chosen({ ...all, '.node-version': '22' }), is('22'));
+  assert.equal(chosen({ ...all, 'package.json': pkg({ volta: { node: '22.1.0' }, engines: { node: '^18' } }) }), is('22.1.0'));
+  assert.equal(chosen({ ...all, '.nvmrc': '>=22' }), is('lts/*'));
+  assert.equal(chosen({ ...all, '.tool-versions': 'nodejs system' }), is('20.2.0'));
+  assert.equal(chosen({ ...all, '.tool-versions': 'nodejs ref:v20', 'mise.toml': '[tools]\nnode = "lts"' }), is('18'));
+});
+
+test('the new files are as untrusted as the old: nothing runs and no output is added', () => {
+  for (const bad of ['$(touch ran)', '`touch ran`', '20;touch', '20"', "20'", '20\nversion=18']) {
+    assert.equal(chosen({ 'package.json': pkg({ engines: { node: bad } }) }), is('lts/*'), bad);
+    if (bad.includes('\n')) continue; // a new line ends the entry in these two
+    assert.equal(chosen({ '.tool-versions': `nodejs ${bad}`, 'mise.toml': `[tools]\nnode = "${bad}"` }), is('lts/*'), bad);
+  }
+  assert.equal(chosen({ 'mise.toml': '[tools]\nnode = "20\nversion=18"' }), is('lts/*'));
 });
 
 test('what .nvmrc files hold today still works', () => {

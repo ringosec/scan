@@ -1,6 +1,7 @@
 // Which packages would this shell command install? Reads the text only: nothing is ever executed.
 // A seat belt for ordinary installs, not a shell: see "Not caught" in plugin/README.md.
 import { existsSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
 // The last ')' of the `((…))` that opens at `from`, or -1 when these are two subshells.
@@ -81,7 +82,7 @@ const NPM_VALUE_FLAGS = ['-c', '-L', '-m', '-w', '--filter', ...`_auth access al
 const VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
   npx: NPM_VALUE_FLAGS,
-  pnpm: ['--registry', '--filter', '-F', '--tag', '--reporter', '--loglevel'],
+  pnpm: ['--registry', '--filter', '-F', '--tag', '--reporter', '--loglevel', '--allow-build'],
   yarn: ['--registry', '--mode'],
   bun: ['--registry', '--filter', '--backend'],
   bunx: [],
@@ -116,6 +117,22 @@ function readSpec(word) {
   if (spec && /^(\.|\/|~\/|git@|[a-z+]+:)/i.test(spec)) return 'other';
   if (isPackageName(name)) return spec ? { name, spec } : { name };
   return !name.startsWith('@') && name.includes('/') ? 'other' : null; // user/repo
+}
+
+// Names `bun create` handles itself instead of running a create-* package.
+const BUN_OWN = ['react', 'next', 'elysia', 'elysia-buchta', 'stric'];
+
+// The package `<tool> create <word>` downloads and runs, or null when it is not one from the registry.
+function createSpec(word, tool, dir) {
+  const [, scope, scoped, plain, version = ''] = /^(?:(@[^@/]+)(?:\/([^@/]+))?|([^@/.~][^@/:]*))(@[^/:]*)?$/.exec(word) ?? [];
+  if (!scope && !plain) return null;
+  if (tool === 'bun' && (BUN_OWN.includes(word) || /\.[jt]sx$/.test(word)
+    || [dir, homedir()].some((d) => d && existsSync(join(d, '.bun-create', word))))) return null;
+  const name = scoped ?? plain;
+  // Yarn 1 adds `create-` again and Yarn 4 does not, so which package runs is unknown.
+  if (tool === 'yarn' && /^create(-|$)/.test(name)) return null;
+  const full = !name ? 'create' : tool === 'pnpm' && name.startsWith('create-') ? name : `create-${name}`;
+  return `${scope ? `${scope}/` : ''}${full}${version}`;
 }
 
 // Flags out, positionals in. `run` is a command that runs one package: the words after it are its own.
@@ -182,6 +199,7 @@ function classify(tool, args) {
     if (sub === 'global' && args[at + 1] === 'add') return { kind: 'add', args: args.slice(at + 2) };
     if (sub === 'install') return { kind: 'lock', args: rest };
   }
+  if (sub === 'create' || (tool === 'npm' && (sub === 'init' || sub === 'innit'))) return { kind: 'create', args: rest };
   if (sub === 'add' || (tool === 'bun' && sub === 'a')) return { kind: 'add', args: rest };
   if ((sub === 'install' || sub === 'i' || (tool === 'npm' && NPM_INSTALL.includes(sub))) && tool !== 'yarn') return { kind: 'add', args: rest, bare: true };
   if (tool === 'npm' && NPM_CI.includes(sub)) return { kind: 'lock', args: rest };
@@ -228,10 +246,13 @@ export function parse(command, cwd = process.cwd()) {
     if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
     const action = classify(tool, args);
     if (!action) continue;
-    const { names, packages: flagged, dir, global, info } = readArgs(action.args, tool, action.kind === 'run');
+    const { names, packages: flagged, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
     const where = dir === undefined ? here : literalDir(here, dir);
 
-    if (action.kind === 'run') {
+    if (action.kind === 'create') {
+      const spec = names.length ? createSpec(names[0], tool, where) : null;
+      if (spec && readSpec(spec) !== 'other') take(spec);
+    } else if (action.kind === 'run') {
       if (flagged.length) flagged.forEach(take);
       else for (const word of names) {
         if (!(action.local && isPackageName(word) && !word.includes('/') && word.indexOf('@') < 0 && isLocalBin(word, where))) take(word);

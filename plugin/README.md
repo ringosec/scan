@@ -67,6 +67,7 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `pnpm add`, `install`, `i`, `dlx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`
 - `bun add`, `a`, `install`, `i`, `x`
+- `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
 
 A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read, and a `yarn.lock` with workspaces needs Node 22 or later: you get a "not checked" warning.
 
@@ -77,7 +78,8 @@ Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 -
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `bash -c`, `xargs`, `$(…)` or backticks, or a package name held in a variable.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.
-- `update`, `upgrade`, `dedupe`, `npm create`, `npm init <x>`, `yarn workspace <name> add`.
+- `update`, `upgrade`, `dedupe`, `yarn workspace <name> add`.
+- `yarn create` with a name that already starts with `create` (Yarn 1 and Yarn 4 run different packages), `bun c`, and the `bun create` names `react`, `next`, `elysia`, `elysia-buchta` and `stric`, which bun handles itself.
 - An agent editing `package.json` by hand, installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.
 

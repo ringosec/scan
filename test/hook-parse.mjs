@@ -101,7 +101,7 @@ test('bare installs name the lockfile folder', () => {
 });
 
 test('not installs', () => {
-  for (const c of ['ls -la', 'npm run build', 'npm test', 'npm update', 'npm init vite', 'npm create vite', 'yarn build', 'yarn --version', 'yarn -v',
+  for (const c of ['ls -la', 'npm run build', 'npm test', 'npm update', 'npm init', 'npm init -y', 'yarn build', 'yarn --version', 'yarn -v',
     'command -v yarn', 'npm i -g', 'pnpm why x', 'bun test', 'bun run x', 'eval "npm i bad"', 'bash -c "npm i bad"']) {
     assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
   }
@@ -145,6 +145,36 @@ test('every install alias npm lists, and value flags before the package', () => 
     'yarn add --mode skip-build evil', 'bun add --backend hardlink evil']) is(c, ['evil']);
   for (const c of ['npm install-ci-test', 'npm clean-install-test', 'npm sit', 'npm isntall-clean']) assert.deepEqual(locks(c), [`npm:${root}`], c);
   for (const c of ['npm isntaller evil', 'npm sitar evil', 'pnpm --loglevel error why evil', 'pnpm --color never run evil']) {
+    assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
+  }
+});
+
+test('create runs a create-* package, named the way `npm init` documents', () => {
+  for (const c of ['npm create', 'npm init', 'npm innit', 'pnpm create', 'yarn create', 'bun create']) {
+    is(`${c} foo`, ['create-foo']);
+    is(`${c} foo@1 my-app other`, ['create-foo@1']);
+    is(`${c} @scope`, ['@scope/create']);
+    is(`${c} @scope@1`, ['@scope/create@1']);
+    is(`${c} @scope/foo`, ['@scope/create-foo']);
+  }
+  is('npm create --yes vite@latest my-app -- --template react', ['create-vite@latest']);
+  is('cd sub && pnpm create --allow-build esbuild vite', ['create-vite']);
+});
+
+test('a name that already starts with create-: each tool its own way', () => {
+  is('npm create create-foo', ['create-create-foo']);
+  is('bun create create-foo', ['create-create-foo']);
+  is('pnpm create create-foo', ['create-foo']);
+  is('pnpm create @scope/create-foo', ['@scope/create-foo']);
+  is('yarn create create-foo', []); // Yarn 1 and Yarn 4 disagree
+});
+
+test('create with no registry package stays silent', () => {
+  mkdirSync(join(root, '.bun-create', 'mine'), { recursive: true });
+  for (const c of ['npm init --yes', 'npm create ./template', 'npm init ../template', 'npm init user/repo', 'npm init github:user/repo',
+    'npm create git+https://x.example/a.git', 'pnpm create ./template', 'yarn create /abs', 'yarn create', 'bun create user/repo my-app',
+    'bun create github.com/user/repo', 'bun create mine', 'bun create ./Component.tsx', 'bun create Component.tsx', 'bun create react',
+    'bun create next', 'bun create elysia', 'npm create $NAME', 'pnpm init vite', 'yarn init vite', 'bun init vite']) {
     assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
   }
 });

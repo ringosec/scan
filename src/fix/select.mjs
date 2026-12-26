@@ -1,33 +1,17 @@
 // Picks what goes into the weekly fix PR and what is only listed. Pure: no network, no files.
+import { compare, parseVersion } from '../advisories.mjs';
+
+export { compare };
+
 const SEVERITY = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];
 const VERDICT = ['reachable', 'unsure', 'unreachable'];
 export const NO_VERDICT = { verdict: 'unsure', why: 'no reachability verdict' };
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const rank = (list, v) => (list.indexOf(v) + 1 || list.length);
-const parse = (v) => {
-  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
-  return [core.split('.').map(Number), pre?.split('.')];
-};
-
-// Semver precedence: build metadata ignored, a prerelease sorts before its release.
-export function compare(a, b) {
-  const [ac, ap] = parse(a), [bc, bp] = parse(b);
-  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
-  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
-  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
-    const x = ap[i], y = bp[i];
-    if (x === y) continue;
-    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
-    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
-    if (nx && ny) return x - y;
-    return nx !== ny ? (nx ? -1 : 1) : order(x, y);
-  }
-  return 0;
-}
 
 export const isMajor = (from, to) => {
-  const [a] = parse(from), [b] = parse(to);
+  const [a] = parseVersion(from), [b] = parseVersion(to);
   return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1]);
 };
 
@@ -61,7 +45,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     if (verdict === 'unreachable') continue;
     const severity = a.id.startsWith('MAL-') ? 'MALWARE' : a.severity;
     const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line, evidence };
-    const [[major, minor]] = parse(a.version);
+    const [[major, minor]] = parseVersion(a.version);
     const group = key(a.package, major, major === 0 ? minor : null);
     const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
     entry.direct ||= a.relation === 'direct';

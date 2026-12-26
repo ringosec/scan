@@ -3,13 +3,32 @@
 // engine.mjs out of this file.
 import * as fs from 'node:fs';
 import { join } from 'node:path';
-import { compare } from './fix/select.mjs';
 
 const OTHER = ['yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
 const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read';
 const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+export const parseVersion = (v) => {
+  const [, core, pre] = /^([^-+]*)(?:-([^+]*))?/.exec(v);
+  return [core.split('.').map(Number), pre?.split('.')];
+};
+
+// Semver precedence: build metadata ignored, a prerelease sorts before its release.
+export function compare(a, b) {
+  const [ac, ap] = parseVersion(a), [bc, bp] = parseVersion(b);
+  for (let i = 0; i < 3; i++) if ((ac[i] || 0) !== (bc[i] || 0)) return (ac[i] || 0) - (bc[i] || 0);
+  if (!ap || !bp) return (ap ? -1 : 0) + (bp ? 1 : 0);
+  for (let i = 0; i < Math.max(ap.length, bp.length); i++) {
+    const x = ap[i], y = bp[i];
+    if (x === y) continue;
+    if (x === undefined || y === undefined) return x === undefined ? -1 : 1;
+    const nx = /^\d+$/.test(x), ny = /^\d+$/.test(y);
+    if (nx && ny) return x - y;
+    return nx !== ny ? (nx ? -1 : 1) : order(x, y);
+  }
+  return 0;
+}
 
 function readLock(dir, file, only) {
   const path = join(dir, file);

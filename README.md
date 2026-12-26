@@ -222,6 +222,10 @@ With several projects, run it once for each (`ringosec init --fix api`, then `ri
 one file gets a job per folder, each with `dry-run: true`; the lines already there are not changed. If a job
 cannot be added safely, nothing is written and the job to paste is printed.
 
+`ringosec fix [path]` writes the same upgrades to `package.json` and `package-lock.json` on your machine,
+with no workflow. It installs nothing and runs no tests, so run `npm ci` and your tests after it. It stops
+if either file has uncommitted changes.
+
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it

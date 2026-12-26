@@ -1,4 +1,4 @@
-// What CI runs on Windows as well as on Ubuntu: the scan, `ringosec init` and the built install hook.
+// What CI runs on Windows as well as on Ubuntu: the scan, `ringosec init`, `ringosec fix` and the built install hook.
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -15,7 +15,8 @@ const temp = mkdtempSync(join(tmpdir(), 'ringosec platform-')); // a space, as i
 let stub;
 before(async () => {
   stub = await startStub({
-    packages: { [PLANTED]: { versions: { '1.0.0': {} } }, good: { versions: { '1.0.0': {} } } },
+    packages: { [PLANTED]: { versions: { '1.0.0': {} } }, good: { versions: { '1.0.0': {} } },
+      old: { versions: Object.fromEntries(['1.0.0', '1.0.1'].map((version) => [version, { name: 'old', version, dist: { tarball: 'http://127.0.0.1:9/old.tgz', integrity: `sha512-${'A'.repeat(86)}==` } }])) } },
     vulns: [
       { id: 'MAL-0000-0', name: PLANTED, versions: ['1.0.0'] },
       { id: 'GHSA-test-test-test', name: 'old', versions: ['1.0.0'], summary: 'a known problem', database_specific: { severity: 'HIGH' },
@@ -73,6 +74,16 @@ test('init writes the workflow into an empty repository', async () => {
   const file = '.github/workflows/ringosec.yml';
   assert.ok(existsSync(join(dir, file)), out);
   assert.ok(out.includes(file), out);
+});
+
+test('fix writes the upgrade to package.json and the lockfile', async () => {
+  const dir = repo('fix', { 'package.json': '{"name":"app","version":"1.0.0","dependencies":{"old":"^1.0.0"}}', 'package-lock.json': lock({ old: '1.0.0' }),
+    '.npmrc': `registry=${stub.url}\n` });
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-q', '-m', 'start'], { cwd: dir });
+  const { code, out, err } = await run(process.execPath, [CLI, 'fix'], dir);
+  assert.equal(code, 0, out + err);
+  assert.match(out, /old 1\.0\.0 → 1\.0\.1/);
+  assert.equal(JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8')).packages['node_modules/old'].version, '1.0.1');
 });
 
 test('the install hook refuses a malicious package, by name and from the lockfile, and lets a good one through', async () => {

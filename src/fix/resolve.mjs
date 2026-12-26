@@ -168,11 +168,12 @@ export function readProject(repo, path) {
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @param deadline epoch ms: no npm call runs past it. Before the group is done it throws LATE; after, the smaller sets
  *        that do not fit are left out and `late` is true
+ * @param wholeOnly skip the leaveOneOut sets, which only a test run needs
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity, wholeOnly = false }) {
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -664,6 +665,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       remaining: olderCopies(packagesNow(), u.name, u.target),
     }));
 
+    if (wholeOnly) return { upgraded, group: whole.files, leaveOneOut: [], dropped };
     const { applied: all } = whole;
     const sets = [
       ...(all.length > 1 ? all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) })) : []),

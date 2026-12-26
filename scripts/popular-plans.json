@@ -1,0 +1,23 @@
+{
+  "express": {"dependencies": {"express": "^4.18.2"}, "before": "2022-10-10"},
+  "sveltekit": {"dependencies": {"@sveltejs/kit": "^2.56.1", "@sveltejs/vite-plugin-svelte": "^6.0.0", "svelte": "^5.0.0", "vite": "^7.0.0"}, "before": "2026-04-05"},
+  "astro": {"dependencies": {"astro": "^5.10.0"}, "before": "2025-06-20"},
+  "tar": {"dependencies": {"tar": "^7.5.1"}, "before": "2025-09-25"},
+  "next": {"dependencies": {"next": "^14.2.3", "react": "^18.0.0", "react-dom": "^18.0.0"}, "before": "2024-04-26"},
+  "vite": {"dependencies": {"vite": "^5.0.0"}, "before": "2023-11-17"},
+  "axios": {"dependencies": {"axios": "^1.6.0"}, "before": "2023-10-28"},
+  "lodash": {"dependencies": {"lodash": "^4.17.20"}, "before": "2020-08-15"},
+  "minimist": {"dependencies": {"minimist": "^1.2.5"}, "before": "2020-03-14"},
+  "jsonwebtoken": {"dependencies": {"jsonwebtoken": "^8.5.1"}, "before": "2019-03-20"},
+  "ws": {"dependencies": {"ws": "^8.16.0"}, "before": "2023-12-28"},
+  "webpack": {"dependencies": {"webpack": "^5.88.0"}, "before": "2023-06-23"},
+  "webpack-dev-server": {"dependencies": {"webpack-dev-server": "^4.15.1", "webpack": "^5.88.0"}, "before": "2023-06-23"},
+  "semver": {"dependencies": {"semver": "^7.5.1"}, "before": "2023-05-14"},
+  "postcss": {"dependencies": {"postcss": "^8.4.30"}, "before": "2023-09-20"},
+  "undici": {"dependencies": {"undici": "^5.28.3"}, "before": "2024-02-07"},
+  "nodemailer": {"dependencies": {"nodemailer": "^6.9.8"}, "before": "2024-01-01"},
+  "ejs": {"dependencies": {"ejs": "^3.1.9"}, "before": "2023-03-14"},
+  "fastify": {"dependencies": {"fastify": "^4.28.0"}, "before": "2024-06-16"},
+  "react-router": {"dependencies": {"react-router": "^7.5.1", "react": "^19.0.0", "react-dom": "^19.0.0"}, "before": "2025-04-19"},
+  "mongoose": {"dependencies": {"mongoose": "^8.8.2"}, "before": "2024-11-20", "none": "26 Dec 2026: the fixed 8.x brings in mongodb 6.20.0, which has GHSA-77w5-j825-v4qm"}
+}

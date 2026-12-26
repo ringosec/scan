@@ -6,8 +6,9 @@ import { LOCKS } from './advisories.mjs';
 import { listFiles, scan } from './engine.mjs';
 import { runFix } from './fix/action.mjs';
 import { weeklyFixReads } from './fix/plan.mjs';
+import { cell } from './fix/body.mjs';
 import { plain, toSarif, toUri } from './sarif.mjs';
-import { dependencyNote, hasWeeklyFix, scanSummary } from './summary.mjs';
+import { dependencyNote, hasWeeklyFix, heldBack, scanSummary, skippedText } from './summary.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
 if (process.env.RINGOSEC_MODE) {
@@ -26,7 +27,7 @@ if (!['none', 'finding'].includes(failOn)) throw new Error(`fail-on must be none
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
 
-const { files } = listFiles(dir);
+const { files, skipped, folders } = listFiles(dir);
 const r = await scan(dir, files);
 const findings = r.findings
   .map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split('\\').join('/') }))
@@ -38,8 +39,16 @@ const sarifPath = join(root, 'ringosec.sarif');
 writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
 const note = LOCKS.some((f) => existsSync(join(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : '';
-if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note)) appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note));
+const held = heldBack(r.linted, r.suppressed);
+// Folder names come from the scanned repo: no control characters in the log, a code span in the summary.
+const named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' '));
+if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || held.length)) {
+  const notes = [...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...held];
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note, notes));
+}
 
+if (skipped) console.log(`ringosec: ${skippedText(skipped, named)}`);
+for (const note of held) console.log(`::warning title=ringosec::${note}`);
 if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);

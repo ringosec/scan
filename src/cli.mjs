@@ -10,6 +10,7 @@ import { lockDir, weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
+import { heldBack, skippedText } from './summary.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
@@ -46,12 +47,14 @@ async function code(dir) {
   try {
     // Loaded here so that a broken install is reported, not thrown.
     const { listFiles, scan } = await import('./engine.mjs');
-    const { files, skipped } = listFiles(dir);
+    const { files, skipped, folders } = listFiles(dir);
     const r = await scan(dir, files);
     const findings = r.findings
       .map(({ file, line, rule, message }) => ({ file: file.split('\\').join('/'), line, rule, message }))
       .sort((a, b) => order(a.file, b.file) || a.line - b.line || order(a.rule, b.rule) || order(a.message, b.message));
-    return { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, crashes: r.crashes, findings };
+    const result = { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, crashes: r.crashes, findings };
+    // For the text report only: not enumerable, so --json keeps its shape.
+    return Object.defineProperties(result, { folders: { value: folders }, suppressed: { value: r.suppressed } });
   } catch (e) {
     const why = e.stderr !== undefined || e.syscall ? `git could not list the files (is ${dir} a git repository?)` : e.message.split('\n')[0];
     return { ran: false, error: why };
@@ -90,7 +93,8 @@ function report(c, d, fixes, none, { read, ignored }, untracked) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
-    out.push(`Code: ${plural(c.findings.length, 'finding')} in ${plural(c.files, 'file')} (${c.skipped} build output or fixture files skipped)`);
+    out.push(`Code: ${plural(c.findings.length, 'finding')} in ${plural(c.files, 'file')} (${skippedText(c.skipped, c.folders)})`);
+    for (const note of heldBack(c.files, c.suppressed)) out.push(`  ${note}`);
     for (const f of c.findings) out.push(`  ${f.file}:${f.line} ${f.rule}  ${f.message}`);
     if (untracked) out.push(`  ${plural(untracked, 'new file')} ${untracked === 1 ? 'is' : 'are'} not in git yet and ${untracked === 1 ? 'was' : 'were'} not checked`);
     if (!c.mcpRules) out.push('  MCP rules skipped: no tracked file mentions MCP');
@@ -200,6 +204,8 @@ function nextStep(c, d, dir, others, ignored, untracked) {
   if (ignored.length) return `delete ${ignored.join(' and ')} if your project no longer uses it, then run \`ringosec scan\` again.`;
   const unread = others.find((o) => o.readable);
   if (unread) return `run \`${scanCommand(dir, unread.folder)}\` to check the dependencies there.`;
+  if (c.suppressed) return 'check the lines your inline comments turned off by hand; the scan does not list them.';
+  if (!c.files) return 'run `ringosec scan` on the folder that holds your source.';
   if (weeklyFixReads(dir)) return 'keep it that way: run `ringosec init --fix` to set up a weekly pull request for dependency upgrades.';
   return 'keep it that way: run `ringosec init` to scan the code on every pull request.';
 }
@@ -263,7 +269,7 @@ async function main() {
     const untracked = c.ran ? await untrackedFiles(dir) : 0;
     const locks = chooseLocks(dir), { ignored } = locks;
     const limits = [ignored.length && `${ignored.join(' and ')} ${ignored.length === 1 ? 'was' : 'were'} not checked`, c.parseErrors && 'unparsed files were not checked', untracked && 'new files that are not in git yet were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
-    const clean = process.exitCode === 0 ? `\n\n${ignored.length || untracked ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
+    const clean = process.exitCode === 0 && c.files && !c.suppressed ? `\n\n${ignored.length || untracked ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
     console.log(`${report(c, d, fixes, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked))}`);
   }
 }

@@ -13,7 +13,7 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
-import { isBot, isFixBranch, isOurs } from '../src/fix/open.mjs';
+import { isBot, isFixBranch, isOurs, isUpdate } from '../src/fix/open.mjs';
 
 const API = 'https://api.github.com';
 const DAY = 86_400_000;
@@ -58,8 +58,6 @@ export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
   });
 }
 
-// "Update branch": a merge that GitHub made and signed.
-const isUpdate = (c) => c.commit?.verification?.verified === true && c.committer?.login === 'web-flow' && c.parents?.length === 2;
 // The added and removed lines, without the places and the lines around them. Undefined if GitHub left the patch out.
 const changed = (file) => file.patch?.split('\n').filter((l) => /^[+-]/.test(l)).join('\n');
 

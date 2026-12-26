@@ -111,6 +111,26 @@ export const isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
 export const isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author)
   && c.committer?.login === 'web-flow'
   && c.commit.message.split('\n')[0] === HEADLINE && c.parents?.length === 1;
+// A merge GitHub made and signed: "Update branch", but its conflict editor makes the same, so check the files too.
+export const isUpdate = (c) => c.commit?.verification?.verified === true && c.committer?.login === 'web-flow' && c.parents?.length === 2;
+
+// The branch holds only our commits, or "Update branch" merges on top that left our files as we wrote them.
+// `commits` is every commit that is on the branch and not on the base.
+async function onlyOurs(get, head, { commits, files }) {
+  if (commits.every(isOurs)) return true;
+  const left = new Map(commits.map((c) => [c.sha, c]));
+  let commit = left.get(head);
+  while (commit && isUpdate(commit)) {
+    left.delete(commit.sha);
+    // The merged-in side must be on the base already.
+    if (left.has(commit.parents[1].sha)) return false;
+    commit = left.get(commit.parents[0].sha);
+  }
+  if (!commit || left.size !== 1 || !isOurs(commit)) return false;
+  const ours = (await get(`/commits/${commit.sha}`).catch(() => null))?.files;
+  return Array.isArray(ours) && ours.length > 0 && ours.length === files.length
+    && ours.every((o) => files.some((f) => f.filename === o.filename && f.status === o.status && f.sha === o.sha));
+}
 
 const blobSha = (text) => createHash('sha1').update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest('hex');
 
@@ -159,7 +179,7 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
     // Someone else's commit is only replaced once it was merged: exactly this head, into this base.
     const finished = async () => !pr && (await pullsOf(get, repo, 'closed', branch))
       .some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
-    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
+    if (!await onlyOurs(get, head, diff) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
       // The root's branch can still hold another folder's PR from an older version.
       const folders = lockFolders(diff.files.map((f) => f.filename));

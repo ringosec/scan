@@ -157,6 +157,7 @@ async function open(env) {
   const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
     branch: branchFor(folderOf(Object.keys(files))),
     folder: folderOf(Object.keys(files)),
+    files: Object.keys(files),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: env.RINGOSEC_NODE,
     repo,

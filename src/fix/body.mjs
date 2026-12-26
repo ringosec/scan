@@ -142,17 +142,21 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   ].join('\n');
 }
 
-// A folder name as one shell word, safe to paste.
-function shellWord(folder) {
-  const name = clean(folder).replace(/^-/, './-');
+// A path as one shell word, safe to paste.
+function shellWord(path) {
+  const name = clean(path).replace(/^-/, './-');
   return /^[\w./-]+$/.test(name) ? name : quoted(name);
 }
 
 function check(upgrades, run, max) {
-  const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder } = run;
+  const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder, files = [] } = run;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run)?.startsWith('[')));
   const shown = asRun(command);
-  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`;
+  // Seen from `folder`, where the commands run. One package.json keeps the short line everyone knows.
+  const changed = files.map((f) => (folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f));
+  const usual = ['package.json', 'package-lock.json'];
+  const paths = changed.every((f) => usual.includes(f)) ? usual : changed.map(shellWord);
+  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- ${paths.join(' ')}`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
     folder && `cd ${shellWord(folder)}`,
@@ -212,6 +216,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
  * @param {string} [run.runUrl] https://github.com/… job log
  * @param {string} [run.branch] the PR's branch, default "ringosec/fix"
  * @param {string} [run.folder] the project's folder in the repo, default the root
+ * @param {string[]} [run.files] every file the PR changes, from the repo's root
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
  * @returns {{title: string, body: string}}
  */

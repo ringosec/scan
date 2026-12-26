@@ -88,7 +88,7 @@ test('a name the workflow cannot hold keeps main and master and says so', () => 
 });
 
 const LOCK = JSON.stringify({ lockfileVersion: 3, packages: { '': {} } });
-const WHY = /the repo has a git or file dependency; only registry dependencies are supported\. No file was written\./;
+const WHY = /the repo has a git or file dependency, "(tool|x)"; only registry dependencies and linked folders inside the project are supported\. No file was written\./;
 
 for (const [name, files] of [
   ['a file: dependency', { 'package.json': '{"dependencies":{"tool":"file:./tool"}}', 'package-lock.json': LOCK }],
@@ -107,5 +107,5 @@ for (const [name, files] of [
 
 test('the README says so in the weekly fix section', () => {
   const section = readFileSync('README.md', 'utf8').split('## Weekly fix PR')[1].split('\n## ')[0];
-  assert.match(section, /With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file\./);
+  assert.match(section, /With any other git or file dependency no PR can be opened, and `ringosec init --fix` writes no file\./);
 });

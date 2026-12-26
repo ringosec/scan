@@ -7,14 +7,15 @@ const LIMIT = 60_000; // characters
 // The same text in every PR: a link with the repo or test output in it would leak them.
 const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.';
 const VERDICTS = ['reachable', 'unsure'];
-const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
-const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
-const REASONS = {
+export const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
+export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+export const REASONS = {
   'no-fix': 'no fixed version is published.',
   major: 'a major version (or 0.x minor) change.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',
   'other-major': 'another major version of this package is also installed, and this pull request targets that one.',
   'other-major-out': 'another major version of this package was tried instead, and it is not in this pull request.',
+  'not-urgent': 'not malware or critical, so it waits for the weekly run.',
   cap: 'over the limit of packages for one pull request.',
   'malware-no-fix': 'a malware advisory, and no fixed version is published.',
 };
@@ -126,10 +127,12 @@ function skipped(p, { projectUrl }, plain) {
   const to = p.to ?? p.target;
   const unsure = p.verdict === 'unsure' && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links([...p.advisories, ...(p.open ?? [])])}` : '';
+  const why = p.reason === 'not-now' ? `not now, until ${code(p.notNow.until, 10)}: ${code(p.notNow.reason)}`
+    : projectUrl ? reason.replaceAll('pull request', 'merge request') : reason;
   const moved = !p.now ? '' : p.now.length
     ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
   return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
-    + `${projectUrl ? reason.replaceAll('pull request', 'merge request') : reason}${found}${unsure}${moved}`;
+    + `${why}${found}${unsure}${moved}`;
 }
 
 // One shell word, safe to paste.
@@ -175,12 +178,12 @@ function shellWord(path) {
 }
 
 function check(upgrades, run, max) {
-  const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder, files = [] } = run;
+  const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder, files = [], lockfile = 'package-lock.json' } = run;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run)?.startsWith('[')));
   const shown = asRun(command);
   // Seen from `folder`, where the commands run. One package.json keeps the short line everyone knows.
   const changed = files.map((f) => (folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f));
-  const usual = ['package.json', 'package-lock.json'];
+  const usual = ['package.json', lockfile];
   const paths = changed.every((f) => usual.includes(f)) ? usual : changed.map(shellWord);
   const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- ${paths.join(' ')}`;
   const commands = [
@@ -234,6 +237,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
  * @param {{upgrades: object[], listed: object[], warnings: object[], added?: object[], removed?: number}} selection as returned by selectionFor()
  * @param {object} [run] the test run; every field is optional
  * @param {string} [run.command] default "npm ci && npm test"
+ * @param {string} [run.lockfile] default "package-lock.json"
  * @param {string} [run.node] exact Node version
  * @param {string} [run.repo] "owner/name"
  * @param {string} [run.projectUrl] a GitLab project's URL (CI_PROJECT_URL): links go there instead of GitHub

@@ -6,15 +6,17 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
+import { readNotNow } from './not-now.mjs';
 import { lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
-import { blocked, compare, headline, isMajor, select } from './select.mjs';
+import { blocked, compare, headline, isMajor, isUrgent, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
+const PNPM_LOCK = 'pnpm-lock.yaml';
 const ROUNDS = 5; // most times the places of packages that do not resolve are filled again
 
 // The folder with the lockfile for `path`, as resolve.mjs picks it.
 // Checked before the lockfile is read, so nothing from outside the repo is sent to OSV.
-export function lockDir(repo, path) {
+export function lockDir(repo, path, pnpm = false) {
   const top = realpathSync(repo);
   const inside = (p) => p === top || p.startsWith(top + sep);
   const dir = inside(resolve(top, path)) ? lockFolder(top, path) : null;
@@ -23,8 +25,10 @@ export function lockDir(repo, path) {
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
   // An old package-lock.json does not count when package.json names another package manager.
   const { read } = chooseLocks(dir);
-  const other = !read.includes('package-lock.json') && read[0];
-  if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
+  const other = !read.includes(LOCK) && read[0];
+  if (other && !(pnpm && other === PNPM_LOCK)) throw new Error(`the weekly fix is ${pnpm ? 'npm and pnpm' : 'npm'} only for now, and "${path}" has a ${other}`);
+  if (other && existsSync(lock)) throw new Error(`"${path}" has both ${LOCK} and ${PNPM_LOCK}: remove the one you do not use`);
+  if (other && !inside(realpathSync(join(dir, other)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   return dir;
 }
 
@@ -45,17 +49,22 @@ export function weeklyFixReads(dir) {
  * @param {string} [input.path] folder with the package.json and lockfile, relative to repo
  * @param {(string | {number: number, body: string})[]} [input.closed] earlier closed, unmerged PRs, or only their bodies
  * @param {number} [input.cap] most packages in one PR
+ * @param {boolean} [input.urgent] only malware and critical advisories, plus what the open PR already has
+ * @param {string} [input.openBody] body of our open PR, for an urgent run
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
- * @param {Date} [input.now] for the release age cutoff
+ * @param {boolean} [input.pnpm] also plan pnpm projects. On in the workflow, off in `ringosec fix`, which is npm only
+ * @param {Date} [input.now] for the release age cutoff and the not-now dates
  * @returns {Promise<{plan: object, text: string, sha256: string}
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, cap, registry, cache, osv, now,
+  repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now, pnpm = false,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades,
 }) {
-  const dir = lockDir(repo, path);
-  const { packages } = readLockfile(dir);
+  const notNow = readNotNow(repo, now);
+  const dir = lockDir(repo, path, pnpm);
+  const { packages } = readLockfile(dir, { pnpm });
+  const npm = existsSync(join(dir, LOCK));
   const advisories = await lookup(packages, osv);
   const stuck = new Map();
   const prs = (closed ?? []).map((c) => (typeof c === 'string' ? { body: c } : c));
@@ -68,14 +77,20 @@ export async function planFix({
     const pair = movedTo.get(`${p.name}@${p.to}`) ?? `${p.name}@${p.to}`;
     return { ...p, heldBy: { number: newest.get(pair), pair } };
   });
-  const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck });
+  const inPr = urgent ? [...blocked([openBody])].map((pair) => [pair.slice(0, pair.lastIndexOf('@')), pair.slice(pair.lastIndexOf('@') + 1)]) : [];
+  const keep = inPr.map(([name]) => name);
+  // Without this, every urgent run would remake the open PR.
+  const idle = (list) => urgent && !list.some((u) => isUrgent(u) && !inPr.some(([name, at]) => name === u.name && compare(at, u.to) >= 0));
+  const IDLE = 'nothing urgent: no new upgrade for a malware or critical advisory';
+  const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck, urgent, keep, notNow });
   let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed: named(listed), warnings });
-  if (!advisories.length) return nothing('no known advisories in package-lock.json');
+  if (!advisories.length) return nothing(`no known advisories in ${npm ? LOCK : PNPM_LOCK}`);
+  if (idle(upgrades)) return nothing(IDLE);
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   const resolveAll = () => resolveSets({
-    repo, path, registry, cache, osv, now, skip: blocked(bodies),
+    repo, path, registry, cache, osv, now, pnpm, skip: blocked(bodies),
     upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
       // Only a package with a fix below its target can take an older version.
       ...(all.some((a) => a.fixed !== to) && { fixes: all.map(({ id, fixed }) => ({ id, fixed })) }) })),
@@ -105,6 +120,7 @@ export async function planFix({
     }
   }
   listed = named(otherMajor(listed, kept));
+  if (idle(kept)) return nothing(IDLE);
   // open.mjs refuses a plan with an empty file set, and there is nothing to test in one.
   const changes = (files) => Object.keys(files).length > 0;
   if (!changes(out.group)) {
@@ -118,8 +134,9 @@ export async function planFix({
     .map(({ without, includes, files }) => ({ without, includes, files }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   // The names in the lockfile now: the job that writes the PR compares the tested lockfile with them.
-  const had = [...namesIn(JSON.parse(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
-  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had };
+  // ponytail: npm only, as is the Node range below; pnpm's lockfile needs its own reader for both.
+  const had = npm ? [...namesIn(JSON.parse(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()] : undefined;
+  const plan = { group: out.group, leaveOneOut, upgrades: before(npm ? withNode(dir, kept) : kept), listed: before(listed), warnings: before(warnings), had };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex') };
 }
@@ -207,10 +224,11 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, h
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
   const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? '') ? noInstall.split(',').filter((s) => s !== 'none').map(Number) : undefined;
+  const install = Object.keys(group).some((f) => f.endsWith(PNPM_LOCK)) ? 'pnpm install' : 'npm ci';
   const what = (sets, tests) => {
     const failed = broken && sets.filter((s) => broken.includes(s)).length;
     if (failed === 0) return tests;
-    return failed === sets.length ? 'npm ci failed' : 'npm ci or the tests failed';
+    return failed === sets.length ? `${install} failed` : `${install} or the tests failed`;
   };
   const why = (u) => {
     if (!set.without) return `left out: ${what([...Array(n).keys()], 'the tests failed')} with every larger set that was tried.`;

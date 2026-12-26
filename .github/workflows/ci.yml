@@ -15,12 +15,19 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 24
+      - run: corepack enable && corepack install -g pnpm@12.29.0 # test/resolve-pnpm.test.mjs
       - run: npm ci
       - name: dist matches src
         run: npm run bundle && git diff --exit-code dist plugin/dist && git ls-files --error-unmatch plugin/dist/hook.mjs plugin/dist/cursor.mjs
       - run: npm test
       - name: the scan has not got worse on bench/
         run: node scripts/bench.mjs
+      - name: the weekly fix on older pnpm majors
+        run: |
+          for v in 10.34.10 11.29.1; do
+            npm install --global --allow-scripts=pnpm --no-audit --no-fund --prefix "$RUNNER_TEMP/pnpm-$v" "pnpm@$v"
+            PATH="$RUNNER_TEMP/pnpm-$v/bin:$PATH" node --test test/resolve-pnpm.test.mjs test/pnpm-workflow.test.mjs
+          done
       - name: run the Action itself on example/
         id: scan
         uses: ./

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
+// ringosec fix [path]: write the weekly fix's upgrades to package.json and package-lock.json (fix/command.mjs).
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
+import { fix } from './fix/command.mjs';
 import { lockDir, weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
@@ -14,6 +16,7 @@ import { heldBack, skippedText } from './summary.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
+       ringosec fix [path]
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
@@ -26,6 +29,10 @@ private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 \`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
 advisories, and the packages it moves to a version with a known advisory. It prints nothing when
 there are none. It also asks registry.npmjs.org for the age of each one it lists.
+
+\`fix\` upgrades packages with known advisories in package.json and package-lock.json (npm only). It
+installs nothing and runs no tests: run npm ci and your tests after it. It stops if either file has
+uncommitted changes. npm asks your registry for versions.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -252,7 +259,13 @@ async function main() {
     process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
-  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
+  if (command === 'fix') {
+    if (rest.length || values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: fix [path]');
+    const { out, code: status } = await fix(resolve(path));
+    process.exitCode = status;
+    return console.log(out.split('\n').map(safe).join('\n'));
+  }
+  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref>, fix [path] or init [path]');
   if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
   const at = statSync(dir, { throwIfNoEntry: false });

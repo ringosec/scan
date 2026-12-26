@@ -1,7 +1,7 @@
 // The two Action modes of the weekly fix workflow (.github/workflows/fix.yml). `plan` writes plan.json
 // with a read token; `open` turns the tested file set into the PR with the write token.
 import { createHash, randomBytes } from 'node:crypto';
-import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { appendFileSync, existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { prBody } from './body.mjs';
@@ -51,33 +51,34 @@ async function defaultBranch(env) {
   return event.repository?.default_branch ?? (await get(env, '')).default_branch;
 }
 
-const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
+const LOCKS = ['package-lock.json', 'pnpm-lock.yaml'];
+const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, LOCKS.find((f) => existsSync(join(dir, f))) ?? LOCKS[0])).split(sep).join('/');
 // The folder's own branch, and ringosec/fix, where its PRs went before.
 const branchesOf = (folder) => [...new Set([branchFor(folder), BRANCH])];
 
-// Our PRs that were closed without merging: their upgrades are not proposed again.
-async function closedPrs(env, folder) {
+// Our unmerged PRs in this state. Closed ones: their upgrades are not proposed again.
+async function unmergedPrs(env, folder, state) {
   const repo = need(env, 'GITHUB_REPOSITORY');
-  const closed = [];
+  const found = [];
   for (const branch of branchesOf(folder)) {
     const head = encodeURIComponent(`${repo.split('/')[0]}:${branch}`);
     for (let page = 1; ; page++) {
-      const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
+      const pulls = await get(env, `/pulls?state=${state}&head=${head}&per_page=100&page=${page}`);
       if (!Array.isArray(pulls)) throw new Error('GitHub pulls: not a list');
       for (const p of pulls) {
         if (p.merged_at || p.head?.repo?.full_name?.toLowerCase() !== repo.toLowerCase()) continue;
         // A folder's run skips another project's PR on the shared branch. One that shows no lockfile counts.
         if (folder && branch === BRANCH) {
           const locks = (await get(env, `/pulls/${p.number}/files?per_page=100`))
-            .map((f) => f.filename).filter((f) => f.split('/').at(-1) === 'package-lock.json');
-          if (locks.length && !locks.includes(`${folder}/package-lock.json`)) continue;
+            .map((f) => f.filename).filter((f) => LOCKS.includes(f.split('/').at(-1)));
+          if (locks.length && !locks.some((f) => folderOf([f]) === folder)) continue;
         }
-        closed.push({ number: p.number, body: String(p.body ?? '') });
+        found.push({ number: p.number, body: String(p.body ?? '') });
       }
       if (pulls.length < 100) break;
     }
   }
-  return closed;
+  return found;
 }
 
 // Our open PR when every upgrade in it is already in the lockfile, else undefined.
@@ -95,8 +96,8 @@ async function isDone(env, repo, path, pr) {
   const targets = [...blocked([pr?.body ?? ''])].map((t) => [t.slice(0, t.lastIndexOf('@')), t.slice(t.lastIndexOf('@') + 1)]);
   if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return false;
 
-  const dir = lockDir(repo, path);
-  const { packages } = readLockfile(dir);
+  const dir = lockDir(repo, path, true);
+  const { packages } = readLockfile(dir, { pnpm: true });
   // A copy on another major is not what this upgrade was for.
   const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
   if (missing) return false;
@@ -136,8 +137,12 @@ async function plan(env) {
 
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';
-  const folder = folderOf([lockPath(repo, lockDir(repo, path))]);
-  const out = await planFix({ repo, path, closed: await closedPrs(env, folder) });
+  const urgent = env.RINGOSEC_URGENT === 'true';
+  const folder = folderOf([lockPath(repo, lockDir(repo, path, true))]);
+  const out = await planFix({
+    repo, path, urgent, pnpm: true, closed: await unmergedPrs(env, folder, 'closed'),
+    openBody: urgent ? (await unmergedPrs(env, folder, 'open'))[0]?.body : undefined,
+  });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
@@ -160,7 +165,9 @@ async function plan(env) {
   // Two calls of the workflow in one run need two artifact names. By the folder asked for: workspaces share a lockfile.
   const asked = folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
-  if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  const { listed, warnings } = out.plan;
+  const later = listed.filter((p) => p.reason === 'not-now');
+  if (warnings.length || later.length) summary(env, notes(later, warnings));
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
@@ -182,11 +189,13 @@ async function open(env) {
   const repo = need(env, 'GITHUB_REPOSITORY');
   const baseSha = need(env, 'GITHUB_SHA');
   const files = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
+  const pnpm = Object.keys(files).some((path) => path.endsWith('pnpm-lock.yaml'));
   const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
     branch: branchFor(folderOf(Object.keys(files))),
     folder: folderOf(Object.keys(files)),
     files: Object.keys(files),
-    command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
+    lockfile: pnpm ? 'pnpm-lock.yaml' : undefined,
+    command: `${pnpm ? 'pnpm install --frozen-lockfile' : 'npm ci'} && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
     node: env.RINGOSEC_NODE,
     repo,
     baseSha,
@@ -208,7 +217,7 @@ async function open(env) {
   }
   const out = await openFixPr({
     planText: text, planSha256: sha256, index, repo, base: need(env, 'GITHUB_REF_NAME'), baseSha, title, body,
-    token: need(env, 'GITHUB_TOKEN'),
+    token: need(env, 'GITHUB_TOKEN'), urgent: env.RINGOSEC_URGENT === 'true',
   });
   const line = `ringosec: ${out.result}: ${out.reason}${out.url ? ` ${out.url}` : ''}`;
   if (out.result === 'refused') throw new Error(line);

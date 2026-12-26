@@ -10,11 +10,15 @@ on:
         type: string
         default: .
       test-command:
-        description: Runs after `npm ci`, on the base commit and on the upgrade.
+        description: Runs after `npm ci` (or `pnpm install`), on the base commit and on the upgrade.
         type: string
         default: npm test
       dry-run:
         description: Print the PR body and open nothing.
+        type: boolean
+        default: false
+      urgent:
+        description: Only malware and critical advisories, added to the open PR if there is one. For a daily run.
         type: boolean
         default: false
 permissions: {}
@@ -40,6 +44,17 @@ jobs:
       - uses: $/node
         with:
           path: ${{ inputs.path }}
+      - name: pnpm
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.path }}
+        run: |
+          if [ ! -f "$TARGET_PATH/pnpm-lock.yaml" ] || [ -f "$TARGET_PATH/package-lock.json" ]; then exit 0; fi
+          version="$(node -p '/^pnpm@(\d+\.\d+\.\d+)(\+[\w.]+)?$/.exec(JSON.parse(fs.readFileSync(process.argv[1])).packageManager)?.[1] ?? ""' "$TARGET_PATH/package.json")"
+          if [ -z "$version" ]; then exit 0; fi # the planner says why
+          cd "$RUNNER_TEMP" # not in the checkout: its .npmrc must not choose where pnpm comes from
+          # pnpm 12 is a placeholder until its own install script links the binary.
+          npm install --global --allow-scripts=pnpm --no-audit --no-fund --registry=https://registry.npmjs.org "pnpm@$version"
       - id: plan
         uses: $/
         with:
@@ -47,6 +62,7 @@ jobs:
         env:
           RINGOSEC_MODE: plan
           RINGOSEC_DRY_RUN: ${{ inputs.dry-run }}
+          RINGOSEC_URGENT: ${{ inputs.urgent }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json
           GITHUB_TOKEN: ${{ github.token }}
       - if: steps.plan.outputs.plan-sha256 != ''
@@ -85,6 +101,17 @@ jobs:
       - uses: $/node
         with:
           path: ${{ inputs.path }}
+      - name: pnpm
+        shell: bash
+        env:
+          TARGET_PATH: ${{ inputs.path }}
+        run: |
+          if [ ! -f "$TARGET_PATH/pnpm-lock.yaml" ] || [ -f "$TARGET_PATH/package-lock.json" ]; then exit 0; fi
+          version="$(node -p '/^pnpm@(\d+\.\d+\.\d+)(\+[\w.]+)?$/.exec(JSON.parse(fs.readFileSync(process.argv[1])).packageManager)?.[1] ?? ""' "$TARGET_PATH/package.json")"
+          if [ -z "$version" ]; then exit 0; fi # the planner says why
+          cd "$RUNNER_TEMP" # not in the checkout: its .npmrc must not choose where pnpm comes from
+          # pnpm 12 is a placeholder until its own install script links the binary.
+          npm install --global --allow-scripts=pnpm --no-audit --no-fund --registry=https://registry.npmjs.org "pnpm@$version"
       - id: try
         uses: $/try
         with:
@@ -109,6 +136,7 @@ jobs:
       - uses: $/
         env:
           RINGOSEC_MODE: open
+          RINGOSEC_URGENT: ${{ inputs.urgent }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json
           RINGOSEC_PLAN_SHA256: ${{ needs.plan.outputs.plan-sha256 }}
           RINGOSEC_INDEX: ${{ needs.try.outputs.index }}

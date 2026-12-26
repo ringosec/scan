@@ -371011,26 +371011,39 @@ function readLock(dir2, file, only) {
   if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
   return lock.packages;
 }
+function resolveKey(packages, from, name) {
+  const parts = from ? from.split("/") : [];
+  for (let i = parts.length; i >= 0; i--) {
+    const key = [...parts.slice(0, i), "node_modules", name].join("/");
+    if (Object.hasOwn(packages, key)) return key;
+  }
+}
+function bringIn(via, starts, needs, idOf) {
+  const from = /* @__PURE__ */ new Map();
+  for (const [name, node2] of starts) from.set(name, [...from.get(name) ?? [], node2]);
+  for (const [name, nodes] of from) {
+    const seen = new Set(nodes);
+    for (const node2 of seen) for (const next of needs(node2)) seen.add(next);
+    for (const node2 of seen) {
+      const id = idOf(node2);
+      if (id) via.set(id, (via.get(id) ?? /* @__PURE__ */ new Set()).add(name));
+    }
+  }
+}
 function directKeys(packages) {
-  const direct = /* @__PURE__ */ new Set();
+  const direct = [];
   for (const [from, entry] of Object.entries(packages)) {
     if (from.includes("node_modules/")) continue;
     const declared = { ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
     for (const name of Object.keys(declared)) {
-      const parts = from ? from.split("/") : [];
-      for (let i = parts.length; i >= 0; i--) {
-        const key = [...parts.slice(0, i), "node_modules", name].join("/");
-        if (Object.hasOwn(packages, key)) {
-          direct.add(key);
-          break;
-        }
-      }
+      const key = resolveKey(packages, from, name);
+      if (key !== void 0) direct.push([name, key]);
     }
   }
   return direct;
 }
 var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
-function readPnpm(dir2) {
+function readPnpm(dir2, via) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
   const lines = fs.readFileSync(join(dir2, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
@@ -371040,7 +371053,8 @@ function readPnpm(dir2) {
   if (version !== "9.0") throw new Error(`pnpm-lock.yaml lockfileVersion ${version} is not supported; ${EITHER}`);
   if (!doc.some((l) => l.startsWith("importers:"))) throw bad('"importers" is missing');
   const direct = /* @__PURE__ */ new Set(), links2 = /* @__PURE__ */ new Set(), needed = [], entries = /* @__PURE__ */ new Map();
-  let section, group, name, entry;
+  const starts = [], snapshots = /* @__PURE__ */ new Map();
+  let section, group, name, entry, needs;
   for (const line2 of doc) {
     if (!line2.trim()) continue;
     const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line2) ?? [];
@@ -371057,19 +371071,27 @@ function readPnpm(dir2) {
         else {
           direct.add(to).add(`${name}@${to}`);
           needed.push([to, `${name}@${to}`]);
+          starts.push([name, to], [name, `${name}@${to}`]);
         }
       }
     } else if (section === "packages") {
       if (indent?.length === 2) entries.set(unquote(key), entry = []);
       else if (!/^ {3}/.test(line2) && indent !== "") throw bad(`unexpected line "${line2.trim().slice(0, 60)}"`);
       else entry?.push(line2);
+    } else if (section === "snapshots") {
+      if (indent?.length === 2) snapshots.set(unquote(key).replace(/\(.*$/, ""), needs = []);
+      else if (indent?.length === 4) group = key;
+      else if (indent?.length === 6 && /^(d|optionalD)ependencies$/.test(group) && value) {
+        const to = unquote(value).replace(/\(.*$/, "");
+        needs?.push(to, `${unquote(key)}@${to}`);
+      }
     }
   }
   const lost = needed.find((keys) => !keys.some((k) => entries.has(k)));
   if (lost) throw bad(`"${lost[1]}" is not under "packages"`);
   if (entries.size && !doc.includes("snapshots:")) throw bad('"snapshots" is missing');
   const skipped3 = { workspace: links2.size, git: 0, file: 0, noVersion: 0 };
-  const found = /* @__PURE__ */ new Map();
+  const found = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Map();
   for (const [key, body] of entries) {
     const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];
     if (!pkg) throw bad(`bad entry "${key}"`);
@@ -371089,7 +371111,9 @@ function readPnpm(dir2) {
     }
     const id = `${pkg}@${version2}`;
     found.set(id, { name: pkg, version: version2, direct: direct.has(key) || found.get(id)?.direct === true });
+    ids.set(key, id);
   }
+  if (via) bringIn(via, starts.filter(([, k]) => entries.has(k)), (k) => (snapshots.get(k) ?? []).filter((n) => entries.has(n)), (k) => ids.get(k));
   return { packages: sorted(found), skipped: skipped3 };
 }
 function spread(glob) {
@@ -371146,7 +371170,7 @@ function manifests(dir2) {
   return [root2, ...workspaceFiles(dir2, root2).map((p) => readJson(join(dir2, p)))];
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
-function readYarn(dir2) {
+function readYarn(dir2, via) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => {
     try {
@@ -371201,7 +371225,7 @@ function readYarn(dir2) {
   for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
   const direct = new Set(wanted.flatMap(find));
   const skipped3 = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
-  const found = /* @__PURE__ */ new Map();
+  const found = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Map();
   for (const e of entries) {
     if (own.includes(e)) continue;
     let [, name, from] = /^(@?[^@]+)@(.*)$/s.exec((berry ? e.resolution : e.key) ?? "") ?? [];
@@ -371223,22 +371247,31 @@ function readYarn(dir2) {
     }
     const id = `${name}@${e.version}`;
     found.set(id, { name, version: e.version, direct: direct.has(e) || found.get(id)?.direct === true });
+    ids.set(e, id);
+  }
+  if (via) {
+    const one = (need2) => {
+      const hit = find(need2);
+      return hit.length === 1 && !own.includes(hit[0]) ? hit : [];
+    };
+    bringIn(via, wanted.flatMap((need2) => one(need2).map((e) => [need2[0], e])), (e) => e.needs.flatMap(one), (e) => ids.get(e));
   }
   return { packages: sorted(found), skipped: skipped3 };
 }
 var LOCKS = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
-function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
-  if (file === "pnpm-lock.yaml") return readPnpm(dir2);
-  if (file === "yarn.lock") return readYarn(dir2);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2);
+function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = {}) {
+  if (file === "pnpm-lock.yaml") return readPnpm(dir2, via);
+  if (file === "yarn.lock") return readYarn(dir2, via);
+  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2, via);
+  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2, via);
   const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
     }
   }
-  const direct = directKeys(packages);
+  const starts = directKeys(packages);
+  const direct = new Set(starts.map(([, key]) => key));
   const skipped3 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
   for (const [key, entry] of Object.entries(packages)) {
@@ -371260,6 +371293,15 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json" } = {}) {
     const name = entry.name ?? key.slice(at + "node_modules/".length);
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
+  }
+  if (via) {
+    const needs = (key) => {
+      const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta } = packages[key];
+      const peers = Object.keys(peerDependencies ?? {}).filter((n) => !peerDependenciesMeta?.[n]?.optional);
+      return [...Object.keys({ ...dependencies, ...optionalDependencies }), ...peers].map((n) => resolveKey(packages, key, n)).filter((k) => k !== void 0);
+    };
+    const idOf = (key) => `${packages[key].name ?? key.slice(key.lastIndexOf("node_modules/") + "node_modules/".length)}@${packages[key].version}`;
+    bringIn(via, starts, needs, idOf);
   }
   return { packages: sorted(found), skipped: skipped3 };
 }

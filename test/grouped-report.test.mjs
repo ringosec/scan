@@ -58,9 +58,9 @@ test('one line per package version, worst first, with the version that fixes the
   const at = lines.findIndex((l) => l.startsWith('Dependencies: '));
   assert.deepEqual(lines.slice(at, at + 8), [
     'Dependencies: 13 advisories in 6 package versions',
-    '  CRITICAL  part@1.0.0  2 advisories  fixed in 3.0.0 (1 of 2; no fixed version for the rest)  transitive',
+    '  CRITICAL  part@1.0.0  2 advisories  fixed in 3.0.0 major (1 of 2; no fixed version for the rest)  transitive',
     // 2.1.0 fixes B-2 but is inside the second range of B-1
-    '  HIGH      branchy@1.0.0  2 advisories  fixed in 2.3.0  transitive',
+    '  HIGH      branchy@1.0.0  2 advisories  fixed in 2.3.0 major  transitive',
     '  HIGH      multi@1.0.0  3 advisories  fixed in 1.10.0  direct',
     '  HIGH      multi@1.1.0  3 advisories  fixed in 1.10.0  transitive',
     '  MODERATE  single@1.0.0  E-1  fixed in 1.0.1  transitive  about E-1',

@@ -7,6 +7,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
+import { isMajor } from './fix/select.mjs';
 import { init } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -79,10 +80,10 @@ function noDependencies(dir) {
   }
 }
 
-async function dependencies(dir, fixes) {
+async function dependencies(dir, fixes, via) {
   if (noDependencies(dir)) return { ran: true, checked: 0, skipped: { workspace: 0, git: 0, file: 0, noVersion: 0 }, advisories: [] };
   try {
-    const { packages, skipped } = readLockfiles(dir);
+    const { packages, skipped } = readLockfiles(dir, undefined, via);
     const advisories = await lookupAdvisories(packages, undefined, { fixes });
     return { ran: true, checked: packages.length, skipped, advisories };
   } catch (e) {
@@ -90,7 +91,7 @@ async function dependencies(dir, fixes) {
   }
 }
 
-function report(c, d, fixes, none, { read, ignored }, untracked) {
+function report(c, d, fixes, via, none, { read, ignored }, untracked) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
@@ -119,8 +120,11 @@ function report(c, d, fixes, none, { read, ignored }, untracked) {
     for (const [name, all] of groups) {
       const [a] = all, fixable = all.filter((x) => x.fixed).length;
       const some = fixable < all.length ? ` (${fixable} of ${all.length}; no fixed version for the rest)` : '';
-      const fix = fixable ? `fixed in ${fixes.get(name)}${some}` : 'no fixed version';
-      out.push(`  ${a.severity.padEnd(8)}  ${name}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${a.relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
+      const major = fixable && isMajor(a.version, fixes.get(name)) ? ' major' : '';
+      const fix = fixable ? `fixed in ${fixes.get(name)}${major}${some}` : 'no fixed version';
+      const [parent, ...more] = [...(via.get(name) ?? [])].sort(order);
+      const relation = a.relation === 'transitive' && parent ? `via ${parent}${more.length ? ` +${more.length} more` : ''}` : a.relation;
+      out.push(`  ${a.severity.padEnd(8)}  ${name}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
     }
     if (groups.size < n) out.push('  To see each advisory, run the scan with --json.');
     const { workspace, git, file, noVersion } = d.skipped;
@@ -216,7 +220,7 @@ function nextStep(c, d, dir, others, ignored, untracked) {
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   const offerFix = weeklyFixWorks(dir);
-  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again.' + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
+  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above that are direct to their "fixed in" versions; for the others, upgrade the package named after "via", which may not be enough; then run `ringosec scan` again.' + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return offerFix ? 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.' : 'no fixed version is published yet.';
   if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';
@@ -295,8 +299,8 @@ async function main() {
     return console.log(out.split('\n').map(safe).join('\n'));
   }
   if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
-  const fixes = new Map();
-  const [c, d] = [await code(dir), await dependencies(dir, fixes)];
+  const fixes = new Map(), via = new Map();
+  const [c, d] = [await code(dir), await dependencies(dir, fixes, via)];
   const written = values.sarif === undefined || writeSarif(values.sarif, dir, c, d);
   const incomplete = !written || !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
@@ -308,7 +312,7 @@ async function main() {
     const locks = chooseLocks(dir), { ignored } = locks;
     const limits = [ignored.length && `${ignored.join(' and ')} ${ignored.length === 1 ? 'was' : 'were'} not checked`, c.parseErrors && 'unparsed files were not checked', untracked && 'new files that are not in git yet were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
     const clean = process.exitCode === 0 && c.files && !c.suppressed && !c.otherFiles && !c.submodules ? `\n\n${ignored.length || untracked ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
-    console.log(`${report(c, d, fixes, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked))}`);
+    console.log(`${report(c, d, fixes, via, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked))}`);
   }
 }
 

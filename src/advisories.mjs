@@ -45,19 +45,39 @@ function readLock(dir, file, only) {
   return lock.packages;
 }
 
-// The lockfile keys that the root and each workspace resolve their own dependencies to.
+// Node resolution: the importer's node_modules first, then each parent's.
+function resolveKey(packages, from, name) {
+  const parts = from ? from.split('/') : [];
+  for (let i = parts.length; i >= 0; i--) {
+    const key = [...parts.slice(0, i), 'node_modules', name].join('/');
+    if (Object.hasOwn(packages, key)) return key;
+  }
+}
+
+// Fills `via`, name@version -> the direct dependencies that bring it in. `starts` holds [direct name, node], `needs` gives
+// the nodes a node depends on, `idOf` its name@version.
+function bringIn(via, starts, needs, idOf) {
+  const from = new Map();
+  for (const [name, node] of starts) from.set(name, [...(from.get(name) ?? []), node]);
+  for (const [name, nodes] of from) {
+    const seen = new Set(nodes);
+    for (const node of seen) for (const next of needs(node)) seen.add(next); // a Set also visits what is added on the way
+    for (const node of seen) {
+      const id = idOf(node);
+      if (id) via.set(id, (via.get(id) ?? new Set()).add(name));
+    }
+  }
+}
+
+// The lockfile keys that the root and each workspace resolve their own dependencies to, each with the name declared.
 function directKeys(packages) {
-  const direct = new Set();
+  const direct = [];
   for (const [from, entry] of Object.entries(packages)) {
     if (from.includes('node_modules/')) continue;
     const declared = { ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
     for (const name of Object.keys(declared)) {
-      // Node resolution: the importer's node_modules first, then each parent's.
-      const parts = from ? from.split('/') : [];
-      for (let i = parts.length; i >= 0; i--) {
-        const key = [...parts.slice(0, i), 'node_modules', name].join('/');
-        if (Object.hasOwn(packages, key)) { direct.add(key); break; }
-      }
+      const key = resolveKey(packages, from, name);
+      if (key !== undefined) direct.push([name, key]);
     }
   }
   return direct;
@@ -66,7 +86,7 @@ function directKeys(packages) {
 const sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
 
 // ponytail: reads the fixed layout pnpm writes, not any YAML. Anything else is an error, never a shorter list.
-function readPnpm(dir) {
+function readPnpm(dir, via) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
   // With "packageManager" set, pnpm lists its own packages in a first document; the project is the last one.
@@ -78,7 +98,8 @@ function readPnpm(dir) {
   if (!doc.some((l) => l.startsWith('importers:'))) throw bad('"importers" is missing');
 
   const direct = new Set(), links = new Set(), needed = [], entries = new Map(); // entries: package key -> its lines
-  let section, group, name, entry;
+  const starts = [], snapshots = new Map(); // snapshots: package key -> the keys it needs
+  let section, group, name, entry, needs;
   for (const line of doc) {
     if (!line.trim()) continue;
     const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line) ?? [];
@@ -94,12 +115,20 @@ function readPnpm(dir) {
         const to = unquote(value).replace(/\(.*$/, '');
         // An alias has the real name in `to`; everything else has only the version or URL.
         if (to.startsWith('link:')) links.add(name);
-        else { direct.add(to).add(`${name}@${to}`); needed.push([to, `${name}@${to}`]); }
+        else { direct.add(to).add(`${name}@${to}`); needed.push([to, `${name}@${to}`]); starts.push([name, to], [name, `${name}@${to}`]); }
       }
     } else if (section === 'packages') {
       if (indent?.length === 2) entries.set(unquote(key), entry = []);
       else if (!/^ {3}/.test(line) && indent !== '') throw bad(`unexpected line "${line.trim().slice(0, 60)}"`);
       else entry?.push(line);
+    } else if (section === 'snapshots') {
+      // "name@version(peers):", then each dependency as "name: version", or "alias: name@version".
+      if (indent?.length === 2) snapshots.set(unquote(key).replace(/\(.*$/, ''), needs = []);
+      else if (indent?.length === 4) group = key;
+      else if (indent?.length === 6 && /^(d|optionalD)ependencies$/.test(group) && value) {
+        const to = unquote(value).replace(/\(.*$/, '');
+        needs?.push(to, `${unquote(key)}@${to}`);
+      }
     }
   }
 
@@ -110,7 +139,7 @@ function readPnpm(dir) {
   if (entries.size && !doc.includes('snapshots:')) throw bad('"snapshots" is missing');
 
   const skipped = { workspace: links.size, git: 0, file: 0, noVersion: 0 };
-  const found = new Map();
+  const found = new Map(), ids = new Map();
   for (const [key, body] of entries) {
     const [, pkg, at] = /^(@?[^@]+)@(.+)$/.exec(key) ?? [];
     if (!pkg) throw bad(`bad entry "${key}"`);
@@ -121,7 +150,9 @@ function readPnpm(dir) {
     if (!version) { skipped.noVersion++; continue; }
     const id = `${pkg}@${version}`;
     found.set(id, { name: pkg, version, direct: direct.has(key) || found.get(id)?.direct === true });
+    ids.set(key, id);
   }
+  if (via) bringIn(via, starts.filter(([, k]) => entries.has(k)), (k) => (snapshots.get(k) ?? []).filter((n) => entries.has(n)), (k) => ids.get(k));
   return { packages: sorted(found), skipped };
 }
 
@@ -202,7 +233,7 @@ export function coversWorkspace(dir, folder) {
 const GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 
 // ponytail: reads the fixed layout Yarn writes (1, and 2 and later), like readPnpm.
-function readYarn(dir) {
+function readYarn(dir, via) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => { try { return s.startsWith('"') ? JSON.parse(s) : s; } catch { throw bad(`unexpected text ${s.slice(0, 60)}`); } };
   const text = fs.readFileSync(join(dir, 'yarn.lock'), 'utf8').replace(/\r\n/g, '\n').replace(/^\? (.+)\n:/gm, '$1:');
@@ -251,7 +282,7 @@ function readYarn(dir) {
   const direct = new Set(wanted.flatMap(find));
 
   const skipped = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
-  const found = new Map();
+  const found = new Map(), ids = new Map();
   for (const e of entries) {
     if (own.includes(e)) continue;
     let [, name, from] = /^(@?[^@]+)@(.*)$/s.exec((berry ? e.resolution : e.key) ?? '') ?? [];
@@ -268,6 +299,12 @@ function readYarn(dir) {
     if (GIT.test(from)) { skipped.git++; continue; }
     const id = `${name}@${e.version}`;
     found.set(id, { name, version: e.version, direct: direct.has(e) || found.get(id)?.direct === true });
+    ids.set(e, id);
+  }
+  if (via) {
+    // A range that could be more than one entry is not followed, and neither is a workspace: it is your own code.
+    const one = (need) => { const hit = find(need); return hit.length === 1 && !own.includes(hit[0]) ? hit : []; };
+    bringIn(via, wanted.flatMap((need) => one(need).map((e) => [need[0], e])), (e) => e.needs.flatMap(one), (e) => ids.get(e));
   }
   return { packages: sorted(found), skipped };
 }
@@ -278,19 +315,20 @@ export const RELOCK = 'run `npm install --package-lock-only` next to package.jso
 /** The lockfiles `readLockfile` can read, in the order it picks them. */
 export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
 
-/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. */
-export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } = {}) {
-  if (file === 'pnpm-lock.yaml') return readPnpm(dir);
-  if (file === 'yarn.lock') return readYarn(dir);
-  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir);
-  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir);
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. A `via` Map is filled as `bringIn` says. */
+export function readLockfile(dir, { pnpm = false, file = 'package-lock.json', via } = {}) {
+  if (file === 'pnpm-lock.yaml') return readPnpm(dir, via);
+  if (file === 'yarn.lock') return readYarn(dir, via);
+  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir, via);
+  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir, via);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {
       throw new Error(`malformed package-lock.json: bad entry "${key}"`);
     }
   }
-  const direct = directKeys(packages);
+  const starts = directKeys(packages);
+  const direct = new Set(starts.map(([, key]) => key));
   const skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   const found = new Map();
   for (const [key, entry] of Object.entries(packages)) {
@@ -303,6 +341,15 @@ export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } =
     const name = entry.name ?? key.slice(at + 'node_modules/'.length);
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
+  }
+  if (via) {
+    const needs = (key) => {
+      const { dependencies, optionalDependencies, peerDependencies, peerDependenciesMeta } = packages[key];
+      const peers = Object.keys(peerDependencies ?? {}).filter((n) => !peerDependenciesMeta?.[n]?.optional);
+      return [...Object.keys({ ...dependencies, ...optionalDependencies }), ...peers].map((n) => resolveKey(packages, key, n)).filter((k) => k !== undefined);
+    };
+    const idOf = (key) => `${packages[key].name ?? key.slice(key.lastIndexOf('node_modules/') + 'node_modules/'.length)}@${packages[key].version}`;
+    bringIn(via, starts, needs, idOf);
   }
   return { packages: sorted(found), skipped };
 }
@@ -320,11 +367,11 @@ export function chooseLocks(dir) {
 }
 
 /** The packages in all of `files`, dir's lockfiles, as one list. */
-export function readLockfiles(dir, files = chooseLocks(dir).read) {
+export function readLockfiles(dir, files = chooseLocks(dir).read, via) {
   if (!files.length) return readLockfile(dir, { pnpm: true }); // throws, and says what is missing
   const found = new Map(), skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   for (const file of files) {
-    const one = readLockfile(dir, { pnpm: true, file });
+    const one = readLockfile(dir, { pnpm: true, file, via });
     for (const k of Object.keys(skipped)) skipped[k] += one.skipped[k];
     for (const p of one.packages) {
       const id = `${p.name}@${p.version}`;

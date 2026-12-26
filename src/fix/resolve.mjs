@@ -45,6 +45,11 @@ export const REFUSED = 'the registry refused to show this package';
 // Not npm's own message: that holds the registry's text and an address that can carry a login.
 const SILENT = 'the npm registry did not answer, so the upgrades could not be checked; run the workflow again later';
 const DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
+// The message of the error when `deadline` passes before the group is resolved.
+export const LATE = 'the plan ran out of time';
+const isLate = (e) => e.message === LATE;
+// An extra try that cannot even ask the registry leaves `value`; one that is out of time ends the run.
+const unlessLate = (value) => (e) => { if (isLate(e)) throw e; return value; };
 const codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 
 const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it';
@@ -160,11 +165,13 @@ export function readProject(repo, path) {
  *        `fixes`: [{ id, fixed }] what the target fixes; when it is too new or has its own advisory, a version that
  *        fixes some and adds none is used (none: the reason says what the newest one would fix and add), and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
+ * @param deadline epoch ms: no npm call runs past it. Before the group is done it throws LATE; after, the smaller sets
+ *        that do not fit are left out and `late` is true
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set() }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity }) {
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -195,9 +202,16 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       '--allow-git=none', `--git=${noGit}`,
       ...(registry ? [`--registry=${registry}`] : []), ...(cache ? [`--cache=${cache}`] : []),
     ];
-    const npm = (args) => run('npm', [...args, ...common], { cwd: work, env, timeout: 180_000, maxBuffer: 64 * 1024 * 1024 })
-      // SIGTERM is our own time limit.
-      .catch((e) => { throw e.signal === 'SIGTERM' || DOWN.test(codeOf(e)) ? new Error(SILENT) : e; });
+    const npm = async (args) => {
+      const left = Math.ceil(deadline - Date.now());
+      if (left <= 0) throw new Error(LATE);
+      return run('npm', [...args, ...common], { cwd: work, env, timeout: Math.min(180_000, left), maxBuffer: 64 * 1024 * 1024 })
+        // SIGTERM is our own time limit.
+        .catch((e) => {
+          if (e.signal === 'SIGTERM' && left < 180_000) throw new Error(LATE);
+          throw e.signal === 'SIGTERM' || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
+        });
+    };
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
 
     // The project's own rules can refuse this npm or Node for every command; then no upgrade is to blame.
@@ -592,13 +606,13 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         if (u.direct && (reason === REASONS.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
           put(before);
           // An extra try: when it cannot even ask the registry, the first reason still stands.
-          if (!await attempt(addFamily, u, before).catch(() => reason)) reason = null;
+          if (!await attempt(addFamily, u, before).catch(unlessLate(reason))) reason = null;
         }
         if (mayMove && u.direct && reason?.startsWith(BRINGS_IN)) {
           // Extra tries too: a failure to ask leaves the first reason.
-          for (const next of await later(u).catch(() => [])) {
+          for (const next of await later(u).catch(unlessLate([]))) {
             put(before);
-            if (await attempt(addDirect, next, before).catch(() => reason)) continue;
+            if (await attempt(addDirect, next, before).catch(unlessLate(reason))) continue;
             list[i] = u = next;
             reason = skip.has(`${u.name}@${u.target}`) ? 'closed' : null;
             break;
@@ -623,12 +637,14 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     async function installs() {
       if (clean === undefined) {
         put(project.files);
-        clean = await npm(['ci', '--dry-run']).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+        clean = await npm(['ci', '--dry-run']).then(() => true, (e) => unlessLate(!/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr))(e));
       }
       return clean;
     }
 
+    let from = Date.now();
     const whole = await apply(candidates, true);
+    let longest = Date.now() - from;
     if (whole.failed.some(([, reason]) => reason === REASONS.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }
@@ -643,17 +659,29 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       remaining: olderCopies(packagesNow(), u.name, u.target),
     }));
 
+    const { applied: all } = whole;
+    const sets = [
+      ...(all.length > 1 ? all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) })) : []),
+      // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
+      ...(all.length > 2 ? all.map((only) => ({ tried: [only] })) : []),
+    ];
     const leaveOneOut = [];
-    for (const out of whole.applied.length > 1 ? whole.applied : []) {
-      const { applied, files } = await apply(whole.applied.filter((u) => u !== out));
-      leaveOneOut.push({ without: out.name, includes: applied.map((u) => u.name), files });
+    let late = false;
+    for (const { tried, ...set } of sets) {
+      from = Date.now();
+      late = deadline - from < longest;
+      if (late) break;
+      try {
+        const { applied, files } = await apply(tried);
+        leaveOneOut.push({ ...set, includes: applied.map((u) => u.name), files });
+      } catch (e) {
+        if (!isLate(e)) throw e;
+        late = true;
+        break;
+      }
+      longest = Math.max(longest, Date.now() - from);
     }
-    // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
-    for (const only of whole.applied.length > 2 ? whole.applied : []) {
-      const { applied, files } = await apply([only]);
-      leaveOneOut.push({ includes: applied.map((u) => u.name), files });
-    }
-    return { upgraded, group: whole.files, leaveOneOut, dropped };
+    return { upgraded, group: whole.files, leaveOneOut, dropped, ...(late && { late }) };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

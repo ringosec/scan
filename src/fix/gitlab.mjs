@@ -240,6 +240,7 @@ async function plan(env) {
   writeFileSync(join(DIR, 'plan.sha256'), out.sha256 ?? '');
   if (out.nothing) return console.log(`ringosec: no merge request: ${out.nothing}`);
   writeFileSync(join(DIR, 'plan.json'), out.text, 'utf8');
+  if (out.late) console.log(`ringosec: ${out.late}`);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
 

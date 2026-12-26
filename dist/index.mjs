@@ -372112,6 +372112,12 @@ var RANGE = /^[\w.^~<>=*| +-]{1,80}$/;
 var REFUSED = "the registry refused to show this package";
 var SILENT = "the npm registry did not answer, so the upgrades could not be checked; run the workflow again later";
 var DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
+var LATE = "the plan ran out of time";
+var isLate = (e) => e.message === LATE;
+var unlessLate = (value) => (e) => {
+  if (isLate(e)) throw e;
+  return value;
+};
 var codeOf = (e) => /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
@@ -372188,7 +372194,7 @@ function readProject(repo, path2) {
   const npmrc = existsSync3(join3(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
 }
-async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set() }) {
+async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity }) {
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
@@ -372221,9 +372227,14 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       ...registry ? [`--registry=${registry}`] : [],
       ...cache ? [`--cache=${cache}`] : []
     ];
-    const npm = (args) => run("npm", [...args, ...common], { cwd: work, env, timeout: 18e4, maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
-      throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
-    });
+    const npm = async (args) => {
+      const left = Math.ceil(deadline - Date.now());
+      if (left <= 0) throw new Error(LATE);
+      return run("npm", [...args, ...common], { cwd: work, env, timeout: Math.min(18e4, left), maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
+        if (e.signal === "SIGTERM" && left < 18e4) throw new Error(LATE);
+        throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
+      });
+    };
     const resolving = ["--package-lock-only", "--package-lock=true", "--dry-run=false", `--before=${cutoff.toISOString()}`];
     if (manifestOf("package.json").devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l))) {
       const refusal = await npm(["ci", "--dry-run"]).then(() => null, (e) => e);
@@ -372246,11 +372257,11 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       for (const version of fits) {
         const left2 = idsAt(version);
         if (left2.every((id) => known2.includes(id)) && fixes.some((a) => !left2.includes(a.id))) {
-          const late = Object.fromEntries(fixes.filter((a) => left2.includes(a.id)).map((a) => {
+          const late2 = Object.fromEntries(fixes.filter((a) => left2.includes(a.id)).map((a) => {
             const own = idsAt(a.fixed).find((id) => !known2.includes(id));
             return [a.id, young(a.fixed) ? { tooNew: days } : own ? { ownAdvisory: own } : {}];
           }));
-          return { target: version, open: left2, late };
+          return { target: version, open: left2, late: late2 };
         }
       }
       const left = fits.length ? idsAt(fits[0]) : [];
@@ -372261,17 +372272,17 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const candidates = [];
     for (let u of valid) {
       const asked2 = u;
-      let all = advisories.filter((a) => a.package === u.name && a.version === u.target);
-      const added = () => all.filter((a) => !asked2.open?.includes(a.id));
+      let all2 = advisories.filter((a) => a.package === u.name && a.version === u.target);
+      const added = () => all2.filter((a) => !asked2.open?.includes(a.id));
       let hits = added();
       for (let hop = 0; hits.length && hop < MAX_HOPS; hop++) {
         const next = hits.every((a) => VERSION2.test(a.fixed) && line(a.fixed) === line(u.target) && compare(a.fixed, u.target) > 0) && hits.map((a) => a.fixed).sort(compare).at(-1);
         if (!next) break;
         u = { ...u, target: next };
-        all = await lookupAdvisories([{ name: u.name, version: next }], osv);
+        all2 = await lookupAdvisories([{ name: u.name, version: next }], osv);
         hits = added();
       }
-      if (asked2.open) u = { ...u, open: all.map((a) => a.id) };
+      if (asked2.open) u = { ...u, open: all2.map((a) => a.id) };
       const own = hits.length && `the target has its own advisory, ${hits[0].id}`;
       if (own) u = asked2;
       if (own && !asked2.fixes?.length) {
@@ -372418,9 +372429,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
-      const installed2 = (file, from) => {
+      const installed2 = (file, from2) => {
         const at = dirname(file) === "." ? "" : `${dirname(file)}/`;
-        return (from[`${at}node_modules/${name}`] ?? from[`node_modules/${name}`])?.version;
+        return (from2[`${at}node_modules/${name}`] ?? from2[`node_modules/${name}`])?.version;
       };
       for (const file of manifests2) {
         const manifest = manifestOf(file);
@@ -372558,12 +372569,12 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
         if (u.direct && (reason === REASONS2.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
           put(before);
-          if (!await attempt(addFamily, u, before).catch(() => reason)) reason = null;
+          if (!await attempt(addFamily, u, before).catch(unlessLate(reason))) reason = null;
         }
         if (mayMove && u.direct && reason?.startsWith(BRINGS_IN)) {
-          for (const next of await later(u).catch(() => [])) {
+          for (const next of await later(u).catch(unlessLate([]))) {
             put(before);
-            if (await attempt(addDirect, next, before).catch(() => reason)) continue;
+            if (await attempt(addDirect, next, before).catch(unlessLate(reason))) continue;
             list[i] = u = next;
             reason = skip.has(`${u.name}@${u.target}`) ? "closed" : null;
             break;
@@ -372586,11 +372597,13 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     async function installs() {
       if (clean2 === void 0) {
         put(project.files);
-        clean2 = await npm(["ci", "--dry-run"]).then(() => true, (e) => !/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr));
+        clean2 = await npm(["ci", "--dry-run"]).then(() => true, (e) => unlessLate(!/npm (?:error|ERR!) code ERESOLVE/.test(e.stderr))(e));
       }
       return clean2;
     }
+    let from = Date.now();
     const whole = await apply(candidates, true);
+    let longest = Date.now() - from;
     if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }
@@ -372608,16 +372621,29 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target)
     }));
+    const { applied: all } = whole;
+    const sets = [
+      ...all.length > 1 ? all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) })) : [],
+      // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
+      ...all.length > 2 ? all.map((only) => ({ tried: [only] })) : []
+    ];
     const leaveOneOut = [];
-    for (const out of whole.applied.length > 1 ? whole.applied : []) {
-      const { applied, files: files2 } = await apply(whole.applied.filter((u) => u !== out));
-      leaveOneOut.push({ without: out.name, includes: applied.map((u) => u.name), files: files2 });
+    let late = false;
+    for (const { tried, ...set } of sets) {
+      from = Date.now();
+      late = deadline - from < longest;
+      if (late) break;
+      try {
+        const { applied, files: files2 } = await apply(tried);
+        leaveOneOut.push({ ...set, includes: applied.map((u) => u.name), files: files2 });
+      } catch (e) {
+        if (!isLate(e)) throw e;
+        late = true;
+        break;
+      }
+      longest = Math.max(longest, Date.now() - from);
     }
-    for (const only of whole.applied.length > 2 ? whole.applied : []) {
-      const { applied, files: files2 } = await apply([only]);
-      leaveOneOut.push({ includes: applied.map((u) => u.name), files: files2 });
-    }
-    return { upgraded, group: whole.files, leaveOneOut, dropped };
+    return { upgraded, group: whole.files, leaveOneOut, dropped, ...late && { late } };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -372625,6 +372651,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
 
 // src/fix/plan.mjs
 var LOCK2 = "package-lock.json";
+var MINUTES = 12;
 var ROUNDS = 5;
 function lockDir(repo, path2) {
   const top = realpathSync2(repo);
@@ -372657,8 +372684,12 @@ async function planFix({
   osv,
   now,
   lookup = lookupAdvisories,
-  resolveSets = resolveUpgrades
+  resolveSets = resolveUpgrades,
+  minutes = Number(process.env.RINGOSEC_PLAN_MINUTES)
 }) {
+  const started = Date.now();
+  const limit = minutes > 0 && Number.isFinite(minutes) ? minutes : MINUTES;
+  const deadline = started + limit * 6e4;
   const dir2 = lockDir(repo, path2);
   const { packages } = readLockfile(dir2);
   const advisories = await lookup(packages, osv);
@@ -372677,34 +372708,59 @@ async function planFix({
   const nothing = (reason) => ({ nothing: reason, listed: named2(listed), warnings });
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
-  const resolveAll = () => resolveSets({
-    repo,
-    path: path2,
-    registry,
-    cache,
-    osv,
-    now,
-    skip: blocked(bodies),
-    upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
-      name,
-      target: to,
-      direct,
-      ...open3 && { open: open3.map((a) => a.id) },
-      fixes: all.map(({ id, fixed }) => ({ id, fixed }))
-    }))
-  });
+  let longest = 0;
+  const resolveAll = async () => {
+    const from = Date.now();
+    const found = await resolveSets({
+      repo,
+      path: path2,
+      registry,
+      cache,
+      osv,
+      now,
+      deadline,
+      skip: blocked(bodies),
+      upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
+        name,
+        target: to,
+        direct,
+        ...open3 && { open: open3.map((a) => a.id) },
+        fixes: all.map(({ id, fixed }) => ({ id, fixed }))
+      }))
+    }).catch((e) => {
+      if (e.message !== LATE) throw e;
+    });
+    longest = Math.max(longest, Date.now() - from);
+    return found;
+  };
   let out = await resolveAll();
+  if (!out) {
+    listed.push(...upgrades.map((u) => ({ ...u, reason: `not checked: ${LATE}` })));
+    const used = Number(((Date.now() - started) / 6e4).toFixed(1));
+    return nothing(`${LATE} after ${used} minute${used === 1 ? "" : "s"}, before any upgrade was ready; run the workflow again later`);
+  }
+  let late = out.late;
   const waits = (p) => p.reason === "cap" || p.reason === "other-major" && out.dropped.some((d) => d.name === p.name);
   for (let round = 1; round < ROUNDS && !out.blocked && out.dropped.length && listed.some(waits); round++) {
+    late ||= deadline - Date.now() < longest;
+    if (late) break;
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
       if (gone?.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
+    const last = { upgrades, listed, warnings };
     ({ upgrades, listed, warnings } = pick());
-    out = await resolveAll();
+    const next = await resolveAll();
+    late = !next || next.late;
+    if (!next) {
+      ({ upgrades, listed, warnings } = last);
+      break;
+    }
+    out = next;
   }
   if (out.blocked) return nothing(out.blocked);
+  const cut2 = late ? `planning reached its limit of ${limit} minute${limit === 1 ? "" : "s"}, so not everything was tried` : void 0;
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
@@ -372719,7 +372775,7 @@ async function planFix({
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) {
     const why = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
-    return nothing(why.length && why.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : "every upgrade could not be resolved; each is listed with its reason");
+    return nothing(why.length && why.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : `every upgrade could not be resolved; each is listed with its reason${cut2 ? `; ${cut2}` : ""}`);
   }
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
@@ -372727,7 +372783,7 @@ async function planFix({
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan2);
-  return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
+  return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
 }
 function lateFixes(u, { open: open3, late }) {
   const left = (a) => open3.includes(a.id);
@@ -372979,7 +373035,10 @@ ${line2}`);
     }
     return;
   }
-  const left = notes(out.plan.listed, out.plan.warnings);
+  const left = `${out.late ? `
+ringosec: ${out.late}.
+` : ""}${notes(out.plan.listed, out.plan.warnings)}`;
+  if (out.late) console.log(`ringosec: ${out.late}`);
   if (await stopped(env, out.plan.group, left)) return;
   mkdirSync2(dirname2(file), { recursive: true });
   writeFileSync2(file, out.text, "utf8");

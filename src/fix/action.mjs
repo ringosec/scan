@@ -176,7 +176,8 @@ async function plan(env) {
   }
 
   // After the plan, not before: its malware warning must come every week.
-  const left = notes(out.plan.listed, out.plan.warnings);
+  const left = `${out.late ? `\nringosec: ${out.late}.\n` : ''}${notes(out.plan.listed, out.plan.warnings)}`;
+  if (out.late) console.log(`ringosec: ${out.late}`);
   if (await stopped(env, out.plan.group, left)) return;
 
   mkdirSync(dirname(file), { recursive: true });

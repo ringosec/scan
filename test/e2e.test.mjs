@@ -231,7 +231,7 @@ test('nothing to fix: no output, and the summary says why', async () => {
   const major = await action(checkout('big'), planEnv(join(tmp, 'major.json')));
   assert.equal(major.code, 0, major.stdout);
   assert.equal(major.output, '');
-  assert.match(major.summary, /no advisory has an upgrade[\s\S]*## Not in this PR\n- `big` `1\.0\.0` → `2\.0\.0`: a major version/);
+  assert.match(major.summary, /no advisory has an upgrade[\s\S]*## Not tested this week\n- `big` `1\.0\.0` → `2\.0\.0`: a major version/);
   assert.doesNotMatch(major.summary, /## Test run/);
 
   closed = [{ number: 12, merged_at: null, head: { repo: { full_name: 'acme/app' } }, body: '<!-- ringosec again@1.0.1 -->' }];

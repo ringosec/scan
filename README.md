@@ -79,7 +79,7 @@ jobs:
   Workflow permissions). Without it the PR cannot be opened.
 - If your organization limits which actions may run, an organization owner has to allow
   `ringosec/*, actions/*` first (organization Settings > Actions > General > Policies).
-- CI on the PR waits until someone clicks **Approve workflows to run**.
+- If your CI runs on pull requests, it waits on this PR until someone clicks **Approve workflows to run**.
 - In a public repository, GitHub turns off scheduled workflows after 60 days without repository
   activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
   [GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).

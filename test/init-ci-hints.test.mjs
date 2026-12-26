@@ -29,7 +29,7 @@ function fix(dir) {
   return { out: r.stdout, file: readFileSync(join(dir, '.github/workflows/ringosec-fix.yml'), 'utf8') };
 }
 const ci = ({ services = false, steps = ['- run: npm ci', '- run: npm test'] } = {}) => `name: ci
-on: push
+on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest

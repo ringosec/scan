@@ -191,7 +191,7 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
     '## Test run',
     `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ''}${url}`,
     lastLines(log) || 'No test output was captured.',
-    "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
+    `This ran in your runner, next to the new packages' code. ${projectUrl ? 'Your own CI is a second check:' : 'If your CI runs on pull requests, it is a second check:'}`,
     projectUrl ? "see this merge request's pipelines." : 'click **Approve workflows to run**.',
   ].join('\n');
 }

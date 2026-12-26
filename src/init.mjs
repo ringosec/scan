@@ -327,9 +327,10 @@ function preparation(command) {
   if (PLAYWRIGHT.test(command)) return `npx playwright install${command.includes(' --with-deps') ? ' --with-deps' : ''}`;
 }
 
-/** How the repository's own CI runs its tests: { script, steps before it, services, env }. Symlinks are not followed. */
+/** How the repository's own CI runs its tests: found is { script, steps before it, services, env }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
   const found = [];
+  let pushOnly = true;
   try {
     const dir = join(realpathSync(root), '.github', 'workflows');
     for (const name of readdirSync(dir)) {
@@ -337,8 +338,9 @@ function ciNeeds(root) {
       const file = join(dir, name);
       try {
         const stat = statSync(file);
-        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) continue;
+        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; continue; }
         const text = readFileSync(file, 'utf8');
+        if (text.includes('pull_request')) pushOnly = false;
         // A job that runs in another folder tests something else.
         if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
@@ -352,19 +354,20 @@ function ciNeeds(root) {
             }
           }
         }
-      } catch {} // one unreadable file says nothing
+      } catch { pushOnly = false; } // one unreadable file says nothing
     }
   } catch {} // no workflows folder
-  return found;
+  return { found, pushOnly: pushOnly && found.length > 0 };
 }
 
+const PUSH_ONLY = 'Your CI does not run on pull requests, so it will not check the weekly fix PR. To change that, add a `pull_request`\ntrigger under `on:` in the workflow that runs the tests.\n\n';
 const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
 const ENV = 'Your CI sets environment variables for the tests. The weekly test job does not set them. If the tests need them, put\nthe ones that are not secret in `test-command:` under `with:`, for example `NAME=value npm test`.\n\n';
 const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
 function ciHints(root) {
-  const found = ciNeeds(root);
+  const { found, pushOnly } = ciNeeds(root);
   let scripts;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
@@ -380,7 +383,7 @@ function ciHints(root) {
     if (name !== 'test') line = `Your CI runs ${quoted([...first, `npm run ${name}`])}, not \`npm test\`. ${addLine([...first, `npm run ${name}`])}`;
     else if (first.length) line = `Your CI runs ${quoted(first)} before the tests. ${addLine([...first, 'npm test'])}`;
   }
-  return `${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${line}`;
+  return `${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

@@ -21,7 +21,7 @@ if (result.linted !== files.length || result.parseErrors || result.crashes.lengt
   fail('bench', `${files.length - result.linted} case(s) not linted, ${result.parseErrors} not parsed, ${result.crashes.length} crashed a rule`);
 }
 
-const flagged = new Set(result.findings.map((f) => `${f.file} ${f.rule}`));
+const flagged = new Set(result.everyRule.map((f) => `${f.file} ${f.rule}`));
 const rules = [...new Set([...on, ...Object.keys(expected), ...files.map((f) => f.slice(0, f.lastIndexOf('/')))])].sort();
 for (const rule of rules) {
   const cases = files.filter((f) => f.startsWith(`${rule}/`)).sort();

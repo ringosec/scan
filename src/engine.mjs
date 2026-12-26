@@ -62,6 +62,23 @@ const EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
 const TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
 const isLocalScript = (source) => (source.startsWith('#!') || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
 
+// Rules that report the same mistake, best explanation of the fix first. When two of them report one line, one CWE and
+// overlapping code, only the first is shown. A rule that is not listed is never merged.
+const SAME_MISTAKE = [
+  'mcp-sdk-security/no-command-injection-in-tool', 'node-security/no-shell-injection', 'node-security/detect-child-process',
+  'mcp-sdk-security/no-code-injection-in-tool', 'node-security/detect-eval-with-expression',
+  'node-security/detect-non-literal-fs-filename', 'node-security/no-arbitrary-file-access',
+];
+const cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
+const endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || ((a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column);
+const samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
+export function mergeSame(messages) {
+  const rank = (m) => SAME_MISTAKE.indexOf(m.ruleId);
+  // One call inside another gives two candidates: then it is not certain which belongs to which, and all stay.
+  const only = (m, rule) => messages.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
+  return messages.filter((m) => !messages.some((k) => rank(k) >= 0 && rank(k) < rank(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+}
+
 async function lint(cwd, overrideConfig, files) {
   const eslint = new ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
@@ -91,14 +108,18 @@ export async function scan(dir, files = listFiles(dir).files) {
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? '');
-  const findings = results.flatMap((r) => r.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r)).map((m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
+  const reported = (r, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r));
+  const toFinding = (r) => (m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: m.message });
+  const findings = results.flatMap((r) => mergeSame(reported(r, r.messages)).map(toFinding(r)));
+  // Before merging: the bench checks each rule on its own.
+  const everyRule = results.flatMap((r) => reported(r, r.messages).map(toFinding(r)));
   // What an `eslint-disable` comment turned off: the owner's choice, so it is counted and not listed.
-  const suppressed = results.reduce((n, r) => n + r.suppressedMessages.filter((m) => m.ruleId && own(m)).filter(reachable(r)).length, 0);
+  const suppressed = results.reduce((n, r) => n + mergeSame(reported(r, r.suppressedMessages)).length, 0);
   const parseErrors = results.reduce((n, r) => n + r.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   // Guard: a scan that linted nothing is broken, not clean.
   if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
-  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, everyRule, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }

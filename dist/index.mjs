@@ -338692,11 +338692,11 @@ var require_constants3 = __commonJS({
     exports.OWASP_DETAILS = { ...exports.OWASP_2025_DETAILS, ...exports.OWASP_2021_DETAILS, ...exports.OWASP_SERVERLESS_DETAILS };
     exports.OWASP_2021_TO_2025 = { "A01:2021": "A01:2025", "A02:2021": "A04:2025", "A03:2021": "A05:2025", "A04:2021": "A06:2025", "A05:2021": "A02:2025", "A06:2021": "A03:2025", "A07:2021": "A07:2025", "A08:2021": "A08:2025", "A09:2021": "A09:2025", "A10:2021": "A05:2025" };
     exports.CWE_MAPPING = { "CWE-22": { owasp: "A01:2025", cvss: 7.5, severity: "HIGH", name: "Path Traversal" }, "CWE-269": { owasp: "A01:2025", cvss: 8.8, severity: "HIGH", name: "Improper Privilege Management" }, "CWE-284": { owasp: "A01:2025", cvss: 7.5, severity: "HIGH", name: "Improper Access Control" }, "CWE-352": { owasp: "A01:2025", cvss: 8.8, severity: "HIGH", name: "Cross-Site Request Forgery (CSRF)" }, "CWE-639": { owasp: "A01:2025", cvss: 8.1, severity: "HIGH", name: "Insecure Direct Object Reference" }, "CWE-862": { owasp: "A01:2025", cvss: 8.1, severity: "HIGH", name: "Missing Authorization" }, "CWE-863": { owasp: "A01:2025", cvss: 8.1, severity: "HIGH", name: "Incorrect Authorization" }, "CWE-915": { owasp: "A01:2025", cvss: 9.8, severity: "CRITICAL", name: "Object Injection" }, "CWE-942": { owasp: "A01:2025", cvss: 7.5, severity: "HIGH", name: "CORS Misconfiguration" }, "CWE-918": { owasp: "A01:2025", cvss: 9.1, severity: "CRITICAL", name: "Server-Side Request Forgery (SSRF)" }, "CWE-16": { owasp: "A02:2025", cvss: 5.3, severity: "MEDIUM", name: "Configuration" }, "CWE-209": { owasp: "A02:2025", cvss: 5.3, severity: "MEDIUM", name: "Error Information Exposure" }, "CWE-614": { owasp: "A02:2025", cvss: 5.3, severity: "MEDIUM", name: "Sensitive Cookie in HTTPS without Secure" }, "CWE-1004": { owasp: "A02:2025", cvss: 5.3, severity: "MEDIUM", name: "Sensitive Cookie Without HttpOnly" }, "CWE-1275": { owasp: "A02:2025", cvss: 5.3, severity: "MEDIUM", name: "Sensitive Cookie with Improper SameSite" }, "CWE-426": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "Untrusted Search Path" }, "CWE-427": { owasp: "A03:2025", cvss: 7.8, severity: "HIGH", name: "Uncontrolled Search Path Element" }, "CWE-431": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "Missing Handler" }, "CWE-829": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "Untrusted Control Sphere Inclusion" }, "CWE-937": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "Using Components with Known Vulnerabilities" }, "CWE-1035": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "Vulnerable Third-Party Component" }, "CWE-1078": { owasp: "A03:2025", cvss: 5.3, severity: "MEDIUM", name: "Deprecated API" }, "CWE-1104": { owasp: "A03:2025", cvss: 5.3, severity: "MEDIUM", name: "Unmaintainable Third-Party Components" }, "CWE-327": { owasp: "A04:2025", cvss: 7.5, severity: "HIGH", name: "Broken Cryptographic Algorithm" }, "CWE-328": { owasp: "A04:2025", cvss: 7.5, severity: "HIGH", name: "Reversible One-Way Hash" }, "CWE-330": { owasp: "A04:2025", cvss: 5.3, severity: "MEDIUM", name: "Insufficient Randomness" }, "CWE-331": { owasp: "A04:2025", cvss: 5.3, severity: "MEDIUM", name: "Insufficient Entropy" }, "CWE-338": { owasp: "A04:2025", cvss: 5.3, severity: "MEDIUM", name: "Weak PRNG" }, "CWE-759": { owasp: "A04:2025", cvss: 7.5, severity: "HIGH", name: "One-Way Hash without Salt" }, "CWE-798": { owasp: "A04:2025", cvss: 9.8, severity: "CRITICAL", name: "Hardcoded Credentials" }, "CWE-326": { owasp: "A04:2025", cvss: 5.9, severity: "MEDIUM", name: "Inadequate Encryption Strength" }, "CWE-311": { owasp: "A04:2025", cvss: 7.5, severity: "HIGH", name: "Missing Encryption of Sensitive Data" }, "CWE-89": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "SQL Injection" }, "CWE-78": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "OS Command Injection" }, "CWE-79": { owasp: "A05:2025", cvss: 6.1, severity: "MEDIUM", name: "Cross-site Scripting (XSS)" }, "CWE-94": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "Code Injection" }, "CWE-95": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "Eval Injection" }, "CWE-917": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "Expression Language Injection" }, "CWE-1321": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "Prototype Pollution" }, "CWE-77": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "Command Injection" }, "CWE-90": { owasp: "A05:2025", cvss: 9.8, severity: "CRITICAL", name: "LDAP Injection" }, "CWE-611": { owasp: "A05:2025", cvss: 9.1, severity: "CRITICAL", name: "XXE (XML External Entity)" }, "CWE-20": { owasp: "A06:2025", cvss: 7.5, severity: "HIGH", name: "Improper Input Validation" }, "CWE-400": { owasp: "A06:2025", cvss: 7.5, severity: "HIGH", name: "Uncontrolled Resource Consumption (ReDoS)" }, "CWE-407": { owasp: "A06:2025", cvss: 5.3, severity: "MEDIUM", name: "Inefficient Algorithmic Complexity" }, "CWE-1047": { owasp: "A06:2025", cvss: 5.3, severity: "MEDIUM", name: "Modules with Circular Dependencies" }, "CWE-697": { owasp: "A06:2025", cvss: 5.3, severity: "MEDIUM", name: "Incorrect Comparison" }, "CWE-602": { owasp: "A06:2025", cvss: 6.5, severity: "MEDIUM", name: "Client-Side Enforcement of Server-Side Security" }, "CWE-656": { owasp: "A06:2025", cvss: 5.3, severity: "MEDIUM", name: "Reliance on Security Through Obscurity" }, "CWE-799": { owasp: "A06:2025", cvss: 5.3, severity: "MEDIUM", name: "Improper Control of Interaction Frequency" }, "CWE-287": { owasp: "A07:2025", cvss: 9.8, severity: "CRITICAL", name: "Improper Authentication" }, "CWE-306": { owasp: "A07:2025", cvss: 9.8, severity: "CRITICAL", name: "Missing Authentication" }, "CWE-307": { owasp: "A07:2025", cvss: 7.5, severity: "HIGH", name: "Improper Restriction of Authentication Attempts" }, "CWE-521": { owasp: "A07:2025", cvss: 5.3, severity: "MEDIUM", name: "Weak Password Requirements" }, "CWE-613": { owasp: "A07:2025", cvss: 5.4, severity: "MEDIUM", name: "Insufficient Session Expiration" }, "CWE-384": { owasp: "A07:2025", cvss: 8.1, severity: "HIGH", name: "Session Fixation" }, "CWE-620": { owasp: "A07:2025", cvss: 6.8, severity: "MEDIUM", name: "Unverified Password Change" }, "CWE-345": { owasp: "A08:2025", cvss: 7.5, severity: "HIGH", name: "Insufficient Verification of Data Authenticity" }, "CWE-502": { owasp: "A08:2025", cvss: 9.8, severity: "CRITICAL", name: "Deserialization of Untrusted Data" }, "CWE-494": { owasp: "A08:2025", cvss: 8.1, severity: "HIGH", name: "Download of Code Without Integrity Check" }, "CWE-353": { owasp: "A08:2025", cvss: 6.5, severity: "MEDIUM", name: "Missing Support for Integrity Check" }, "CWE-117": { owasp: "A09:2025", cvss: 5.3, severity: "MEDIUM", name: "Improper Output Neutralization for Logs" }, "CWE-223": { owasp: "A09:2025", cvss: 5.3, severity: "MEDIUM", name: "Omission of Security-relevant Information" }, "CWE-532": { owasp: "A09:2025", cvss: 5.3, severity: "MEDIUM", name: "Log Information Exposure" }, "CWE-778": { owasp: "A09:2025", cvss: 5.3, severity: "MEDIUM", name: "Insufficient Logging" }, "CWE-779": { owasp: "A09:2025", cvss: 7.5, severity: "HIGH", name: "Logging of Excessive Data" }, "CWE-252": { owasp: "A10:2025", cvss: 5.3, severity: "MEDIUM", name: "Unchecked Return Value" }, "CWE-248": { owasp: "A10:2025", cvss: 7.5, severity: "HIGH", name: "Uncaught Exception" }, "CWE-390": { owasp: "A10:2025", cvss: 5.3, severity: "MEDIUM", name: "Detection of Error Condition Without Action" }, "CWE-391": { owasp: "A10:2025", cvss: 5.3, severity: "MEDIUM", name: "Unchecked Error Condition" }, "CWE-392": { owasp: "A10:2025", cvss: 7.5, severity: "HIGH", name: "Missing Report of Error Condition" }, "CWE-397": { owasp: "A10:2025", cvss: 5.3, severity: "MEDIUM", name: "Throwing Generic Exception" }, "CWE-754": { owasp: "A10:2025", cvss: 7.5, severity: "HIGH", name: "Improper Check for Unusual Conditions" }, "CWE-755": { owasp: "A10:2025", cvss: 7.5, severity: "HIGH", name: "Improper Handling of Exceptional Conditions" }, "CWE-96": { owasp: "A03:2025", cvss: 9.8, severity: "CRITICAL", name: "Static Code Injection" }, "CWE-126": { owasp: "A06:2025", cvss: 7.5, severity: "HIGH", name: "Buffer Over-read" }, "CWE-134": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "Uncontrolled Format String" }, "CWE-200": { owasp: "A01:2025", cvss: 5.3, severity: "MEDIUM", name: "Exposure of Sensitive Information" }, "CWE-208": { owasp: "A02:2025", cvss: 5.9, severity: "MEDIUM", name: "Observable Timing Discrepancy" }, "CWE-295": { owasp: "A02:2025", cvss: 7.4, severity: "HIGH", name: "Improper Certificate Validation" }, "CWE-312": { owasp: "A02:2025", cvss: 5.5, severity: "MEDIUM", name: "Cleartext Storage of Sensitive Information" }, "CWE-319": { owasp: "A02:2025", cvss: 7.5, severity: "HIGH", name: "Cleartext Transmission of Sensitive Information" }, "CWE-329": { owasp: "A02:2025", cvss: 7.5, severity: "HIGH", name: "Generation of Predictable IV with CBC Mode" }, "CWE-346": { owasp: "A01:2025", cvss: 7.5, severity: "HIGH", name: "Origin Validation Error" }, "CWE-359": { owasp: "A02:2025", cvss: 5.3, severity: "MEDIUM", name: "Exposure of Private Personal Information" }, "CWE-367": { owasp: "A04:2025", cvss: 7, severity: "HIGH", name: "Time-of-check Time-of-use Race Condition" }, "CWE-409": { owasp: "A04:2025", cvss: 7.5, severity: "HIGH", name: "Improper Handling of Highly Compressed Data" }, "CWE-434": { owasp: "A04:2025", cvss: 8.8, severity: "HIGH", name: "Unrestricted Upload of File with Dangerous Type" }, "CWE-444": { owasp: "A03:2025", cvss: 7.5, severity: "HIGH", name: "HTTP Request Smuggling" }, "CWE-459": { owasp: "A04:2025", cvss: 5.3, severity: "MEDIUM", name: "Incomplete Cleanup" }, "CWE-506": { owasp: "A08:2025", cvss: 9.8, severity: "CRITICAL", name: "Embedded Malicious Code" }, "CWE-601": { owasp: "A01:2025", cvss: 6.1, severity: "MEDIUM", name: "URL Redirection to Untrusted Site" }, "CWE-640": { owasp: "A07:2025", cvss: 8.1, severity: "HIGH", name: "Weak Password Recovery Mechanism" }, "CWE-643": { owasp: "A03:2025", cvss: 9.8, severity: "CRITICAL", name: "XPath Injection" }, "CWE-693": { owasp: "A05:2025", cvss: 7.5, severity: "HIGH", name: "Protection Mechanism Failure" }, "CWE-770": { owasp: "A04:2025", cvss: 7.5, severity: "HIGH", name: "Allocation of Resources Without Limits" }, "CWE-916": { owasp: "A02:2025", cvss: 7.5, severity: "HIGH", name: "Password Hash With Insufficient Computational Effort" }, "CWE-922": { owasp: "A02:2025", cvss: 5.5, severity: "MEDIUM", name: "Insecure Storage of Sensitive Information" }, "CWE-939": { owasp: "A01:2025", cvss: 6.5, severity: "MEDIUM", name: "Improper Authorization in Handler for Custom URL Scheme" }, "CWE-1007": { owasp: "A08:2025", cvss: 5.3, severity: "MEDIUM", name: "Insufficient Visual Distinction of Homoglyphs" }, "CWE-1021": { owasp: "A05:2025", cvss: 6.5, severity: "MEDIUM", name: "Improper Restriction of Rendered UI Layers" }, "CWE-1188": { owasp: "A05:2025", cvss: 7.5, severity: "HIGH", name: "Insecure Default Initialization of Resource" }, "CWE-1287": { owasp: "A03:2025", cvss: 5.3, severity: "MEDIUM", name: "Improper Validation of Specified Type of Input" } };
-    function lookupCwe(cwe) {
-      if (!cwe) return void 0;
-      const direct = exports.CWE_MAPPING[cwe];
+    function lookupCwe(cwe2) {
+      if (!cwe2) return void 0;
+      const direct = exports.CWE_MAPPING[cwe2];
       if (direct) return direct;
-      const normalised = cwe.replace(/^CWE-0*(\d)/i, "CWE-$1");
+      const normalised = cwe2.replace(/^CWE-0*(\d)/i, "CWE-$1");
       return exports.CWE_MAPPING[normalised];
     }
     exports.CWE_COMPLIANCE_MAPPING = { "CWE-89": ["SOC2", "PCI-DSS", "HIPAA", "ISO27001"], "CWE-78": ["SOC2", "PCI-DSS", "ISO27001", "NIST-CSF"], "CWE-79": ["SOC2", "PCI-DSS", "GDPR", "ISO27001"], "CWE-94": ["SOC2", "PCI-DSS", "ISO27001"], "CWE-95": ["SOC2", "PCI-DSS", "ISO27001"], "CWE-22": ["SOC2", "PCI-DSS", "HIPAA", "ISO27001"], "CWE-269": ["SOC2", "PCI-DSS", "HIPAA", "GDPR", "ISO27001"], "CWE-306": ["SOC2", "PCI-DSS", "HIPAA", "GDPR", "ISO27001", "NIST-CSF"], "CWE-862": ["SOC2", "PCI-DSS", "HIPAA", "ISO27001"], "CWE-915": ["SOC2", "PCI-DSS", "ISO27001"], "CWE-327": ["PCI-DSS", "HIPAA", "ISO27001", "NIST-CSF"], "CWE-330": ["PCI-DSS", "ISO27001"], "CWE-798": ["SOC2", "PCI-DSS", "HIPAA", "GDPR", "ISO27001", "NIST-CSF"], "CWE-20": ["SOC2", "PCI-DSS", "HIPAA", "GDPR", "ISO27001"], "CWE-200": ["GDPR", "HIPAA", "PCI-DSS", "SOC2"], "CWE-532": ["GDPR", "HIPAA", "PCI-DSS", "SOC2"], "CWE-778": ["SOC2", "ISO27001", "PCI-DSS", "NIST-CSF"] };
@@ -338727,13 +338727,13 @@ var require_formatters = __commonJS({
     }
     function formatLLMMessage(options) {
       const enriched = enrichFromCWE(options);
-      const { icon, cwe, description, severity, fix, documentationLink } = enriched;
+      const { icon, cwe: cwe2, description, severity, fix, documentationLink } = enriched;
       const owasp = enriched.owasp;
       const cvss = enriched.cvss;
       const compliance = enriched.compliance;
       const wcag = enriched.wcag;
       const standards = [];
-      if (cwe) standards.push(cwe);
+      if (cwe2) standards.push(cwe2);
       if (wcag) standards.push(wcag);
       if (owasp) {
         const owaspCode = owasp.split(":")[0];
@@ -338752,11 +338752,11 @@ ${secondLine}`;
     function formatLLMMessageTemplate(options) {
       return formatLLMMessage(options);
     }
-    function getSecurityBenchmarks(cwe) {
-      const cweData = (0, constants_1.lookupCwe)(cwe);
+    function getSecurityBenchmarks(cwe2) {
+      const cweData = (0, constants_1.lookupCwe)(cwe2);
       if (!cweData) return void 0;
       const owaspDetails = constants_1.OWASP_DETAILS[cweData.owasp];
-      return { owasp: cweData.owasp, owaspName: owaspDetails.name, owaspLink: owaspDetails.link, cvss: cweData.cvss, severity: cweData.severity, name: cweData.name, compliance: constants_1.CWE_COMPLIANCE_MAPPING[cwe] ?? [] };
+      return { owasp: cweData.owasp, owaspName: owaspDetails.name, owaspLink: owaspDetails.link, cvss: cweData.cvss, severity: cweData.severity, name: cweData.name, compliance: constants_1.CWE_COMPLIANCE_MAPPING[cwe2] ?? [] };
     }
     var templateRegistry = /* @__PURE__ */ new Map();
     function registerMessageTemplate(name, config2) {
@@ -341384,13 +341384,13 @@ var require_formatters_ai = __commonJS({
     }
     function formatHumanMessage(options, includeHints = false) {
       const enriched = enrichFromCWE(options);
-      const { icon, cwe, description, severity, fix, documentationLink } = enriched;
+      const { icon, cwe: cwe2, description, severity, fix, documentationLink } = enriched;
       const owasp = enriched.owasp;
       const cvss = enriched.cvss;
       const compliance = enriched.compliance;
       const wcag = enriched.wcag;
       const standards = [];
-      if (cwe) standards.push(cwe);
+      if (cwe2) standards.push(cwe2);
       if (wcag) standards.push(wcag);
       if (owasp) {
         const owaspCode = owasp.split(":")[0];
@@ -347485,7 +347485,7 @@ var require_no_credential_leak_in_tool = __commonJS({
     var TOKEN_KEY = "token";
     var UPSTREAM_TRANSPORTS = /* @__PURE__ */ new Set(["StreamableHTTPClientTransport", "SSEClientTransport"]);
     var MAX_RESULT_DEPTH = 8;
-    var message = (issueName, cwe, description, fix) => (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName, cwe, owasp: "A01:2021", cvss: 7.5, description, severity: "HIGH", compliance: ["SOC2", "GDPR", "NIST-CSF"], fix, documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices" });
+    var message = (issueName, cwe2, description, fix) => (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName, cwe: cwe2, owasp: "A01:2021", cvss: 7.5, description, severity: "HIGH", compliance: ["SOC2", "GDPR", "NIST-CSF"], fix, documentationLink: "https://modelcontextprotocol.io/specification/2025-06-18/basic/security_best_practices" });
     function children(node2) {
       const out = [];
       for (const [key, value] of Object.entries(node2)) {
@@ -371015,6 +371015,23 @@ var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable
 var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
 var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
 var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
+var SAME_MISTAKE = [
+  "mcp-sdk-security/no-command-injection-in-tool",
+  "node-security/no-shell-injection",
+  "node-security/detect-child-process",
+  "mcp-sdk-security/no-code-injection-in-tool",
+  "node-security/detect-eval-with-expression",
+  "node-security/detect-non-literal-fs-filename",
+  "node-security/no-arbitrary-file-access"
+];
+var cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
+var endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || (a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column;
+var samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
+function mergeSame(messages) {
+  const rank2 = (m) => SAME_MISTAKE.indexOf(m.ruleId);
+  const only = (m, rule) => messages.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
+  return messages.filter((m) => !messages.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+}
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
   const results = [], crashes = [];
@@ -371045,14 +371062,17 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const crashes = [...first.crashes, ...again.crashes];
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
-  const findings2 = results.flatMap((r2) => r2.messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).map((m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message })));
-  const suppressed = results.reduce((n, r2) => n + r2.suppressedMessages.filter((m) => m.ruleId && own(m)).filter(reachable(r2)).length, 0);
+  const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
+  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: m.message });
+  const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));
+  const everyRule = results.flatMap((r2) => reported(r2, r2.messages).map(toFinding(r2)));
+  const suppressed = results.reduce((n, r2) => n + mergeSame(reported(r2, r2.suppressedMessages)).length, 0);
   const parseErrors = results.reduce((n, r2) => n + r2.messages.filter((m) => m.fatal && own(m)).length, 0);
   const byRule = {};
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, mcpRules, parseErrors, crashes, ms: Math.round(performance.now() - t0) };
 }
 
 // src/fix/action.mjs

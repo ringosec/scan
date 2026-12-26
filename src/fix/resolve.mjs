@@ -8,6 +8,7 @@ import { promisify } from 'node:util';
 import { lookupAdvisories } from '../advisories.mjs';
 import { ageDays, pnpmTools, readPnpmProject } from './pnpm.mjs';
 import { compare } from './select.mjs';
+import { readYarnProject, yarnTools } from './yarn.mjs';
 
 export const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
@@ -179,16 +180,19 @@ export function readProject(repo, path) {
  *        used, and its `late` says why others stay open: { [id]: { tooNew: days } or { ownAdvisory: id } }
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @param pnpm also plan a pnpm-lock.yaml project (see pnpm.mjs)
+ * @param yarn also plan a Yarn 1 yarn.lock project (see yarn.mjs)
  * @param wholeOnly skip the leaveOneOut sets, which only a test run needs
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false, pnpm = false }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), wholeOnly = false, pnpm = false, yarn = false }) {
   const pnpmProject = pnpm ? readPnpmProject(repo, path) : null;
-  const project = pnpmProject ?? readProject(repo, path);
+  const yarnProject = yarn && !pnpmProject ? readYarnProject(repo, path) : null;
+  const project = pnpmProject ?? yarnProject ?? readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
+  let tools; // pnpm's or Yarn's commands, for their projects
   try {
     // Same folder name as the source: npm writes it into the lockfile when package.json has no "name".
     const work = join(temp, basename(project.dir));
@@ -198,7 +202,6 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         writeFileSync(join(work, file), content);
       }
     };
-    let tools = null; // pnpm's commands, for a pnpm project
     const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync(join(work, f), 'utf8')]));
     const manifestOf = (file) => json(readFileSync(join(work, file), 'utf8'), file);
     const packagesNow = () => (tools ? tools.packages() : manifestOf(LOCK).packages);
@@ -223,13 +226,14 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
 
     // The project's own rules can refuse this npm or Node for every command; then no upgrade is to blame.
-    if (!pnpmProject && (manifestOf('package.json').devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l)))) {
+    if (!pnpmProject && !yarnProject && (manifestOf('package.json').devEngines || project.npmrc.some((l) => /^\s*engine-strict\s*=/.test(l)))) {
       const refusal = await npm(['ci', '--dry-run']).then(() => null, (e) => e);
       const code = refusal && codeOf(refusal);
       if (code === 'EBADENGINE') return blockedBy(OTHER_NODE);
       if (code === 'EBADDEVENGINES') return blockedBy(/Invalid devEngines\.runtime/.test(refusal.stderr) ? OTHER_NODE : OTHER_NPM);
     }
-    if (pnpmProject) tools = await pnpmTools({ project, work, temp, cutoff, registry });
+    const toolsFor = (pnpmProject && pnpmTools) || (yarnProject && yarnTools);
+    tools = toolsFor && await toolsFor({ project, work, temp, cutoff, registry });
     const original = packagesNow();
 
     const dropped = [];
@@ -613,6 +617,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     }
     return { upgraded, group: whole.files, leaveOneOut, dropped };
   } finally {
+    tools?.close?.();
     rmSync(temp, { recursive: true, force: true });
   }
 }

@@ -69,10 +69,10 @@ const up = (name, target, direct = true) => ({ name, target, direct });
 test('the same project gets the same upgrades on pnpm and npm, and pnpm accepts the new lockfile', async () => {
   publish('a', '1.0.0'); publish('par', '1.0.0', { dependencies: { kid: '^1.0.0' } }); publish('kid', '1.0.0');
   const pkg = manifest({ dependencies: { a: '~1.0.0', par: '^1.0.0' } });
-  const [p, n] = [await repo(pkg), await repo(pkg, 'npm')];
+  const [p, n] = await Promise.all([repo(pkg), repo(pkg, 'npm')]);
   publish('a', '1.0.1'); publish('kid', '1.0.1'); publish('kid', '1.0.2', {}, NEW);
   const upgrades = [up('a', '1.0.1'), up('kid', '1.0.1', false)];
-  const [pnpm, npm] = [await resolve(p, upgrades), await resolve(n, upgrades)];
+  const [pnpm, npm] = await Promise.all([resolve(p, upgrades), resolve(n, upgrades)]);
   assert.deepEqual(pnpm.upgraded, npm.upgraded);
   assert.equal(pnpm.upgraded.length, 2);
   assert.deepEqual(pnpm.dropped, []);

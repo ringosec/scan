@@ -56,6 +56,8 @@ const withdrawn = { id: 'MAL-0000-1', name: 'gone', versions: ['1.0.0'], withdra
 const denied = { deny: PLANTED };
 const cases = [
   ...['npm i', 'npx', 'pnpm add', 'yarn add', 'bun add', 'cd x && npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
+  ['a create package', `npm create ${PLANTED} my-app`, { deny: `create-${PLANTED}` },
+    { vulns: [{ ...malware, name: `create-${PLANTED}` }], packages: { [`create-${PLANTED}`]: release() } }],
   ['an alias', `npm i lodash@npm:${PLANTED}`, denied],
   ['a lockfile with npm ci', 'npm ci', denied, {}, [[PLANTED, '1.0.0']]],
   ['CWE-506 and no MAL- id', 'npm i cwe506', { deny: 'cwe506' }],

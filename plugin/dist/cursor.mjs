@@ -404,6 +404,7 @@ import { join as join3 } from "node:path";
 
 // src/hook/parse.mjs
 import { existsSync as existsSync2 } from "node:fs";
+import { homedir } from "node:os";
 import { basename, dirname, join as join2, resolve } from "node:path";
 function arithmeticEnd(command, from) {
   for (let i = from + 2, depth = 0; i < command.length; i++) {
@@ -486,7 +487,7 @@ var NPM_VALUE_FLAGS = ["-c", "-L", "-m", "-w", "--filter", ...`_auth access allo
 var VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
   npx: NPM_VALUE_FLAGS,
-  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter", "--loglevel"],
+  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter", "--loglevel", "--allow-build"],
   yarn: ["--registry", "--mode"],
   bun: ["--registry", "--filter", "--backend"],
   bunx: []
@@ -538,6 +539,16 @@ function readSpec(word) {
   if (spec && /^(\.|\/|~\/|git@|[a-z+]+:)/i.test(spec)) return "other";
   if (isPackageName(name)) return spec ? { name, spec } : { name };
   return !name.startsWith("@") && name.includes("/") ? "other" : null;
+}
+var BUN_OWN = ["react", "next", "elysia", "elysia-buchta", "stric"];
+function createSpec(word, tool, dir) {
+  const [, scope, scoped, plain, version = ""] = /^(?:(@[^@/]+)(?:\/([^@/]+))?|([^@/.~][^@/:]*))(@[^/:]*)?$/.exec(word) ?? [];
+  if (!scope && !plain) return null;
+  if (tool === "bun" && (BUN_OWN.includes(word) || /\.[jt]sx$/.test(word) || [dir, homedir()].some((d) => d && existsSync2(join2(d, ".bun-create", word))))) return null;
+  const name = scoped ?? plain;
+  if (tool === "yarn" && /^create(-|$)/.test(name)) return null;
+  const full = !name ? "create" : tool === "pnpm" && name.startsWith("create-") ? name : `create-${name}`;
+  return `${scope ? `${scope}/` : ""}${full}${version}`;
 }
 function readArgs(args, tool, run) {
   const names = [], packages = [];
@@ -593,6 +604,7 @@ function classify(tool, args) {
     if (sub === "global" && args[at + 1] === "add") return { kind: "add", args: args.slice(at + 2) };
     if (sub === "install") return { kind: "lock", args: rest };
   }
+  if (sub === "create" || tool === "npm" && (sub === "init" || sub === "innit")) return { kind: "create", args: rest };
   if (sub === "add" || tool === "bun" && sub === "a") return { kind: "add", args: rest };
   if ((sub === "install" || sub === "i" || tool === "npm" && NPM_INSTALL.includes(sub)) && tool !== "yarn") return { kind: "add", args: rest, bare: true };
   if (tool === "npm" && NPM_CI.includes(sub)) return { kind: "lock", args: rest };
@@ -649,9 +661,12 @@ function parse(command, cwd = process.cwd()) {
     if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
     const action = classify(tool, args);
     if (!action) continue;
-    const { names, packages: flagged, dir, global, info } = readArgs(action.args, tool, action.kind === "run");
+    const { names, packages: flagged, dir, global, info } = readArgs(action.args, tool, action.kind === "run" || action.kind === "create");
     const where = dir === void 0 ? here : literalDir(here, dir);
-    if (action.kind === "run") {
+    if (action.kind === "create") {
+      const spec = names.length ? createSpec(names[0], tool, where) : null;
+      if (spec && readSpec(spec) !== "other") take(spec);
+    } else if (action.kind === "run") {
       if (flagged.length) flagged.forEach(take);
       else for (const word of names) {
         if (!(action.local && isPackageName(word) && !word.includes("/") && word.indexOf("@") < 0 && isLocalBin(word, where))) take(word);

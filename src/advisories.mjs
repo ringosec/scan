@@ -55,10 +55,16 @@ function resolveKey(packages, from, name) {
 }
 
 // Fills `via`, name@version -> the direct dependencies that bring it in. `starts` holds [direct name, node], `needs` gives
-// the nodes a node depends on, `idOf` its name@version.
+// the nodes a node depends on, `idOf` its name@version. `via.as` holds only the direct ones, name@version -> the names in
+// package.json, which differ from the package's own for an alias ("my-ini": "npm:ini@1.3.5").
 function bringIn(via, starts, needs, idOf) {
   const from = new Map();
-  for (const [name, node] of starts) from.set(name, [...(from.get(name) ?? []), node]);
+  via.as ??= new Map();
+  for (const [name, node] of starts) {
+    from.set(name, [...(from.get(name) ?? []), node]);
+    const id = idOf(node);
+    if (id) via.as.set(id, (via.as.get(id) ?? new Set()).add(name));
+  }
   for (const [name, nodes] of from) {
     const seen = new Set(nodes);
     for (const node of seen) for (const next of needs(node)) seen.add(next); // a Set also visits what is added on the way

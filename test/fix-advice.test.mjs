@@ -43,7 +43,7 @@ const yarn = (name) => ({
 const GITHUB = 'https://github.com/o/r.git', FIX = '.github/workflows/ringosec-fix.yml';
 const SET_UP = { [FIX]: 'jobs:\n  fix:\n    uses: ringosec/scan/.github/workflows/fix.yml@v1\n' };
 
-async function next(files, origin, folder = '.') {
+async function next(files, origin, folder = '.', report) {
   const dir = mkdtempSync(join(tmpdir(), 'fix-advice-'));
   made.push(dir);
   for (const [name, body] of Object.entries({ 'a.js': 'export const a = 1;\n', ...files })) {
@@ -55,6 +55,7 @@ async function next(files, origin, folder = '.') {
   execFileSync('git', ['add', '-A'], { cwd: dir });
   const out = await new Promise((done) => execFile('node', [resolve('src/cli.mjs'), 'scan', '.'], { cwd: join(dir, folder), env: { ...process.env, RINGOSEC_OSV_URL: url }, timeout: 60_000 }, (e, stdout) => done(stdout)));
   assert.equal(existsSync(join(dir, FIX)), FIX in files, 'the scan writes no workflow');
+  if (report) assert.match(out, report);
   const line = out.trimEnd().split('\n').at(-1);
   assert.match(line, /^Next: \S/, out);
   // The advice and the command agree: it is named exactly where it writes the file.
@@ -91,3 +92,32 @@ for (const [name, starts] of Object.entries(STARTS)) {
 test('a project in a folder: init --fix is named, as it works there', async () => {
   assert.match(await next(Object.fromEntries(Object.entries(npm('fix')).map(([k, v]) => [`web/${k}`, v])), GITHUB, 'web'), /`ringosec init --fix`/);
 });
+
+// "my-fix": "npm:fix@^1.0.0" installs fix as my-fix. The weekly fix leaves aliases out, so they get no promise.
+const project = (dependencies, installed) => ({
+  'package.json': JSON.stringify({ dependencies }),
+  'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies }, ...installed } }),
+});
+const ALIAS = { 'node_modules/my-fix': { name: 'fix', version: '1.0.0' } };
+test('only an alias can be fixed: its name in package.json is shown, and init --fix is not named', async () => {
+  const files = project({ 'my-fix': 'npm:fix@^1.0.0' }, ALIAS);
+  const dir = mkdtempSync(join(tmpdir(), 'fix-advice-'));
+  made.push(dir);
+  for (const [name, body] of Object.entries({ 'a.js': 'export const a = 1;\n', ...files })) writeFileSync(join(dir, name), body);
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  execFileSync('git', ['remote', 'add', 'origin', GITHUB], { cwd: dir });
+  execFileSync('git', ['add', '-A'], { cwd: dir });
+  const out = await new Promise((done) => execFile('node', [resolve('src/cli.mjs'), 'scan', '.'], { cwd: dir, env: { ...process.env, RINGOSEC_OSV_URL: url }, timeout: 60_000 }, (e, stdout) => done(stdout)));
+  assert.match(out, /  fix@1\.0\.0 as my-fix  fix  fixed in 2\.0\.0 major  direct  bad\n/);
+  assert.match(out, /^Next: upgrade the packages above/m);
+  assert.doesNotMatch(out, /init --fix/);
+});
+for (const [where, dependencies, installed, report] of [
+  ['an alias beside the same package under its own name', { fix: '^1.0.0', 'my-fix': 'npm:fix@^1.0.0' }, { ...ALIAS, 'node_modules/fix': { version: '1.0.0' } }, /  fix@1\.0\.0 as my-fix  /],
+  ['an alias beside another version of it', { fix: '^1.0.0', 'my-fix': 'npm:fix@^1.0.0' }, { ...ALIAS, 'node_modules/fix': { version: '1.1.0' } }, /  fix@1\.1\.0  fix  /],
+  ['a package that an alias brings in', { 'my-clean': 'npm:clean@^1.0.0' }, { 'node_modules/my-clean': { name: 'clean', version: '1.0.0', dependencies: { fix: '^1.0.0' } }, 'node_modules/fix': { version: '1.0.0' } }, /  fix@1\.0\.0  fix  .*  via my-clean  /],
+]) {
+  test(`${where}: init --fix is still named`, async () => {
+    assert.match(await next(project(dependencies, installed), GITHUB, '.', report), /`ringosec init --fix`/);
+  });
+}

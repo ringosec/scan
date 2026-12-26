@@ -371020,7 +371020,12 @@ function resolveKey(packages, from, name) {
 }
 function bringIn(via, starts, needs, idOf) {
   const from = /* @__PURE__ */ new Map();
-  for (const [name, node2] of starts) from.set(name, [...from.get(name) ?? [], node2]);
+  via.as ??= /* @__PURE__ */ new Map();
+  for (const [name, node2] of starts) {
+    from.set(name, [...from.get(name) ?? [], node2]);
+    const id = idOf(node2);
+    if (id) via.as.set(id, (via.as.get(id) ?? /* @__PURE__ */ new Set()).add(name));
+  }
   for (const [name, nodes] of from) {
     const seen = new Set(nodes);
     for (const node2 of seen) for (const next of needs(node2)) seen.add(next);

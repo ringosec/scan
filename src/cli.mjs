@@ -127,9 +127,10 @@ function report(c, d, fixes, via, none, { read, ignored }, untracked) {
       const some = fixable < all.length ? ` (${fixable} of ${all.length}; ${all.some(isUnread) ? 'no fixed version or details not read' : 'no fixed version'} for the rest)` : '';
       const major = fixable && isMajor(a.version, fixes.get(name)) ? ' major' : '';
       const fix = fixable ? `fixed in ${fixes.get(name)}${major}${some}` : all.some(isUnread) ? 'details not read' : 'no fixed version';
+      const as = aliases(a, via);
       const [parent, ...more] = [...(via.get(name) ?? [])].sort(order);
       const relation = a.relation === 'transitive' && parent ? `via ${parent}${more.length ? ` +${more.length} more` : ''}` : a.relation;
-      out.push(`  ${a.severity.padEnd(8)}  ${name}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
+      out.push(`  ${a.severity.padEnd(8)}  ${name}${as.length ? ` as ${as.join(', ')}` : ''}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
     }
     const rest = unread.filter((u) => !d.advisories.some((a) => a.id === u.id && a.package === u.package && a.version === u.version));
     for (const u of rest.slice(0, 10)) out.push(`  details not read  ${u.package}@${u.version}  ${u.id}`);
@@ -190,8 +191,16 @@ function weeklyFixWorks(dir) {
   } catch { return false; }
 }
 
+// The names package.json gives a package when they are not its own.
+const aliases = (a, via) => [...(via.as?.get(`${a.package}@${a.version}`) ?? [])].filter((n) => n !== a.package).sort(order);
+// Here only under other names: the weekly fix leaves those out.
+const aliasOnly = (a, via) => {
+  const names = via.get(`${a.package}@${a.version}`);
+  return names?.size > 0 && aliases(a, via).length === names.size;
+};
+
 // One next step per result (flows.md B). Name only commands that exist in this build.
-function nextStep(c, d, dir, others, ignored, untracked) {
+function nextStep(c, d, dir, others, ignored, untracked, via) {
   if (!c.ran) {
     if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
     if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
@@ -215,7 +224,7 @@ function nextStep(c, d, dir, others, ignored, untracked) {
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.unread) return 'some advisory details could not be read, so this result is incomplete; run `ringosec scan` again.';
   const offerFix = weeklyFixWorks(dir);
-  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above that are direct to their "fixed in" versions; for the others, upgrade the package named after "via", which may not be enough; then run `ringosec scan` again.' + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
+  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above that are direct to their "fixed in" versions; for the others, upgrade the package named after "via", which may not be enough; then run `ringosec scan` again.' + (offerFix && !d.advisories.every((a) => !a.fixed || aliasOnly(a, via)) ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return offerFix ? 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.' : 'no fixed version is published yet.';
   if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';
@@ -313,7 +322,7 @@ async function main() {
     const locks = chooseLocks(dir), { ignored } = locks;
     const limits = [ignored.length && `${ignored.join(' and ')} ${ignored.length === 1 ? 'was' : 'were'} not checked`, c.parseErrors && 'unparsed files were not checked', untracked && 'new files that are not in git yet were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
     const clean = process.exitCode === 0 && c.files && !c.suppressed && !c.otherFiles && !c.submodules ? `\n\n${ignored.length || untracked ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
-    console.log(`${report(c, d, fixes, via, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked))}`);
+    console.log(`${report(c, d, fixes, via, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked, via))}`);
   }
 }
 

@@ -90,6 +90,8 @@ function evidence(p, run, max, plain) {
     !plain && `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
     !sure && !plain && 'We have not shown whether your code reaches this.',
+    p.peerRange !== undefined && `peerDependencies keeps ${code(p.peerRange, 100)}: where no other section lists this package, only the lockfile changes. `
+      + 'People who install your package can still install an affected version.',
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,

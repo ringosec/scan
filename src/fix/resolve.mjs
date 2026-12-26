@@ -198,6 +198,14 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       else candidates.push(u);
     }
 
+    // A spec with an upgrade's version, in the style it had. Other styles are left as they are.
+    const restyled = (spec, target) => (STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ''}${target}` : spec);
+    const allows = async (name, range, target) => {
+      const { stdout } = await npm(['view', `${name}@${range}`, 'version', '--json']);
+      return [json(stdout || '[]', 'npm view')].flat().includes(target);
+    };
+    const peerOnly = new Map(); // upgrade name -> the peer range kept where no other section names it
+
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
@@ -211,7 +219,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         if (spec === undefined) continue;
         // A workspace on another major keeps it: installing the target there would move it across majors.
         const now = installed(file, packages);
-        if (!now || line(now) === line(target)) declared.push({ file, spec });
+        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest });
       }
       // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
       const alias = (spec) => String(spec).startsWith('npm:');
@@ -220,23 +228,47 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         return 'aliases are not supported yet';
       }
       if (!declared.length) return 'not a direct dependency of this project';
+      // A peer range is what the project's users may install, so it is never rewritten. devDependencies
+      // override it for npm here, so beside those alone it is not checked either.
+      let kept;
+      for (const { manifest } of declared) {
+        const range = manifest.peerDependencies?.[name];
+        if (range === undefined) continue;
+        const others = SECTIONS.filter((s) => s !== 'peerDependencies' && manifest[s]?.[name] !== undefined);
+        if (others.length === 1 && others[0] === 'devDependencies') continue;
+        if (!await allows(name, range, target)) return `the peerDependencies range "${range}" does not allow ${target}`;
+        if (!others.length) kept = range;
+      }
       // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
       // and let npm say whether the lockfile may keep it.
-      const asWritten = [];
-      for (const { file, spec } of declared) {
+      const restore = {};
+      for (const { file, spec, manifest } of declared) {
         const style = STYLE.exec(spec)?.[1];
-        if (!STYLE.test(spec)) asWritten.push({ file, spec, text: readFileSync(join(work, file), 'utf8') });
+        const text = readFileSync(join(work, file), 'utf8');
+        const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== undefined);
+        // `npm install name@version` moves the entry into one section, or rewrites a lone peer range:
+        // package.json is then written from the original instead.
+        if (sections.length > 1 || sections[0] === 'peerDependencies') {
+          for (const s of sections) if (s !== 'peerDependencies') manifest[s][name] = restyled(manifest[s][name], target);
+          const eol = text.includes('\r\n') ? '\r\n' : '\n';
+          const indent = /^[ \t]+/m.exec(text)?.[0];
+          restore[file] = `${JSON.stringify(manifest, null, indent).replaceAll('\n', eol)}${text.endsWith('\n') ? eol : ''}`;
+        } else if (!STYLE.test(spec)) restore[file] = text;
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }
-      if (asWritten.length) {
-        put(Object.fromEntries(asWritten.map((d) => [d.file, d.text])));
+      if (Object.keys(restore).length) {
+        put(restore);
         await npm(['install', ...resolving]);
       }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
-      if (got) return null;
-      return asWritten.length ? `cannot keep the version range style "${asWritten[0].spec}"` : 'npm did not install the target version';
+      if (got) {
+        if (kept !== undefined) peerOnly.set(name, kept);
+        return null;
+      }
+      const asWritten = declared.find((d) => !STYLE.test(d.spec));
+      return asWritten ? `cannot keep the version range style "${asWritten.spec}"` : 'npm did not install the target version';
     }
 
     async function updateTransitive({ name, target }) {
@@ -320,6 +352,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
       name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }),
+      ...(peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target),
     }));

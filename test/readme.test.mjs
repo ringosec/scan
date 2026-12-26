@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { BRANCH } from '../src/fix/open.mjs';
 
 const readme = readFileSync('README.md', 'utf8');
 
@@ -19,4 +20,13 @@ test('every fix.yml commit pinned in the README is the one init writes', () => {
 test('the weekly fix section says GitHub can stop it in a quiet public repository', () => {
   const section = readme.split(/^## /m).find((s) => s.startsWith('Weekly fix PR'));
   assert.match(section, /public repository[^.]*60 days[\s\S]*Actions tab[\s\S]*https:\/\/docs\.github\.com\//);
+});
+
+test('"Turn it off" names the file `init --fix` writes and the branch the PR comes from', () => {
+  const section = readme.split(/^##+ /m).find((s) => s.startsWith('Turn it off'));
+  assert.ok(section, 'no "Turn it off" section in the README');
+  const file = readFileSync('src/init.mjs', 'utf8').match(/^const FIX = \{\n  file: '([^']+)',$/m)?.[1];
+  assert.ok(file, 'no FIX.file in src/init.mjs');
+  assert.ok(section.includes(`\`${file}\``), `the section does not name ${file}`);
+  assert.ok(section.includes(`\`${BRANCH}\``), `the section does not name ${BRANCH}`);
 });

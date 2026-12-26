@@ -74,7 +74,7 @@ test('no upgrade set installs: says so, and does not blame the tests', () => {
 });
 
 test('some sets do not install and the rest fail the tests: gives both', () => {
-  // Install 1 is the base, 2 is set 0, 3 and 4 are set 1 and its retry.
+  // Install 1 is the base, 2 is set 0. Every later one fails: set 0's second run, then set 1.
   const said = reason('[ $n -le 2 ]', '! grep -q upgraded package.json', 2);
   assert.match(said, /tests fail with every candidate set of upgrades that installed \(npm ci failed on 1 of 2\)/);
 });

@@ -71,6 +71,7 @@ jobs:
       base-exit: ${{ steps.try.outputs.base-exit }}
       exit: ${{ steps.try.outputs.exit }}
       no-install: ${{ steps.try.outputs.no-install }}
+      flaky: ${{ steps.try.outputs.flaky }}
       node: ${{ steps.try.outputs.node }}
       log: ${{ steps.try.outputs.log }}
     steps:
@@ -117,5 +118,6 @@ jobs:
           RINGOSEC_BASE_EXIT: ${{ needs.try.outputs.base-exit }}
           RINGOSEC_EXIT: ${{ needs.try.outputs.exit }}
           RINGOSEC_NO_INSTALL: ${{ needs.try.outputs.no-install }}
+          RINGOSEC_FLAKY: ${{ needs.try.outputs.flaky }}
           RINGOSEC_LOG: ${{ needs.try.outputs.log }}
           GITHUB_TOKEN: ${{ github.token }}

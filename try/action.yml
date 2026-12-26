@@ -28,6 +28,9 @@ outputs:
   no-install:
     description: 'The sets where npm ci failed, for example 0,2, or none.'
     value: ${{ steps.try.outputs.no-install }}
+  flaky:
+    description: 'Which tests failed once and passed when run again: none, base, upgrades or both.'
+    value: ${{ steps.try.outputs.flaky }}
   node:
     value: ${{ steps.try.outputs.node }}
   log:

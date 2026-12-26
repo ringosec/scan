@@ -250,66 +250,94 @@ const NO_TEST = 'This repository has no test script, so no pull request can be o
 // A script of only echo, true, : or exit 0 tests nothing. Anything else, a pipe or $(...) included, may be a real one.
 const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
 
+// Watch mode never ends, also with CI set. Only a tool started directly, in the foreground, with the flag on: `node
+// build.js --watch` passes the flag to a script of its own, and a wrong match would stop a setup that works.
+const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"'&|;]+)*|jest(?:\s+[^\s"'&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
+const WATCH = 'The test script runs in watch mode, so it never ends and no pull request can be opened yet. Set test-command under `with:` in the file to one that ends.';
+
 // The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.
 function noTest(root) {
-  let scripts;
+  let scripts, why = NO_TEST;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-    if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
+    if (scripts?.test && WATCHING.test(scripts.test)) why = WATCH;
+    else if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
   } catch {
     return `${NO_TEST}\n\n`;
   }
-  const other = ['build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string');
-  if (!other) return `${NO_TEST}\n\n`;
-  return `${NO_TEST} For example:
+  const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]) && !WATCHING.test(scripts[name]));
+  if (!other) return `${why}\n\n`;
+  return `${why} For example:
 
   test-command: npm run ${other}
 
-It only proves that this command still passes, not that the project works.
-
-`;
+${other.startsWith('test:') ? '' : 'It only proves that this command still passes, not that the project works.\n\n'}`;
 }
 
 // The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` block. Anything
 // else is not read. No YAML parser: what cannot be told from the lines says nothing.
 function plainJobs(text) {
   const jobs = [];
-  let inJobs = false, jobAt, job, keyAt, key, itemAt, blockAt;
+  let inJobs = false, jobAt, job, keyAt, key, itemAt, step, blockAt;
   for (const line of text.split(/\r?\n/)) {
     const at = line.search(/\S/);
     if (blockAt !== undefined) {
-      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) job.run.push(line); continue; }
+      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) step.run.push(line); continue; }
       blockAt = undefined;
     }
     if (at < 0 || line[at] === '#') continue;
     if (at === 0) { inJobs = /^jobs:\s*(#.*)?$/.test(line); job = jobAt = undefined; continue; }
     if (!inJobs) continue;
     jobAt ??= at;
-    if (at <= jobAt) { jobs.push((job = { run: [] })); keyAt = key = undefined; continue; }
+    if (at <= jobAt) { jobs.push((job = { steps: [] })); keyAt = key = undefined; continue; }
     if (!job) continue;
     keyAt ??= at;
     if (at === keyAt && line[at] !== '-') {
       key = line.slice(at).match(/^([\w-]+):/)?.[1];
       itemAt = undefined;
       if (key === 'services') job.services = true;
+      if (key === 'env') job.env = true;
     }
     const [, lead, name, value] = line.match(/^(\s*(?:-\s+)?)([\w-]+):\s*(.*)$/) ?? [];
-    if (key === 'steps' && line[at] === '-') itemAt ??= at;
+    if (key === 'steps' && line[at] === '-') {
+      itemAt ??= at;
+      if (at === itemAt) job.steps.push((step = { run: [] }));
+    }
     const block = /^[|>][+-]?\d*\s*(#.*)?$/.test(value ?? '');
-    const run = key === 'steps' && name === 'run' && itemAt !== undefined && lead.length === itemAt + 2;
+    const inStep = key === 'steps' && itemAt !== undefined && lead?.length === itemAt + 2;
+    const run = inStep && name === 'run';
+    if (inStep && name === 'env') step.env = true;
     if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
-    else if (run) job.run.push(value);
+    else if (run) step.run.push(value);
   }
   return jobs;
 }
 
 // Only these exact commands count, so nothing from the workflow is ever printed.
 const TESTS = /^(npm (run )?test|npm t|(pnpm|yarn)( run)? test)( |$)/;
-const BUILDS = /^(npm run|(pnpm|yarn)( run)?) build$/;
+const NAMED_TESTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (test[:-][\w:-]+)(?: |$)/;
+const SCRIPTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (build|codegen|generate)$/;
+const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| webkit| chrome| msedge)*$/;
 
-/** What the repository's own test jobs have that the weekly one does not. Symlinks are not followed. */
+/** The same step in our own words, or undefined for one we do not know. */
+function preparation(command) {
+  const script = command.match(SCRIPTS)?.[1];
+  if (script) return `npm run ${script}`;
+  if (command === 'npx prisma generate') return 'npx prisma generate';
+  if (PLAYWRIGHT.test(command)) return `npx playwright install${command.includes(' --with-deps') ? ' --with-deps' : ''}`;
+}
+
+// Steps before the tests that the weekly job lacks and that hold names of the repo's own: said, never printed.
+const SETUP = {
+  apt: /^(sudo )?apt(-get)?( -\S+)* install( |$)/,
+  compose: /^(sudo )?docker[ -]compose( .*)? up( |$)/,
+  legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
+};
+
+/** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
-  const needs = {};
+  const found = [];
+  let pushOnly = true;
   try {
     const dir = join(realpathSync(root), '.github', 'workflows');
     for (const name of readdirSync(dir)) {
@@ -317,36 +345,60 @@ function ciNeeds(root) {
       const file = join(dir, name);
       try {
         const stat = statSync(file);
-        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) continue;
+        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; continue; }
         const text = readFileSync(file, 'utf8');
+        if (text.includes('pull_request')) pushOnly = false;
         // A job that runs in another folder tests something else.
         if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
-          let built = false;
-          for (const command of job.run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
-            if (BUILDS.test(command)) built = true;
-            if (!TESTS.test(command)) continue;
-            needs.services ||= job.services;
-            needs.build ||= built;
+          const before = [], setup = [];
+          for (const { run, env } of job.steps) {
+            for (const command of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+              const known = preparation(command);
+              if (known) before.push(known);
+              setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
+              const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
+              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env });
+            }
           }
         }
-      } catch {} // one unreadable file says nothing
+      } catch { pushOnly = false; } // one unreadable file says nothing
     }
   } catch {} // no workflows folder
-  return needs;
+  return { found, pushOnly: pushOnly && found.length > 0 };
 }
 
+const PUSH_ONLY = 'Your CI does not run on pull requests, so it will not check the weekly fix PR. To change that, add a `pull_request`\ntrigger under `on:` in the workflow that runs the tests.\n\n';
 const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
-const BUILD_FIRST = 'Your CI runs `npm run build` before the tests. Add this line under `with:` in the file:\n\n  test-command: npm run build && npm test\n\n';
+const ENV = 'Your CI sets environment variables for the tests. The weekly test job does not set them. If the tests need them, put\nthe ones that are not secret in `test-command:` under `with:`, for example `NAME=value npm test`.\n\n';
+const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
+const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
+const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
+const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
+const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
 function ciHints(root) {
-  const { services, build } = ciNeeds(root);
+  const { found, pushOnly } = ciNeeds(root);
   let scripts;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
   } catch {}
-  const both = ['build', 'test'].every((name) => typeof scripts?.[name] === 'string');
-  return `${services ? SERVICES : ''}${build && both && !noTest(root) ? BUILD_FIRST : ''}`;
+  const has = (name) => typeof scripts?.[name] === 'string';
+  // Another script only when CI runs that one and no other: with two, we cannot tell which one the weekly job needs.
+  const [script, second] = new Set(found.map((f) => f.script));
+  const name = found.some((f) => f.script === 'test') || second || !has(script) || NOTHING.test(scripts[script]) || WATCHING.test(scripts[script]) ? 'test' : script;
+  const runs = found.filter((f) => f.script === name);
+  const first = [...new Set(runs.flatMap((f) => f.steps))].filter((s) => !s.startsWith('npm run ') || has(s.slice('npm run '.length)));
+  let line = '';
+  if (has('test') && !noTest(root)) {
+    if (name !== 'test') line = `Your CI runs ${quoted([...first, `npm run ${name}`])}, not \`npm test\`. ${addLine([...first, `npm run ${name}`])}`;
+    else if (first.length) line = `Your CI runs ${quoted(first)} before the tests. ${addLine([...first, 'npm test'])}`;
+  }
+  const setup = (kind) => runs.some((f) => f.setup.includes(kind));
+  let npmrc = '';
+  try { npmrc = readFileSync(join(root, '.npmrc'), 'utf8'); } catch {} // no .npmrc
+  const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(npmrc);
+  return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

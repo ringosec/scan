@@ -29,7 +29,7 @@ function fix(dir) {
   return { out: r.stdout, file: readFileSync(join(dir, '.github/workflows/ringosec-fix.yml'), 'utf8') };
 }
 const ci = ({ services = false, steps = ['- run: npm ci', '- run: npm test'] } = {}) => `name: ci
-on: push
+on: [push, pull_request]
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -65,6 +65,67 @@ test('a build before the tests prints the line to add', () => {
     assert.ok(out.includes(LINE), out);
     assert.doesNotMatch(out, SERVICES);
   }
+});
+
+test('other preparation before the tests: one line, in the order CI runs it', () => {
+  const scripts = { test: 'node --test', build: 'tsc', codegen: 'x', generate: 'x' };
+  const files = { ...PKG, 'package.json': JSON.stringify({ scripts }) };
+  for (const [steps, command] of [
+    [['npx playwright install --with-deps'], 'npx playwright install --with-deps'],
+    [['npx playwright install chromium'], 'npx playwright install'],
+    [['npx playwright install firefox --with-deps'], 'npx playwright install --with-deps'],
+    [['npx prisma generate'], 'npx prisma generate'],
+    [['npm run codegen'], 'npm run codegen'],
+    [['pnpm generate'], 'npm run generate'],
+    [['npx prisma generate', 'npm run build', 'npx playwright install', 'npm run build'], 'npx prisma generate && npm run build && npx playwright install'],
+  ]) {
+    const { out } = fix(repo(ci({ steps: ['npm ci', ...steps, 'npm test'].map((s) => `- run: ${s}`) }), files));
+    assert.ok(out.includes(`\n  test-command: ${command} && npm test\n`), `${steps}\n${out}`);
+  }
+  for (const steps of [
+    ['npm test', 'npx prisma generate'],
+    ['npx prisma generate --schema SECRET_TEXT', 'npm test'],
+    ['npx playwright install $(id)', 'npm test'],
+    ['npm run prepare-db', 'npm test'],
+  ]) assert.ok(!fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files)).out.includes('test-command: np'), steps[0]);
+  // A script that package.json does not have.
+  assert.ok(!fix(repo(ci({ steps: ['- run: npm run codegen', '- run: npm test'] }))).out.includes('test-command: np'));
+});
+
+const withScripts = (more) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test', build: 'tsc', ...more } }) });
+
+test('CI tests with another script: the line names it, only when there is one', () => {
+  const files = withScripts({ 'test:unit': 'node --test unit', 'test-api': 'node --test api', 'test:watch': 'node --test --watch' });
+  const out = (...steps) => fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files)).out;
+  assert.ok(out('npm run test:unit').includes('Your CI runs `npm run test:unit`, not `npm test`.'));
+  assert.ok(out('npm run test:unit -- --coverage').includes('\n  test-command: npm run test:unit\n'));
+  assert.ok(out('pnpm test-api').includes('\n  test-command: npm run test-api\n'));
+  assert.ok(out('npx prisma generate', 'npm run build', 'npm run test:unit').includes('\n  test-command: npx prisma generate && npm run build && npm run test:unit\n'));
+  for (const steps of [
+    ['npm test', 'npm run test:unit'],
+    ['npm run test:unit', 'npm run test-api'],
+    ['npm run test:gone'],
+    ['npm run test:unit$(id)'],
+    ['npm run test:watch'],
+  ]) assert.ok(!out(...steps).includes('test-command: np'), steps.join());
+});
+
+test('variables set for the tests are mentioned, without their names or values', () => {
+  const ENV = /Your CI sets environment variables for the tests/;
+  const job = (env, run) => `    runs-on: ubuntu-latest\n${env ? '    env:\n      SECRET_NAME: SECRET_TEXT\n' : ''}    steps:\n      - run: ${run}\n`;
+  const out = (text) => fix(repo(text)).out;
+  for (const text of [
+    `jobs:\n  test:\n${job(true, 'npm test')}`,
+    ci({ steps: ['- run: npm test', '  env:', '    SECRET_NAME: SECRET_TEXT'] }),
+    ci({ steps: ['- name: t', '  env:', '    SECRET_NAME: SECRET_TEXT', '  run: npm test'] }),
+  ]) {
+    assert.match(out(text), ENV);
+    assert.ok(!out(text).includes('SECRET_'));
+  }
+  for (const text of [
+    `jobs:\n  lint:\n${job(true, 'npm run lint')}  test:\n${job(false, 'npm test')}`,
+    ci({ steps: ['- run: npm run lint', '  env:', '    SECRET_NAME: x', '- run: npm test'] }),
+  ]) assert.doesNotMatch(out(text), ENV);
 });
 
 test('both', () => {
@@ -103,4 +164,26 @@ test('a script name with shell characters is not printed', () => {
 test('no build script in package.json, no line', () => {
   const files = { ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test' } }) };
   assert.ok(!fix(repo(ci({ steps: BUILD }), files)).out.includes('test-command: npm'));
+});
+
+test('system packages, docker compose and --legacy-peer-deps before the tests: said, and nothing of theirs is printed', () => {
+  const APT = /Your CI installs system packages before the tests\./, COMPOSE = /Your CI starts `docker compose` before the tests\./, PEERS = /Add `legacy-peer-deps=true` to\n\.npmrc/;
+  const npmrc = { ...PKG, '.npmrc': 'legacy-peer-deps=true\n' };
+  for (const [steps, said, files] of [
+    [['sudo apt-get update && sudo apt-get install -y zebra-lib', 'npm test'], [APT]],
+    [['sudo apt-get -y install zebra-lib', 'npm test'], [APT]],
+    [['docker compose -f zebra.yml up -d', 'npm test'], [COMPOSE]],
+    [['docker-compose up -d zebra', 'npm test'], [COMPOSE]],
+    [['npm ci --legacy-peer-deps', 'npm test'], [PEERS]],
+    [['npm ci --legacy-peer-deps', 'npm test'], [], npmrc],
+    [['sudo apt-get install -y zebra-lib', 'docker compose up -d', 'npm test'], [APT, COMPOSE]],
+    [['npm test', 'sudo apt-get install -y zebra-lib', 'docker compose up -d'], []],
+    [['sudo apt-get update', 'docker compose pull', 'make zebra', 'npm test'], []],
+  ]) {
+    const { out } = fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files));
+    for (const hint of [APT, COMPOSE, PEERS]) assert.equal(hint.test(out), said.includes(hint), `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra/);
+  }
+  const { out } = fix(repo(ci({ steps: ['- run: docker compose up -d', '- run: npm run build', '- run: npm test'] })));
+  assert.ok(COMPOSE.test(out) && out.includes(LINE), out);
 });

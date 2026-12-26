@@ -224,10 +224,32 @@ test('no test script: the reason names a command the repo already has, and only 
     [{ build: 'x' }, 'test-command: npm run build'],
     [{ typecheck: 'x', build: 'x' }, 'test-command: npm run build'],
     [{ check: 'x' }, 'test-command: npm run check'],
+    [{ build: 'x', 'test:ci': 'x', 'test:unit': 'x' }, 'test-command: npm run test:unit'],
+    [{ build: 'x', 'test:ci': 'x' }, 'test-command: npm run test:ci'],
+    [{ build: 'x', 'test:unit': 'echo later' }, 'test-command: npm run build'],
   ]) assert.ok(tryRepo({ scripts }).out.reason.endsWith(line), line);
   for (const scripts of [{}, { build: '' }, { 'build\n::error::x': 'x' }]) {
     assert.equal(tryRepo({ scripts }).out.reason, 'no PR: package.json has no test script');
   }
+});
+
+// Watch mode never ends; the second list must never be stopped.
+const WATCHES = ['node --test --watch', 'node --watch --test test/', 'npx jest --watchAll', 'jest src --watch', 'NODE_ENV=test jest --watch --silent', 'npm run build && node --test --watch'];
+const ENDS = ['node --test', 'jest --watch=false', 'jest --watchAll=false', 'jest --watchAll --watchAll=false', 'node build.js --watch', 'jest --watchman=false', 'jest --watchPathIgnorePatterns x', 'echo --watch && node --test', 'node --watch server.js & node --test', 'ng test', 'react-scripts test'];
+
+test('a test script in watch mode: stopped before the first attempt, with the reason', () => {
+  for (const s of WATCHES) {
+    const r = tryRepo({ scripts: { test: s } });
+    assert.equal(r.out.reason, 'no PR: the test script runs in watch mode and never ends', s);
+    assert.doesNotMatch(r.stdout, /attempt base/);
+  }
+  assert.ok(tryRepo({ scripts: { test: WATCHES[0], 'test:ci': 'x' } }).out.reason.endsWith('test-command: npm run test:ci'));
+});
+
+test('a test script that ends by itself is not taken for watch mode', () => {
+  const rule = (file) => readFileSync(join(root, file), 'utf8').match(/(?:WATCHING|watching) = \/(.*)\/;/)[1].replaceAll('\\x27', "'");
+  assert.equal(rule('try/try.sh'), rule('src/init.mjs'));
+  for (const s of ENDS) assert.doesNotMatch(s, new RegExp(rule('try/try.sh')), s);
 });
 
 test('a tampered plan is refused before anything runs', () => {

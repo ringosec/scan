@@ -43,7 +43,7 @@ What it needs:
   Workflow permissions). Without it the PR cannot be opened.
 - If your organization limits which actions may run, an organization owner has to allow
   `ringosec/*, actions/*` first (organization Settings > Actions > General > Policies).
-- CI on the PR waits until someone clicks **Approve workflows to run**.
+- If your CI runs on pull requests, it waits on this PR until someone clicks **Approve workflows to run**.
 
 What it can't do:
 

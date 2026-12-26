@@ -58,7 +58,7 @@ We have not shown whether your code reaches this.
 ok 1 - upload
 # pass 1
 \`\`\`
-This ran in your runner, next to the new packages' code. Your own CI is a second check:
+This ran in your runner, next to the new packages' code. If your CI runs on pull requests, it is a second check:
 click **Approve workflows to run**.
 
 ## Check it yourself

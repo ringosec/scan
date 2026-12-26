@@ -1,6 +1,6 @@
 // Lint a local git repo, TS included, with the family's published security plugins.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { ESLint } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
@@ -105,6 +105,27 @@ async function lint(cwd, overrideConfig, files) {
   return { results, crashes };
 }
 
+// A `/* eslint rule: ... */` comment in the scanned repo changes which rules run. Files that hold one are linted once more
+// without inline comments: only what our own rules say there can be a finding, and what a comment hid is counted.
+const CONFIG_COMMENT = /\/\*\s*eslint\s/;
+const place = (m) => `${m.ruleId} ${m.line}:${m.column}`;
+async function withOwnRules(dir, rules, results) {
+  const path = (r) => r.filePath.slice(dir.length + 1);
+  const commented = results.filter((r) => !unparsed(r) && CONFIG_COMMENT.test(readFileSync(r.filePath, 'utf8')));
+  if (!commented.length) return { results, crashes: [] };
+  const own = await lint(dir, [...rules, { linterOptions: { noInlineConfig: true } }], commented.map(path));
+  const byPath = new Map(own.results.map((r) => [r.filePath, r]));
+  return {
+    crashes: own.crashes,
+    results: results.filter((r) => !commented.includes(r) || byPath.has(r.filePath)).map((r) => {
+      const all = byPath.get(r.filePath);
+      if (!all) return r;
+      const shown = new Set(r.messages.map(place));
+      return { ...all, messages: all.messages.filter((m) => shown.has(place(m))), suppressedMessages: all.messages.filter((m) => !shown.has(place(m))) };
+    }),
+  };
+}
+
 export async function scan(dir, files = listFiles(dir).files) {
   const t0 = performance.now();
   const mcpRules = mentionsMcp(dir);
@@ -118,8 +139,10 @@ export async function scan(dir, files = listFiles(dir).files) {
     const before = first.results.find((f) => f.filePath === r.filePath), a = stop(before), b = stop(r);
     return b && (a.line - b.line || a.column - b.column) > 0 ? before : r;
   };
-  const results = [...first.results.filter((r) => !isRetry(r)), ...again.results.map(further)];
-  const crashes = [...first.crashes, ...again.crashes];
+  const modules = await withOwnRules(dir, rules, first.results.filter((r) => !isRetry(r)));
+  const scripts = await withOwnRules(dir, [...rules, commonjs], again.results.map(further));
+  const results = [...modules.results, ...scripts.results];
+  const crashes = [first, again, modules, scripts].flatMap((x) => x.crashes);
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? '');
@@ -128,7 +151,7 @@ export async function scan(dir, files = listFiles(dir).files) {
   const findings = results.flatMap((r) => mergeSame(reported(r, r.messages)).map(toFinding(r)));
   // Before merging: the bench checks each rule on its own.
   const everyRule = results.flatMap((r) => reported(r, r.messages).map(toFinding(r)));
-  // What an `eslint-disable` comment turned off: the owner's choice, so it is counted and not listed.
+  // What an inline ESLint comment turned off: the owner's choice, so it is counted and not listed.
   const suppressed = results.reduce((n, r) => n + mergeSame(reported(r, r.suppressedMessages)).length, 0);
   const notParsed = results.flatMap((r) => r.messages.filter((m) => m.fatal && own(m))
     .map((m) => ({ file: r.filePath.slice(dir.length + 1).split('\\').join('/'), line: m.line || 1, error: m.message.replace(/^Parsing error: /, '').split('\n')[0] })));

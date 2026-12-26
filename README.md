@@ -223,7 +223,7 @@ counted. It never runs your code or install scripts.
 Some code is left out: `node_modules`, `dist`, `.next`, fixtures, `*corpus` folders, `benchmarks/suites`, `.d.ts`
 and `.min.js` files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
 scanned). The scan says how many files it skipped and in which folders. `.vue`, `.svelte` and `.astro` files are
-counted but not read, and the scan says how many there are. Findings that an inline `eslint-disable`
+counted but not read, and the scan says how many there are. Findings that an inline ESLint
 comment turns off are counted and not listed: the comment is your choice. While there are any of either, or when
 no file was checked, the scan never prints "clean". The exit status does not change.
 

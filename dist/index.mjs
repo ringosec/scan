@@ -102373,7 +102373,7 @@ var require_rule_tester = __commonJS({
   "node_modules/eslint/lib/rule-tester/rule-tester.js"(exports, module) {
     "use strict";
     var assert = __require("node:assert");
-    var { existsSync: existsSync6, readFileSync: readFileSync6 } = __require("node:fs");
+    var { existsSync: existsSync6, readFileSync: readFileSync7 } = __require("node:fs");
     var util = __require("node:util");
     var path2 = __require("node:path");
     var equal = require_fast_deep_equal();
@@ -102765,7 +102765,7 @@ var require_rule_tester = __commonJS({
             root: `${sourceFile}:${sourceLine}:${sourceColumn}`
           };
           if (existsSync6(sourceFile)) {
-            let content = readFileSync6(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
+            let content = readFileSync7(sourceFile, "utf8").split("\n").slice(sourceLine - 1);
             content[0] = content[0].slice(Math.max(0, sourceColumn - 1));
             content = content.map(
               (l) => l.trim().replace(/\s*\/\/.*$(?<!,)/u, "")
@@ -339313,7 +339313,7 @@ var require_fs = __commonJS({
     })();
     Object.defineProperty(exports, "__esModule", { value: true });
     exports.fileExistsSync = fileExistsSync;
-    exports.readFileSync = readFileSync6;
+    exports.readFileSync = readFileSync7;
     exports.readJsonFileSync = readJsonFileSync;
     exports.statSync = statSync;
     exports.mkdirSync = mkdirSync3;
@@ -339324,7 +339324,7 @@ var require_fs = __commonJS({
     function fileExistsSync(filePath) {
       return fs2.existsSync(filePath);
     }
-    function readFileSync6(filePath, encoding = "utf-8") {
+    function readFileSync7(filePath, encoding = "utf-8") {
       try {
         return fs2.readFileSync(filePath, encoding);
       } catch {
@@ -339332,7 +339332,7 @@ var require_fs = __commonJS({
       }
     }
     function readJsonFileSync(filePath) {
-      const content = readFileSync6(filePath);
+      const content = readFileSync7(filePath);
       if (content === null) {
         return null;
       }
@@ -371387,7 +371387,7 @@ var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
 var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync as existsSync2 } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
 import { join as join2 } from "node:path";
 
 // src/message.mjs
@@ -371475,6 +371475,24 @@ async function lint(cwd, overrideConfig, files2) {
   }
   return { results, crashes };
 }
+var CONFIG_COMMENT = /\/\*\s*eslint\s/;
+var place = (m) => `${m.ruleId} ${m.line}:${m.column}`;
+async function withOwnRules(dir2, rules, results) {
+  const path2 = (r2) => r2.filePath.slice(dir2.length + 1);
+  const commented = results.filter((r2) => !unparsed(r2) && CONFIG_COMMENT.test(readFileSync2(r2.filePath, "utf8")));
+  if (!commented.length) return { results, crashes: [] };
+  const own = await lint(dir2, [...rules, { linterOptions: { noInlineConfig: true } }], commented.map(path2));
+  const byPath = new Map(own.results.map((r2) => [r2.filePath, r2]));
+  return {
+    crashes: own.crashes,
+    results: results.filter((r2) => !commented.includes(r2) || byPath.has(r2.filePath)).map((r2) => {
+      const all = byPath.get(r2.filePath);
+      if (!all) return r2;
+      const shown = new Set(r2.messages.map(place));
+      return { ...all, messages: all.messages.filter((m) => shown.has(place(m))), suppressedMessages: all.messages.filter((m) => !shown.has(place(m))) };
+    })
+  };
+}
 async function scan(dir2, files2 = listFiles(dir2).files) {
   const t0 = performance.now();
   const mcpRules = mentionsMcp(dir2);
@@ -371487,8 +371505,10 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
     const before = first.results.find((f) => f.filePath === r2.filePath), a = stop(before), b = stop(r2);
     return b && (a.line - b.line || a.column - b.column) > 0 ? before : r2;
   };
-  const results = [...first.results.filter((r2) => !isRetry(r2)), ...again.results.map(further)];
-  const crashes = [...first.crashes, ...again.crashes];
+  const modules = await withOwnRules(dir2, rules, first.results.filter((r2) => !isRetry(r2)));
+  const scripts = await withOwnRules(dir2, [...rules, commonjs], again.results.map(further));
+  const results = [...modules.results, ...scripts.results];
+  const crashes = [first, again, modules, scripts].flatMap((x) => x.crashes);
   const own = (m) => !/^Definition for rule /.test(m.message);
   const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
   const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
@@ -371506,7 +371526,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
 
 // src/fix/action.mjs
 import { createHash as createHash3, randomBytes } from "node:crypto";
-import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
+import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync5, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname2, join as join5, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/fix/select.mjs
@@ -371628,7 +371648,7 @@ var verdictOf = (v) => VERDICTS.includes(v) ? v : "unsure";
 var unjudged = (v) => v.verdict === NO_VERDICT.verdict && v.why === NO_VERDICT.why;
 var severityOf = (v) => /^[A-Z]+$/.test(v) ? v : code(v, 30);
 var advisoryLink = (id) => /^[A-Za-z0-9-]{1,80}$/.test(id) ? `[${id}](https://osv.dev/vulnerability/${id})` : code(id, 80);
-function place({ file, line: line2 }, { repo, baseSha, projectUrl }) {
+function place2({ file, line: line2 }, { repo, baseSha, projectUrl }) {
   if (!file) return null;
   const at = Number.isInteger(line2) && line2 > 0 ? line2 : null;
   const label = code(at ? `${file}:${at}` : file);
@@ -371642,12 +371662,12 @@ var links = (advisories) => some([...new Set(advisories.map((a) => a.id))], 3, a
 function advisoryLine(a, p, run2) {
   const own = verdictOf(a.verdict) !== verdictOf(p.verdict) || a.why !== p.why;
   const elsewhere = a.file && (a.file !== p.advisories[0].file || a.line !== p.advisories[0].line);
-  return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place(a, run2)}.` : "");
+  return `- ${advisoryLink(a.id)}, ${severityOf(a.severity)}, ${code(a.version, 60)} fixed in ${code(a.fixed, 60)}: ${code(a.summary)}` + (own ? ` ${verdictOf(a.verdict) === "unsure" ? "Unsure" : "Reachable"}: ${code(a.why, 200)}` : "") + (elsewhere ? ` At ${place2(a, run2)}.` : "");
 }
 var openLine = (open3, max) => `Still open after this upgrade: ${some(open3, max, (a) => `${advisoryLink(a.id)}, ${severityOf(a.severity)}, ` + (Number.isInteger(a.tooNew) ? `fixed in ${code(a.fixed, 60)}, which was published less than ${a.tooNew} days ago` : a.ownAdvisory ? `fixed in ${code(a.fixed, 60)}, which has the advisory ${advisoryLink(a.ownAdvisory)}` : a.fixed ? `fixed only in ${code(a.fixed, 60)}` : "no fixed version is published"), "; ")}`;
 function evidence(p, run2, max, plain2) {
   const first = p.advisories[0];
-  const at = place(first, run2);
+  const at = place2(first, run2);
   const sure = verdictOf(p.verdict) === "reachable";
   const symbols = [first.evidence?.symbols ?? []].flat();
   const chain = [first.evidence?.chain ?? []].flat();
@@ -371723,7 +371743,7 @@ function shellWord(path2) {
 }
 function check(upgrades, run2, max) {
   const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder, files: files2 = [] } = run2;
-  const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run2)?.startsWith("[")));
+  const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place2(a, run2)?.startsWith("[")));
   const shown = asRun(command);
   const changed = files2.map((f) => folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f);
   const usual = ["package.json", "package-lock.json"];
@@ -371981,7 +372001,7 @@ async function openFixPr({ api = "https://api.github.com", fetch: fetch2 = globa
 // src/fix/plan.mjs
 import { execFileSync as execFileSync2 } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
-import { existsSync as existsSync4, readFileSync as readFileSync3, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
 import { join as join4, resolve as resolve2, sep as sep2 } from "node:path";
 
 // src/fix/node-range.mjs
@@ -372025,7 +372045,7 @@ function allows(engines, version) {
 
 // src/fix/resolve.mjs
 import { execFile } from "node:child_process";
-import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync2, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync3, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join as join3, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
@@ -372093,7 +372113,7 @@ var overridesOf = (overrides, name, path2 = []) => Object.entries(overrides ?? {
 function readInside(root2, file) {
   const real = realpathSync(join3(root2, file));
   if (!real.startsWith(root2 + sep)) throw new Error(`${file} points outside the repo`);
-  return readFileSync2(real, "utf8");
+  return readFileSync3(real, "utf8");
 }
 function readProject(repo, path2) {
   const top = realpathSync(repo);
@@ -372133,8 +372153,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         writeFileSync(join3(work, file), content);
       }
     };
-    const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync2(join3(work, f), "utf8")]));
-    const manifestOf = (file) => json(readFileSync2(join3(work, file), "utf8"), file);
+    const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync3(join3(work, f), "utf8")]));
+    const manifestOf = (file) => json(readFileSync3(join3(work, file), "utf8"), file);
     const packagesNow = () => manifestOf(LOCK).packages;
     const ages = project.npmrc.map((l) => /^\s*min-release-age\s*=\s*(\d+)/.exec(l)?.[1]).filter(Boolean).map(Number);
     const days = Math.max(MIN_AGE_DAYS, ...ages);
@@ -372260,7 +372280,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const restore = {};
       for (const { file, spec, manifest } of declared) {
         const style = STYLE.exec(spec)?.[1];
-        const text = readFileSync2(join3(work, file), "utf8");
+        const text = readFileSync3(join3(work, file), "utf8");
         const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== void 0);
         if (sections.length > 1 || sections[0] === "peerDependencies") {
           for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = restyled(manifest[s][name], target);
@@ -372290,8 +372310,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const names = [...new Set(old.map((c) => c.inside))].join(", ");
         return `it is bundled inside ${names}, so ${names} has to be upgraded`;
       }
-      const kept = manifests2.map((f) => [f, readFileSync2(join3(work, f), "utf8")]);
-      const lock = readFileSync2(join3(work, LOCK), "utf8");
+      const kept = manifests2.map((f) => [f, readFileSync3(join3(work, f), "utf8")]);
+      const lock = readFileSync3(join3(work, LOCK), "utf8");
       const reached = async () => {
         await npm(["update", name, ...resolving]);
         put(Object.fromEntries(kept));
@@ -372409,7 +372429,7 @@ function lockDir(repo, path2) {
   const top = realpathSync2(repo);
   let dir2 = resolve2(top, path2);
   const inside = (p) => p === top || p.startsWith(top + sep2);
-  if (inside(dir2) && !existsSync4(join4(dir2, LOCK2)) && existsSync4(join4(top, "package.json")) && JSON.parse(readFileSync3(join4(top, "package.json"), "utf8")).workspaces) dir2 = top;
+  if (inside(dir2) && !existsSync4(join4(dir2, LOCK2)) && existsSync4(join4(top, "package.json")) && JSON.parse(readFileSync4(join4(top, "package.json"), "utf8")).workspaces) dir2 = top;
   const lock = join4(dir2, LOCK2);
   if (!inside(dir2) || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync4(join4(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
@@ -372504,7 +372524,7 @@ async function planFix({
   }
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
-  const had = [...namesIn(JSON.parse(readFileSync3(join4(dir2, LOCK2), "utf8")).packages).keys()];
+  const had = [...namesIn(JSON.parse(readFileSync4(join4(dir2, LOCK2), "utf8")).packages).keys()];
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex") };
@@ -372528,10 +372548,10 @@ function namesIn(locked) {
 }
 function withNode(dir2, upgrades) {
   const file = join4(dir2, "package.json");
-  const states = existsSync4(file) ? JSON.parse(readFileSync3(file, "utf8"))?.engines?.node : void 0;
+  const states = existsSync4(file) ? JSON.parse(readFileSync4(file, "utf8"))?.engines?.node : void 0;
   const oldest = lowest(states);
   if (!oldest) return upgrades;
-  const packages = installed(JSON.parse(readFileSync3(join4(dir2, LOCK2), "utf8")).packages);
+  const packages = installed(JSON.parse(readFileSync4(join4(dir2, LOCK2), "utf8")).packages);
   return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
 }
 function asInstalled({ upgrades, listed, warnings, had }, files2) {
@@ -372615,7 +372635,7 @@ async function get(env, path2) {
   return response.json();
 }
 async function defaultBranch(env) {
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync4(env.GITHUB_EVENT_PATH, "utf8")) : {};
+  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(env.GITHUB_EVENT_PATH, "utf8")) : {};
   return event.repository?.default_branch ?? (await get(env, "")).default_branch;
 }
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
@@ -372718,7 +372738,7 @@ ${asked && `artifact=ringosec-plan-${asked}
 }
 var integer = (value) => /^-?\d+$/.test(value ?? "") ? Number(value) : void 0;
 async function open2(env) {
-  const bytes = readFileSync4(need(env, "RINGOSEC_PLAN_FILE"));
+  const bytes = readFileSync5(need(env, "RINGOSEC_PLAN_FILE"));
   const sha256 = need(env, "RINGOSEC_PLAN_SHA256");
   if (createHash3("sha256").update(bytes).digest("hex") !== sha256) throw new Error("the plan does not match its sha256");
   const text = bytes.toString("utf8");
@@ -372811,13 +372831,13 @@ var plain = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ").repl
 var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 
 // src/summary.mjs
-import { readdirSync as readdirSync2, readFileSync as readFileSync5 } from "node:fs";
+import { readdirSync as readdirSync2, readFileSync as readFileSync6 } from "node:fs";
 import { join as join6 } from "node:path";
 var LIMIT2 = 9e5;
 function hasWeeklyFix(root2) {
   const dir2 = join6(root2, ".github/workflows");
   try {
-    return readdirSync2(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync5(join6(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
+    return readdirSync2(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync6(join6(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
   } catch {
     return false;
   }

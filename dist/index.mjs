@@ -373078,9 +373078,9 @@ function packagesOf(body) {
 }
 function advisoriesOf(body) {
   const text = body.split("\n## Test run")[0];
-  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
+  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
   const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
-  return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://github.com/advisories/${id})`), ...more ? [`+${more} more`] : []];
+  return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://${id.startsWith("MAL-") ? "osv.dev/vulnerability" : "github.com/advisories"}/${id})`), ...more ? [`+${more} more`] : []];
 }
 var DAY = 864e5;
 function duration(ms) {

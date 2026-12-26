@@ -78,6 +78,18 @@ test('missing and hostile advisory IDs are not recorded', async () => {
   assert.doesNotMatch(out, /evil|everyone|<img/);
 });
 
+test('a fixed malware report is listed with its own link', async () => {
+  const mal = 'MAL-2025-47141';
+  const malLink = `[\`${mal}\`](https://osv.dev/vulnerability/${mal})`;
+  const lookalikes = ['MAL-25-1', 'MAL-2025-', 'MAL-2025-1x', 'XMAL-2025-1', 'MAL-2025-12345678901'];
+  const mismatch = `- [${mal}](https://evil.example/${mal}), MALWARE`;
+  const out = await report([body([mal]), body([A, mal, mal]), body(lookalikes), mismatch]
+    .map((text, i) => pr(i + 1, '2026-02-02T00:00:00Z', text)));
+  assert.ok(row(out, 1).endsWith(`| ${malLink} |`), row(out, 1));
+  assert.ok(row(out, 2).endsWith(`| ${link(A)} ${malLink} |`), row(out, 2));
+  for (const n of [3, 4]) assert.ok(row(out, n).endsWith('| not recorded |'), row(out, n));
+});
+
 test('the report says what it covers, also in a month with no pull request', async () => {
   for (const prs of [[], [pr(1, null, '')], [pr(1, '2026-02-02T00:00:00Z', '')]]) {
     const out = await report(prs);

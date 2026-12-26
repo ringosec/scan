@@ -307,6 +307,7 @@ function plainJobs(text) {
     const inStep = key === 'steps' && itemAt !== undefined && lead?.length === itemAt + 2;
     const run = inStep && name === 'run';
     if (inStep && name === 'env') step.env = true;
+    if (key === 'steps' && step && name === 'node-version' && lead.length > itemAt + 2) step.node = value;
     if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
     else if (run) step.run.push(value);
   }
@@ -334,7 +335,10 @@ const SETUP = {
   legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
 };
 
-/** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
+// One plain version. A matrix, an expression, lts/*, node and latest say nothing.
+const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
+
+/** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env, node: its one plain Node major }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
   const found = [];
   let pushOnly = true;
@@ -351,14 +355,15 @@ function ciNeeds(root) {
         // A job that runs in another folder tests something else.
         if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
-          const before = [], setup = [];
-          for (const { run, env } of job.steps) {
+          const before = [], setup = [], nodes = [];
+          for (const { run, env, node } of job.steps) {
+            if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
             for (const command of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
               const known = preparation(command);
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env });
+              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }
         }
@@ -374,15 +379,15 @@ const ENV = 'Your CI sets environment variables for the tests. The weekly test j
 const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
+const nodeHint = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version, so the weekly test job uses the newest LTS.\nTo test on the same one, commit a .nvmrc file that contains ${major}.\n\n`;
 const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
 function ciHints(root) {
   const { found, pushOnly } = ciNeeds(root);
-  let scripts;
-  try {
-    scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
-  } catch {}
+  let manifest;
+  try { manifest = parseJson(readFileSync(join(root, 'package.json'), 'utf8')); } catch {}
+  const scripts = manifest?.scripts;
   const has = (name) => typeof scripts?.[name] === 'string';
   // Another script only when CI runs that one and no other: with two, we cannot tell which one the weekly job needs.
   const [script, second] = new Set(found.map((f) => f.script));
@@ -395,10 +400,12 @@ function ciHints(root) {
     else if (first.length) line = `Your CI runs ${quoted(first)} before the tests. ${addLine([...first, 'npm test'])}`;
   }
   const setup = (kind) => runs.some((f) => f.setup.includes(kind));
-  let npmrc = '';
-  try { npmrc = readFileSync(join(root, '.npmrc'), 'utf8'); } catch {} // no .npmrc
-  const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(npmrc);
-  return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${line}`;
+  const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return ''; } };
+  const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(read('.npmrc'));
+  // The places node/version.mjs looks in. Any mention counts: a hint too few is better than a wrong one.
+  const named = manifest?.volta?.node || manifest?.engines?.node || manifest?.devEngines?.runtime || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
+  const [major, other] = new Set(runs.map((f) => f.node));
+  return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

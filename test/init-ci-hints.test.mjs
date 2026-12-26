@@ -187,3 +187,30 @@ test('system packages, docker compose and --legacy-peer-deps before the tests: s
   const { out } = fix(repo(ci({ steps: ['- run: docker compose up -d', '- run: npm run build', '- run: npm test'] })));
   assert.ok(COMPOSE.test(out) && out.includes(LINE), out);
 });
+
+test('CI on one plain Node version and none named in the repo: said, with only the major', () => {
+  const HINT = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version`;
+  const setup = (version, key = 'node-version') => `- uses: actions/setup-node@v4\n        with:\n          ${key}: ${version}`;
+  const run = (steps, files) => fix(repo(ci({ steps }), files)).out;
+  const manifest = (more) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test' }, ...more }) });
+  for (const version of ['18', "'18'", '"18.x"', 'v18.19.1', '18 # old']) {
+    const out = run([setup(version), '- run: npm test']);
+    assert.ok(out.includes(HINT(18)) && out.includes('commit a .nvmrc file that contains 18.'), `${version}\n${out}`);
+  }
+  for (const version of ['${{ matrix.node }}', 'lts/*', 'node', 'latest', '>=18', '18 zebra', '[18, 20]', "'18"]) {
+    const out = run([setup(version), '- run: npm test']);
+    assert.doesNotMatch(out, /Your CI tests on Node|zebra/, version);
+  }
+  for (const files of [
+    { ...PKG, '.nvmrc': '20\n' }, { ...PKG, '.node-version': '20\n' }, { ...PKG, '.tool-versions': 'nodejs 20.1.0\n' }, { ...PKG, 'mise.toml': '[tools]\nnode = "20"\n' },
+    manifest({ engines: { node: '20' } }), manifest({ volta: { node: '20.1.0' } }),
+  ]) assert.doesNotMatch(run([setup('18'), '- run: npm test'], files), /Your CI tests on Node/, Object.keys(files).join());
+  for (const steps of [
+    [setup('.nvmrc', 'node-version-file'), '- run: npm test'],
+    ['- run: npm test', setup('18')],
+    [setup('18'), setup('20'), '- run: npm test'],
+    ['- run: npm test'],
+  ]) assert.doesNotMatch(run(steps), /Your CI tests on Node/, steps.join());
+  const both = run([setup('18'), '- run: npm run build', '- run: npm test']);
+  assert.ok(both.includes(HINT(18)) && both.includes(LINE), both);
+});

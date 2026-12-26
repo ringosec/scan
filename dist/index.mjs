@@ -372950,7 +372950,8 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) 
     devOnly,
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
-      const now = own.find((v) => compare(v, u.to) >= 0);
+      const fixed = own.filter((v) => compare(v, u.to) >= 0);
+      const now = fixed.find((v) => !u.before.includes(v)) ?? fixed[0];
       const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
       const newer = u.statesNode !== void 0 && allows(engines, lowest(u.statesNode)) === false;
       const along = u.along?.filter((a) => !names.has(a.name) && versionsOf(packages, a.name).includes(a.to));

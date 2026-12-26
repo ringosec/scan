@@ -244,8 +244,10 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files) {
     devOnly,
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
-      // The lowest one at or past the target; `to` stays the target, which the marker of a closed PR is compared with.
-      const now = own.find((v) => compare(v, u.to) >= 0);
+      // The lowest one at or past the target, a new one first: another parent's copy may have been there already.
+      // `to` stays the target, which the marker of a closed PR is compared with.
+      const fixed = own.filter((v) => compare(v, u.to) >= 0);
+      const now = fixed.find((v) => !u.before.includes(v)) ?? fixed[0];
       const engines = packages.find((p) => p.name === u.name && p.version === now)?.engines;
       const newer = u.statesNode !== undefined && allows(engines, lowest(u.statesNode)) === false;
       // One that is an upgrade itself has its own row; one this set does not hold did not move.

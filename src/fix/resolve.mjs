@@ -84,7 +84,7 @@ function holder(key, packages) {
 // Installed copies of `name` on the same major as `target`.
 const sameLine = (packages, name, target) => Object.entries(packages)
   .filter(([key, e]) => key.includes('node_modules/') && e.version && nameAt(key, e) === name && line(e.version) === line(target))
-  .map(([key, e]) => ({ version: e.version, inside: holder(key, packages) }));
+  .map(([key, e]) => ({ key, version: e.version, inside: holder(key, packages) }));
 
 /** Copies on the same major that are still below `target`, as text: "1.0.0", or "1.0.0 inside big" for a bundled one. */
 export const olderCopies = (packages, name, target) => [...new Set(sameLine(packages, name, target)
@@ -332,20 +332,28 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     async function updateTransitive({ name, target }) {
       // Read from the project's own lockfile, so an upgrade before this one does not change the answer.
-      const old = sameLine(json(project.files[LOCK], LOCK).packages, name, target).filter((c) => compare(c.version, target) < 0);
+      const packages = json(project.files[LOCK], LOCK).packages;
+      const old = sameLine(packages, name, target).filter((c) => compare(c.version, target) < 0);
       if (old.length && old.every((c) => c.inside)) {
         const names = [...new Set(old.map((c) => c.inside))].join(', ');
         return `it is bundled inside ${names}, so ${names} has to be upgraded`;
       }
       const kept = manifests.map((f) => [f, readFileSync(join(work, f), 'utf8')]);
       const lock = readFileSync(join(work, LOCK), 'utf8');
+      // npm updates a copy installed under another name only when it is asked for by that name.
+      const installedAs = Object.entries(packages).filter(([key, e]) => key.includes('node_modules/') && nameAt(key, e) === name)
+        .map(([key]) => key.split('node_modules/').at(-1)).filter((as) => NAME.test(as) && !as.startsWith('-'));
       const reached = async () => {
-        await npm(['update', name, ...resolving]);
+        await npm(['update', ...new Set([name, ...installedAs]), ...resolving]);
         put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
         const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
         return same.length > 0 && same.every((c) => compare(c.version, target) >= 0);
       };
       if (await reached()) return null;
+      // A copy a parent pins stays, and the PR names it. The rest count if fewer old ones are left and none got older.
+      const now = sameLine(packagesNow(), name, target);
+      if (now.filter((c) => compare(c.version, target) < 0).length < old.length
+        && now.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
 
       // An override is the cause only if the update gets there without it. The probe's files are never kept:
       // a reason is returned, and apply() puts the lockfile back.

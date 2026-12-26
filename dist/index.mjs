@@ -371984,7 +371984,7 @@ function holder(key, packages) {
   }
   return void 0;
 }
-var sameLine = (packages, name, target) => Object.entries(packages).filter(([key, e]) => key.includes("node_modules/") && e.version && nameAt(key, e) === name && line(e.version) === line(target)).map(([key, e]) => ({ version: e.version, inside: holder(key, packages) }));
+var sameLine = (packages, name, target) => Object.entries(packages).filter(([key, e]) => key.includes("node_modules/") && e.version && nameAt(key, e) === name && line(e.version) === line(target)).map(([key, e]) => ({ key, version: e.version, inside: holder(key, packages) }));
 var olderCopies = (packages, name, target) => [...new Set(sameLine(packages, name, target).filter((c) => compare2(c.version, target) < 0).sort((a, b) => compare2(a.version, b.version)).map((c) => c.inside ? `${c.version} inside ${c.inside}` : c.version))];
 var overridesOf = (overrides, name, path2 = []) => Object.entries(overrides ?? {}).flatMap(([key, value]) => {
   const own = key === "." ? path2.at(-1) : key;
@@ -372193,20 +372193,24 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       return asWritten ? `cannot keep the version range style "${asWritten.spec}"` : "npm did not install the target version";
     }
     async function updateTransitive({ name, target }) {
-      const old = sameLine(json(project.files[LOCK], LOCK).packages, name, target).filter((c) => compare2(c.version, target) < 0);
+      const packages = json(project.files[LOCK], LOCK).packages;
+      const old = sameLine(packages, name, target).filter((c) => compare2(c.version, target) < 0);
       if (old.length && old.every((c) => c.inside)) {
         const names = [...new Set(old.map((c) => c.inside))].join(", ");
         return `it is bundled inside ${names}, so ${names} has to be upgraded`;
       }
       const kept = manifests2.map((f) => [f, readFileSync2(join3(work, f), "utf8")]);
       const lock = readFileSync2(join3(work, LOCK), "utf8");
+      const installedAs = Object.entries(packages).filter(([key, e]) => key.includes("node_modules/") && nameAt(key, e) === name).map(([key]) => key.split("node_modules/").at(-1)).filter((as) => NAME2.test(as) && !as.startsWith("-"));
       const reached = async () => {
-        await npm(["update", name, ...resolving]);
+        await npm(["update", .../* @__PURE__ */ new Set([name, ...installedAs]), ...resolving]);
         put(Object.fromEntries(kept));
         const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
         return same.length > 0 && same.every((c) => compare2(c.version, target) >= 0);
       };
       if (await reached()) return null;
+      const now2 = sameLine(packagesNow(), name, target);
+      if (now2.filter((c) => compare2(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare2(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
       const entries = overridesOf(manifest.overrides, name);
       const reachedWithout = (gone) => {

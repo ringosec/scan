@@ -34,7 +34,7 @@ if (outside || !statSync(dir, { throwIfNoEntry: false })?.isDirectory()) {
   process.exit(1);
 }
 
-const { files, skipped, folders, other } = listFiles(dir);
+const { files, skipped, folders, other, submodules } = listFiles(dir);
 const r = await scan(dir, files);
 const findings = r.findings
   .map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split('\\').join('/') }))
@@ -44,9 +44,10 @@ const sarifPath = join(root, 'ringosec.sarif');
 writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
 const note = LOCKS.some((f) => existsSync(join(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : '';
-const held = heldBack(r.linted, r.suppressed, other);
-// Folder names come from the scanned repo: no control characters in the log, a code span in the summary.
-const named = folders.map((f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' '));
+// Folder and submodule names come from the scanned repo: no control characters in the log, a code span in the summary.
+const safe = (f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
+const named = folders.map(safe);
+const held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));
 // An unparsed or crashed file's path, from the repo root like a finding's.
 const fromRoot = (file) => relative(root, join(dir, file)).split('\\').join('/');
 const unchecked = [
@@ -54,7 +55,7 @@ const unchecked = [
   uncheckedNote(r.crashes.map((x) => fromRoot(x.file)), 'crashed a rule'),
 ].filter(Boolean);
 if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || held.length || unchecked.length)) {
-  const notes = [...unchecked, ...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...held];
+  const notes = [...unchecked, ...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...heldBack(r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note, notes));
 }
 
@@ -62,7 +63,7 @@ if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || he
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
 if (r.crashes.length) console.log(`::warning title=ringosec::${r.crashes.length} file(s) crashed a rule and were not checked`);
 if (skipped) console.log(`ringosec: ${skippedText(skipped, named)}`);
-for (const note of held) console.log(`::warning title=ringosec::${note}`);
+for (const note of held) console.log(`::warning title=ringosec::${esc(note)}`);
 for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(fromRoot(x.file))},line=${x.line},title=ringosec::not checked, could not be parsed: ${esc(x.error)}`);
 if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc(f.message)}`);

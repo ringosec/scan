@@ -226,7 +226,8 @@ own files (`.yarn/releases`, `.yarn/plugins`, `.yarn/sdks`, `.pnp.cjs`, `.pnp.lo
 (`.min.js`, `.min.cjs`, `.min.mjs`) files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
 scanned). The scan says how many files it skipped and in which folders. `.vue`, `.svelte` and `.astro` files are
 counted but not read, and the scan says how many there are. Findings that an inline ESLint
-comment turns off are counted and not listed: the comment is your choice. While there are any of either, or when
+comment turns off are counted and not listed: the comment is your choice. Git submodules are not checked, and the
+scan names them. While there are any of these, or when
 no file was checked, the scan never prints "clean". The exit status does not change.
 
 Exit status: `0` clean, `1` findings or advisories, `2` a check did not run or did not finish (for

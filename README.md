@@ -77,6 +77,8 @@ jobs:
   it runs none of your code or your packages'.
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened.
+- If your organization limits which actions may run, an organization owner has to allow
+  `ringosec/*, actions/*` first (organization Settings > Actions > General > Policies).
 - CI on the PR waits until someone clicks **Approve workflows to run**.
 - In a public repository, GitHub turns off scheduled workflows after 60 days without repository
   activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):

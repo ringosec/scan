@@ -11,6 +11,11 @@ import { notCheckedOut } from './checkout.mjs';
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
 // RINGO is the commit the v1 tag points at.
 const RINGO = '5b40b5de7db7d4a64437c12a99470bd6e461a5fa';
+// Said without looking: init cannot see the setting. Every owner a workflow of ours uses must be in the list.
+const allow = (list) => `If your organization limits which actions may run, an organization owner has to allow these first
+(organization Settings > Actions > General > Policies):
+  ${list}`;
+
 const SCAN = {
   file: '.github/workflows/ringosec.yml',
   text: `# Written by \`ringosec init\`. Scans the JS and TS code on each pull request (not the lockfile).
@@ -47,7 +52,7 @@ jobs:
         with:
           sarif_file: \${{ steps.scan.outputs.sarif }}
 `,
-  next: 'Nothing was committed. Commit the file and push it; the next pull request gets a scan.',
+  next: `Nothing was committed. Commit the file and push it; the next pull request gets a scan.\n\n${allow('ringosec/*, actions/*, github/*')}`,
 };
 
 const FIX = {
@@ -75,6 +80,8 @@ jobs:
 Change one setting: repository Settings > Actions > General > turn on
 "Allow GitHub Actions to create and approve pull requests". An organization can lock it; then an
 organization owner has to turn it on.
+
+${allow('ringosec/*, actions/*')}
 
 Then commit the file to your default branch, start the workflow by hand (Actions > ringosec fix >
 Run workflow) and read the pull request it would open. Change dry-run to false to have it opened.

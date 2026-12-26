@@ -38,8 +38,8 @@ const leftOut = (dir, f) => {
   return built ? f.slice(0, built.index + built[0].length) : null;
 };
 
-export const listFiles = (dir) => {
-  const all = execFileSync('git', ['ls-files', '-z'], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => CODE.test(f));
+export const listFiles = (dir, which = []) => {
+  const all = execFileSync('git', ['ls-files', '-z', ...which], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0').filter((f) => CODE.test(f));
   const files = [], folders = new Set();
   for (const f of all) {
     const folder = leftOut(dir, f);

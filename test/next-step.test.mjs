@@ -113,7 +113,7 @@ test('an old pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': "lockfi
 
 test('an empty pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': '' }, 2, /`pnpm install --lockfile-only`/));
 
-test('no lockfile', () => check({ 'a.js': OK }, 2, /`npm install --package-lock-only`/));
+test('no lockfile', () => check({ 'a.js': OK, 'package.json': '{"dependencies":{"left-pad":"1.3.0"}}' }, 2, /`npm install --package-lock-only`/));
 
 test('an old lockfile', () => check({ 'a.js': OK, 'package-lock.json': '{"lockfileVersion":1}' }, 2, /`npm install --package-lock-only`/));
 

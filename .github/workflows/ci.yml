@@ -1,7 +1,8 @@
 name: ci
 on:
+  # Every branch, so a fix is tested here before it has a pull request.
   push:
-    branches: [main]
+    branches: ['**']
   pull_request:
 permissions:
   contents: read

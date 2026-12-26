@@ -224,6 +224,33 @@ export function readLockfile(dir, { pnpm = false, file = 'package-lock.json' } =
   return { packages: sorted(found), skipped };
 }
 
+const LOCK_OF = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock' };
+
+/** Which of dir's lockfiles to read: the one package.json's "packageManager" names, else all of them. */
+export function chooseLocks(dir) {
+  const there = LOCKS.filter((f) => fs.existsSync(join(dir, f)));
+  let named;
+  try { named = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(JSON.parse(fs.readFileSync(join(dir, 'package.json'), 'utf8')).packageManager)?.[1]]; }
+  catch { /* no readable package.json names nothing */ }
+  const read = there.includes(named) ? [named] : there;
+  return { read, ignored: there.filter((f) => !read.includes(f)) };
+}
+
+/** The packages in all of `files`, dir's lockfiles, as one list. */
+export function readLockfiles(dir, files = chooseLocks(dir).read) {
+  if (!files.length) return readLockfile(dir, { pnpm: true }); // throws, and says what is missing
+  const found = new Map(), skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
+  for (const file of files) {
+    const one = readLockfile(dir, { pnpm: true, file });
+    for (const k of Object.keys(skipped)) skipped[k] += one.skipped[k];
+    for (const p of one.packages) {
+      const id = `${p.name}@${p.version}`;
+      found.set(id, { ...p, direct: p.direct || found.get(id)?.direct === true });
+    }
+  }
+  return { packages: sorted(found), skipped };
+}
+
 // Semver precedence: build metadata ignored, a prerelease sorts before its release.
 function compareVersions(a, b) {
   const split = (v) => {
@@ -268,20 +295,31 @@ export const isMalware = (record) => !record.withdrawn && (
   [record.id, ...(record.aliases ?? [])].some((id) => String(id).startsWith('MAL-'))
   || (record.database_specific?.cwe_ids ?? []).includes('CWE-506'));
 
-// Waits before the second and third try. Only 429, 5xx and a timeout are tried again.
+// Waits before the second and third try. Only 429, 5xx, a timeout and a failed connection are tried again.
 const WAITS = [1000, 3000];
 
 async function call(url, body, ms = 20_000, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...(body && { method: 'POST', body: JSON.stringify(body) }) })
-        .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: e.name === 'TimeoutError' }); });
+        .catch((e) => { throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: true }); });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => { throw Object.assign(new Error('OSV sent a response that is not JSON'), { again: e.name === 'TimeoutError' }); });
     } catch (e) {
       if (!e.again || i === waits.length) throw e;
       await new Promise((done) => setTimeout(done, waits[i]));
     }
+  }
+}
+
+// The lowest version that is past every one of these advisories. The highest "fixed" alone is not enough: it can be inside
+// a later range of another advisory.
+// ponytail: a later range that has no fix is not seen; OSV would have to be asked about the version itself.
+function fixesAll(vulns, name, version) {
+  for (let at = version; ;) {
+    const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compareVersions).at(-1);
+    if (!next) return at;
+    at = next;
   }
 }
 
@@ -314,7 +352,8 @@ function pastKnownRange(vuln, name, version) {
 // By default a failed detail request rejects the lookup. With `partial` (the hook), its id is still
 // returned, marked `unchecked`, and a MAL- id still counts as malware. A detail request is then not
 // retried: the waits would pass the hook's deadline and lose that hit.
-export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000 } = {}) {
+// A `fixes` Map is filled with the lowest version of each `name@version` that is past all its advisories that have a fix.
+export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 'https://api.osv.dev', { partial = false, detailMs = 4000, fixes } = {}) {
   const hits = new Map(); // id -> packages it was reported for
   let pending = packages.map((p) => ({ p }));
   while (pending.length) {
@@ -334,6 +373,7 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   }
   const ids = [...hits.keys()];
   const out = [];
+  const fixable = new Map(); // package -> its advisories that have a fix
   for (let i = 0; i < ids.length; i += 8) {
     await Promise.all(ids.slice(i, i + 8).map(async (id) => {
       const details = call(`${api}/v1/vulns/${encodeURIComponent(id)}`, undefined, partial ? detailMs : undefined, partial ? [] : undefined);
@@ -348,10 +388,13 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
       const severity = isMalware(vuln) ? 'MALWARE' : String(vuln.database_specific?.severity ?? 'UNKNOWN').toUpperCase();
       for (const p of hits.get(id)) {
         if (pastKnownRange(vuln, p.name, p.version)) continue;
-        out.push({ package: p.name, version: p.version, id, severity, fixed: fixedIn(vuln, p.name, p.version), relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' });
+        const fixed = fixedIn(vuln, p.name, p.version);
+        if (fixed) fixable.set(p, [...(fixable.get(p) ?? []), vuln]);
+        out.push({ package: p.name, version: p.version, id, severity, fixed, relation: p.direct ? 'direct' : 'transitive', summary: vuln.summary ?? '' });
       }
     }));
   }
+  if (fixes) for (const [p, vulns] of fixable) fixes.set(`${p.name}@${p.version}`, fixesAll(vulns, p.name, p.version));
   const rank = (s) => (RANK.indexOf(s) + 1 || RANK.length);
   return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compareVersions(a.version, b.version) || order(a.id, b.id));
 }

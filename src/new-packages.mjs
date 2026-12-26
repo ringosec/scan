@@ -3,9 +3,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
+import { LOCKS, chooseLocks, lookupAdvisories, readLockfiles } from './advisories.mjs';
 
-function namesAt(dir, base) {
+function namesAt(dir, base, now) {
   const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
   let start;
   try { start = git('merge-base', '--end-of-options', base, 'HEAD').trim(); }
@@ -20,7 +20,8 @@ function namesAt(dir, base) {
       const input = execFileSync('git', ['-C', dir, 'archive', start, '--', ':(glob)**/package.json'], { stdio: 'pipe', maxBuffer: 1 << 29 });
       execFileSync('tar', ['-xf', '-', '-C', tmp], { input, stdio: 'pipe' });
     }
-    return new Set(readLockfile(tmp, { pnpm: true }).packages.map((p) => p.name));
+    const same = there.filter((f) => now.includes(f)); // a move to another package manager has none
+    return new Set(readLockfiles(tmp, same.length ? same : there).packages.map((p) => p.name));
   } catch (e) {
     throw new Error(`could not read the lockfile at "${base}": ${e.message.split('\n')[0]}`);
   } finally { rmSync(tmp, { recursive: true, force: true }); }
@@ -40,8 +41,9 @@ async function age({ name, version }, registry) {
 
 /** Packages whose name is not in the lockfile at the base. An upgrade of a package that was there is not new. */
 export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org') {
-  const before = namesAt(dir, base);
-  const added = readLockfile(dir, { pnpm: true }).packages.filter((p) => !before.has(p.name));
+  const { read } = chooseLocks(dir);
+  const before = namesAt(dir, base, read);
+  const added = readLockfiles(dir, read).packages.filter((p) => !before.has(p.name));
   const advisories = await lookupAdvisories(added);
   for (let i = 0; i < added.length; i += 8) {
     await Promise.all(added.slice(i, i + 8).map(async (p) => {

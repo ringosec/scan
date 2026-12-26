@@ -16,6 +16,12 @@ export function hasWeeklyFix(root) {
   }
 }
 
+/** What a green run does not cover. The Action makes no request, so it cannot know if there are advisories. */
+export function dependencyNote(offerFix) {
+  return 'This is for your code only: your dependencies were not checked for known advisories. Run `ringosec scan` to check them.'
+    + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for dependency upgrades.' : '');
+}
+
 // What the scan left out, in the words the command line, the log and the summary share.
 export function skippedText(skipped, folders) {
   if (!skipped) return `${skipped} build output or fixture files skipped`;
@@ -30,14 +36,15 @@ export function heldBack(files, suppressed) {
 }
 
 // File names and messages come from the scanned repo: they only appear inside code spans.
-export function scanSummary(findings, offerFix, notes = []) {
+export function scanSummary(findings, note, notes = []) {
+  if (!findings.length) return `${['### ringosec: 0 findings', ...notes, note].filter(Boolean).join('\n\n')}\n`;
   const rules = new Map();
   for (const f of findings) rules.set(f.rule, (rules.get(f.rule) ?? 0) + 1);
   const out = [`### ringosec: ${findings.length} finding${findings.length === 1 ? '' : 's'}`, ''];
   for (const note of notes) out.push(note, '');
-  if (findings.length) out.push('| Rule | Findings |', '| --- | ---: |');
+  out.push('| Rule | Findings |', '| --- | ---: |');
   for (const [rule, count] of [...rules].sort((a, b) => b[1] - a[1])) out.push(`| ${cell(rule)} | ${count} |`);
-  if (findings.length) out.push('', '| Where | Rule | Message |', '| --- | --- | --- |');
+  out.push('', '| Where | Rule | Message |', '| --- | --- | --- |');
   let size = Buffer.byteLength(out.join('\n'));
   let shown = 0;
   for (const f of findings) {
@@ -48,6 +55,6 @@ export function scanSummary(findings, offerFix, notes = []) {
     shown++;
   }
   if (shown < findings.length) out.push('', `${findings.length - shown} more did not fit here; the log and \`ringosec.sarif\` have all of them.`);
-  if (offerFix) out.push('', 'Next: `ringosec init --fix` sets up a weekly pull request for dependency upgrades.');
+  if (note) out.push('', note);
   return `${out.join('\n')}\n`;
 }

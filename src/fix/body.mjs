@@ -14,6 +14,7 @@ const REASONS = {
   major: 'a major version (or 0.x minor) change.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',
   'other-major': 'another major version of this package is also installed, and this pull request targets that one.',
+  'other-major-out': 'another major version of this package was tried instead, and it is not in this pull request.',
   cap: 'over the limit of packages for one pull request.',
   'malware-no-fix': 'a malware advisory, and no fixed version is published.',
 };
@@ -90,7 +91,8 @@ function evidence(p, run, max, plain) {
     !plain && `Why: ${p.why ? code(p.why, 300) : 'no reason was given.'}`,
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(' > '), 300)}`,
     !sure && !plain && 'We have not shown whether your code reaches this.',
-    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 60), ', ')}`,
+    p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
+    p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ', ')}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run)),
     p.advisories.length > max && `- and ${p.advisories.length - max} more advisories`,
     // A blank line, so that it is not read as part of the last list item. Named in full unless the body is too long.
@@ -111,6 +113,17 @@ function skipped(p, { projectUrl }, plain) {
     + `${projectUrl ? reason.replaceAll('pull request', 'merge request') : reason}${found}${unsure}${moved}`;
 }
 
+// One shell word, safe to paste.
+const quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
+
+// The command as it ran. try.sh gives all lines after `npm ci` to one bash, which stops at the first that fails.
+function asRun(command) {
+  const text = String(command).split('\n').map(clean).join('\n').trimEnd();
+  if (!text.includes('\n')) return text;
+  const [, install = '', lines] = /^(npm ci && )?([\s\S]*)$/.exec(text);
+  return `${install}bash -eo pipefail -c ${quoted(lines)}`;
+}
+
 function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, log, projectUrl }) {
   const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
   const lines = String(log ?? '').split(/\r\n|\r|\n/);
@@ -118,9 +131,11 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl)
     : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
   const url = ours ? ` [Job log](${runUrl})` : '';
+  const shown = asRun(command);
+  const ran = shown.includes('\n') ? `${fence(shown, 'sh')}\nRan` : code(shown);
   return [
     '## Test run',
-    `${code(command)}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
+    `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${url}`,
     lines.length ? fence(lines.slice(-20).map((l) => cut(clean(l), 400)).join('\n')) : 'No test output was captured.',
     "This ran in your runner, next to the new packages' code. Your own CI is a second check:",
     projectUrl ? "see this merge request's pipelines." : 'click **Approve workflows to run**.',
@@ -130,17 +145,19 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
 // A folder name as one shell word, safe to paste.
 function shellWord(folder) {
   const name = clean(folder).replace(/^-/, './-');
-  return /^[\w./-]+$/.test(name) ? name : `'${name.replaceAll("'", "'\\''")}'`;
+  return /^[\w./-]+$/.test(name) ? name : quoted(name);
 }
 
 function check(upgrades, run, max) {
   const { command = 'npm ci && npm test', baseSha, branch = 'ringosec/fix', folder } = run;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place(a, run)?.startsWith('[')));
+  const shown = asRun(command);
+  const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
     folder && `cd ${shellWord(folder)}`,
-    String(command).split('\n').map(clean).join('\n'),
-    /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- package.json package-lock.json`,
+    // Joined, so that a failed line is still the result at the end.
+    ...(diff && shown.includes('\n') ? [`${shown} && ${diff}`] : [shown, diff]),
   ].filter(Boolean).join('\n');
   return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }
@@ -166,8 +183,10 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     ...rest.slice(0, others).map((p) => skipped(p, run, plain)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
   ].join('\n');
-  // select.mjs reads this back from closed PRs. It is the only comment in the body and stays last.
+  // select.mjs reads the marker back from closed PRs, so it keeps the planned versions and stays last.
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
+  // What npm really installed, as planned=installed, for scripts/monthly-report.mjs.
+  const installed = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? '')).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
@@ -175,6 +194,7 @@ function render({ upgrades, listed, warnings }, run, advisories, others) {
     check(upgrades, run, advisories),
     notHere,
     TELL_US,
+    installed.length && `<!-- ringosec-installed ${installed.join(' ')} -->`,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,
   ].filter(Boolean).join('\n\n')}\n`;
 }

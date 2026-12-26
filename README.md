@@ -15,7 +15,8 @@ branch. It starts as a dry run: go to Actions > ringosec fix > Run workflow, the
 summary shows the pull request it would open, or why there is none.
 
 It also scans your JavaScript and TypeScript for security bugs and marks them on the pull request. The
-scan runs on your runner and makes no network request:
+scan runs on your runner and makes no network request. It does not check your dependencies for known
+advisories; the weekly fix and `ringosec scan` do. To add it:
 
 ```yaml
 - uses: actions/checkout@v5
@@ -32,14 +33,24 @@ scan runs on your runner and makes no network request:
 ## Code scanning (optional)
 
 ```yaml
-- uses: ringosec/scan@v1
-  id: scan
-- uses: github/codeql-action/upload-sarif@v4
-  with:
-    sarif_file: ${{ steps.scan.outputs.sarif }}
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read # for private repositories
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: ringosec/scan@v1
+        id: scan
+      - uses: github/codeql-action/upload-sarif@v4
+        if: ${{ !cancelled() && steps.scan.outputs.sarif }}
+        with:
+          sarif_file: ${{ steps.scan.outputs.sarif }}
 ```
 
-That step needs `security-events: write`.
+The `if:` line uploads the findings also when `fail-on: finding` fails the scan.
 
 ## Weekly fix PR
 
@@ -80,8 +91,8 @@ jobs:
 - Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
   `package.json`. Without one, they run on the newest LTS.
-- Calls with different `path` values share one queue where only one waits, and share one branch and
-  PR. Use one per repo for now.
+- Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
+  once per project folder.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
@@ -189,7 +200,8 @@ command inside it: the workflow still goes to `.github/workflows` at the top, wi
 
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
-yet. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
+yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it
+names none, and says which. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
 for each. Workspace links and git or file dependencies are skipped and
 counted. It never runs your code or install scripts.
 

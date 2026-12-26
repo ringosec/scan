@@ -90,7 +90,7 @@ export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new
     } else if (p.from.some((v) => isMajor(v, p.to))) list('major');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
-    // ponytail: if npm refuses the major we picked, the other waits; try it in resolve.mjs if that shows up.
+    // If npm refuses the major we picked, plan.mjs selects again with it in `stuck`, and the other one gets the place.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
     else if (out.upgrades.length >= cap) list('cap');
     else out.upgrades.push(p);

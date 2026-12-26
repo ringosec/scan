@@ -2,11 +2,11 @@
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
-import { existsSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, lookupAdvisories, readLockfile, RELOCK } from './advisories.mjs';
-import { weeklyFixReads } from './fix/plan.mjs';
+import { LOCKS, RELOCK, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
+import { lockDir, weeklyFixReads } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -28,6 +28,7 @@ advisories, and prints nothing when there are none. It also asks registry.npmjs.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
+  --version       the version of this command
   -h, --help      this text
 
 exit status: 0 clean, 1 findings or advisories, 2 a check did not run or did not finish
@@ -60,23 +61,42 @@ async function code(dir) {
   }
 }
 
-async function dependencies(dir) {
+// Code files that git does not track yet and does not ignore. The scan leaves them out, so it must say so.
+async function untrackedFiles(dir) {
+  const { listFiles } = await import('./engine.mjs');
+  return listFiles(dir, ['--others', '--exclude-standard']).files.length;
+}
+
+// Workspaces have their dependencies in other package.json files, so those still need a lockfile.
+function noDependencies(dir) {
   try {
-    const { packages, skipped } = readLockfile(dir, { pnpm: true });
-    const found = await lookupAdvisories(packages);
-    return { ran: true, checked: packages.length, skipped, advisories: found };
+    if (['pnpm-workspace.yaml', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
+    const pkg = JSON.parse(readFileSync(join(dir, 'package.json'), 'utf8'));
+    return !pkg.workspaces && ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every((f) => !Object.keys(pkg[f] ?? {}).length);
+  } catch {
+    return false;
+  }
+}
+
+async function dependencies(dir, fixes) {
+  if (noDependencies(dir)) return { ran: true, checked: 0, skipped: { workspace: 0, git: 0, file: 0, noVersion: 0 }, advisories: [] };
+  try {
+    const { packages, skipped } = readLockfiles(dir);
+    const advisories = await lookupAdvisories(packages, undefined, { fixes });
+    return { ran: true, checked: packages.length, skipped, advisories };
   } catch (e) {
     return { ran: false, error: e.message };
   }
 }
 
-function report(c, d) {
+function report(c, d, fixes, none, { read, ignored }, untracked) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
     out.push(`Code: ${plural(c.findings.length, 'finding')} in ${plural(c.files, 'file')} (${skippedText(c.skipped, c.folders)})`);
     for (const note of heldBack(c.files, c.suppressed)) out.push(`  ${note}`);
     for (const f of c.findings) out.push(`  ${f.file}:${f.line} ${f.rule}  ${f.message}`);
+    if (untracked) out.push(`  ${plural(untracked, 'new file')} ${untracked === 1 ? 'is' : 'are'} not in git yet and ${untracked === 1 ? 'was' : 'were'} not checked`);
     if (!c.mcpRules) out.push('  MCP rules skipped: no tracked file mentions MCP');
     if (c.parseErrors) out.push(`  ${plural(c.parseErrors, 'file')} could not be parsed and ${c.parseErrors === 1 ? 'was' : 'were'} not checked`);
     for (const x of c.unparsed.slice(0, 10)) out.push(`    ${x.file}:${x.line} ${x.error}`);
@@ -85,16 +105,44 @@ function report(c, d) {
   }
   out.push('');
   if (!d.ran) out.push(`Dependencies: the advisory check did not run: ${d.error}`);
+  else if (none) out.push('Dependencies: package.json lists none, so there is nothing to check');
   else {
     const n = d.advisories.length;
     out.push(`Dependencies: ${n === 1 ? '1 advisory' : `${n} advisories`} in ${plural(d.checked, 'package version')}`);
+    // One line per package version. The list is worst first, so the first advisory of a group has its highest severity.
+    const groups = new Map(); // Map.groupBy needs Node 21
     for (const a of d.advisories) {
-      out.push(`  ${a.severity.padEnd(8)}  ${a.package}@${a.version}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : 'no fixed version'}  ${a.relation}  ${a.summary}`);
+      const name = `${a.package}@${a.version}`;
+      groups.set(name, [...(groups.get(name) ?? []), a]);
     }
+    for (const [name, all] of groups) {
+      const [a] = all, fixable = all.filter((x) => x.fixed).length;
+      const some = fixable < all.length ? ` (${fixable} of ${all.length}; no fixed version for the rest)` : '';
+      const fix = fixable ? `fixed in ${fixes.get(name)}${some}` : 'no fixed version';
+      out.push(`  ${a.severity.padEnd(8)}  ${name}  ${all.length === 1 ? a.id : `${all.length} advisories`}  ${fix}  ${a.relation}${all.length === 1 ? `  ${a.summary}` : ''}`);
+    }
+    if (groups.size < n) out.push('  To see each advisory, run the scan with --json.');
     const { workspace, git, file, noVersion } = d.skipped;
     out.push(`  skipped: ${plural(workspace, 'workspace link')}, ${git} git, ${file} file, ${noVersion} without a version`);
   }
+  if (ignored.length) out.push(`  lockfile read: ${read[0]}, which packageManager names; not read: ${ignored.join(', ')}`);
+  else if (read.length > 1) out.push(`  lockfiles read: ${read.join(', ')}`);
   return out.map(safe).join('\n');
+}
+
+// The way up from a workspace member to the top of the repository, when the lockfile there lists the member.
+// ponytail: npm only, as lockDir is, and only a workspace root at the top of the repository.
+function rootAbove(dir) {
+  try {
+    const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, ''));
+    if (!up) return null;
+    const root = lockDir(top, prefix);
+    readLockfile(root);
+    const member = JSON.parse(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
+    return member ? up : null;
+  } catch {
+    return null;
+  }
 }
 
 // Tracked folders below dir with a lockfile, and whether we can read it. They are only named, never scanned.
@@ -103,7 +151,7 @@ function lockFolders(dir) {
   const folders = new Set(listed.split('\0').filter(Boolean).map((f) => dirname(f)).filter((f) => !f.split('/').includes('node_modules')));
   return [...folders].sort(order).map((folder) => {
     try {
-      readLockfile(join(dir, folder), { pnpm: true });
+      readLockfiles(join(dir, folder));
       return { folder, readable: true };
     } catch {
       return { folder, readable: false };
@@ -111,7 +159,7 @@ function lockFolders(dir) {
   });
 }
 
-const scanCommand = (dir, folder) => `ringosec scan ${shellWord(relative(process.cwd(), join(dir, folder)))}`;
+const scanCommand = (dir, folder) => `ringosec scan ${shellWord(relative(process.cwd(), join(dir, folder)) || '.')}`;
 
 function othersReport(others, dir) {
   if (!others.length) return '';
@@ -129,7 +177,7 @@ function shellWord(path) {
 }
 
 // One next step per result (flows.md B). Name only commands that exist in this build.
-function nextStep(c, d, dir, others) {
+function nextStep(c, d, dir, others, ignored, untracked) {
   if (!c.ran) {
     if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
     if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
@@ -140,17 +188,22 @@ function nextStep(c, d, dir, others) {
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
     if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';
+    const root = d.error.startsWith('no package-lock.json') && rootAbove(dir);
+    if (root) return `run \`${scanCommand(dir, root)}\`: the lockfile there covers this workspace.`;
     const [first, ...more] = d.error.startsWith('no package-lock.json') ? lockFolders(dir).filter((o) => o.readable) : [];
     if (first) {
       const others = more.length ? ` ${more.length === 1 ? '1 more folder has' : `${more.length} more folders have`} a lockfile.` : '';
       return `run \`${scanCommand(dir, first.folder)}\` to check the dependencies there.${others}`;
     }
+    if (d.error.startsWith('no package-lock.json') && !existsSync(join(dir, 'package.json'))) return 'there is no package.json here, so only the code was checked. To check dependencies, run `ringosec scan` on the folder that has it.';
     return `${RELOCK}, then \`ringosec scan\` again.`;
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.';
+  if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';
+  if (ignored.length) return `delete ${ignored.join(' and ')} if your project no longer uses it, then run \`ringosec scan\` again.`;
   const unread = others.find((o) => o.readable);
   if (unread) return `run \`${scanCommand(dir, unread.folder)}\` to check the dependencies there.`;
   if (c.suppressed) return 'check the lines your inline comments turned off by hand; the scan does not list them.';
@@ -163,9 +216,8 @@ function writeSarif(file, dir, c, d) {
   // GitHub closes every alert that an upload leaves out, so half a scan must not produce a file.
   if (!c.ran || !d.ran || c.crashes.length) return console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
   const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
-  const lock = LOCKS.find((f) => existsSync(join(dir, f)));
   const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
-  writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, lock, prefix)));
+  writeFileSync(file, toSarif(findings, advisorySarif(d.advisories, dir, chooseLocks(dir).read, prefix)));
 }
 
 function newReport(added) {
@@ -179,8 +231,9 @@ function newReport(added) {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
+  if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
     if (!values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: new [path] --base <ref>');
@@ -189,9 +242,16 @@ async function main() {
     process.exitCode = added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
-  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path] or init [path]');
+  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
   if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
+  const at = statSync(dir, { throwIfNoEntry: false });
+  // With --json the answer stays JSON, with the reason in it.
+  if (!at?.isDirectory() && !values.json) {
+    console.error(`ringosec: ${at ? `${safe(path)} is not a folder` : `there is no folder ${safe(path)}`}`);
+    process.exitCode = 2;
+    return;
+  }
   if (command === 'init') {
     const { out, code: status } = init(dir, { fix: values.fix });
     process.exitCode = status;
@@ -199,7 +259,8 @@ async function main() {
     return console.log(out.split('\n').map(safe).join('\n'));
   }
   if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
-  const [c, d] = [await code(dir), await dependencies(dir)];
+  const fixes = new Map();
+  const [c, d] = [await code(dir), await dependencies(dir, fixes)];
   if (values.sarif !== undefined) writeSarif(values.sarif, dir, c, d);
   const incomplete = !c.ran || !d.ran || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);
@@ -207,9 +268,11 @@ async function main() {
   if (values.json) console.log(JSON.stringify({ schemaVersion: 1, code: c, dependencies: d }, null, 2));
   else {
     const others = c.ran && d.ran ? lockFolders(dir) : [];
-    const limits = [c.parseErrors && 'unparsed files were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
-    const clean = process.exitCode === 0 && c.files && !c.suppressed ? `\n\nclean: no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
-    console.log(`${report(c, d)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others))}`);
+    const untracked = c.ran ? await untrackedFiles(dir) : 0;
+    const locks = chooseLocks(dir), { ignored } = locks;
+    const limits = [ignored.length && `${ignored.join(' and ')} ${ignored.length === 1 ? 'was' : 'were'} not checked`, c.parseErrors && 'unparsed files were not checked', untracked && 'new files that are not in git yet were not checked', others.length && `${plural(others.length, 'other folder')} ${others.length === 1 ? 'was' : 'were'} not checked`].filter(Boolean);
+    const clean = process.exitCode === 0 && c.files && !c.suppressed ? `\n\n${ignored.length || untracked ? '' : 'clean: '}no code findings and no known advisories${limits.length ? ` (${limits.join('; ')})` : ''}` : '';
+    console.log(`${report(c, d, fixes, noDependencies(dir), locks, untracked)}${othersReport(others, dir)}${clean}\n\nNext: ${safe(nextStep(c, d, dir, others, ignored, untracked))}`);
   }
 }
 

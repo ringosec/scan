@@ -9,6 +9,7 @@ export const NO_VERDICT = { verdict: 'unsure', why: 'no reachability verdict' };
 
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const rank = (list, v) => (list.indexOf(v) + 1 || list.length);
+export const severityRank = (v) => rank(SEVERITY, v);
 
 export const isMajor = (from, to) => {
   const [a] = parseVersion(from), [b] = parseVersion(to);

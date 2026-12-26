@@ -371587,6 +371587,7 @@ var VERDICT = ["reachable", "unsure", "unreachable"];
 var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
 var order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var rank = (list, v) => list.indexOf(v) + 1 || list.length;
+var severityRank = (v) => rank(SEVERITY, v);
 var isMajor = (from, to) => {
   const [a] = parseVersion(from), [b] = parseVersion(to);
   return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
@@ -371739,6 +371740,11 @@ function fixedToo(p) {
   const now = p.now.length ? some(p.now, 5, (v) => code(v, 60), ", ") : "no longer installed";
   return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ", ")} \u2192 ${now}: ${links([...p.advisories, ...p.open ?? []])}`;
 }
+var worstOf = (items) => items.flatMap((p) => [p.severity, ...(p.open ?? []).map((a) => a.severity)]).filter(Boolean).sort((a, b) => severityRank(a) - severityRank(b))[0];
+var mostSerious = (items) => {
+  const key = (p) => `${severityRank(worstOf([p]))}${Object.hasOwn(REASONS, p.reason) ? 1 : 0}${JSON.stringify([p.name, p.from, p.to ?? p.target, p.reason])}`;
+  return items.map((p) => [key(p), p]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, p]) => p);
+};
 function skipped(p, { projectUrl }, plain2, inPr) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === "closed" && Number.isInteger(p.heldBy?.number)) {
@@ -371750,10 +371756,11 @@ function skipped(p, { projectUrl }, plain2, inPr) {
   }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;
+  const worst = worstOf([p]);
   const unsure = p.verdict === "unsure" && !(plain2 && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : "";
   const found = p.advisories?.length ? ` ${links([...p.advisories, ...p.open ?? []])}` : "";
   const moved = !p.now ? "" : p.now.length ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ", ")}.` : " The upgrades above also removed it.";
-  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}: ${projectUrl ? reason.replaceAll("pull request", "merge request") : reason}${found}${unsure}${moved}`;
+  return `- ${p.reason === "malware-no-fix" ? "**Warning:** " : ""}${code(p.name, 100)}${from}${to ? ` \u2192 ${code(to, 60)}` : ""}${worst ? `, ${severityOf(worst)}` : ""}: ${projectUrl ? reason.replaceAll("pull request", "merge request") : reason}${found}${unsure}${moved}`;
 }
 var quoted = (text) => `'${text.replaceAll("'", "'\\''")}'`;
 function asRun(command) {
@@ -371824,11 +371831,12 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
     ...also.slice(0, others).map(fixedToo),
     ...also.length > others ? [`- and ${also.length - others} more packages`] : []
   ].join("\n");
-  const rest = [...warnings, ...listed.filter((p) => !p.fixed)];
+  const rest = [...mostSerious(warnings), ...mostSerious(listed.filter((p) => !p.fixed))];
+  const hidden = worstOf(rest.slice(others));
   const notHere = rest.length && [
     `## Not in this ${it2}`,
     ...rest.slice(0, others).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
-    ...rest.length > others ? [`- and ${rest.length - others} more packages`] : []
+    ...rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ""}`] : []
   ].join("\n");
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   const installed2 = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? "")).map((p) => `${p.name}@${p.to}=${p.now}`);

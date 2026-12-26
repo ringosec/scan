@@ -1,7 +1,7 @@
 // The weekly fix PR's title and body. Pure: no network, no files, no clock.
 // Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
 // span or a fence, where GitHub and GitLab make no links, mentions, issue references or HTML.
-import { NO_VERDICT } from './select.mjs';
+import { NO_VERDICT, severityRank } from './select.mjs';
 
 const LIMIT = 60_000; // characters
 // The same text in every PR: a link with the repo or test output in it would leak them.
@@ -127,6 +127,16 @@ function fixedToo(p) {
   return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ', ')} → ${now}: ${links([...p.advisories, ...(p.open ?? [])])}`;
 }
 
+// All of a left-out package's advisories stay open, also the ones that no upgrade fixes.
+const worstOf = (items) => items.flatMap((p) => [p.severity, ...(p.open ?? []).map((a) => a.severity)]).filter(Boolean)
+  .sort((a, b) => severityRank(a) - severityRank(b))[0];
+
+// The most serious first, since a long list is cut. Then what was tried and failed, then by name.
+const mostSerious = (items) => {
+  const key = (p) => `${severityRank(worstOf([p]))}${Object.hasOwn(REASONS, p.reason) ? 1 : 0}${JSON.stringify([p.name, p.from, p.to ?? p.target, p.reason])}`;
+  return items.map((p) => [key(p), p]).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([, p]) => p);
+};
+
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
 function skipped(p, { projectUrl }, plain, inPr) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
@@ -141,11 +151,12 @@ function skipped(p, { projectUrl }, plain, inPr) {
   }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;
+  const worst = worstOf([p]);
   const unsure = p.verdict === 'unsure' && !(plain && unjudged(p)) ? ` Unsure: ${code(p.why, 200)}` : '';
   const found = p.advisories?.length ? ` ${links([...p.advisories, ...(p.open ?? [])])}` : '';
   const moved = !p.now ? '' : p.now.length
     ? ` The upgrades above also changed it: now installed ${some(p.now, 5, (v) => code(v, 60), ', ')}.` : ' The upgrades above also removed it.';
-  return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}: `
+  return `- ${p.reason === 'malware-no-fix' ? '**Warning:** ' : ''}${code(p.name, 100)}${from}${to ? ` → ${code(to, 60)}` : ''}${worst ? `, ${severityOf(worst)}` : ''}: `
     + `${projectUrl ? reason.replaceAll('pull request', 'merge request') : reason}${found}${unsure}${moved}`;
 }
 
@@ -228,11 +239,12 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
     ...also.slice(0, others).map(fixedToo),
     ...(also.length > others ? [`- and ${also.length - others} more packages`] : []),
   ].join('\n');
-  const rest = [...warnings, ...listed.filter((p) => !p.fixed)];
+  const rest = [...mostSerious(warnings), ...mostSerious(listed.filter((p) => !p.fixed))];
+  const hidden = worstOf(rest.slice(others));
   const notHere = rest.length && [
     `## Not in this ${it}`,
     ...rest.slice(0, others).map((p) => skipped(p, run, plain, upgrades.length > 0)),
-    ...(rest.length > others ? [`- and ${rest.length - others} more packages`] : []),
+    ...(rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ''}`] : []),
   ].join('\n');
   // select.mjs reads the marker back from closed PRs, so it keeps the planned versions and stays last.
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);

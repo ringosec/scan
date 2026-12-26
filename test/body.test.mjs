@@ -70,8 +70,8 @@ git diff ${SHA} -- package.json package-lock.json
 Open each file:line link above; open each advisory link for the fixed version.
 
 ## Not in this PR
-- **Warning:** \`example-log\` \`0.9.0\`: a malware advisory, and no fixed version is published. [MAL-2026-1](https://osv.dev/vulnerability/MAL-2026-1) Unsure: \`no reachability verdict\`
-- \`example-db\` \`4.2.0\` → \`5.0.0\`: a major version (or 0.x minor) change. [GHSA-xxxx-0003](https://osv.dev/vulnerability/GHSA-xxxx-0003)
+- **Warning:** \`example-log\` \`0.9.0\`, HIGH: a malware advisory, and no fixed version is published. [MAL-2026-1](https://osv.dev/vulnerability/MAL-2026-1) Unsure: \`no reachability verdict\`
+- \`example-db\` \`4.2.0\` → \`5.0.0\`, HIGH: a major version (or 0.x minor) change. [GHSA-xxxx-0003](https://osv.dev/vulnerability/GHSA-xxxx-0003)
 
 Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.
 
@@ -212,7 +212,7 @@ test('without any verdict, unsure is said once and each row shows its severity',
   assert.match(body, /^\| Package \| From → to \| Severity \| Advisory \|$/m);
   for (const { package: name, severity } of THREE) assert.match(body, new RegExp(`^\\| \`${name}\` \\|.*\\| ${severity} \\|`, 'm'));
   assert.match(body, /does not check yet whether your code reaches/);
-  assert.match(body, /^- `four` `1\.0\.0`: no fixed version is published\./m);
+  assert.match(body, /^- `four` `1\.0\.0`, HIGH: no fixed version is published\./m);
   assert.doesNotMatch(body, /no reachability verdict|We have not shown/);
   assert.equal(body.match(/without merging/g)?.length, 1, body);
   assert.match(body, /<!-- ringosec one@1\.0\.1 two@1\.0\.1 three@1\.0\.1 -->\n$/);

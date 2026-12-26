@@ -46,5 +46,5 @@ test('0.x minors are separate lines', () => {
 test('the PR body names the copy left behind', () => {
   const { body } = prBody(run([adv('3.0.4', '3.0.5'), adv('9.0.3', '9.0.4', { severity: 'CRITICAL' })]), {});
   const rest = body.slice(body.indexOf('## Not in this PR'));
-  assert.match(rest, /`two` `3\.0\.4` → `3\.0\.5`: another major version of this package is also installed/);
+  assert.match(rest, /`two` `3\.0\.4` → `3\.0\.5`, HIGH: another major version of this package is also installed/);
 });

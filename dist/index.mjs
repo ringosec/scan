@@ -371880,6 +371880,20 @@ function github({ repo, token, api, fetch: fetch2 }) {
 }
 var isBot = (user) => user?.id === BOT.id && user.login === BOT.login;
 var isOurs = (c) => c.commit?.verification?.verified === true && isBot(c.author) && c.committer?.login === "web-flow" && c.commit.message.split("\n")[0] === HEADLINE && c.parents?.length === 1;
+var isUpdate = (c) => c.commit?.verification?.verified === true && c.committer?.login === "web-flow" && c.parents?.length === 2;
+async function onlyOurs(get2, head, { commits, files: files2 }) {
+  if (commits.every(isOurs)) return true;
+  const left = new Map(commits.map((c) => [c.sha, c]));
+  let commit = left.get(head);
+  while (commit && isUpdate(commit)) {
+    left.delete(commit.sha);
+    if (left.has(commit.parents[1].sha)) return false;
+    commit = left.get(commit.parents[0].sha);
+  }
+  if (!commit || left.size !== 1 || !isOurs(commit)) return false;
+  const ours = (await get2(`/commits/${commit.sha}`).catch(() => null))?.files;
+  return Array.isArray(ours) && ours.length > 0 && ours.length === files2.length && ours.every((o) => files2.some((f) => f.filename === o.filename && f.status === o.status && f.sha === o.sha));
+}
 var blobSha = (text) => createHash("sha1").update(`blob ${Buffer.byteLength(text)}\0`).update(text).digest("hex");
 async function pullsOf(get2, repo, state, branch) {
   const pulls = await get2(`/pulls?state=${state}&head=${encodeURIComponent(`${repo.split("/")[0]}:${branch}`)}&per_page=100`);
@@ -371918,7 +371932,7 @@ async function open({ rest, graphql }, files2, { repo, base, baseSha, title, bod
       throw new Error(`GitHub compare: cannot read every commit on ${branch}`);
     }
     const finished = async () => !pr && (await pullsOf(get2, repo, "closed", branch)).some((p) => p.merged_at && p.head.sha === head && p.base?.ref === base);
-    if (!diff.commits.every(isOurs) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
+    if (!await onlyOurs(get2, head, diff) && !await finished()) refuse(`${branch} has a commit that is not ours; merge or delete the branch to resume`);
     if (pr) {
       const folders2 = lockFolders(diff.files.map((f) => f.filename));
       if (diff.files.length && (folders2.length !== 1 || folders2[0] !== folder)) {

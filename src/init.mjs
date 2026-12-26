@@ -1,6 +1,6 @@
 // `ringosec init [--fix]`: write the workflow that runs the scan, or the weekly fix. GitLab, Bitbucket, Azure and Jenkins get the scan. No commit, no push, no overwrite, no network.
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, relative, sep } from 'node:path';
 import { LOCKS, readLockfile, RELOCK } from './advisories.mjs';
@@ -201,6 +201,102 @@ It only proves that this command still passes, not that the project works.
 `;
 }
 
+// The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` block. Anything
+// else is not read. No YAML parser: what cannot be told from the lines says nothing.
+function plainJobs(text) {
+  const jobs = [];
+  let inJobs = false, jobAt, job, keyAt, key, itemAt, blockAt;
+  for (const line of text.split(/\r?\n/)) {
+    const at = line.search(/\S/);
+    if (blockAt !== undefined) {
+      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) job.run.push(line); continue; }
+      blockAt = undefined;
+    }
+    if (at < 0 || line[at] === '#') continue;
+    if (at === 0) { inJobs = /^jobs:\s*(#.*)?$/.test(line); job = jobAt = undefined; continue; }
+    if (!inJobs) continue;
+    jobAt ??= at;
+    if (at <= jobAt) { jobs.push((job = { run: [] })); keyAt = key = undefined; continue; }
+    if (!job) continue;
+    keyAt ??= at;
+    if (at === keyAt && line[at] !== '-') {
+      key = line.slice(at).match(/^([\w-]+):/)?.[1];
+      itemAt = undefined;
+      if (key === 'services') job.services = true;
+    }
+    const [, lead, name, value] = line.match(/^(\s*(?:-\s+)?)([\w-]+):\s*(.*)$/) ?? [];
+    if (key === 'steps' && line[at] === '-') itemAt ??= at;
+    const block = /^[|>][+-]?\d*\s*(#.*)?$/.test(value ?? '');
+    const run = key === 'steps' && name === 'run' && itemAt !== undefined && lead.length === itemAt + 2;
+    if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
+    else if (run) job.run.push(value);
+  }
+  return jobs;
+}
+
+// Only these exact commands count, so nothing from the workflow is ever printed.
+const TESTS = /^(npm (run )?test|npm t|(pnpm|yarn)( run)? test)( |$)/;
+const BUILDS = /^(npm run|(pnpm|yarn)( run)?) build$/;
+
+/** What the repository's own test jobs have that the weekly one does not. Symlinks are not followed. */
+function ciNeeds(root) {
+  const needs = {};
+  try {
+    const dir = join(realpathSync(root), '.github', 'workflows');
+    for (const name of readdirSync(dir)) {
+      if (!/\.ya?ml$/.test(name) || name.startsWith('ringosec')) continue;
+      const file = join(dir, name);
+      try {
+        const stat = statSync(file);
+        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) continue;
+        const text = readFileSync(file, 'utf8');
+        // A job that runs in another folder tests something else.
+        if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
+        for (const job of plainJobs(text)) {
+          let built = false;
+          for (const command of job.run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+            if (BUILDS.test(command)) built = true;
+            if (!TESTS.test(command)) continue;
+            needs.services ||= job.services;
+            needs.build ||= built;
+          }
+        }
+      } catch {} // one unreadable file says nothing
+    }
+  } catch {} // no workflows folder
+  return needs;
+}
+
+const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
+const BUILD_FIRST = 'Your CI runs `npm run build` before the tests. Add this line under `with:` in the file:\n\n  test-command: npm run build && npm test\n\n';
+
+function ciHints(root) {
+  const { services, build } = ciNeeds(root);
+  let scripts;
+  try {
+    scripts = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
+  } catch {}
+  const both = ['build', 'test'].every((name) => typeof scripts?.[name] === 'string');
+  return `${services ? SERVICES : ''}${build && both && !noTest(root) ? BUILD_FIRST : ''}`;
+}
+
+const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';
+
+// A login in .npmrc for a host, and a locked package from that host. Nothing from either file is printed.
+// npmjs.org is left out: a lockfile does not show whether a package there is private.
+function needsLogin(project) {
+  try {
+    const hosts = readFileSync(join(project, '.npmrc'), 'utf8').split('\n')
+      .map((l) => l.match(/^\s*\/\/([^/\s]+)\/\S*:(_authToken|_auth|_password)\s*=/)?.[1].toLowerCase())
+      .filter((host) => host && host !== 'registry.npmjs.org');
+    const { packages } = JSON.parse(readFileSync(join(project, 'package-lock.json'), 'utf8'));
+    const from = Object.values(packages).map((p) => String(p.resolved).match(/^https?:\/\/([^/]+)\//)?.[1].toLowerCase());
+    return from.some((host) => hosts.includes(host)) ? PRIVATE : '';
+  } catch {
+    return ''; // no .npmrc
+  }
+}
+
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
 // The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
@@ -326,6 +422,14 @@ export function init(dir, { fix = false } = {}) {
       // Single-quoted YAML has one escape: a doubled quote. A function, so `$` in the name stays as it is.
       text = text.replace('    with:\n', (line) => `${line}      path: '${path.replaceAll("'", "''")}'\n`);
     }
+    // The weekly run reads a clone, so it has only what is in git. check-ignore says no for a tracked file.
+    const lock = `${path ? `${path}/` : ''}package-lock.json`;
+    if (git(project, ['check-ignore', '-q', 'package-lock.json']).status === 0) {
+      return { out: `git ignores ${lock}, so the weekly run would not find it. No file was written. Take it out of .gitignore, commit it, then run \`ringosec init --fix\` again.`, code: 2 };
+    }
+    if (git(project, ['ls-files', '--error-unmatch', 'package-lock.json']).status !== 0) {
+      note = `${lock} is not in git yet. Commit it too: the weekly run reads it from there.\n\n`;
+    }
     // Planning's own check, for git and file dependencies. Without a package.json, the warning below covers it.
     if (has(project, 'package.json')) {
       try {
@@ -344,6 +448,7 @@ export function init(dir, { fix = false } = {}) {
     if (e.code !== 'EEXIST') throw e;
     return existing(file, readFileSync(path, 'utf8'), text);
   }
-  const warn = fix ? noTest(project) : note;
+  // The repository's workflows are about the folder at its top.
+  const warn = note + (fix ? needsLogin(project) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') : '');
   return { out: `Wrote ${file}:\n\n${text}\n${warn}${next}`, code: 0 };
 }

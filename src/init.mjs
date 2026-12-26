@@ -169,14 +169,16 @@ function otherCi(root, remote) {
   const ci = found ?? OTHER.find((c) => c.at.test(remote));
   if (!ci) return { out: RECIPE, code: 0 };
   const path = join(root, ci.file);
+  // Only the Azure file names a branch: GitLab has a variable for it, Bitbucket runs on pull requests.
+  const { text, note } = ci.text.includes('[main, master]') ? onBranch(ci.text, defaultBranch(root), true) : { text: ci.text, note: '' };
   try {
-    writeFileSync(path, ci.text, { flag: 'wx' });
+    writeFileSync(path, text, { flag: 'wx' });
   } catch (e) {
     if (e.code !== 'EEXIST') throw e;
     if (readFileSync(path, 'utf8').includes('github:ringosec/scan')) return { out: `${ci.file} already runs ringosec. Nothing was changed.`, code: 0 };
     return { out: `${ci.file} already exists, so nothing was written. ${ci.where}:\n\n${ci.add}\n${SHOWN}`, code: 0 };
   }
-  return { out: `Wrote ${ci.file}:\n\n${ci.text}\n${ci.next ?? NEXT}`, code: 0 };
+  return { out: `Wrote ${ci.file}:\n\n${text}\n${note}${ci.next ?? NEXT}`, code: 0 };
 }
 
 const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';
@@ -326,15 +328,15 @@ function defaultBranch(root) {
   }
 }
 
-const BY_HAND = 'Your default branch has a name this file cannot hold. Add it under `push:` > `branches:` by hand.\n\n';
+const byHand = (key) => `Your default branch has a name this file cannot hold. Add it under ${key} by hand.\n\n`;
 
-// The scan workflow with its push filter on the default branch. The name is untrusted: it is escaped for
-// GitHub's filter patterns, then for single-quoted YAML. main and master are in the file already.
-function onBranch(text, branch) {
+// The CI file with its push filter on the default branch. The name is untrusted: it is escaped for GitHub's
+// filter patterns (Azure has no escapes), then for single-quoted YAML. main and master are in the file already.
+function onBranch(text, branch, azure) {
   if (!branch || branch === 'main' || branch === 'master') return { text, note: '' };
-  // GitHub reads ${{ as an expression, YAML takes no such characters, and U+FFFD is a byte that was not UTF-8.
-  if (/\$\{\{|[\p{Cc}\p{Cf}\u2028\u2029\uFFFD]/u.test(branch)) return { text, note: BY_HAND };
-  const pattern = branch.replace(/^!|[*?+[\]\\]/g, '\\$&').replaceAll("'", "''");
+  // Both read ${{ as an expression, YAML takes no such characters, and U+FFFD is a byte that was not UTF-8.
+  if (/\$\{\{|[\p{Cc}\p{Cf}\u2028\u2029\uFFFD]/u.test(branch)) return { text, note: byHand(azure ? '`trigger:`' : '`push:` > `branches:`') };
+  const pattern = (azure ? branch : branch.replace(/^!|[*?+[\]\\]/g, '\\$&')).replaceAll("'", "''");
   return { text: text.replace('[main, master]', () => `['${pattern}']`), note: '' };
 }
 

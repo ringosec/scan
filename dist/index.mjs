@@ -372051,6 +372051,7 @@ import { basename, dirname, join as join3, relative, resolve, sep } from "node:p
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var MIN_AGE_DAYS = 7;
+var LATER_TRIES = 3;
 var MAX_HOPS = 5;
 var LOCK = "package-lock.json";
 var SHRINKWRAP = "npm-shrinkwrap.json";
@@ -372058,6 +372059,7 @@ var SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peer
 var NAME2 = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION2 = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 var KEEP_STYLE = "cannot keep the version range style";
+var BRINGS_IN = "brings in";
 var STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 var NPMRC = /^\s*(registry|@[\w.~-]+:registry|\/\/[^=]+|legacy-peer-deps|strict-peer-deps|force|install-strategy|replace-registry-host|engine-strict|min-release-age)\s*=/;
 var REASONS2 = {
@@ -372277,7 +372279,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (!usable.has(key)) {
         const { stdout } = await npm(["view", key, "version", "peerDependencies", "--json"]);
         const times = json((await npm(["view", name, "time", "--json"])).stdout, "npm view");
-        usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff && !skip.has(`${name}@${v}`)).sort((a, b) => compare(a.version, b.version)));
+        usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff).sort((a, b) => compare(a.version, b.version)));
       }
       return usable.get(key);
     }
@@ -372296,7 +372298,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
           const matches2 = async (v, peers) => await fits(name, peers?.[name], version) && await fits(other2, needs[other2], v);
           if (await matches2(at(other2), packages[`node_modules/${other2}`].peerDependencies)) continue;
           for (const v of await versionsFrom(other2, at(other2))) {
-            if (await matches2(v.version, v.peerDependencies)) {
+            if (!skip.has(`${other2}@${v.version}`) && await matches2(v.version, v.peerDependencies)) {
               moves.set(other2, v.version);
               break;
             }
@@ -372441,7 +372443,13 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const names = new Set(hits.map((a) => a.package));
       const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
       const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
-      return bad && `brings in ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+      return bad && `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+    }
+    async function later(u) {
+      const higher = (await versionsFrom(u.name, u.target)).map((v) => v.version).filter((v) => compare(v, u.target) > 0).reverse();
+      const found = await advisoriesOf(higher.map((version) => ({ name: u.name, version })));
+      const idsAt = (v) => found.filter((a) => a.version === v).map((a) => a.id);
+      return higher.filter((v) => idsAt(v).every((id) => u.open?.includes(id))).slice(0, LATER_TRIES).map((target) => ({ ...u, target, ...u.open && { open: idsAt(target) } }));
     }
     async function attempt(how, u, before) {
       try {
@@ -372456,16 +372464,26 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         return typeof REASONS2[code2] === "function" ? REASONS2[code2](days) : REASONS2[code2];
       }
     }
-    async function apply(list) {
+    async function apply(asked2, mayMove = false) {
+      const list = [...asked2];
       put(project.files);
       known ??= new Set(await problems());
       const reasons = /* @__PURE__ */ new Map();
-      for (const u of list) {
+      for (let [i, u] of list.entries()) {
         const before = current();
         let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
         if (u.direct && (reason === REASONS2.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
           put(before);
           if (!await attempt(addFamily, u, before).catch(() => reason)) reason = null;
+        }
+        if (mayMove && u.direct && reason?.startsWith(BRINGS_IN)) {
+          for (const next of await later(u).catch(() => [])) {
+            put(before);
+            if (await attempt(addDirect, next, before).catch(() => reason)) continue;
+            list[i] = u = next;
+            reason = skip.has(`${u.name}@${u.target}`) ? "closed" : null;
+            break;
+          }
         }
         if (reason) {
           put(before);
@@ -372488,7 +372506,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       return clean2;
     }
-    const whole = await apply(candidates);
+    const whole = await apply(candidates, true);
     if (whole.failed.some(([, reason]) => reason === REASONS2.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }

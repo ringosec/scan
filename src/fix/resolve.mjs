@@ -10,6 +10,7 @@ import { compare } from './select.mjs';
 
 const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
+const LATER_TRIES = 3; // higher versions tried when the target brings in a package with an advisory
 const MAX_HOPS = 5; // fixed versions tried past a target that has its own advisory
 const LOCK = 'package-lock.json';
 const SHRINKWRAP = 'npm-shrinkwrap.json';
@@ -17,6 +18,7 @@ const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'pe
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 const KEEP_STYLE = 'cannot keep the version range style';
+const BRINGS_IN = 'brings in';
 const STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 // Everything else in a repo's .npmrc is left behind: it can name a git binary, a cache or a cutoff date.
 const NPMRC = /^\s*(registry|@[\w.~-]+:registry|\/\/[^=]+|legacy-peer-deps|strict-peer-deps|force|install-strategy|replace-registry-host|engine-strict|min-release-age)\s*=/;
@@ -291,7 +293,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const times = json((await npm(['view', name, 'time', '--json'])).stdout, 'npm view');
         // npm gives plain version strings when no version has a peer dependency.
         usable.set(key, [json(stdout || '[]', 'npm view')].flat().map((v) => (typeof v === 'string' ? { version: v } : v))
-          .filter(({ version: v }) => new Date(times[v]) <= cutoff && !skip.has(`${name}@${v}`))
+          .filter(({ version: v }) => new Date(times[v]) <= cutoff)
           .sort((a, b) => compare(a.version, b.version)));
       }
       return usable.get(key);
@@ -316,7 +318,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
           const matches = async (v, peers) => await fits(name, peers?.[name], version) && await fits(other, needs[other], v);
           if (await matches(at(other), packages[`node_modules/${other}`].peerDependencies)) continue;
           for (const v of await versionsFrom(other, at(other))) {
-            if (await matches(v.version, v.peerDependencies)) { moves.set(other, v.version); break; }
+            if (!skip.has(`${other}@${v.version}`) && await matches(v.version, v.peerDependencies)) { moves.set(other, v.version); break; }
           }
           if (!moves.has(other)) return REASONS.ERESOLVE;
         }
@@ -486,7 +488,16 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       const names = new Set(hits.map((a) => a.package));
       const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
       const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
-      return bad && `brings in ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+      return bad && `${BRINGS_IN} ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+    }
+
+    // Higher versions of the same major to try instead, newest first. None has an advisory the target does not have.
+    async function later(u) {
+      const higher = (await versionsFrom(u.name, u.target)).map((v) => v.version).filter((v) => compare(v, u.target) > 0).reverse();
+      const found = await advisoriesOf(higher.map((version) => ({ name: u.name, version })));
+      const idsAt = (v) => found.filter((a) => a.version === v).map((a) => a.id);
+      return higher.filter((v) => idsAt(v).every((id) => u.open?.includes(id))).slice(0, LATER_TRIES)
+        .map((target) => ({ ...u, target, ...(u.open && { open: idsAt(target) }) }));
     }
 
     // Undefined or null when the upgrade is in place, else why not.
@@ -505,18 +516,30 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       }
     }
 
-    // One at a time, in order; a failing one is undone and reported.
-    async function apply(list) {
+    // One at a time, in order; a failing one is undone and reported. Only the first pass may move a target:
+    // the smaller sets after it must hold the versions the PR names.
+    async function apply(asked, mayMove = false) {
+      const list = [...asked];
       put(project.files);
       known ??= new Set(await problems());
       const reasons = new Map();
-      for (const u of list) {
+      for (let [i, u] of list.entries()) {
         const before = current();
         let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
         if (u.direct && (reason === REASONS.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
           put(before);
           // An extra try: when it cannot even ask the registry, the first reason still stands.
           if (!await attempt(addFamily, u, before).catch(() => reason)) reason = null;
+        }
+        if (mayMove && u.direct && reason?.startsWith(BRINGS_IN)) {
+          // Extra tries too: a failure to ask leaves the first reason.
+          for (const next of await later(u).catch(() => [])) {
+            put(before);
+            if (await attempt(addDirect, next, before).catch(() => reason)) continue;
+            list[i] = u = next;
+            reason = skip.has(`${u.name}@${u.target}`) ? 'closed' : null;
+            break;
+          }
         }
         if (reason) { put(before); reasons.set(u, reason); }
       }
@@ -542,7 +565,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       return clean;
     }
 
-    const whole = await apply(candidates);
+    const whole = await apply(candidates, true);
     if (whole.failed.some(([, reason]) => reason === REASONS.ERESOLVE) && !await installs()) {
       return blockedBy(LEGACY, dropped);
     }

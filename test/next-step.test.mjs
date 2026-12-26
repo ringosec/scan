@@ -73,11 +73,12 @@ test('clean, Yarn lockfile', () => check({ 'a.js': OK, 'package.json': '{}', 'ya
 
 test('clean, npm lockfile the weekly fix refuses', () => check({ 'a.js': OK, 'package-lock.json': lock('clean'), 'npm-shrinkwrap.json': lock('clean') }, 0, TODAY));
 
+// `init --fix` sets up a project in a folder too.
 test('clean in a subfolder, no lockfile at the top of the repository', async () => {
   const dir = folder({ 'web/a.js': OK, 'web/package-lock.json': lock('clean') });
   const r = await scan(join(dir, 'web'));
   assert.equal(r.code, 0, r.stdout);
-  assert.match(r.stdout.trimEnd().split('\n').at(-1), TODAY);
+  assert.match(r.stdout.trimEnd().split('\n').at(-1), /keep it that way: run `ringosec init --fix`/);
 });
 
 // Run from inside the folder, as a user does, so the command named is relative to it.

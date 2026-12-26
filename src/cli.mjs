@@ -6,11 +6,11 @@ import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, lookupAdvisories, readLockfile, readLockfiles } from './advisories.mjs';
-import { lockDir, weeklyFixReads } from './fix/plan.mjs';
+import { lockDir } from './fix/plan.mjs';
 import { init } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
-import { heldBack, skippedText } from './summary.mjs';
+import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
@@ -178,6 +178,14 @@ function shellWord(path) {
   return /^[\w./@-]+$/.test(word) ? word : `'${word.replaceAll("'", "'\\''")}'`;
 }
 
+// Would `ringosec init --fix` write the weekly fix here? Its own answer, and no when a workflow already calls it.
+function weeklyFixWorks(dir) {
+  try {
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+    return !hasWeeklyFix(top) && init(dir, { fix: true, dry: true }).code === 0;
+  } catch { return false; }
+}
+
 // One next step per result (flows.md B). Name only commands that exist in this build.
 function nextStep(c, d, dir, others, ignored, untracked) {
   if (!c.ran) {
@@ -201,9 +209,10 @@ function nextStep(c, d, dir, others, ignored, untracked) {
     return `${RELOCK}, then \`ringosec scan\` again.`;
   }
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
-  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again. `ringosec init --fix` sets up a weekly pull request for upgrades like these.';
+  const offerFix = weeklyFixWorks(dir);
+  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above to their "fixed in" versions, then run `ringosec scan` again.' + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
-  if (d.advisories.length) return 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.';
+  if (d.advisories.length) return offerFix ? 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.' : 'no fixed version is published yet.';
   if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';
   if (ignored.length) return `delete ${ignored.join(' and ')} if your project no longer uses it, then run \`ringosec scan\` again.`;
   const unread = others.find((o) => o.readable);
@@ -211,7 +220,7 @@ function nextStep(c, d, dir, others, ignored, untracked) {
   if (c.suppressed) return 'check the lines your inline comments turned off by hand; the scan does not list them.';
   if (c.otherFiles) return `check the ${Object.keys(c.otherFiles).join(' and ')} files by hand; the scan does not read them.${c.files ? ' `ringosec init` scans your other code on every pull request.' : ''}`;
   if (!c.files) return 'run `ringosec scan` on the folder that holds your source.';
-  if (weeklyFixReads(dir)) return 'keep it that way: run `ringosec init --fix` to set up a weekly pull request for dependency upgrades.';
+  if (offerFix) return 'keep it that way: run `ringosec init --fix` to set up a weekly pull request for dependency upgrades.';
   return 'keep it that way: run `ringosec init` to scan the code on every pull request.';
 }
 

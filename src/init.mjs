@@ -401,8 +401,8 @@ function existing(file, yours, ours) {
   }
 }
 
-/** Returns what to print and the exit status. */
-export function init(dir, { fix = false } = {}) {
+/** Returns what to print and the exit status. With `dry`, stops before the file is written, so exit 0 means it would be. */
+export function init(dir, { fix = false, dry = false } = {}) {
   const top = git(dir, ['rev-parse', '--show-toplevel']);
   if (top.status !== 0) throw new Error(`${dir} is not in a git repository; run \`ringosec init\` inside one`);
   const root = top.stdout.replace(/\n$/, '');
@@ -457,6 +457,7 @@ export function init(dir, { fix = false } = {}) {
     }
   }
 
+  if (dry) return { out: '', code: 0 };
   const path = join(root, file);
   mkdirSync(dirname(path), { recursive: true });
   try {

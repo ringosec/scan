@@ -188,3 +188,20 @@ test('yarn workspace, pnpx and yarnpkg', () => {
     assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
   }
 });
+
+test('a flag with a value before or after the command does not hide the install', () => {
+  for (const c of ['yarn --modules-folder x add bad', 'yarn add --network-timeout 600000 bad', 'yarn --network-timeout=600000 add bad',
+    'pnpm --store-dir .s add bad', 'pnpm --store-dir=.s add bad', 'pnpm add --virtual-store-dir .v bad', 'pnpm --modules-dir m --lockfile-dir . add bad',
+    'bun add --cache-dir .c bad', 'bun -F web add bad', 'bun add --linker hoisted bad', 'npm --color always i bad', 'npm i --color false bad']) is(c, ['bad']);
+  for (const [c, tool] of [['yarn --network-timeout 600000', 'yarn'], ['yarn --cache-folder .yc install', 'yarn'], ['yarn --mutex network install', 'yarn'],
+    ['pnpm --store-dir .s install', 'pnpm'], ['pnpm --store-dir=.s install', 'pnpm'], ['bun --cache-dir .c install', 'bun'],
+    ['npm --color always ci', 'npm']]) {
+    assert.deepEqual(parse(c, root), { packages: [], locks: [{ tool, dir: root }], other: 0 }, c);
+  }
+});
+
+test('a flag without a value leaves the next word alone', () => {
+  for (const c of ['npm --color i bad', 'pnpm --color add bad', 'pnpm --prefer-offline add bad', 'yarn --non-interactive add bad', 'yarn add --exact bad',
+    'bun add --exact bad', 'bun add --catalog bad', 'bun add -c bad']) is(c, ['bad']);
+  assert.deepEqual(locks('npm --color ci'), [`npm:${root}`]);
+});

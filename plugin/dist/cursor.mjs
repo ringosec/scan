@@ -530,16 +530,61 @@ var NPM_VALUE_FLAGS = ["-c", "-L", "-m", "-w", "--filter", ...`_auth access allo
   packages-and-scopes-permission password preid provenance-file proxy registry replace-registry-host save-prefix
   sbom-format sbom-type scope scopes script-shell searchexclude searchlimit searchopts searchstaleness shell tag
   tag-version-prefix token-description umask user-agent userconfig viewer which workspace`.split(/\s+/).map((f) => `--${f}`)];
+var PNPM_VALUE_FLAGS = ["-F", ...`allow-build audit-level cache-dir catalog-mode changed-files-ignore-pattern child-concurrency config-dir
+  cpu dlx-cache-max-age env-file fetch-min-speed-ki-bps fetch-timeout fetch-warn-timeout-ms fetching-concurrency filter filter-prod
+  git-shallow-hosts global-bin-dir global-dir global-path global-pnpmfile global-virtual-store-dir hoist-pattern hoisting-limits http-proxy
+  https-proxy init-type libc lockfile-dir lockfile-directory loglevel maxsockets merge-git-branch-lockfiles-branch-pattern
+  minimum-release-age minimum-release-age-exclude modules-cache-max-age modules-dir network-concurrency node-download-mirrors
+  node-linker node-package-map-type noproxy npm-path npmrc-auth-file only-built-dependencies os pack-destination pack-gzip-level
+  package-import-method patches-dir peers-suffix-max-length pm-on-fail pnpmfile pnpr-server public-hoist-pattern publish-branch
+  registry reporter resolution-mode runtime-on-fail save-catalog-name save-prefix script-shell state-dir store-dir
+  sync-injected-deps-after-scripts tag test-pattern trust-policy trust-policy-exclude trust-policy-ignore-after use-node-version user-agent
+  virtual-store-dir virtual-store-dir-max-length virtual-store-type workspace-concurrency workspace-packages`.split(/\s+/).map((f) => `--${f}`)];
 var VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
   npx: NPM_VALUE_FLAGS,
-  pnpm: ["--registry", "--filter", "-F", "--tag", "--reporter", "--loglevel", "--allow-build"],
-  yarn: ["--registry", "--mode"],
-  bun: ["--registry", "--filter", "--backend"],
+  pnpm: PNPM_VALUE_FLAGS,
+  yarn: [
+    "--registry",
+    "--mode",
+    "--cache-folder",
+    "--global-folder",
+    "--https-proxy",
+    "--link-folder",
+    "--modules-folder",
+    "--mutex",
+    "--network-concurrency",
+    "--network-timeout",
+    "--otp",
+    "--preferred-cache-folder",
+    "--proxy",
+    "--use-yarnrc"
+  ],
+  // Not `-c`, `--config` or `--catalog`: bun reads their value only after `=`.
+  bun: [
+    "--registry",
+    "--filter",
+    "-F",
+    "--backend",
+    "--ca",
+    "--cache-dir",
+    "--cafile",
+    "--concurrent-scripts",
+    "--cpu",
+    "--env-file",
+    "--libc",
+    "--linker",
+    "--minimum-release-age",
+    "--minimum-release-age-excludes",
+    "--network-concurrency",
+    "--omit",
+    "--os"
+  ],
   bunx: []
 };
 var DIR_FLAGS = { npm: ["--prefix", "-C"], npx: ["--prefix"], pnpm: ["--prefix", "--dir", "-C"], yarn: ["--prefix", "--cwd"], bun: ["--prefix", "--cwd"], bunx: [] };
-var takesValue = (tool, flag, next) => VALUE_FLAGS[tool].includes(flag) || tool === "pnpm" && flag === "--color" && /^(always|auto|never)$/.test(next);
+var COLORS = { npm: /^(always|true|false)$/, npx: /^(always|true|false)$/, pnpm: /^(always|auto|never)$/ };
+var takesValue = (tool, flag, next) => VALUE_FLAGS[tool].includes(flag) || flag === "--color" && !!COLORS[tool]?.test(next);
 var PREFIXES = {
   sudo: [
     "-u",

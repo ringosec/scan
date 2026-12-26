@@ -1,0 +1,106 @@
+// `ringosec init --fix` reads the repo's own CI for what the weekly test job will lack. Real git repos in tmp. No network.
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { after, test } from 'node:test';
+import assert from 'node:assert/strict';
+
+const CLI = resolve('src/cli.mjs');
+const made = [];
+after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
+const tmp = () => made[made.push(mkdtempSync(join(tmpdir(), 'init-ci-'))) - 1];
+
+const PKG = { 'package.json': JSON.stringify({ scripts: { test: 'node --test', build: 'tsc' } }), 'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }) };
+function repo(ci, files = PKG) {
+  const dir = tmp();
+  const git = (...args) => execFileSync('git', args, { cwd: dir });
+  git('init', '-q');
+  git('remote', 'add', 'origin', 'git@github.com:acme/app.git');
+  for (const [name, body] of Object.entries({ ...files, ...(ci === undefined ? {} : { '.github/workflows/ci.yml': ci }) })) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), body);
+  }
+  return dir;
+}
+function fix(dir) {
+  const r = spawnSync('node', [CLI, 'init', '--fix', dir], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  return { out: r.stdout, file: readFileSync(join(dir, '.github/workflows/ringosec-fix.yml'), 'utf8') };
+}
+const ci = ({ services = false, steps = ['- run: npm ci', '- run: npm test'] } = {}) => `name: ci
+on: push
+jobs:
+  test:
+    runs-on: ubuntu-latest
+${services ? `    services:
+      postgres:
+        image: postgres:16
+    env:
+      DATABASE_URL: postgres://localhost/SECRET_TEXT
+` : ''}    steps:
+      - uses: actions/checkout@v5
+${steps.map((s) => `      ${s}`).join('\n')}
+`;
+const SERVICES = /Your CI runs the tests with `services:`\. The weekly test job has no database or secrets/;
+const LINE = '\n  test-command: npm run build && npm test\n';
+const BUILD = ['- run: npm ci', '- run: npm run build', '- run: npm test'];
+const plain = () => fix(repo(undefined));
+
+test('services: said before the next steps, the file does not change', () => {
+  const { out, file } = fix(repo(ci({ services: true })));
+  assert.match(out, SERVICES);
+  assert.ok(out.search(SERVICES) < out.indexOf('Nothing was committed'));
+  assert.ok(!out.includes(LINE) && !out.includes('SECRET_TEXT'), out);
+  assert.equal(file, plain().file);
+});
+
+test('a build before the tests prints the line to add', () => {
+  for (const steps of [
+    BUILD,
+    ['- name: all', '  run: |', '    npm ci', '    pnpm run build # first', '    pnpm test'],
+    ['- run: yarn install && yarn build && yarn test'],
+  ]) {
+    const { out } = fix(repo(ci({ steps })));
+    assert.ok(out.includes(LINE), out);
+    assert.doesNotMatch(out, SERVICES);
+  }
+});
+
+test('both', () => {
+  const { out } = fix(repo(ci({ services: true, steps: BUILD })));
+  assert.match(out, SERVICES);
+  assert.ok(out.includes(LINE), out);
+});
+
+test('a plain repo, or nothing to read simply, keeps the output byte for byte', () => {
+  const today = plain().out;
+  const outside = join(tmp(), 'ci.yml');
+  writeFileSync(outside, ci({ services: true, steps: BUILD }));
+  const linked = repo(undefined);
+  mkdirSync(join(linked, '.github/workflows'), { recursive: true });
+  symlinkSync(outside, join(linked, '.github/workflows/ci.yml'));
+  const unreadable = repo(undefined);
+  mkdirSync(join(unreadable, '.github/workflows/ci.yml'), { recursive: true });
+  for (const dir of [
+    repo(ci()),
+    repo(ci({ steps: ['- run: npm test', '- run: npm run build'] })),
+    repo(ci({ services: true, steps: ['- run: npm run lint'] })),
+    repo('jobs: { test: { services: { db: {} }, steps: [ { run: npm test } ] } }\n'),
+    repo(ci({ steps: ['- run: >', '    npm run build', '    && npm test'] })),
+    repo(`${ci({ services: true, steps: BUILD })}        working-directory: web\n`),
+    linked,
+    unreadable,
+  ]) assert.equal(fix(dir).out, today);
+});
+
+test('a script name with shell characters is not printed', () => {
+  const scripts = { test: 'node --test', build: 'tsc', 'build;curl${IFS}x': 'x' };
+  const { out } = fix(repo(ci({ steps: ['- run: npm run build;curl${IFS}x', '- run: npm run build$(id)', '- run: npm test'] }), { ...PKG, 'package.json': JSON.stringify({ scripts }) }));
+  assert.equal(out, plain().out);
+});
+
+test('no build script in package.json, no line', () => {
+  const files = { ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test' } }) };
+  assert.ok(!fix(repo(ci({ steps: BUILD }), files)).out.includes('test-command: npm'));
+});

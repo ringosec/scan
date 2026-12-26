@@ -320,6 +320,28 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     }
     let known;
 
+    // Packages an upgrade brings in are checked like its target. OSV is asked about each name and version once.
+    const pairsIn = (lock) => Object.entries(json(lock, LOCK).packages)
+      .filter(([key, e]) => key.includes('node_modules/') && e.version).map(([key, e]) => ({ name: nameAt(key, e), version: e.version }));
+    const asked = new Map(); // name@version -> its advisories
+    async function advisoriesOf(pairs) {
+      const fresh = [...new Map(pairs.map((p) => [`${p.name}@${p.version}`, p])).entries()].filter(([id]) => !asked.has(id));
+      const found = fresh.length ? await lookupAdvisories(fresh.map(([, p]) => p), osv) : [];
+      for (const [id, p] of fresh) asked.set(id, found.filter((a) => a.package === p.name && a.version === p.version));
+      return pairs.flatMap((p) => asked.get(`${p.name}@${p.version}`));
+    }
+    async function broughtIn(u, lockBefore) {
+      const had = new Set(pairsIn(lockBefore).map((p) => `${p.name}@${p.version}`));
+      const hits = await advisoriesOf(pairsIn(current()[LOCK])
+        .filter((p) => !had.has(`${p.name}@${p.version}`) && !(p.name === u.name && p.version === u.target)));
+      if (!hits.length) return undefined;
+      // An advisory the project already had is not something this upgrade adds.
+      const names = new Set(hits.map((a) => a.package));
+      const old = new Set((await advisoriesOf(pairsIn(project.files[LOCK]).filter((p) => names.has(p.name)))).map((a) => `${a.package} ${a.id}`));
+      const bad = hits.find((a) => !old.has(`${a.package} ${a.id}`));
+      return bad && `brings in ${bad.package} ${bad.version}, which has the advisory ${bad.id}`;
+    }
+
     // One at a time, in order; a failing one is undone and reported.
     async function apply(list) {
       put(project.files);
@@ -332,6 +354,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
           reason = await (u.direct ? addDirect(u) : updateTransitive(u));
           if (!reason && outsideRegistry(packagesNow())) reason = REASONS.EALLOWGIT;
           if (!reason && (await problems()).some((p) => !known.has(p))) reason = REASONS.ERESOLVE;
+          if (!reason) reason = await broughtIn(u, before[LOCK]);
         } catch (e) {
           // Older npm has no --allow-git: it fails trying to spawn the git that is not there.
           const code = e.stderr?.includes(noGit) ? 'EALLOWGIT' : /npm (?:error|ERR!) code (\w+)/.exec(e.stderr)?.[1];

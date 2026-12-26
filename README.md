@@ -87,6 +87,7 @@ jobs:
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
+- An upgrade that brings in a package with an advisory you did not have before is left out.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
 - Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in

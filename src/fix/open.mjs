@@ -12,6 +12,8 @@ const MIN_DAYS = 6;
 const FILES = ['package.json', 'package-lock.json'];
 export const SETTING = 'Turn on "Allow GitHub Actions to create and approve pull requests" '
   + '(repository Settings > Actions > General > Workflow permissions).';
+export const RULE = 'A rule in Settings > Rules stops GitHub Actions from creating or updating branches that start with ringosec/: '
+  + 'leave those branches out of that rule.';
 
 class Refused extends Error {}
 const refuse = (reason) => {
@@ -253,6 +255,8 @@ export async function openFixPr({ api = 'https://api.github.com', fetch = global
     return await open(github({ ...input, api, fetch }), files, { ...input, now });
   } catch (error) {
     if (error instanceof Refused) return { result: 'refused', reason: error.message };
+    // A repository rule refused a write to our branch: REST answers 422 or 403, GraphQL has no status.
+    if ([403, 422, undefined].includes(error.status) && /repository rule/i.test(error.message)) error.message += ` ${RULE}`;
     throw error;
   }
 }

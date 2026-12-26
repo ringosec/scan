@@ -5,7 +5,7 @@ import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } 
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { prBody } from './body.mjs';
-import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, SETTING } from './open.mjs';
+import { BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
 
@@ -106,6 +106,21 @@ async function isDone(env, repo, path, pr) {
   return files.some((f) => f.filename === lock);
 }
 
+// A repository rule can refuse our branch after an hour of tests. Only a warning: the token may be allowed to
+// pass the rule. A rules call that fails says nothing.
+async function warnRules(env, folder) {
+  const branch = branchFor(folder);
+  try {
+    for (const name of [branch, `${branch}-staging-0`]) {
+      const rules = await get(env, `/rules/branches/${name}?per_page=100`);
+      if (!rules.some((r) => ['creation', 'update', 'non_fast_forward'].includes(r.type))) continue;
+      console.log(`::warning title=ringosec::${esc(RULE)}`);
+      summary(env, `\n${RULE}`);
+      return;
+    }
+  } catch {}
+}
+
 async function plan(env) {
   const file = need(env, 'RINGOSEC_PLAN_FILE');
   const nothing = (reason, rest = '') => {
@@ -146,6 +161,7 @@ async function plan(env) {
   const asked = folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
   if (out.plan.warnings.length) summary(env, notes([], out.plan.warnings));
+  await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
 

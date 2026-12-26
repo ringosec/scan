@@ -124,7 +124,8 @@ include:
 
 This writes the packages a pull request adds to the job summary: name, age and known advisories. It also
 lists, as a changed version, a package the pull request moves to a version with a known advisory. It
-does not comment, and what it finds does not fail the job; a check that could not run does. Add it as
+does not comment, and what it finds does not fail the job; a check that could not run does. It reads one
+folder's lockfile and names, in the job log, another folder whose lockfile the pull request changes. Add it as
 `.github/workflows/new-packages.yml`:
 
 ```yaml

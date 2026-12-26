@@ -2,14 +2,24 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { LOCKS, chooseLocks, lookupAdvisories, readLockfiles } from './advisories.mjs';
 
-function lockedAt(dir, base, now) {
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
-  let start;
-  try { start = git('merge-base', '--end-of-options', base, 'HEAD').trim(); }
+const gitIn = (dir) => (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
+
+function branchStart(dir, base) {
+  try { return gitIn(dir)('merge-base', '--end-of-options', base, 'HEAD').trim(); }
   catch { throw new Error(`git found no common commit for "${base}" and HEAD. In GitHub Actions, set \`fetch-depth: 0\` on actions/checkout`); }
+}
+
+/** Folders below dir whose lockfile is not the one the branch started from. A deleted lockfile does not count. */
+export function changedLockFolders(dir, base) {
+  const files = gitIn(dir)('diff', '--name-only', '--relative', '--diff-filter=d', '-z', branchStart(dir, base), '--', ...LOCKS.map((f) => `*/${f}`));
+  return new Set(files.split('\0').filter(Boolean).map((f) => dirname(f)));
+}
+
+function lockedAt(dir, base, now) {
+  const git = gitIn(dir), start = branchStart(dir, base);
   const tmp = mkdtempSync(join(tmpdir(), 'ringosec-base-'));
   try {
     const there = LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim());

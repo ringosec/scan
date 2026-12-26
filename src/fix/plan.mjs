@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { lookupAdvisories, readLockfile } from '../advisories.mjs';
+import { chooseLocks, lookupAdvisories, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { olderCopies, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, isMajor, select } from './select.mjs';
@@ -23,7 +23,9 @@ export function lockDir(repo, path) {
   const lock = join(dir, LOCK);
   if (!inside(dir) || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
-  const other = !existsSync(lock) && ['pnpm-lock.yaml', 'yarn.lock'].find((f) => existsSync(join(dir, f)));
+  // An old package-lock.json does not count when package.json names another package manager.
+  const { read } = chooseLocks(dir);
+  const other = !read.includes('package-lock.json') && read[0];
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
   return dir;
 }

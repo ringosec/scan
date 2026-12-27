@@ -36,16 +36,37 @@ async function getAll(path, { fetch, token, signal }, pick = (value) => value, l
   return items;
 }
 
+const created = (repo, pr) => {
+  const at = Date.parse(pr.created_at);
+  if (Number.isNaN(at)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
+  return at;
+};
+const isWeekly = (repo, pr) => isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user);
+
 /** Our weekly fix PRs in `repo`, opened from `since` up to, not including, `until`. */
 export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
   // Newest first, so older pages of a large repository are not read.
   const old = (page) => Date.parse(page.at(-1)?.created_at) < since;
   return (await getAll(`/repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100`, http, undefined, old)).filter((pr) => {
-    const created = Date.parse(pr.created_at);
-    if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
-    return isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user)
-      && created >= since && created < until;
+    const at = created(repo, pr);
+    return isWeekly(repo, pr) && at >= since && at < until;
   });
+}
+
+// Those a month's report is about: opened in it, or earlier and then merged or closed in it or still open. Newest first.
+async function reportedPrs(repo, { since, until, ...http }) {
+  // A PR merged or closed in the month was updated since it began, so older pages are not read. One still open may not
+  // have been, and is asked for first: one that closes between the two reads is then in the second.
+  const old = (page) => Date.parse(page.at(-1)?.updated_at) < since;
+  const all = [
+    ...await getAll(`/repos/${repo}/pulls?state=open&per_page=100`, http),
+    ...await getAll(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100`, http, undefined, old),
+  ];
+  return [...new Map(all.map((pr) => [pr.number, pr])).values()].filter((pr) => {
+    const at = created(repo, pr);
+    const ended = Date.parse(pr.merged_at ?? pr.closed_at);
+    return isWeekly(repo, pr) && at < until && (at >= since || pr.state === 'open' || (ended >= since && ended < until));
+  }).sort((a, b) => created(repo, b) - created(repo, a));
 }
 
 // The added and removed lines, without the places and the lines around them. Undefined if GitHub left the patch out.
@@ -110,30 +131,33 @@ function median(list) {
 export const heading = (repo, month) => `## Weekly fix, ${month}: ${repo}
 
 This covers every weekly fix pull request in the repository, not every open advisory in it.
+Listed are those opened, merged or closed in this month, and older ones that are still open, each with its outcome today.
 `;
 
-/** The report, or undefined for a month without weekly fix PRs. `month` is YYYY-MM. Throws on an API error. */
+/** The report, or undefined for a month with no weekly fix PR to list. `month` is YYYY-MM. Throws on an API error. */
 export async function monthlyReport(repo, month, http) {
   const since = Date.parse(`${month}-01T00:00:00Z`);
   const until = new Date(since).setUTCMonth(new Date(since).getUTCMonth() + 1);
   // Read everything before printing, so an API error never leaves a partial report behind.
   const prs = [];
-  for (const pr of await weeklyPrs(repo, { since, until, ...http })) {
+  for (const pr of await reportedPrs(repo, { since, until, ...http })) {
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
-    prs.push({ number: pr.number, outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? ''),
+    prs.push({ number: pr.number, earlier: created(repo, pr) < since && pr.created_at.slice(0, 10), outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? ''),
       advisories: advisoriesOf(pr.body ?? ''), took: Date.parse(pr.merged_at) - Date.parse(pr.created_at) });
   }
   if (!prs.length) return;
   const lines = [];
   const log = (line) => lines.push(line);
   log(heading(repo, month));
-  log(`- Opened: ${prs.length}`);
+  const earlier = prs.filter((p) => p.earlier).length;
+  log(`- Opened: ${prs.length - earlier}`);
+  if (earlier) log(`- Opened earlier: ${earlier}`);
   for (const [key, label] of Object.entries(LABELS)) {
     log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
   }
   const names = (list) => list.join(', ') || 'not recorded';
   log('\n| Pull request | Outcome | Packages |\n|---|---|---|');
-  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
+  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.earlier ? ` (opened ${p.earlier})` : ''} | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
   const merged = prs.filter((p) => ['unedited', 'updated', 'edited'].includes(p.outcome));
   if (!merged.length) return lines.join('\n');
   log(`\nPackages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);

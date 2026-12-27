@@ -52,6 +52,52 @@ test('dry run: title and body are in the job summary, the log stays fenced, the 
   }
 });
 
+// The next step after a dry run depends on where the dry run was asked for: the event's own input, or the file.
+const head = (event) => {
+  const dir = mkdtempSync(join(tmpdir(), 'ringosec-dry-next-'));
+  try {
+    const text = JSON.stringify({ upgrades: [], listed: [], warnings: [], group: { 'package.json': '{}\n' }, leaveOneOut: [] });
+    const plan = join(dir, 'plan.json'), summary = join(dir, 'summary'), eventFile = join(dir, 'event.json');
+    writeFileSync(plan, text);
+    writeFileSync(summary, '');
+    writeFileSync(eventFile, JSON.stringify(event));
+    const r = spawnSync(process.execPath, [action], {
+      encoding: 'utf8',
+      timeout: 60_000,
+      env: {
+        PATH: process.env.PATH,
+        RINGOSEC_MODE: 'open',
+        RINGOSEC_DRY_RUN: 'true',
+        RINGOSEC_PLAN_FILE: plan,
+        RINGOSEC_PLAN_SHA256: createHash('sha256').update(text).digest('hex'),
+        RINGOSEC_INDEX: '0',
+        GITHUB_REPOSITORY: 'o/r',
+        GITHUB_SHA: 'b'.repeat(40),
+        GITHUB_STEP_SUMMARY: summary,
+        GITHUB_EVENT_PATH: eventFile,
+      },
+    });
+    assert.equal(r.status, 0, r.stdout + r.stderr);
+    return readFileSync(summary, 'utf8');
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+test('a dry run from the checkbox says to run it again without the box, not to edit the file', () => {
+  for (const ticked of ['true', true]) {
+    const written = head({ inputs: { 'dry-run': ticked } });
+    assert.match(written, /dry run, nothing is opened\n\nRun it again without the dry-run box\.\n/);
+    assert.doesNotMatch(written, /dry-run: false/);
+  }
+});
+
+test('a dry run from the workflow file says to change the file', () => {
+  for (const event of [{}, { inputs: null }, { inputs: { 'dry-run': 'false' } }, { schedule: '17 6 * * 1' }]) {
+    assert.match(head(event), /dry run, nothing is opened\n\nSet `dry-run: false` in the workflow file that calls the weekly fix\.\n/);
+  }
+});
+
 // GitHub, stubbed inside the Action process: no open PR, no branch yet, every write succeeds.
 const stub = `globalThis.fetch = async (url) => {
   if (url.includes('/git/ref/')) return new Response('{}', { status: 404 });

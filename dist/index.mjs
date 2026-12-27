@@ -306682,10 +306682,10 @@ ${options.prefix}` : "\n" : options.prefix
           if (isArray(args)) args.forEach(onWatchChangeRequestArgs);
           else onWatchChangeRequestArgs(args);
         }
-        function onWatchChangeRequestArgs({ id, created, deleted, updated }) {
+        function onWatchChangeRequestArgs({ id, created: created2, deleted, updated }) {
           onWatchEventType(
             id,
-            created,
+            created2,
             0
             /* Created */
           );
@@ -373102,13 +373102,23 @@ async function getAll(path2, { fetch: fetch2, token, signal }, pick = (value) =>
   }
   return items;
 }
-async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
-  const old = (page) => Date.parse(page.at(-1)?.created_at) < since;
-  return (await getAll(`/repos/${repo}/pulls?state=all&sort=created&direction=desc&per_page=100`, http, void 0, old)).filter((pr) => {
-    const created = Date.parse(pr.created_at);
-    if (Number.isNaN(created)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
-    return isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user) && created >= since && created < until;
-  });
+var created = (repo, pr) => {
+  const at = Date.parse(pr.created_at);
+  if (Number.isNaN(at)) throw new Error(`GitHub pulls of ${repo}: no creation date`);
+  return at;
+};
+var isWeekly = (repo, pr) => isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user);
+async function reportedPrs(repo, { since, until, ...http }) {
+  const old = (page) => Date.parse(page.at(-1)?.updated_at) < since;
+  const all = [
+    ...await getAll(`/repos/${repo}/pulls?state=open&per_page=100`, http),
+    ...await getAll(`/repos/${repo}/pulls?state=all&sort=updated&direction=desc&per_page=100`, http, void 0, old)
+  ];
+  return [...new Map(all.map((pr) => [pr.number, pr])).values()].filter((pr) => {
+    const at = created(repo, pr);
+    const ended = Date.parse(pr.merged_at ?? pr.closed_at);
+    return isWeekly(repo, pr) && at < until && (at >= since || pr.state === "open" || ended >= since && ended < until);
+  }).sort((a, b) => created(repo, b) - created(repo, a));
 }
 var changed = (file) => file.patch?.split("\n").filter((l) => /^[+-]/.test(l)).join("\n");
 function filesOutcome(ours, final) {
@@ -373159,15 +373169,17 @@ function median(list) {
 var heading = (repo, month) => `## Weekly fix, ${month}: ${repo}
 
 This covers every weekly fix pull request in the repository, not every open advisory in it.
+Listed are those opened, merged or closed in this month, and older ones that are still open, each with its outcome today.
 `;
 async function monthlyReport(repo, month, http) {
   const since = Date.parse(`${month}-01T00:00:00Z`);
   const until = new Date(since).setUTCMonth(new Date(since).getUTCMonth() + 1);
   const prs = [];
-  for (const pr of await weeklyPrs(repo, { since, until, ...http })) {
+  for (const pr of await reportedPrs(repo, { since, until, ...http })) {
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
     prs.push({
       number: pr.number,
+      earlier: created(repo, pr) < since && pr.created_at.slice(0, 10),
       outcome: await outcomeOf(repo, pr, http),
       packages: packagesOf(pr.body ?? ""),
       advisories: advisoriesOf(pr.body ?? ""),
@@ -373178,13 +373190,15 @@ async function monthlyReport(repo, month, http) {
   const lines = [];
   const log = (line2) => lines.push(line2);
   log(heading(repo, month));
-  log(`- Opened: ${prs.length}`);
+  const earlier = prs.filter((p) => p.earlier).length;
+  log(`- Opened: ${prs.length - earlier}`);
+  if (earlier) log(`- Opened earlier: ${earlier}`);
   for (const [key, label] of Object.entries(LABELS)) {
     log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
   }
   const names = (list) => list.join(", ") || "not recorded";
   log("\n| Pull request | Outcome | Packages |\n|---|---|---|");
-  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number}) | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
+  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.earlier ? ` (opened ${p.earlier})` : ""} | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
   const merged = prs.filter((p) => ["unedited", "updated", "edited"].includes(p.outcome));
   if (!merged.length) return lines.join("\n");
   log(`
@@ -373227,9 +373241,9 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return JSON.parse(text);
 }
+var eventOf = (env) => env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(env.GITHUB_EVENT_PATH, "utf8")) : {};
 async function defaultBranch(env) {
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(env.GITHUB_EVENT_PATH, "utf8")) : {};
-  return event.repository?.default_branch ?? (await get(env, "")).default_branch;
+  return eventOf(env).repository?.default_branch ?? (await get(env, "")).default_branch;
 }
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
@@ -373414,9 +373428,10 @@ ${body}`;
 ::stop-commands::${stop}
 ${printed}
 ::${stop}::`);
+    const next = String(eventOf(env).inputs?.["dry-run"]) === "true" ? "Run it again without the dry-run box." : "Set `dry-run: false` in the workflow file that calls the weekly fix.";
     summary(env, `ringosec: dry run, nothing is opened
 
-Set \`dry-run: false\` in the workflow file that calls the weekly fix.
+${next}
 
 ${SETTING}
 
@@ -373443,8 +373458,11 @@ async function runFix(env = process.env) {
   try {
     const mode = { plan, open: open2 }[env.RINGOSEC_MODE];
     if (!mode) throw new Error(`RINGOSEC_MODE must be plan or open, got ${env.RINGOSEC_MODE}`);
-    await mode(env);
-    if (mode === plan) await report(env);
+    try {
+      await mode(env);
+    } finally {
+      if (mode === plan) await report(env);
+    }
   } catch (error) {
     const message = String(error?.message ?? error);
     console.log(`::error title=ringosec::${esc(env.GITHUB_TOKEN ? message.replaceAll(env.GITHUB_TOKEN, "***") : message)}`);

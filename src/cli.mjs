@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
+// ringosec were-we-hit [path]: known malware in any earlier version of the lockfiles, from git history (were-we-hit.mjs).
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -12,9 +13,11 @@ import { init, lockFolders } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
+import { parsePackage, wereWeHit } from './were-we-hit.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
+       ringosec were-we-hit [path] [--package <name@version>]
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
@@ -27,6 +30,10 @@ private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 \`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
 advisories, and the packages it moves to a version with a known advisory. It prints nothing when
 there are none. It also asks registry.npmjs.org for the age of each one it lists.
+
+\`were-we-hit\` searches every version of those lockfiles in the git history of your local branches for
+known malware, also when it is gone by now. With --package it searches for that version only, and
+sends nothing.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -276,8 +283,26 @@ function newReport(added) {
   return out.map(safe).join('\n');
 }
 
+function hitReport({ hits, checked, lockfiles, unread, unreadable, shallow }, wanted) {
+  const out = [], where = `${plural(checked, 'package version')} from ${plural(lockfiles, 'lockfile version')}`;
+  if (hits.length) out.push(`${wanted ? 'Found' : 'Known malware'} in the git history of ${plural(new Set(hits.map((h) => h.path)).size, 'lockfile')}:`);
+  else if (wanted) out.push(`${wanted.name}@${wanted.version} was in none of ${where} that could be read`);
+  else if (unread.length || unreadable.length || shallow) out.push(`No malware found in ${where}, but the search is not complete`);
+  else out.push(`No known malware in ${where}`);
+  for (const h of hits) {
+    const ids = h.advisories.map((a) => `  ${a.id}`).join('');
+    out.push('', `${h.package}@${h.version}${ids}`, `  ${h.path}`);
+    out.push(`    came in   ${h.came.orBefore ? 'at or before ' : ''}${h.came.commit.slice(0, 10)}  ${h.came.day}${h.times > 1 ? `  (the first of ${h.times} times)` : ''}`);
+    if (h.went) out.push(`    went out  ${h.went.commit.slice(0, 10)}  ${h.went.day}${h.times > 1 ? '  (the last time)' : ''}`);
+    if (h.on.length) out.push(`    still there on ${h.on.slice(0, 5).join(', ')}${h.on.length > 5 ? ` and ${h.on.length - 5} more` : ''}`);
+    else if (!h.went) out.push('    not there now; the commit that removed it could not be found');
+  }
+  out.push('', 'An install that bypassed the lockfile leaves no trace here. Branches that are not on this machine were not searched.');
+  return out.map(safe).join('\n');
+}
+
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, package: { type: 'string' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
@@ -295,6 +320,22 @@ async function main() {
     process.exitCode = noAge.length || unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
+  if (command === 'were-we-hit' && !rest.length) {
+    const wanted = values.package === undefined ? undefined : parsePackage(values.package);
+    if ((values.package !== undefined && !wanted) || values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: were-we-hit [path] [--package <name@version>]');
+    const r = await wereWeHit(resolve(path), wanted);
+    if (r.lockfiles) console.log(hitReport(r, wanted));
+    else console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the local branches');
+    if (r.shallow) console.error('Not complete: this is a shallow clone, so older commits are missing. Run `git fetch --unshallow`, then this command again');
+    // One line per lockfile and reason: an old format can span hundreds of commits.
+    const groups = new Map(); // Map.groupBy needs Node 21
+    for (const u of r.unreadable) groups.set(`${u.path}\0${u.error}`, [...(groups.get(`${u.path}\0${u.error}`) ?? []), u]);
+    for (const list of groups.values()) console.error(safe(`Not read: ${plural(list.length, 'version')} of ${list[0].path}, first in ${list[0].commit.slice(0, 10)} (${list[0].day}): ${list[0].error}`));
+    if (r.unread.length) console.error(safe(`Details not read for ${advisoryCount(new Set(r.unread.map((u) => u.id)).size)}: ${r.unread[0].error}`));
+    process.exitCode = !r.lockfiles || r.shallow || r.unreadable.length || r.unread.length ? 2 : r.hits.length ? 1 : 0;
+    return;
+  }
+  if (values.package !== undefined) throw new Error('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
   if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
   if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);

@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, RELOCK, chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile, readLockfiles } from './advisories.mjs';
+import { LOCKS, RELOCK, chooseLocks, cleanFixes, coversWorkspace, lookupAdvisories, parseJson, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
 import { init, lockFolders } from './init.mjs';
@@ -86,7 +86,8 @@ async function dependencies(dir, fixes, via) {
     const { packages, skipped } = readLockfiles(dir, undefined, via);
     const unread = [];
     const advisories = await lookupAdvisories(packages, undefined, { fixes, unread });
-    return { ran: true, checked: packages.length, skipped, advisories, ...(unread.length && { unread }) };
+    const others = fixes && await cleanFixes(fixes, advisories);
+    return { ran: true, checked: packages.length, skipped, advisories, ...(unread.length && { unread }), ...(others && { others }) };
   } catch (e) {
     return { ran: false, error: e.message };
   }
@@ -126,7 +127,9 @@ function report(c, d, fixes, via, none, { read, ignored }, untracked) {
       const [a] = all, fixable = all.filter((x) => x.fixed).length;
       const some = fixable < all.length ? ` (${fixable} of ${all.length}; ${all.some(isUnread) ? 'no fixed version or details not read' : 'no fixed version'} for the rest)` : '';
       const major = fixable && isMajor(a.version, fixes.get(name)) ? ' major' : '';
-      const fix = fixable ? `fixed in ${fixes.get(name)}${major}${some}` : all.some(isUnread) ? 'details not read' : 'no fixed version';
+      const others = d.others.get(name);
+      const but = others ? `, which has ${others} other ${others === 1 ? 'advisory' : 'advisories'}` : others === null ? ', not checked for other advisories' : '';
+      const fix = fixable ? `fixed in ${fixes.get(name)}${major}${but}${some}` : all.some(isUnread) ? 'details not read' : 'no fixed version';
       const as = aliases(a, via);
       const [parent, ...more] = [...(via.get(name) ?? [])].sort(order);
       const relation = a.relation === 'transitive' && parent ? `via ${parent}${more.length ? ` +${more.length} more` : ''}` : a.relation;
@@ -310,7 +313,7 @@ async function main() {
   }
   if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
   const fixes = new Map(), via = new Map();
-  const [c, d] = [await code(dir), await dependencies(dir, fixes, via)];
+  const [c, d] = [await code(dir), await dependencies(dir, values.json ? undefined : fixes, via)]; // --json does not print these
   const written = values.sarif === undefined || writeSarif(values.sarif, dir, c, d);
   const incomplete = !written || !c.ran || !d.ran || Boolean(d.unread) || c.crashes.length > 0;
   const found = (c.findings?.length ?? 0) + (d.advisories?.length ?? 0);

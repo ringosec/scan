@@ -430,7 +430,7 @@ async function call(url, body, ms = 20_000, waits = WAITS) {
 
 // The lowest version that is past every one of these advisories. The highest "fixed" alone is not enough: it can be inside
 // a later range of another advisory.
-// ponytail: a later range that has no fix is not seen; OSV would have to be asked about the version itself.
+// A later range that has no fix is not seen here; cleanFixes asks OSV about the version itself.
 function fixesAll(vulns, name, version) {
   for (let at = version; ;) {
     const next = vulns.map((v) => fixedIn(v, name, at)).filter(Boolean).sort(compare).at(-1);
@@ -532,4 +532,35 @@ export async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_
   unread?.sort((a, b) => order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
   const rank = (s) => (RANK.indexOf(s) + 1 || RANK.length);
   return out.sort((a, b) => rank(a.severity) - rank(b.severity) || order(a.package, b.package) || compare(a.version, b.version) || order(a.id, b.id));
+}
+
+/**
+ * Asks OSV about the versions in `fixes` too, and moves each one up, in place, until it has no advisory with a fix.
+ * Returns, for each `name@version` whose suggested version is not known to be clean, how many other advisories that
+ * version has, or null when they could not be read. "Other" leaves out the ones already listed without a fix.
+ * ponytail: three rounds; a package that needs more keeps its count.
+ */
+export async function cleanFixes(fixes, advisories, api) {
+  const open = new Set(advisories.filter((a) => !a.fixed).map((a) => `${a.package}@${a.version} ${a.id}`));
+  const others = new Map();
+  let ask = [...fixes.keys()];
+  for (let round = 1; ask.length; round++) {
+    const target = (key) => ({ name: key.slice(0, key.lastIndexOf('@')), version: fixes.get(key) });
+    const targets = new Map(ask.map(target).map((t) => [`${t.name}@${t.version}`, t]));
+    const higher = new Map();
+    let hits;
+    try { hits = await lookupAdvisories([...targets.values()], api, { fixes: higher }); }
+    catch {
+      for (const key of ask) others.set(key, null);
+      break;
+    }
+    ask = ask.filter((key) => {
+      const { name, version } = target(key), next = higher.get(`${name}@${version}`);
+      if (next && round < 3) return fixes.set(key, next);
+      const n = hits.filter((a) => a.package === name && a.version === version && !open.has(`${key} ${a.id}`)).length;
+      if (n) others.set(key, n);
+      return false;
+    });
+  }
+  return others;
 }

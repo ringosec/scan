@@ -14,7 +14,7 @@ before(async () => {
   server = createServer(async (req, res) => {
     let body = '';
     for await (const chunk of req) body += chunk;
-    if (req.url === '/v1/querybatch') return res.end(JSON.stringify({ results: JSON.parse(body).queries.map((q) => ({ vulns: q.package.name === 'clean' ? [] : [{ id: q.package.name }] })) }));
+    if (req.url === '/v1/querybatch') return res.end(JSON.stringify({ results: JSON.parse(body).queries.map((q) => ({ vulns: q.package.name === 'clean' || (q.package.name === 'fix' && q.version === '2.0.0') ? [] : [{ id: q.package.name }] })) }));
     const id = req.url.split('/').pop();
     const events = [{ introduced: '0' }, ...(id === 'fix' ? [{ fixed: '2.0.0' }] : [])];
     res.end(JSON.stringify({ id, summary: 'bad', affected: [{ package: { ecosystem: 'npm', name: id }, ranges: [{ type: 'SEMVER', events }] }] }));

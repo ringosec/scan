@@ -34,7 +34,8 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
   first two. The job that reads earlier results is given all three. Neither runs your code or your packages'.
 - An upgrade whose tests failed is not tried again until the package or your code changes. Critical ones and
   malware always are, and so is everything when you start the workflow by hand. Without `actions: read`, every
-  upgrade is tried each week. The commit pinned above does not do that yet.
+  upgrade is tried each week. The commit pinned above does not do that yet:
+  [get a newer version](#get-a-newer-version) once it is out.
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened. If a run already failed on it, turn it on, open
   that run and choose **Re-run failed jobs** within 7 days: your tests do not run again.
@@ -113,6 +114,31 @@ and `major: true` under `with:`. Each week it tries one major upgrade (or 0.x mi
 package.json that has an advisory, and opens it as a pull request of its own if your tests pass. Read the
 package's changelog before you merge: tests do not cover everything. The commit pinned above does not have
 this yet.
+
+### Get a newer version
+
+Your file runs one exact commit of ours, so nothing changes until you change it. Ringo does not tell you
+when there is a newer version. To check, install the command again and run it in your repository:
+
+```sh
+npm install -g github:ringosec/scan
+ringosec init --fix
+```
+
+If your file has another commit, it prints the line to change and writes nothing:
+
+```text
+.github/workflows/ringosec-fix.yml:16 uses another Ringo commit. To get this version, change it there:
+  from <the commit you have>
+  to   <the new commit>
+
+Nothing was written.
+```
+
+- Change that line and commit it. If it also lists other differences, copy the `+` lines you want.
+- Renovate [skips a commit with no version comment](https://docs.renovatebot.com/modules/manager/github-actions/)
+  by default, and this line has none.
+- On GitLab, change the commit in both places: the `remote` URL and `ref`.
 
 ### Turn it off
 

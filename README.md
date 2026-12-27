@@ -1,7 +1,7 @@
 # Ringo Security scan
 
 Once a week, it opens one pull request that upgrades npm dependencies with advisories, only if your
-tests pass with them. It has opened one real PR on our own repo.
+tests pass with them. It has opened real PRs, and they were merged. So far only on our own repos.
 
 In your repository (npm and github.com only, Node 20.19 or later):
 

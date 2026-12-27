@@ -77,3 +77,66 @@ test('init --fix is named only when it would help', () => {
     assert.doesNotMatch(r.last + r.summary, /init --fix/);
   }
 });
+
+const LOCK = NPM['package-lock.json'];
+const PNPM = "lockfileVersion: '9.0'\n";
+const TODAY = 'This is for your code only: your dependencies were not checked for known advisories. Run `ringosec scan` to check them. `ringosec init --fix` sets up a weekly pull request for dependency upgrades.';
+
+test('a root lockfile keeps the same text, with or without one in a subfolder', () => {
+  for (const more of [{}, { 'web/package-lock.json': LOCK }]) {
+    const r = action({ ...GOOD, ...NPM, ...more });
+    assert.equal(r.last, TODAY);
+    assert.equal(r.summary, `### ringosec: 0 findings\n\n${TODAY}\n`);
+  }
+});
+
+test('one lockfile in a subfolder: the folder is named, with the commands for it', () => {
+  const r = action({ ...GOOD, 'web/package-lock.json': LOCK });
+  assert.equal(r.status, 0);
+  for (const text of [r.last, r.summary]) {
+    assert.match(text, /code only.*dependencies were not checked/);
+    assert.match(text, /Lockfiles are in `?web`?\./);
+    assert.match(text, /`ringosec scan <folder>`/);
+    assert.match(text, /`ringosec init --fix web`/);
+  }
+});
+
+test('two subfolders: both named; the weekly fix only for the one it can read', () => {
+  const r = action({ ...GOOD, 'web/package-lock.json': LOCK, 'apps/api/pnpm-lock.yaml': PNPM });
+  for (const text of [r.last, r.summary]) {
+    assert.match(text, /Lockfiles are in `?apps\/api`?, `?web`?\./);
+    assert.match(text, /`ringosec init --fix web`/);
+    assert.doesNotMatch(text, /init --fix apps/);
+  }
+});
+
+test('a subfolder lockfile with the weekly fix already set up: no offer', () => {
+  const r = action({ ...GOOD, ...FIX, 'web/package-lock.json': LOCK });
+  assert.match(r.last, /Lockfiles are in web\./);
+  assert.doesNotMatch(r.last + r.summary, /init --fix/);
+});
+
+test('no lockfile in any folder, or only an installed one: silent', () => {
+  const r = action({ 'web/a.js': GOOD['a.js'], 'web/node_modules/x/package-lock.json': LOCK });
+  assert.match(r.last, /^ringosec: 0 finding\(s\) in 1 file\(s\)/);
+  assert.equal(r.summary, null);
+});
+
+test('a lockfile `ringosec scan` cannot read is not silent, and no command is promised', () => {
+  for (const name of ['bun.lock', 'bun.lockb', 'npm-shrinkwrap.json']) {
+    const r = action({ ...GOOD, [name]: LOCK });
+    for (const text of [r.last, r.summary]) {
+      assert.ok(text.includes(`dependencies were not checked for known advisories. \`ringosec scan\` cannot read ${name}.`), text);
+      assert.doesNotMatch(text, /Run `ringosec scan|init --fix/);
+    }
+    const sub = action({ ...GOOD, [`web/${name}`]: LOCK });
+    assert.match(sub.last, /Lockfiles are in web\. `ringosec scan` cannot read the lockfile in web\./);
+    assert.doesNotMatch(sub.last + sub.summary, /scan <folder>|init --fix/);
+  }
+});
+
+test('a folder name from the repo stays text', () => {
+  const r = action({ ...GOOD, 'a|b `c`/package-lock.json': LOCK });
+  assert.match(r.summary, /Lockfiles are in ``a¦b `c```|Lockfiles are in `` a¦b `c` ``/);
+  assert.match(r.last, /`ringosec init --fix 'a\|b `c`'`/);
+});

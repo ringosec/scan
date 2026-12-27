@@ -171,8 +171,8 @@ ${SHOWN}`;
 const has = (root, f) => existsSync(join(root, f));
 
 /** Tracked folders below dir with a lockfile, and whether we can read it. */
-export function lockFolders(dir) {
-  const listed = execFileSync('git', ['ls-files', '-z', '--', ...LOCKS.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
+export function lockFolders(dir, names = LOCKS) {
+  const listed = execFileSync('git', ['ls-files', '-z', '--', ...names.map((f) => `*/${f}`)], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 26 });
   const folders = new Set(listed.split('\0').filter(Boolean).map((f) => dirname(f)).filter((f) => !f.split('/').includes('node_modules')));
   return [...folders].sort().map((folder) => {
     try {
@@ -475,7 +475,7 @@ function refused(folder) {
   if (parts.includes('node_modules') || parts.includes('.git')) return 'it is inside node_modules or .git';
 }
 
-const shell = (s) => (/^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
+export const shell = (s) => (/^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
 
 // For a repo with no lockfile at the top: tracked folders that have one. Their names are untrusted.
 function elsewhere(root, cwd) {

@@ -16,10 +16,30 @@ export function hasWeeklyFix(root) {
   }
 }
 
+const NOT_CHECKED = 'This is for your code only: your dependencies were not checked for known advisories.';
+
 /** What a green run does not cover. The Action makes no request, so it cannot know if there are advisories. */
 export function dependencyNote(offerFix) {
-  return 'This is for your code only: your dependencies were not checked for known advisories. Run `ringosec scan` to check them.'
+  return `${NOT_CHECKED} Run \`ringosec scan\` to check them.`
     + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for dependency upgrades.' : '');
+}
+
+/**
+ * The same, with no lockfile at the top that `ringosec scan` reads. `unread` names the top's other lockfiles,
+ * `folders` the subfolders with one, `fixes` the commands for those the weekly fix can read.
+ * `name` and `code` format text that holds a name from the scanned repo.
+ */
+export function folderNote({ unread, folders, fixes }, name, code) {
+  const list = (all) => `${all.slice(0, 10).map((o) => name(o.folder)).join(', ')}${all.length > 10 ? ` and ${all.length - 10} more folders` : ''}`;
+  const readable = folders.filter((o) => o.readable), other = folders.filter((o) => !o.readable);
+  return [
+    NOT_CHECKED,
+    unread.length && `\`ringosec scan\` cannot read ${unread.join(' or ')}.`,
+    folders.length && `Lockfiles are in ${list(folders)}.`,
+    readable.length && `Run \`ringosec scan <folder>\` on ${other.length ? list(readable) : 'each'} to check them.`,
+    other.length && `\`ringosec scan\` cannot read the lockfile in ${list(other)}.`,
+    fixes.length && `${fixes.slice(0, 10).map(code).join(', ')} ${fixes.length === 1 ? 'sets' : 'set'} up a weekly pull request for dependency upgrades.`,
+  ].filter(Boolean).join(' ');
 }
 
 // What the scan left out, in the words the command line, the log and the summary share.

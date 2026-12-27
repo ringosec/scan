@@ -263,6 +263,12 @@ attempt base
 [ -n "$late" ] || once_more base base
 base=$rc
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
+# npm's own words for a package.json changed without npm install. Its reason comes before a page of usage help, so keep only those lines.
+if [ "$base" != 0 ] && [ ! -e "$work/installed" ] && grep -q '^npm [^ ]* `npm ci` can only install packages when your package.json and package-lock.json' "$log"; then
+  awk '/^npm [^ ]+ (Missing|Invalid): / && !seen[$0]++ && ++n <= 20' "$log" >"$work/unmatched"
+  if [ -s "$work/unmatched" ]; then cp "$work/unmatched" "$log"; fi
+  finish none '' "no PR: package-lock.json does not match package.json on the base commit (npm ci: exit $base). Run npm install and commit package-lock.json${missing:+. $missing}" "$base" ''
+fi
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'

@@ -48,6 +48,7 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - github.com only: GitHub Enterprise Server is not supported.
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
+- `package-lock.json` must match `package.json`. If it does not, no PR is opened, and the run says which packages differ.
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.

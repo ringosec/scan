@@ -331,3 +331,24 @@ test('a package named through a variable is flagged, not looked up', () => {
   }
   for (const c of ['npm i x', 'npm i x > $LOG', 'npm i --registry $R x', 'echo $PKG', 'npm i $(cat x)']) assert.equal(parse(c, root).variable, undefined, c);
 });
+
+test('deno: npm packages are read, scripts and jsr: are not', () => {
+  for (const c of ['deno add npm:bad', 'deno add bad', 'deno install npm:bad', 'deno i -D bad', 'deno add b@npm:bad', 'deno add npm:bad jsr:@std/path', 'deno install -g --name b npm:bad/bin',
+    'deno run -A npm:bad arg npm:other', 'deno run -c deno.json npm:bad', 'deno run npm:/bad', 'deno -A npm:bad', 'deno npm:bad', 'deno x bad', 'deno x -p npm:bad tool',
+    'claude mcp add x -- deno run -A npm:bad']) is(c, ['bad']);
+  is('deno run npm:@s/bad@1.0.0/bin', ['@s/bad@1.0.0']);
+  for (const c of ['deno run main.ts', 'deno run main.ts npm:bad', 'deno run $SCRIPT', 'deno add jsr:@std/path', 'deno add --jsr @std/path', 'deno add p@jsr:@std/path', 'deno install', 'deno install -e main.ts',
+    'deno install -g main.ts', 'deno run https://example.com/x.ts', 'deno x jsr:@a/b', 'deno task bad', 'deno test', 'deno']) {
+    is(c, []);
+    assert.equal(parse(c, root).variable, undefined, c);
+  }
+  for (const c of ['deno add $PKG', 'deno run npm:$PKG']) assert.equal(parse(c, root).variable, true, c);
+});
+
+test('npm pkg set: a dependency it writes is read', () => {
+  is('npm pkg set dependencies.bad=1.0.0 && npm i', ['bad@1.0.0']);
+  is('npm pkg set devDependencies.@s/bad=1.0.0', ['@s/bad@1.0.0']);
+  is("npm pkg set 'dependencies[bad.js]=1.0.0'", ['bad.js@1.0.0']);
+  is(`npm pkg set --json 'optionalDependencies.bad="1.0.0"'`, ['bad@1.0.0']);
+  for (const c of ['npm pkg set name=x scripts.test=vitest', 'npm pkg get dependencies.bad', 'npm pkg delete dependencies.bad', 'npm pkg set dependencies.a.b=1']) is(c, []);
+});

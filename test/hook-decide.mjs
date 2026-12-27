@@ -109,7 +109,7 @@ test('version resolution', () => {
   const doc = { 'dist-tags': { latest: '1.2.0', next: '1.3.0-rc.1' }, versions: PACKAGES.semver.versions };
   const cases = {
     '': '1.2.0', latest: '1.2.0', next: '1.3.0-rc.1', '1.0.0': '1.0.0', '=1.0.0': '1.0.0', v2: '2.0.0', '^1.0.0': '1.2.0', '~1.0.0': '1.0.0',
-    '^2': '2.0.0', 1: '1.2.0', '1.x': '1.2.0', '1.0.x': '1.0.0', '*': '1.2.0', '^0.1.0': null, '>=1.0.0': null, '1.0.0 || 2.0.0': null, '1.0.0 - 2.0.0': null, nosuchtag: null,
+    '^2': '2.0.0', 1: '1.2.0', '1.x': '1.2.0', '1.0.x': '1.0.0', '*': '1.2.0', '^0.1.0': null, '>=1.0.0': '1.2.0', '1.0.0 || 2.0.0': '2.0.0', '1.0.0 - 2.0.0': '1.2.0', '>=1 nope': null, nosuchtag: null,
   };
   for (const [spec, want] of Object.entries(cases)) assert.equal(resolveVersion(doc, spec), want, spec);
   assert.equal(resolveVersion(doc, undefined), '1.2.0');
@@ -121,9 +121,9 @@ test('version resolution', () => {
 });
 
 test('ranges that are not resolved block only when every version is malware', async () => {
-  denied(await run(['allbad@>=1.0.0']));
-  assert.match(warned(await run(['semver@>=1.0.0'])), /version range is not resolved.*MAL-0000-5/);
-  assert.match(warned(await run(['zod@>=1 || 2'])), /zod: this version range is not resolved/);
+  denied(await run(['allbad@>=1 nope']));
+  assert.match(warned(await run(['semver@>=1 nope'])), /version range is not resolved.*MAL-0000-5/);
+  assert.match(warned(await run(['zod@>=1 || nope'])), /zod: this version range is not resolved/);
   assert.doesNotMatch(warned(await run(['zod@>=<script>'])), /<script>/);
 });
 
@@ -271,4 +271,18 @@ test('a failed detail request: MAL- still blocks, any other id is "not fully che
   const down = await startStub({ packages: { evil: one() }, vulns: [{ ...mal('MAL-0000-9', 'evil'), fail: 500 }] });
   assert.match(denied(await run(['evil'], { url: down.url, lookup: (p, o) => lookupAdvisories(p, down.url, o) })), /MAL-0000-9/);
   await Promise.all([broken.close(), down.close()]);
+});
+
+test('an update checks the newest version inside the range, and says when that cannot be told', async () => {
+  const update = (name, more) => run({ packages: [{ name, ...more }], locks: [], other: 0 });
+  // `semver` has 1.0.0, 1.2.0 and a malicious 2.0.0, which is the latest.
+  assert.equal(await update('semver', { spec: '^1.0.0', ranged: true }), null);
+  denied(await update('semver'));
+  assert.equal(await update('semver', { spec: '>=1 <2', ranged: true }), null);
+  assert.match(denied(await update('semver', { spec: '>=1 nope', ranged: true })), /semver@2\.0\.0/);
+  denied(await update('semver', { guess: true }));
+  const unknown = /^Ringo Security: zod: the version this update would fetch is not known, so the newest release was checked\.$/;
+  assert.match(warned(await update('zod', { guess: true })), unknown);
+  assert.match(warned(await update('zod', { spec: '>=1 nope', ranged: true })), unknown);
+  assert.equal(await update('zod', { spec: '^3.0.0', ranged: true }), null);
 });

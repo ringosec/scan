@@ -124,7 +124,7 @@ test('pushd and popd move the lockfile folder like cd', () => {
 });
 
 test('not installs', () => {
-  for (const c of ['ls -la', 'npm run build', 'npm test', 'npm update', 'npm init', 'npm init -y', 'yarn build', 'yarn --version', 'yarn -v',
+  for (const c of ['ls -la', 'npm run build', 'npm test', 'npm run update x', 'npm dedupe', 'npm init', 'npm init -y', 'yarn build', 'yarn --version', 'yarn -v',
     'command -v yarn', 'npm i -g', 'pnpm why x', 'bun test', 'bun run x', 'eval "npm i bad"', 'bash -c "npm i bad"']) {
     assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
   }
@@ -227,4 +227,32 @@ test('a flag without a value leaves the next word alone', () => {
   for (const c of ['npm --color i bad', 'pnpm --color add bad', 'pnpm --prefer-offline add bad', 'yarn --non-interactive add bad', 'yarn add --exact bad',
     'bun add --exact bad', 'bun add --catalog bad', 'bun add -c bad']) is(c, ['bad']);
   assert.deepEqual(locks('npm --color ci'), [`npm:${root}`]);
+});
+
+test('an update that names packages names them, with the version it would fetch', () => {
+  const dir = join(root, 'updates');
+  mkdirSync(join(dir, 'src'), { recursive: true });
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ dependencies: { a: '^1.0.0', al: 'npm:real@~2.0.0', f: 'file:../f', c: 'catalog:' },
+    devDependencies: { d: '1.x' } }));
+  const got = (c) => parse(c, dir).packages;
+  const range = [{ name: 'a', spec: '^1.0.0', ranged: true }];
+  for (const c of ['npm update a', 'npm up a', 'npm u a', 'npm upgrade a', 'npm udpate a', 'pnpm up a', 'pnpm update a', 'pnpm upgrade a',
+    'pnpm update --depth Infinity a', 'yarn upgrade a', 'yarn up -R a', 'bun update a', 'bun up a', 'cd src && npm update a']) assert.deepEqual(got(c), range, c);
+  assert.deepEqual(got('npm update d al'), [{ name: 'd', spec: '1.x', ranged: true }, { name: 'real', spec: '~2.0.0', ranged: true }]);
+  // With a version or tag, that is what is checked.
+  for (const c of ['pnpm up a@latest', 'pnpm up a --tag latest', 'yarn upgrade a@latest']) assert.deepEqual(got(c), [{ name: 'a', spec: 'latest' }], c);
+  // The newest release, whatever package.json says.
+  for (const c of ['yarn up a', 'pnpm up -L a', 'pnpm update --latest a', 'yarn upgrade a --latest', 'bun update a -L', 'npm update -g a']) {
+    assert.deepEqual(got(c), [{ name: 'a' }], c);
+  }
+  // Which version would be fetched cannot be told from here.
+  for (const c of ['npm update b', 'npm update c', 'pnpm -r up a', 'pnpm --filter web up a', 'npm update -w web a', 'yarn workspace web upgrade a',
+    'yarn global upgrade a', 'pnpm up -g a', 'cd "$X" && npm update a']) {
+    assert.deepEqual(got(c).map(({ name, guess }) => [name, guess]), [[c.split(' ').at(-1), true]], c);
+  }
+  assert.equal(parse('npm update f', dir).other, 1);
+  for (const c of ['npm update', 'npm update -g', 'pnpm up', 'pnpm up --latest', 'yarn upgrade', 'bun update', "pnpm up '@s/*'", "pnpm up '!a'", 'yarn global upgrade']) {
+    assert.deepEqual(parse(c, dir), { packages: [], locks: [], other: 0, unnamed: true }, c);
+  }
+  assert.deepEqual(parse('npm update --help', dir), { packages: [], locks: [], other: 0 });
 });

@@ -1,6 +1,6 @@
 # ringosec: check npm packages before a coding agent installs them
 
-A Claude Code hook. When the agent is about to run an install command in Bash, the hook looks the packages up first.
+A Claude Code hook. When the agent is about to run an install or update command in Bash, the hook looks the packages up first.
 
 Free, with no telemetry. We claim no detection rate, because none has been measured.
 
@@ -52,7 +52,7 @@ Then run `/hooks` in Codex and trust the hook: it does not run before that. Malw
 
 | What it finds | What happens |
 |---|---|
-| A malware report for the version being installed | **Blocked** |
+| A malware report for the version being installed or updated to | **Blocked** |
 | Another known advisory for that version | Warning, with the advisory ids |
 | The package has an install script | Warning |
 | The version was published less than 72 hours ago | Warning |
@@ -67,18 +67,21 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `pnpm add`, `install`, `i`, `dlx`, and `pnpx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
+- Updates that name packages: `npm update` (also `up`, `u`, `upgrade`, `udpate`), `pnpm update`, `up`, `upgrade`, `yarn up` (Yarn 4), `yarn upgrade` (Yarn 1), `yarn global upgrade`, `bun update`, `up`
 - `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
+
+An update is checked at the version or tag you wrote. Without one: `yarn up`, `--latest` and `npm update -g` are checked at the newest release, the others at the newest version inside the range in the nearest `package.json`. When that cannot be told (the package is not listed there, the range cannot be read or nothing in it fits, or the command picks workspaces or a global pnpm, Yarn or bun install), the newest release is checked and the warning says so. An update without names, or with a `*` or `!` pattern, gets one "not checked" warning.
 
 A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read: you get a "not checked" warning.
 
-Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 - 2`) are not: the install is blocked only if every published version is reported as malware, and warned otherwise.
+Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the version npm would pick. For a range that cannot be read, such as one that names a prerelease (`>=1.0.0-rc.1`), the install is blocked only if every published version is reported as malware, and warned otherwise.
 
 ## What it does not catch
 
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `bash -c`, `xargs`, `$(…)` or backticks, or a package name held in a variable.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.
-- `update`, `upgrade`, `dedupe`, `yarn workspaces foreach`.
+- What an update changes besides the packages you named, including an update without names. `dedupe`, `yarn upgrade-interactive` without names, `yarn workspaces foreach`.
 - `yarn create` with a name that already starts with `create` (Yarn 1 and Yarn 4 run different packages), `bun c`, and the `bun create` names `react`, `next`, `elysia`, `elysia-buchta` and `stric`, which bun handles itself.
 - An agent editing `package.json` by hand, installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.

@@ -78,3 +78,7 @@ test('unreadable input: allowed, with "not checked"', async () => {
     warned((await run(stdin)).out, /^Ringo Security: not checked: the hook failed$/);
   }
 });
+
+test('an update without names: allowed, with "not checked"', async () => {
+  warned((await run({ command: 'npm update', cwd: home })).out, /not checked: an update without package names/);
+});

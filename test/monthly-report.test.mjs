@@ -63,7 +63,8 @@ test('each pull request has its link and outcome, and only merged packages count
   assert.match(out, /^\| \[#5\]\(\S+\/pull\/5\) \| still open \| not recorded \|$/m);
   assert.doesNotMatch(out, /pull\/6\b/);
   const upgraded = out.split('\n').find((l) => l.startsWith('Packages upgraded'));
-  assert.match(upgraded, /`lodash@4\.17\.21`.*`ws@8\.17\.1`/);
+  // Newest pull request first, as GitHub sends them; the fake here does not sort.
+  assert.match(upgraded, /`ws@8\.17\.1`.*`lodash@4\.17\.21`/);
   assert.doesNotMatch(upgraded, /closed-one/);
 });
 

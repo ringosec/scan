@@ -221,7 +221,7 @@ test('init --fix writes the weekly workflow: dry run on, least permissions, and 
   assert.deepEqual(doc.permissions, {});
   assert.deepEqual(Object.keys(doc.jobs), ['fix']);
   // What the called workflow's jobs ask for, and nothing else.
-  assert.deepEqual(doc.jobs.fix.permissions, { contents: 'write', 'pull-requests': 'write' });
+  assert.deepEqual(doc.jobs.fix.permissions, { contents: 'write', 'pull-requests': 'write', actions: 'read' });
   // A literal: a scheduled run has no inputs, and must not open a PR either.
   assert.deepEqual(doc.jobs.fix.with, { 'dry-run': true });
   const [ref] = pinned(text);

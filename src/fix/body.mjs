@@ -7,12 +7,13 @@ const LIMIT = 60_000; // characters
 // The same text in every PR: a link with the repo or test output in it would leak them.
 const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.';
 const VERDICTS = ['reachable', 'unsure'];
-const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
-const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+export const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
+export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 const REASONS = {
   'no-fix': 'no fixed version is published.',
   major: 'a major version (or 0.x minor) change.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',
+  failed: 'its tests failed on an earlier run, and neither the package nor the code has changed since. To try it again, start the workflow by hand.',
   'other-major': 'another major version of this package is also installed, and this pull request targets that one.',
   'other-major-out': 'another major version of this package was tried instead, and it is not in this pull request.',
   cap: 'over the limit of packages for one pull request.',

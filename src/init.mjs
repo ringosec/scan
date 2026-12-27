@@ -71,6 +71,7 @@ jobs:
     permissions:
       contents: write # only the job that opens the pull request writes, and it runs none of your code
       pull-requests: write
+      actions: read # finds what failed last week, so it is not tried again
     uses: ringosec/scan/.github/workflows/fix.yml@${RINGO}
     with:
       dry-run: true

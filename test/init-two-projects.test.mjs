@@ -93,7 +93,7 @@ test('the root project and a folder, in either order, and two folders with one s
 test('a repo with one project gets the same file as before', () => {
   const dir = setUp('web');
   const text = read(dir);
-  assert.match(text, /\n  fix:\n    permissions:\n(.*\n){2}    uses: \S+\n    with:\n      path: 'web'\n      dry-run: true\n$/);
+  assert.match(text, /\n  fix:\n    permissions:\n(.*\n){3}    uses: \S+\n    with:\n      path: 'web'\n      dry-run: true\n$/);
   assert.match(fix(dir, 'web').stdout, /already set up/);
   assert.equal(read(dir), text);
 });

@@ -6,6 +6,7 @@ import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
 import { allows, lowest } from './node-range.mjs';
+import { rowKey } from './past.mjs';
 import { LATE, lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, headline, isMajor, select } from './select.mjs';
 
@@ -45,6 +46,7 @@ export function weeklyFixReads(dir, path = '.') {
  * @param {string} input.repo the checkout
  * @param {string} [input.path] folder with the package.json and lockfile, relative to repo
  * @param {(string | {number: number, body: string})[]} [input.closed] earlier closed, unmerged PRs, or only their bodies
+ * @param {{name: string, from: string[], to: string}[]} [input.failed] upgrades that failed on this same code before
  * @param {number} [input.cap] most packages in one PR; no limit by default, only the planning time
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {Date} [input.now] for the release age cutoff
@@ -53,7 +55,7 @@ export function weeklyFixReads(dir, path = '.') {
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, cap, registry, cache, osv, now = new Date(),
+  repo, path = '.', closed, failed = [], cap, registry, cache, osv, now = new Date(),
   lookup = lookupAdvisories, resolveSets = resolveUpgrades, minutes = Number(process.env.RINGOSEC_PLAN_MINUTES),
 }) {
   const started = Date.now();
@@ -73,7 +75,25 @@ export async function planFix({
     const pair = movedTo.get(`${p.name}@${p.to}`) ?? `${p.name}@${p.to}`;
     return { ...p, heldBy: { number: newest.get(pair), pair } };
   });
-  const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck });
+  // Upgrades that failed on this same code before (past.mjs). Malware and critical ones are always tried.
+  const failedKeys = new Set(failed.map(rowKey));
+  const tried = new Set();
+  const pick = () => {
+    for (;;) {
+      const picked = select({ advisories, verdicts: [], closed: bodies, cap, stuck });
+      const held = [];
+      for (const u of picked.upgrades) {
+        if (u.severity === 'MALWARE' || u.severity === 'CRITICAL') continue;
+        for (const f of failed) if (f.name === u.name) {
+          if (rowKey({ ...f, from: u.from }) === rowKey(f)) tried.add(`${f.name}@${f.to}`);
+        }
+        if (failedKeys.has(rowKey(u))) held.push(u);
+      }
+      if (!held.length) return picked;
+      for (const u of held) stuck.set(`${u.name}@${u.to}`, 'failed');
+    }
+  };
+  const reasonOf = (gone) => (gone.reason === 'closed' && tried.has(`${gone.name}@${gone.target}`) ? 'failed' : gone.reason);
   let { upgrades, listed, warnings } = pick();
   const nothing = (reason) => ({ nothing: reason, listed: named(listed), warnings });
   if (!advisories.length) return nothing('no known advisories in package-lock.json');
@@ -86,7 +106,7 @@ export async function planFix({
   const resolveAll = async () => {
     const from = Date.now();
     const found = await resolveSets({
-      repo, path, registry, cache, osv, now, deadline, memo, skip: blocked(bodies),
+      repo, path, registry, cache, osv, now, deadline, memo, skip: new Set([...blocked(bodies), ...tried]),
       upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
         fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
     }).catch((e) => { if (e.message !== LATE) throw e; });
@@ -107,8 +127,8 @@ export async function planFix({
     if (late) break;
     for (const u of upgrades) {
       const gone = out.dropped.find((d) => d.name === u.name);
-      if (gone) stuck.set(`${u.name}@${u.to}`, gone.reason);
-      if (gone?.reason === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
+      if (gone) stuck.set(`${u.name}@${u.to}`, reasonOf(gone));
+      if (gone && reasonOf(gone) === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
     }
     const last = { upgrades, listed, warnings };
     ({ upgrades, listed, warnings } = pick());
@@ -129,8 +149,8 @@ export async function planFix({
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange, ...(done.peerDev && { peerDev: true }) }), ...(done.along && { along: done.along }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
     else {
       const gone = out.dropped.find((d) => d.name === u.name);
-      if (gone.reason === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
-      listed.push({ ...u, reason: gone.reason });
+      if (reasonOf(gone) === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);
+      listed.push({ ...u, reason: reasonOf(gone) });
     }
   }
   listed = named(otherMajor(listed, kept));

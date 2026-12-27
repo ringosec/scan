@@ -20,6 +20,8 @@ outputs:
     description: Set by the weekly fix workflow's plan step when there is something to test.
   artifact:
     description: The name of the plan's artifact for a project in a subfolder. Set with plan-sha256.
+  failed:
+    description: Set by the weekly fix workflow's first job. The upgrades that failed before on the same code, as JSON.
 runs:
   using: node24
   main: dist/index.mjs

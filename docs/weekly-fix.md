@@ -21,6 +21,7 @@ jobs:
     permissions:
       contents: write # only the job that opens the pull request writes, and it runs none of your code
       pull-requests: write
+      actions: read # finds what failed last week, so it is not tried again
     uses: ringosec/scan/.github/workflows/fix.yml@5b40b5de7db7d4a64437c12a99470bd6e461a5fa
     with:
       dry-run: true
@@ -29,8 +30,11 @@ jobs:
 It starts as a dry run: it prints the pull request and opens nothing. To have it opened, change
 `dry-run` to `false` in the file.
 
-- You grant `contents: write` and `pull-requests: write`. Only the job that opens the PR gets both, and
-  it runs none of your code or your packages'.
+- You grant `contents: write`, `pull-requests: write` and `actions: read`. The job that opens the PR uses the
+  first two. The job that reads earlier results is given all three. Neither runs your code or your packages'.
+- An upgrade whose tests failed is not tried again until the package or your code changes. Critical ones and
+  malware always are, and so is everything when you start the workflow by hand. Without `actions: read`, every
+  upgrade is tried each week. The commit pinned above does not do that yet.
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened. If a run already failed on it, turn it on, open
   that run and choose **Re-run failed jobs** within 7 days: your tests do not run again.

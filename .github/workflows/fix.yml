@@ -17,14 +17,35 @@ on:
         description: Print the PR body and open nothing.
         type: boolean
         default: false
-permissions: {}
 cache-mode: none
 concurrency:
   group: ringosec-fix-${{ inputs.path }}
   cancel-in-progress: false
 
 jobs:
+  # What failed on an earlier run and would fail again. No `permissions` here, on purpose: it takes what the
+  # caller grants, so a caller without `actions: read` still runs, and this finds nothing. It runs only our
+  # own code. A run started by hand tries every upgrade again.
+  past:
+    if: github.event_name != 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      failed: ${{ steps.past.outputs.failed }}
+    steps:
+      - id: past
+        continue-on-error: true
+        uses: $/
+        with:
+          path: ${{ inputs.path }}
+        env:
+          RINGOSEC_MODE: past
+          RINGOSEC_TEST_COMMAND: ${{ inputs.test-command }}
+          GITHUB_TOKEN: ${{ github.token }}
+
   plan:
+    needs: past
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -46,6 +67,7 @@ jobs:
           path: ${{ inputs.path }}
         env:
           RINGOSEC_MODE: plan
+          RINGOSEC_PAST: ${{ needs.past.outputs.failed }}
           RINGOSEC_DRY_RUN: ${{ inputs.dry-run }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json
           GITHUB_TOKEN: ${{ github.token }}
@@ -60,7 +82,8 @@ jobs:
 
   try:
     needs: plan
-    if: needs.plan.outputs.plan-sha256 != ''
+    # `!cancelled()`: a skipped `past` would skip this too.
+    if: ${{ !cancelled() && needs.plan.result == 'success' && needs.plan.outputs.plan-sha256 != '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 60
     cache-mode: none
@@ -109,7 +132,7 @@ jobs:
 
   open:
     needs: [plan, try]
-    if: needs.try.outputs.result == 'green'
+    if: ${{ !cancelled() && needs.try.result == 'success' && needs.try.outputs.result == 'green' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

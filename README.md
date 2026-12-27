@@ -37,8 +37,8 @@ All its limits, and the workflow file to copy: [docs/weekly-fix.md](docs/weekly-
 
 What it needs:
 
-- You grant `contents: write` and `pull-requests: write`. Only the job that opens the PR gets both, and
-  it runs none of your code or your packages'.
+- You grant `contents: write`, `pull-requests: write` and `actions: read`. The job that opens the PR uses the
+  first two. The job that reads earlier results is given all three. Neither runs your code or your packages'.
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened.
 - If your organization limits which actions may run, an organization owner has to allow

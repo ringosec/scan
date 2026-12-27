@@ -1,4 +1,5 @@
-// The two Action modes of the weekly fix workflow (.github/workflows/fix.yml). `plan` writes plan.json
+// The Action modes of the weekly fix workflow (.github/workflows/fix.yml). `past` reads what
+// earlier runs saved; `plan` writes plan.json
 // with a read token; `open` turns the tested file set into the PR with the write token.
 import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -6,6 +7,7 @@ import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
 import { cell, malwareLines, notes, prBody } from './body.mjs';
 import { askGitHub, BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING, stopsPr } from './open.mjs';
+import { pastFailures, readFailed } from './past.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { monthlyReport } from './report.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
@@ -133,6 +135,23 @@ async function stopped(env, files, left) {
   return true;
 }
 
+const askedFolder = (repo, path) => folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
+
+// Reads the results saved by earlier runs, for the plan. Whatever goes wrong here, the week's PR goes on without them.
+async function past(env) {
+  try {
+    const asked = askedFolder(env.GITHUB_WORKSPACE || process.cwd(), env.INPUT_PATH?.trim() || '.');
+    const failed = await pastFailures({
+      api: API, repo: need(env, 'GITHUB_REPOSITORY'), token: need(env, 'GITHUB_TOKEN'), branch: need(env, 'GITHUB_REF_NAME'), sha: need(env, 'GITHUB_SHA'),
+      name: `results-ringosec-plan${asked && `-${asked}`}`, testCommand: env.RINGOSEC_TEST_COMMAND,
+    });
+    appendFileSync(need(env, 'GITHUB_OUTPUT'), `failed=${JSON.stringify(failed)}\n`);
+    console.log(`ringosec: ${failed.length} upgrade(s) failed before on this same code`);
+  } catch (error) {
+    console.log(`ringosec: the results of earlier runs were not read: ${esc(String(error?.message ?? error).replaceAll(env.GITHUB_TOKEN || '\0', '***'))}`);
+  }
+}
+
 async function plan(env) {
   const file = need(env, 'RINGOSEC_PLAN_FILE');
   const nothing = (reason, rest = '') => {
@@ -149,7 +168,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';
   const folder = folderOf([lockPath(repo, lockDir(repo, path))]);
-  const out = await planFix({ repo, path, closed: await closedPrs(env, folder) });
+  const out = await planFix({ repo, path, closed: await closedPrs(env, folder), failed: readFailed(env.RINGOSEC_PAST) });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
@@ -175,7 +194,7 @@ async function plan(env) {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, out.text, 'utf8');
   // Two calls of the workflow in one run need two artifact names. By the folder asked for: workspaces share a lockfile.
-  const asked = folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
+  const asked = askedFolder(repo, path);
   appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
   // There may be no PR after the tests, so what was left out is said here too.
   if (left) summary(env, left);
@@ -260,8 +279,8 @@ async function open(env) {
 /** Runs `plan` or `open`; a failure becomes one escaped error annotation and a non-zero exit code. */
 export async function runFix(env = process.env) {
   try {
-    const mode = { plan, open }[env.RINGOSEC_MODE];
-    if (!mode) throw new Error(`RINGOSEC_MODE must be plan or open, got ${env.RINGOSEC_MODE}`);
+    const mode = { past, plan, open }[env.RINGOSEC_MODE];
+    if (!mode) throw new Error(`RINGOSEC_MODE must be past, plan or open, got ${env.RINGOSEC_MODE}`);
     // Also after a plan that failed: the next run may be past the week the report is made in.
     try { await mode(env); } finally { if (mode === plan) await report(env); }
   } catch (error) {

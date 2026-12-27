@@ -75,6 +75,54 @@ test('a custom test-command is taken as it is', () => {
   assert.match(tryIt({ test: 'true' }, { command: 'echo checked' }), /^result=green$/m);
 });
 
+// A script that throws the result away passes with every test broken. The same table for try.sh and init.
+const MASKED = [
+  'jest || true', 'jest ||true', 'jest || :', 'jest || exit 0', 'jest; true', 'jest;:', 'jest; exit 0', 'jest || true;\n',
+  'jest || echo "tests failed"', "jest || echo 'a; $x'", 'jest || echo tests failed', 'jest || echo', 'npm run lint && jest || true',
+  'jest -t "a; b" || true', "jest -t 'it\\' || true", 'jest -t "say \\"no\\"" || true', '(jest) || true',
+];
+const KEPT = [
+  'jest', 'jest || exit 1', 'a || true && jest', '(a || true); jest', '(jest || true)', 'jest || true | tee log', 'jest || echo x && exit 1',
+  'jest || echo $(cat x)', 'jest || echo "$CODE"', 'jest || echo x > log', 'jest || trueish', 'jest; exit $?', 'jest; exit 01', 'jest; echo done',
+  'jest "|| true"', "jest '; exit 0'", 'jest -t "x || echo " "y"', 'jest "a \\" || true', "jest 'a; true", 'jest \\|| true', 'find . -exec t {} \\; true',
+  'jest # || true', 'jest & true', 'jest || exit 1; exit 0', 'set -e; jest; true',
+];
+const PASSES = 'the test script always passes, also when a test fails';
+
+test('a test script that always passes: no PR, the reason says so and repeats none of it', () => {
+  for (const script of MASKED) {
+    const out = tryIt({ test: script, build: 'x' });
+    assert.match(out, /^result=none$/m, script);
+    assert.match(out, new RegExp(`^reason=no PR: ${PASSES}\\. To check upgrades with your build script, set test-command: npm run build$`, 'm'), script);
+    const said = init({ test: script, build: 'x' });
+    assert.match(said, /The test script always passes, also when a test fails, so no pull request/, script);
+    assert.match(said, /test-command: npm run build/, script);
+    assert.ok(!said.includes(script.trim()), script);
+  }
+});
+
+test('a result that is kept, or in doubt: a real test script', () => {
+  for (const script of KEPT) {
+    assert.match(tryIt({ test: script }), /^result=green$/m, script);
+    assert.doesNotMatch(init({ test: script }), /always passes|has no test script/, script);
+  }
+});
+
+test('pretest or posttest does not rescue a script that always passes; a custom test-command is taken as it is', () => {
+  for (const name of ['pretest', 'posttest']) {
+    const scripts = { [name]: 'node --test', test: 'jest || true' };
+    assert.match(tryIt(scripts), new RegExp(`^reason=no PR: ${PASSES}$`, 'm'));
+    assert.match(init(scripts), /always passes/);
+  }
+  assert.match(tryIt({ test: 'jest || true' }, { command: 'echo checked' }), /^result=green$/m);
+});
+
+test('a script that always passes is not offered as the test command', () => {
+  const scripts = { test: 'jest || true', 'test:unit': 'jest; exit 0', 'test:ci': 'jest || :', build: 'x' };
+  assert.match(tryIt(scripts), /set test-command: npm run build$/m);
+  assert.match(init(scripts), /test-command: npm run build/);
+});
+
 test('FORCE_COLOR changes no output', () => {
   const plain = tryIt({ test: 'node --test' });
   assert.match(plain, /^index=0$/m);

@@ -137,6 +137,11 @@ const WRAPPERS = {
   op: { run: ['run'], values: ['--env-file', '--environment', '--account', '--config', '--encoding', '--format', '--session'] },
   dotenv: { run: ['run'], optional: true, values: ['-e', '--export', '-v', '-c', '-f', '--file', '--quote'] },
 };
+// The flags of `claude mcp add` and `codex mcp add` that take a value, and those that take every word up to the next flag.
+const MCP_ADD = {
+  claude: { values: ['-s', '--scope', '-t', '--transport', '--callback-port', '--client-id'], lists: ['-e', '--env', '-H', '--header'] },
+  codex: { values: ['--env', '--url', '--bearer-token-env-var', '--oauth-client-id', '--oauth-client-secret', '--oauth-resource', '-c', '--config'], lists: [] },
+};
 const SHELLS = ['bash', 'sh', 'zsh'];
 // A `$NAME`, `${NAME}` or `$1` in a word, not `$(…)`.
 const VARIABLE = /\$[\w{@*]/;
@@ -167,6 +172,23 @@ function wrapped(words, from, { run, values, before, optional }) {
   return i;
 }
 
+// Where the command of an MCP server being added starts: the second word that is no flag, after the server's name.
+function mcpServerCommand(words, from, { values, lists }) {
+  let i = words.indexOf('mcp', from + 1) + 1;
+  if (!i || words[i] !== 'add') return null;
+  let named = false, flags = true;
+  for (i++; i < words.length; i++) {
+    const word = words[i];
+    if (flags && word === '--') flags = false;
+    else if (flags && word.startsWith('-')) {
+      if (values.includes(word)) i++;
+      else if (lists.includes(word)) while (words[i + 1] !== undefined && !words[i + 1].startsWith('-')) i++;
+    } else if (named) return i;
+    else named = true;
+  }
+  return null;
+}
+
 // The string of `sh -c '…'` or the script fed to `sh`, or null when there is none or it is not literal.
 function shellString(args, stdin) {
   let command = false, fed = false;
@@ -192,7 +214,7 @@ const NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~_-][a-z0-9._~-]*$/i;
 export const isPackageName = (name) => typeof name === 'string' && name.length <= 214 && NAME.test(name);
 
 // A package spec: { name, spec } from the registry, 'other' for git/URL/folder, null for what we cannot read.
-function readSpec(word) {
+export function readSpec(word) {
   if (/[$`]/.test(word)) return null;
   if (/^(\.|\/|~|git@|[a-z+]+:)|:\/\/|\.(tgz|tar|tar\.gz)$/i.test(word) && !word.startsWith('npm:')) return 'other';
   const text = word.replace(/^npm:/, '');
@@ -367,7 +389,8 @@ export function parse(command, cwd = process.cwd()) {
         if (/^[A-Za-z_]\w*=/.test(word)) continue;
         if (word === 'function') { i++; prefix = null; continue; } // and its name
         const wrapper = basename(word);
-        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : null;
+        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper])
+          : Object.hasOwn(MCP_ADD, wrapper) ? mcpServerCommand(words, i, MCP_ADD[wrapper]) : null;
         if (at !== null) { i = at - 1; prefix = null; continue; }
         if (Object.hasOwn(PREFIXES, word)) { prefix = word; duration = word === 'timeout'; continue; }
         if (prefix && word.startsWith('-')) {
@@ -422,7 +445,10 @@ export function parse(command, cwd = process.cwd()) {
       } else if (action.kind === 'add' && names.length) names.forEach((word) => take(word));
       else if ((action.kind === 'lock' || action.bare) && !global && !info) {
         const lockTool = tool === 'npx' ? 'npm' : tool;
-        locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+        const key = `${lockTool}:${where}`;
+        // Unlike `npm ci`, a bare `npm install` also adds what package.json names and the lockfile does not have yet.
+        const edited = (lockTool === 'npm' && action.bare) || locks.get(key)?.edited;
+        locks.set(key, { tool: lockTool, dir: where, ...(edited && { edited }) });
       }
     }
   }

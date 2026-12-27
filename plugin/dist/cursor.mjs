@@ -700,6 +700,10 @@ var WRAPPERS = {
   op: { run: ["run"], values: ["--env-file", "--environment", "--account", "--config", "--encoding", "--format", "--session"] },
   dotenv: { run: ["run"], optional: true, values: ["-e", "--export", "-v", "-c", "-f", "--file", "--quote"] }
 };
+var MCP_ADD = {
+  claude: { values: ["-s", "--scope", "-t", "--transport", "--callback-port", "--client-id"], lists: ["-e", "--env", "-H", "--header"] },
+  codex: { values: ["--env", "--url", "--bearer-token-env-var", "--oauth-client-id", "--oauth-client-secret", "--oauth-resource", "-c", "--config"], lists: [] }
+};
 var SHELLS = ["bash", "sh", "zsh"];
 var VARIABLE = /\$[\w{@*]/;
 function wrapped(words, from, { run, values, before, optional }) {
@@ -724,6 +728,21 @@ function wrapped(words, from, { run, values, before, optional }) {
     if (words[i] === "--") i++;
   }
   return i;
+}
+function mcpServerCommand(words, from, { values, lists }) {
+  let i = words.indexOf("mcp", from + 1) + 1;
+  if (!i || words[i] !== "add") return null;
+  let named = false, flags = true;
+  for (i++; i < words.length; i++) {
+    const word = words[i];
+    if (flags && word === "--") flags = false;
+    else if (flags && word.startsWith("-")) {
+      if (values.includes(word)) i++;
+      else if (lists.includes(word)) while (words[i + 1] !== void 0 && !words[i + 1].startsWith("-")) i++;
+    } else if (named) return i;
+    else named = true;
+  }
+  return null;
 }
 function shellString(args, stdin) {
   let command = false, fed = false;
@@ -900,7 +919,7 @@ function parse(command, cwd = process.cwd()) {
           continue;
         }
         const wrapper = basename(word);
-        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : null;
+        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : Object.hasOwn(MCP_ADD, wrapper) ? mcpServerCommand(words, i, MCP_ADD[wrapper]) : null;
         if (at !== null) {
           i = at - 1;
           prefix = null;
@@ -973,7 +992,9 @@ function parse(command, cwd = process.cwd()) {
       } else if (action.kind === "add" && names.length) names.forEach((word) => take(word));
       else if ((action.kind === "lock" || action.bare) && !global && !info) {
         const lockTool = tool === "npx" ? "npm" : tool;
-        locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+        const key = `${lockTool}:${where}`;
+        const edited = lockTool === "npm" && action.bare || locks.get(key)?.edited;
+        locks.set(key, { tool: lockTool, dir: where, ...edited && { edited } });
       }
     }
   }
@@ -1055,6 +1076,7 @@ function resolveVersion(doc, spec) {
 // src/hook/decide.mjs
 var NEW_RELEASE_MS = 72 * 36e5;
 var DEADLINE_MS = 8e3;
+var MAX_EDITED = 20;
 var lockName = (tool, dir) => tool === "npm" && existsSync3(join3(dir, "npm-shrinkwrap.json")) ? "npm-shrinkwrap.json" : LOCK[tool][0];
 function lockHome(tool, dir) {
   for (let at = dir; ; at = dirname2(at)) {
@@ -1074,6 +1096,30 @@ function lockHome(tool, dir) {
     }
     if (existsSync3(join3(at, ".git")) || dirname2(at) === at) return dir;
   }
+}
+function editedSpecs(dir) {
+  const home = lockHome("npm", dir);
+  let locked = {};
+  try {
+    locked = parseJson(readFileSync3(join3(home, lockName("npm", home)), "utf8")).packages ?? {};
+  } catch {
+  }
+  const specs = /* @__PURE__ */ new Set();
+  for (const folder of /* @__PURE__ */ new Set(["", ...Object.keys(locked).filter((k) => !/(^|\/)node_modules\//.test(k))])) {
+    let wanted;
+    try {
+      wanted = parseJson(readFileSync3(join3(home, folder, "package.json"), "utf8"));
+    } catch {
+      continue;
+    }
+    const fields = (from) => ["dependencies", "devDependencies", "optionalDependencies"].flatMap((f) => Object.entries(from?.[f] ?? {}));
+    const had = new Set(fields(locked[folder]).map(([name, range]) => `${name}@${range}`));
+    for (const [name, range] of fields(wanted)) {
+      const spec = `${name}@${range}`;
+      if (typeof range === "string" && !had.has(spec) && !locked[`node_modules/${name}`]?.link) specs.add(spec);
+    }
+  }
+  return [...specs].map(readSpec).filter(Boolean);
 }
 var within = (signal, promise) => new Promise((done, fail) => {
   const abort = () => fail(signal.reason);
@@ -1192,8 +1238,11 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   }
   if (parsed.unnamed) warn.push(["", "not checked: an update without package names changes many packages at once"]);
   if (parsed.variable) warn.push(["", "not checked: a package named through a variable"]);
-  if (parsed.other) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
-  await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
+  const edited = parsed.locks.filter((l) => l.edited && l.dir !== null).flatMap((l) => editedSpecs(l.dir));
+  const named = edited.filter((e) => e !== "other");
+  if (named.length > MAX_EDITED) warn.push(["", `not checked: ${named.length - MAX_EDITED} more of the new names in package.json`]);
+  if (parsed.other || named.length < edited.length) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
+  await Promise.all([...parsed.packages, ...named.slice(0, MAX_EDITED)].map(checkPackage).concat(parsed.locks.map(checkLock)));
   if (unreached && proxyHint()) warn.push(["~", proxyHint().slice(2)]);
   const order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const text = (lines2) => [...new Set(lines2.sort((a, b) => order2(a[0], b[0]) || order2(a[1], b[1])).map(([, line]) => `Ringo Security: ${line}`))].join("\n");

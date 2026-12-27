@@ -3,11 +3,12 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
 import { coversWorkspace, parseJson, proxyHint, readLockfile } from '../advisories.mjs';
-import { isPackageName } from './parse.mjs';
+import { isPackageName, readSpec } from './parse.mjs';
 import { exactVersion, fetchPackage, resolveVersion } from './registry.mjs';
 
 const NEW_RELEASE_MS = 72 * 3_600_000;
 const DEADLINE_MS = 8000;
+const MAX_EDITED = 20;
 
 // As in npm, a shrinkwrap wins over package-lock.json.
 const lockName = (tool, dir) => (tool === 'npm' && existsSync(join(dir, 'npm-shrinkwrap.json')) ? 'npm-shrinkwrap.json' : LOCK[tool][0]);
@@ -29,6 +30,26 @@ function lockHome(tool, dir) {
     }
     if (existsSync(join(at, '.git')) || dirname(at) === at) return dir;
   }
+}
+
+// The names and ranges in package.json that the npm lockfile does not have, in this folder and every workspace folder.
+function editedSpecs(dir) {
+  const home = lockHome('npm', dir);
+  let locked = {};
+  try { locked = parseJson(readFileSync(join(home, lockName('npm', home)), 'utf8')).packages ?? {}; }
+  catch { /* no readable lockfile: every name is new */ }
+  const specs = new Set();
+  for (const folder of new Set(['', ...Object.keys(locked).filter((k) => !/(^|\/)node_modules\//.test(k))])) {
+    let wanted;
+    try { wanted = parseJson(readFileSync(join(home, folder, 'package.json'), 'utf8')); } catch { continue; }
+    const fields = (from) => ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((f) => Object.entries(from?.[f] ?? {}));
+    const had = new Set(fields(locked[folder]).map(([name, range]) => `${name}@${range}`));
+    for (const [name, range] of fields(wanted)) {
+      const spec = `${name}@${range}`;
+      if (typeof range === 'string' && !had.has(spec) && !locked[`node_modules/${name}`]?.link) specs.add(spec);
+    }
+  }
+  return [...specs].map(readSpec).filter(Boolean);
 }
 
 // The lookup may not watch the signal itself, so the deadline is enforced here.
@@ -152,8 +173,11 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
 
   if (parsed.unnamed) warn.push(['', 'not checked: an update without package names changes many packages at once']);
   if (parsed.variable) warn.push(['', 'not checked: a package named through a variable']);
-  if (parsed.other) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);
-  await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
+  const edited = parsed.locks.filter((l) => l.edited && l.dir !== null).flatMap((l) => editedSpecs(l.dir));
+  const named = edited.filter((e) => e !== 'other');
+  if (named.length > MAX_EDITED) warn.push(['', `not checked: ${named.length - MAX_EDITED} more of the new names in package.json`]);
+  if (parsed.other || named.length < edited.length) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);
+  await Promise.all([...parsed.packages, ...named.slice(0, MAX_EDITED)].map(checkPackage).concat(parsed.locks.map(checkLock)));
 
   if (unreached && proxyHint()) warn.push(['~', proxyHint().slice(2)]);
 

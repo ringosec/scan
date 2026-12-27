@@ -225,3 +225,21 @@ test('the PR says it is a major upgrade, and only then', async () => {
   assert.equal(major.body.endsWith(weekly.body), true);
   assert.doesNotMatch(weekly.title + weekly.body, /major/);
 });
+
+test('a weekly PR that leaves out a major upgrade of a direct dependency says how to try one', async () => {
+  const { prBody, notes } = await import('../src/fix/body.mjs');
+  const advisory = (fixed) => [{ id: 'GHSA-aaaa-aaaa-aaaa', fixed }];
+  const upgrades = [{ name: 'a', from: ['1.0.0'], to: '1.0.1', verdict: 'unsure', why: 'w', severity: 'high', before: 1, remaining: 0, advisories: advisory('1.0.1') }];
+  const left = (over) => [{ name: 'b', from: ['1.0.0'], to: '2.0.0', verdict: 'unsure', why: 'w', severity: 'high', direct: true, reason: 'major', advisories: advisory('2.0.0'), ...over }];
+  const body = (listed, run) => prBody({ upgrades, listed, warnings: [] }, run).body;
+  const HINT = /\n\nTo try a major upgrade .*docs\/weekly-fix\.md#major-upgrades/;
+
+  assert.match(body(left()), HINT);
+  assert.doesNotMatch(body(left(), { major: true }), HINT, 'the major PR itself');
+  assert.doesNotMatch(body(left(), { projectUrl: 'https://gitlab.com/a/b' }), HINT, 'GitLab has no major upgrades');
+  assert.doesNotMatch(body(left({ direct: false })), HINT, 'only a direct dependency is tried');
+  assert.doesNotMatch(body(left({ reason: 'closed' })), HINT);
+  assert.doesNotMatch(body([]), HINT);
+  assert.doesNotMatch(notes(left(), []), HINT, 'the run log is shared with GitLab');
+  assert.match(readFileSync(new URL('../docs/weekly-fix.md', import.meta.url), 'utf8'), /^### Major upgrades$/m, 'the link has a target');
+});

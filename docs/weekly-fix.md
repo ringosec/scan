@@ -96,8 +96,8 @@ include:
 
 ### Major upgrades
 
-Off by default. To try them, add a second job to the weekly fix file: a copy of the first with another name
-and `major: true` under `with:`. Each week it tries one major upgrade (or 0.x minor one) of a package in your
+Off by default, and only on GitHub. To try them, add a second job to the weekly fix file: a copy of the
+first with another name and `major: true` under `with:`. Each week it tries one major upgrade (or 0.x minor one) of a package in your
 package.json that has an advisory, and opens it as a pull request of its own if your tests pass. Read the
 package's changelog before you merge: tests do not cover everything. The commit pinned above does not have
 this yet.
@@ -105,7 +105,8 @@ this yet.
 ### Turn it off
 
 - Delete `.github/workflows/ringosec-fix.yml` and commit. To pause instead: Actions > ringosec fix > `…` > Disable workflow.
-- Close the open PR and delete its branch, `ringosec/fix` (a subfolder's may end in `-dir-…`).
+- Close the open PRs and delete their branches, `ringosec/fix` and, for major upgrades, `ringosec/major`
+  (a subfolder's may end in `-dir-…`).
 - If nothing else needs it, turn "Allow GitHub Actions to create and approve pull requests" back off.
 - A closed, unmerged PR's versions are not offered again. To get one again, edit that PR's description
   and delete the package from its last line.

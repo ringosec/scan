@@ -371694,6 +371694,7 @@ function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* 
 // src/fix/body.mjs
 var LIMIT = 6e4;
 var TELL_US = "Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.";
+var TRY_MAJOR = "To try a major upgrade in a pull request of its own, see [Major upgrades](https://github.com/ringosec/scan/blob/main/docs/weekly-fix.md#major-upgrades).";
 var VERDICTS = ["reachable", "unsure"];
 var NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -371890,6 +371891,7 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
     ...rest.slice(0, others).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
     ...rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ""}`] : []
   ].join("\n");
+  const canTryMajor = upgrades.length && !run2.projectUrl && !run2.major && listed.some((p) => p.reason === "major" && p.direct);
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   const installed2 = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? "")).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
@@ -371900,6 +371902,7 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
     testRun(run2),
     check(upgrades, run2, advisories),
     notHere,
+    canTryMajor && TRY_MAJOR,
     TELL_US,
     installed2.length && `<!-- ringosec-installed ${installed2.join(" ")} -->`,
     marker.length && `<!-- ringosec ${marker.join(" ")} -->`

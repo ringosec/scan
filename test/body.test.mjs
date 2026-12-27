@@ -73,6 +73,8 @@ Open each file:line link above; open each advisory link for the fixed version.
 - **Warning:** \`example-log\` \`0.9.0\`, HIGH: a malware advisory, and no fixed version is published. [MAL-2026-1](https://osv.dev/vulnerability/MAL-2026-1) Unsure: \`no reachability verdict\`
 - \`example-db\` \`4.2.0\` → \`5.0.0\`, HIGH: a major version (or 0.x minor) change. [GHSA-xxxx-0003](https://osv.dev/vulnerability/GHSA-xxxx-0003)
 
+To try a major upgrade in a pull request of its own, see [Major upgrades](https://github.com/ringosec/scan/blob/main/docs/weekly-fix.md#major-upgrades).
+
 Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.
 
 <!-- ringosec example-parser@2.1.4 example-merge@1.3.2 -->

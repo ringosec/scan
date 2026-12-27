@@ -239,6 +239,35 @@ test('a tracked file copied to .env before the tests: the line does the same', (
   ]) assert.doesNotMatch(said(command, name, tracked), /test-command: |Your CI runs/, command);
 });
 
+test('tests that never run on plain Linux: said, and no system, image or label is printed', () => {
+  const SYSTEM = /Your CI runs the tests on Windows or macOS only\./, IMAGE = /Your CI runs the tests inside a `container:`\./;
+  const job = (name, on, extra = '', run = 'npm test') => `  ${name}:\n    runs-on: ${on}\n${extra}    steps:\n      - uses: actions/checkout@v5\n      - run: ${run}\n`;
+  const file = (...jobs) => `name: ci\non: [push, pull_request]\njobs:\n${jobs.join('')}`;
+  const image = '    container: zebra:1\n', long = '    container:\n      image: zebra:1\n';
+  for (const [jobs, said] of [
+    [[job('a', 'windows-latest')], SYSTEM],
+    [[job('a', "'macos-15' # zebra"), job('b', 'windows-2025')], SYSTEM],
+    [[job('a', 'ubuntu-latest', '', 'npm run lint'), job('b', 'macos-latest')], SYSTEM],
+    [[job('a', 'ubuntu-latest', image)], IMAGE],
+    [[job('a', 'ubuntu-latest', long), job('b', 'ubuntu-24.04', image)], IMAGE],
+    [[job('a', 'ubuntu-latest'), job('b', 'windows-latest')]],
+    [[job('a', 'ubuntu-latest', image), job('b', 'ubuntu-latest')]],
+    [[job('a', 'ubuntu-latest', '    container: ${{ matrix.zebra }}\n')]],
+    [[job('a', '${{ matrix.zebra }}')]],
+    [[job('a', '[self-hosted, windows]')]],
+    [[job('a', 'windows-zebra')]],
+    [[job('a', 'windows-latest'), job('b', '${{ matrix.zebra }}')]],
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'make zebra-test')]], // it may test there
+  ]) {
+    const { out, file: written } = fix(repo(file(...jobs)));
+    for (const hint of [SYSTEM, IMAGE]) assert.equal(hint.test(out), hint === said, `${file(...jobs)}\n${out}`);
+    assert.doesNotMatch(out, /zebra|macos-|windows-/);
+    assert.equal(written, plain().file);
+  }
+  // A workflow too large to read may be the one that tests on Linux.
+  assert.doesNotMatch(fix(repo(file(job('a', 'windows-latest')), { ...PKG, '.github/workflows/big.yml': '#'.repeat(262145) })).out, SYSTEM);
+});
+
 test('an install with --force before the tests: said, unless .npmrc already covers it', () => {
   const FORCE = /Your CI installs with `--force`\./, PEERS = /Your CI installs with `--legacy-peer-deps`\./;
   const npmrc = (text) => ({ ...PKG, '.npmrc': text });

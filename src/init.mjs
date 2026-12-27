@@ -308,6 +308,8 @@ const unquoted = (value) => value.match(/^'([^']*)'\s*(?:#.*)?$/)?.[1] ?? value.
 // The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` or `>` block. Anything
 // else is not read. No YAML parser: what cannot be told from the lines says nothing.
 // A job that runs in another folder tests something else, so it is left out.
+// GitHub's own Windows and macOS runners. Any other label can be Linux.
+const SYSTEM = /^runs-on:\s*(['"]?)(?:windows|macos)-(?:latest|\d+)[\w-]*\1\s*(?:#.*)?$/;
 function plainJobs(text) {
   const jobs = [];
   let topEnv = false;
@@ -344,6 +346,8 @@ function plainJobs(text) {
       itemAt = undefined;
       if (key === 'services') job.services = true;
       if (key === 'env') job.env = true;
+      if (key === 'runs-on') job.system = SYSTEM.test(line.slice(at));
+      if (key === 'container') job.container = !line.includes('${{');
     }
     const [, lead, name, value] = line.match(/^(\s*(?:-\s+)?)([\w-]+):\s*(.*)$/) ?? [];
     if (key === 'steps' && line[at] === '-') {
@@ -419,7 +423,7 @@ const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
 /** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env, node: its one plain Node major }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
   const found = [];
-  let pushOnly = true, tests = false;
+  let pushOnly = true, tests = false, unread = false;
   try {
     const dir = join(realpathSync(root), '.github', 'workflows');
     for (const name of readdirSync(dir)) {
@@ -427,7 +431,7 @@ function ciNeeds(root) {
       const file = join(dir, name);
       try {
         const stat = statSync(file);
-        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; tests = true; continue; }
+        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; tests = unread = true; continue; }
         const text = readFileSync(file, 'utf8');
         if (text.includes('pull_request')) pushOnly = false;
         if (/(?<!la)test|jest|mocha/i.test(text)) tests = true; // `latest` is not one
@@ -444,14 +448,15 @@ function ciNeeds(root) {
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) || (RUNNERS.test(command) && !CHANGED.test(command)) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (script) found.push({ script, bare, steps: [...before], setup: [...setup], services: job.services, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
+              if (!script && /(?<!la)test/i.test(command)) unread = true;
+              if (script) found.push({ script, bare, steps: [...before], setup: [...setup], services: job.services, system: job.system, container: job.container, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }
         }
-      } catch { pushOnly = false; tests = true; } // one unreadable file says nothing
+      } catch { pushOnly = false; tests = unread = true; } // one unreadable file says nothing
     }
   } catch {} // no workflows folder
-  return { found, tests, pushOnly: pushOnly && found.length > 0 };
+  return { found, tests, unread, pushOnly: pushOnly && found.length > 0 };
 }
 
 /** The workspaces of a project: folder, name, test script, and whether that script is a real one. */
@@ -505,6 +510,8 @@ const ENV = 'Your CI sets environment variables for the tests. The weekly test j
 const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const CONTAINER = 'Your CI starts a container with `docker run` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with the same command. The job runs the tests more than once and containers stay up in\nbetween, so remove the old one first with `docker rm -f`.\n\n';
+const ELSEWHERE = 'Your CI runs the tests on Windows or macOS only. The weekly test job runs on ubuntu-latest: tests that need the other\nsystem will stop every fix PR.\n\n';
+const INSIDE = 'Your CI runs the tests inside a `container:`. The weekly test job runs without it: tests that need something from\nthat image will stop every fix PR.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
 const FORCE = 'Your CI installs with `--force`. The weekly test job runs plain `npm ci`. If that fails with ERESOLVE, add\n`legacy-peer-deps=true` to .npmrc and commit it.\n\n';
 const nodeHint = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version, so the weekly test job uses the newest LTS.\nTo test on the same one, commit a .nvmrc file that contains ${major}.\n\n`;
@@ -512,7 +519,7 @@ const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
 function ciHints(root) {
-  const { found, pushOnly } = ciNeeds(root);
+  const { found, unread, pushOnly } = ciNeeds(root);
   let manifest;
   try { manifest = parseJson(readFileSync(join(root, 'package.json'), 'utf8')); } catch {}
   const scripts = manifest?.scripts;
@@ -546,7 +553,8 @@ function ciHints(root) {
   const oneMajor = typeof engines === 'string' && /^[v=^~]?\s*(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.test(engines.trim());
   const named = manifest?.volta?.node || oneMajor || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
   const [major, other] = new Set(runs.map((f) => f.node));
-  return `${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  const every = (key) => !unread && runs.length > 0 && runs.every((f) => f[key]);
+  return `${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

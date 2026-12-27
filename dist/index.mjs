@@ -372609,15 +372609,15 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const indent2 = /^[ \t]+/m.exec(text)?.[0];
       return `${JSON.stringify(manifest, null, indent2).replaceAll("\n", eol)}${text.endsWith("\n") ? eol : ""}`;
     };
-    const usable = /* @__PURE__ */ new Map();
+    const usable2 = /* @__PURE__ */ new Map();
     async function versionsFrom(name, installed2) {
       const key = `${name}@^${installed2}`;
-      if (!usable.has(key)) {
+      if (!usable2.has(key)) {
         const { stdout } = await npm(["view", key, "version", "peerDependencies", "--json"]);
         const times = json((await npm(["view", name, "time", "--json"])).stdout, "npm view");
-        usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff).sort((a, b) => compare(a.version, b.version)));
+        usable2.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff).sort((a, b) => compare(a.version, b.version)));
       }
-      return usable.get(key);
+      return usable2.get(key);
     }
     async function withHolders({ name, target }, reason) {
       const peers2 = reason === REASONS2.ERESOLVE;

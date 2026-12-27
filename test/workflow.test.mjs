@@ -8,6 +8,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, wr
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { testScript } from '../src/fix/test-script.mjs';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const read = (file) => readFileSync(join(root, file), 'utf8');
@@ -251,9 +252,8 @@ test('a test script in watch mode: stopped before the first attempt, with the re
 });
 
 test('a test script that ends by itself is not taken for watch mode', () => {
-  const rule = (file) => readFileSync(join(root, file), 'utf8').match(/(?:WATCHING|watching) = \/(.*)\/;/)[1].replaceAll('\\x27', "'");
-  assert.equal(rule('try/try.sh'), rule('src/init.mjs'));
-  for (const s of ENDS) assert.doesNotMatch(s, new RegExp(rule('try/try.sh')), s);
+  for (const s of WATCHES) assert.equal(testScript({ test: s }).why, 'watch', s);
+  for (const s of ENDS) assert.notEqual(testScript({ test: s }).why, 'watch', s);
 });
 
 test('a tampered plan is refused before anything runs', () => {

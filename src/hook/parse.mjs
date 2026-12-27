@@ -116,6 +116,51 @@ const PREFIXES = {
   exec: ['-a'],
   ...Object.fromEntries(['command', 'nohup', 'corepack', 'if', 'elif', 'while', 'until', 'then', 'do', 'else', '{', '!'].map((w) => [w, []])),
 };
+// Version managers that run the command written after them, and their flags that take a value: `fnm exec --help`,
+// src/command/run.rs of Volta. `nvm exec` also takes a version (its values are joined with `=`).
+const WRAPPERS = {
+  nvm: { run: 'exec', values: [] },
+  fnm: { run: 'exec', values: ['--using', '--node-dist-mirror', '--fnm-dir', '--log-level', '--arch', '--version-file-strategy', '--resolve-engines'] },
+  volta: { run: 'run', values: ['--node', '--npm', '--pnpm', '--yarn', '--env'] },
+};
+const SHELLS = ['bash', 'sh', 'zsh'];
+// A `$NAME`, `${NAME}` or `$1` in a word, not `$(…)`.
+const VARIABLE = /\$[\w{@*]/;
+
+// Where the command a wrapper runs starts, or null when `words[from]` does not run one.
+function wrapped(words, from, { run, values }) {
+  let i = from + 1;
+  const flags = () => { while (words[i]?.startsWith('-') && words[i] !== '--') i += values.includes(words[i]) ? 2 : 1; };
+  flags();
+  if (words[i++] !== run) return null;
+  flags();
+  if (words[i] === '--') i++;
+  if (run === 'exec' && values.length === 0) {
+    // The word before a command is the version or alias. nvm runs without one too.
+    const word = words[i] ?? '';
+    const name = basename(word);
+    if (!Object.hasOwn(VALUE_FLAGS, name) && !Object.hasOwn(PREFIXES, name) && !SHELLS.includes(name) && !['pnpx', 'yarnpkg'].includes(name)) i++;
+    if (words[i] === '--') i++;
+  }
+  return i;
+}
+
+// The string of `sh -c '…'`, or null when there is none or it is not literal.
+function shellString(args) {
+  let command = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (word !== '--' && /^[-+]./.test(word)) {
+      if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(word)) command = true;
+      if (/^[-+][a-zA-Z]*[oO]$/.test(word) || word === '--rcfile' || word === '--init-file') i++;
+      continue;
+    }
+    const text = word === '--' ? args[i + 1] : word;
+    return command && text !== undefined && !/[$`]/.test(text) ? text : null;
+  }
+  return null;
+}
+
 const NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~_-][a-z0-9._~-]*$/i;
 
 export const isPackageName = (name) => typeof name === 'string' && name.length <= 214 && NAME.test(name);
@@ -271,74 +316,89 @@ function classify(tool, args) {
 }
 
 // Returns { packages: [{ name, spec?, ranged?, guess? }], locks: [{ tool, dir }], other, unnamed? }, where `other` counts
-// git, URL, tarball, folder and workspace specs, `unnamed` is an update of many packages, and `dir` is null when the
-// folder is not literal.
+// git, URL, tarball, folder and workspace specs, `unnamed` is an update of many packages, `variable` a package named
+// through a variable, and `dir` is null when the folder is not literal.
 export function parse(command, cwd = process.cwd()) {
   const packages = new Map(), locks = new Map();
-  let other = 0, unnamed = false, here = cwd, pushed = []; // `pushed` holds the folders `popd` goes back to
-  const subshells = [];
+  let other = 0, unnamed = false, variable = false;
   const take = (word, found = readSpec(word)) => {
     if (found === 'other') other++;
     else if (found) packages.set(`${found.name}@${found.spec ?? ''}`, found);
+    else if (VARIABLE.test(word)) variable = true;
   };
 
-  for (const words of split(String(command ?? ''))) {
-    if (words === '(') { subshells.push([here, [...pushed]]); continue; }
-    if (words === ')') { if (subshells.length) [here, pushed] = subshells.pop(); continue; }
+  // `inner` is true for the string of `sh -c`, which is read one level deep.
+  function read(command, here, inner) {
+    let pushed = []; // the folders `popd` goes back to
+    const subshells = [];
+    for (const words of split(command)) {
+      if (words === '(') { subshells.push([here, [...pushed]]); continue; }
+      if (words === ')') { if (subshells.length) [here, pushed] = subshells.pop(); continue; }
 
-    let i = 0, lookupOnly = false, prefix = null, duration = false;
-    for (; i < words.length; i++) {
-      const word = words[i];
-      if (/^[A-Za-z_]\w*=/.test(word)) continue;
-      if (Object.hasOwn(PREFIXES, word)) { prefix = word; duration = word === 'timeout'; continue; }
-      if (prefix && word.startsWith('-')) {
-        if (PREFIXES[prefix].includes(word)) i++;
-        else if (prefix === 'command' && (word === '-v' || word === '-V')) lookupOnly = true; // `command -v yarn`
+      let i = 0, lookupOnly = false, prefix = null, duration = false;
+      for (; i < words.length; i++) {
+        const word = words[i];
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        const wrapper = basename(word);
+        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : null;
+        if (at !== null) { i = at - 1; prefix = null; continue; }
+        if (Object.hasOwn(PREFIXES, word)) { prefix = word; duration = word === 'timeout'; continue; }
+        if (prefix && word.startsWith('-')) {
+          if (PREFIXES[prefix].includes(word)) i++;
+          else if (prefix === 'command' && (word === '-v' || word === '-V')) lookupOnly = true; // `command -v yarn`
+          continue;
+        }
+        if (duration) { duration = false; continue; } // the 60 of `timeout 60`
+        break;
+      }
+      let [program, ...args] = words.slice(i);
+      if (!program || lookupOnly) continue;
+      if (program === 'cd') { here = literalDir(here, args.find((a) => a === '-' || !a.startsWith('-'))); continue; }
+      if (program === 'pushd' || program === 'popd') {
+        const rest = args[0] === '--' ? args.slice(1) : args;
+        // `+N`, `-n` or a bare `pushd` reorder or trim the list in ways not followed here: forget all of it.
+        if (program === 'pushd' ? !rest.length || /^[+-]/.test(rest[0]) : rest.length) { here = null; pushed = []; }
+        else if (program === 'popd') here = pushed.pop() ?? null;
+        else { pushed.push(here); here = literalDir(here, rest[0]); }
         continue;
       }
-      if (duration) { duration = false; continue; } // the 60 of `timeout 60`
-      break;
-    }
-    let [program, ...args] = words.slice(i);
-    if (!program || lookupOnly) continue;
-    if (program === 'cd') { here = literalDir(here, args.find((a) => a === '-' || !a.startsWith('-'))); continue; }
-    if (program === 'pushd' || program === 'popd') {
-      const rest = args[0] === '--' ? args.slice(1) : args;
-      // `+N`, `-n` or a bare `pushd` reorder or trim the list in ways not followed here: forget all of it.
-      if (program === 'pushd' ? !rest.length || /^[+-]/.test(rest[0]) : rest.length) { here = null; pushed = []; }
-      else if (program === 'popd') here = pushed.pop() ?? null;
-      else { pushed.push(here); here = literalDir(here, rest[0]); }
-      continue;
-    }
 
-    let tool = basename(program);
-    if (tool === 'yarnpkg') tool = 'yarn';
-    if (tool === 'pnpx') { tool = 'pnpm'; args = ['dlx', ...args]; }
-    if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
-    const action = classify(tool, args);
-    if (!action) continue;
-    const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
-    const where = dir === undefined ? here : literalDir(here, dir);
-
-    if (action.kind === 'create') {
-      const spec = names.length ? createSpec(names[0], tool, where) : null;
-      if (spec && readSpec(spec) !== 'other') take(spec);
-    } else if (action.kind === 'run') {
-      if (flagged.length) flagged.forEach((word) => take(word));
-      else for (const word of names) {
-        if (!(action.local && isPackageName(word) && !word.includes('/') && word.indexOf('@') < 0 && isLocalBin(word, where))) take(word);
+      let tool = basename(program);
+      if (SHELLS.includes(tool)) {
+        const text = inner ? null : shellString(args);
+        if (text !== null) read(text, here, true);
+        continue;
       }
-    } else if (action.kind === 'update') {
-      // A pattern such as `@scope/*` or `!name` stands for many packages.
-      const many = names.filter((word) => word.startsWith('!') || word.includes('*'));
-      if ((many.length || !names.length) && !info) unnamed = true;
-      const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
-      for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
-    } else if (action.kind === 'add' && names.length) names.forEach((word) => take(word));
-    else if ((action.kind === 'lock' || action.bare) && !global && !info) {
-      const lockTool = tool === 'npx' ? 'npm' : tool;
-      locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+      if (tool === 'yarnpkg') tool = 'yarn';
+      if (tool === 'pnpx') { tool = 'pnpm'; args = ['dlx', ...args]; }
+      if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
+      const action = classify(tool, args);
+      if (!action) continue;
+      const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
+      const where = dir === undefined ? here : literalDir(here, dir);
+
+      if (action.kind === 'create') {
+        const spec = names.length ? createSpec(names[0], tool, where) : null;
+        if (spec && !VARIABLE.test(spec) && readSpec(spec) !== 'other') take(spec);
+      } else if (action.kind === 'run') {
+        if (flagged.length) flagged.forEach((word) => take(word));
+        else for (const word of names) {
+          if (!(action.local && isPackageName(word) && !word.includes('/') && word.indexOf('@') < 0 && isLocalBin(word, where))) take(word);
+        }
+      } else if (action.kind === 'update') {
+        // A pattern such as `@scope/*` or `!name` stands for many packages.
+        const many = names.filter((word) => word.startsWith('!') || word.includes('*'));
+        if ((many.length || !names.length) && !info) unnamed = true;
+        const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
+        for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
+      } else if (action.kind === 'add' && names.length) names.forEach((word) => take(word));
+      else if ((action.kind === 'lock' || action.bare) && !global && !info) {
+        const lockTool = tool === 'npx' ? 'npm' : tool;
+        locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+      }
     }
   }
-  return { packages: [...packages.values()], locks: [...locks.values()], other, ...(unnamed && { unnamed }) };
+
+  read(String(command ?? ''), cwd, false);
+  return { packages: [...packages.values()], locks: [...locks.values()], other, ...(unnamed && { unnamed }), ...(variable && { variable }) };
 }

@@ -67,8 +67,11 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `pnpm add`, `install`, `i`, `dlx`, and `pnpx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
+- The same commands after `nvm exec`, `fnm exec` or `volta run`, and inside the string of `bash -c`, `sh -c` or `zsh -c` (also `-lc`), one level deep, when the string holds no `$` or backtick.
 - Updates that name packages: `npm update` (also `up`, `u`, `upgrade`, `udpate`), `pnpm update`, `up`, `upgrade`, `yarn up` (Yarn 4), `yarn upgrade` (Yarn 1), `yarn global upgrade`, `bun update`, `up`
 - `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
+
+A package named through a variable (`npm i $PKG`) is not looked up: you get one "not checked" warning.
 
 An update is checked at the version or tag you wrote. Without one: `yarn up`, `--latest` and `npm update -g` are checked at the newest release, the others at the newest version inside the range in the nearest `package.json`. When that cannot be told (the package is not listed there, the range cannot be read or nothing in it fits, or the command picks workspaces or a global pnpm, Yarn or bun install), the newest release is checked and the warning says so. An update without names, or with a `*` or `!` pattern, gets one "not checked" warning.
 
@@ -78,7 +81,8 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 
 ## What it does not catch
 
-- Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `bash -c`, `xargs`, `$(…)` or backticks, or a package name held in a variable.
+- Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a `-c` string that holds `$` or a backtick, or a `-c` inside another; a package name held in a variable (warned, not checked).
+- `npm link`, and names written as `{a,b}`.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.
 - What an update changes besides the packages you named, including an update without names. `dedupe`, `yarn upgrade-interactive` without names, `yarn workspaces foreach`.

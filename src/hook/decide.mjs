@@ -149,6 +149,7 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
   }
 
   if (parsed.unnamed) warn.push(['', 'not checked: an update without package names changes many packages at once']);
+  if (parsed.variable) warn.push(['', 'not checked: a package named through a variable']);
   if (parsed.other) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
 

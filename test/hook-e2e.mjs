@@ -56,6 +56,10 @@ const withdrawn = { id: 'MAL-0000-1', name: 'gone', versions: ['1.0.0'], withdra
 const denied = { deny: PLANTED };
 const cases = [
   ...['npm i', 'npx', 'pnpm add', 'yarn add', 'yarn workspace web add', 'pnpx', 'bun add', 'cd x && npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
+  ...['nvm exec 20 npm i', 'fnm exec npm i', 'volta run npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
+  ...['bash -c', 'sh -lc'].map((c) => [c, `${c} 'npm i ${PLANTED}'`, denied]),
+  ['bash -c echo', `bash -c 'echo npm i ${PLANTED}'`, null],
+  ['variables', 'npm i $PKG ${OTHER}', { warn: /^Ringo Security: not checked: a package named through a variable$/ }],
   ['a create package', `npm create ${PLANTED} my-app`, { deny: `create-${PLANTED}` },
     { vulns: [{ ...malware, name: `create-${PLANTED}` }], packages: { [`create-${PLANTED}`]: release() } }],
   ...['npm update', 'npm up', 'pnpm update', 'pnpm up', 'yarn up', 'yarn upgrade', 'bun update'].map((c) => [c, `${c} ${PLANTED}`, denied]),

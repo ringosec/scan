@@ -373197,9 +373197,9 @@ async function get(env, path2) {
   if (!response.ok) throw new Error(`GitHub GET ${path2}: ${response.status}`);
   return JSON.parse(text);
 }
+var eventOf = (env) => env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(env.GITHUB_EVENT_PATH, "utf8")) : {};
 async function defaultBranch(env) {
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync5(env.GITHUB_EVENT_PATH, "utf8")) : {};
-  return event.repository?.default_branch ?? (await get(env, "")).default_branch;
+  return eventOf(env).repository?.default_branch ?? (await get(env, "")).default_branch;
 }
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join5(dir2, "package-lock.json")).split(sep3).join("/");
 var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
@@ -373384,9 +373384,10 @@ ${body}`;
 ::stop-commands::${stop}
 ${printed}
 ::${stop}::`);
+    const next = String(eventOf(env).inputs?.["dry-run"]) === "true" ? "Run it again without the dry-run box." : "Set `dry-run: false` in the workflow file that calls the weekly fix.";
     summary(env, `ringosec: dry run, nothing is opened
 
-Set \`dry-run: false\` in the workflow file that calls the weekly fix.
+${next}
 
 ${SETTING}
 

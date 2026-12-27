@@ -50,10 +50,11 @@ async function get(env, path) {
   return JSON.parse(text);
 }
 
+const eventOf = (env) => (env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {});
+
 // Some events, such as a schedule, may leave the repository out of the payload.
 async function defaultBranch(env) {
-  const event = env.GITHUB_EVENT_PATH ? JSON.parse(readFileSync(env.GITHUB_EVENT_PATH, 'utf8')) : {};
-  return event.repository?.default_branch ?? (await get(env, '')).default_branch;
+  return eventOf(env).repository?.default_branch ?? (await get(env, '')).default_branch;
 }
 
 const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
@@ -254,7 +255,10 @@ async function open(env) {
     const stop = `ringosec_${randomBytes(16).toString('hex')}`;
     const printed = env.GITHUB_TOKEN ? `${title}\n\n${body}`.replaceAll(env.GITHUB_TOKEN, '***') : `${title}\n\n${body}`;
     console.log(`ringosec: dry run, nothing is opened\n::stop-commands::${stop}\n${printed}\n::${stop}::`);
-    summary(env, `ringosec: dry run, nothing is opened\n\nSet \`dry-run: false\` in the workflow file that calls the weekly fix.\n\n${SETTING}\n\n${printed}`);
+    // A workflow with its own dry-run checkbox passes that on: there is no value in the file to change.
+    const next = String(eventOf(env).inputs?.['dry-run']) === 'true' ? 'Run it again without the dry-run box.'
+      : 'Set `dry-run: false` in the workflow file that calls the weekly fix.';
+    summary(env, `ringosec: dry run, nothing is opened\n\n${next}\n\n${SETTING}\n\n${printed}`);
     return;
   }
   const out = await openFixPr({

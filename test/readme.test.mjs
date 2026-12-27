@@ -1,7 +1,9 @@
 // The README is one page: it names the weekly fix setup and keeps the warnings; the reference is in docs/.
 // Every fix.yml pin matches what `init --fix` writes, and every relative link lands.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { execFileSync } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { BRANCH } from '../src/fix/open.mjs';
@@ -18,6 +20,21 @@ test('every fix.yml commit pinned in the README is the one init writes', () => {
   const pins = [...(readme + weekly).matchAll(/fix\.yml@([^\s`)]+)/g)].map((m) => m[1]);
   assert.ok(ringo && pins.length, 'no RINGO in src/init.mjs, or no fix.yml pin in the README or docs/weekly-fix.md');
   for (const pin of pins) assert.equal(pin, ringo);
+});
+
+test('the workflow to copy in docs/weekly-fix.md is the one `init --fix` writes, and the docs say it starts as a dry run', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'ringosec-doc-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(join(dir, 'package.json'), '{"scripts":{"test":"node --test"}}');
+    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{"":{}}}');
+    execFileSync(process.execPath, [resolve('src/cli.mjs'), 'init', '--fix', dir], { encoding: 'utf8' });
+    const section = weekly.split(/^## /m).find((s) => s.startsWith('Weekly fix PR'));
+    assert.equal(section.match(/^```yaml\n([\s\S]*?)^```$/m)?.[1], readFileSync(join(dir, '.github/workflows/ringosec-fix.yml'), 'utf8'));
+    assert.match(section.replace(/\s+/g, ' '), /starts as a dry run[^.]*\..*`dry-run` to `false`/);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('the weekly fix section says GitHub can stop it in a quiet public repository', () => {

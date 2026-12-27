@@ -3,23 +3,31 @@
 ## Weekly fix PR
 
 One pull request with dependency upgrades that have advisories, opened only if your tests pass with
-them. **It has opened a real PR on one of our own repos.** Add this file as `.github/workflows/ringosec-fix.yml`:
+them. **It has opened a real PR on one of our own repos.** `ringosec init --fix` writes this file,
+`.github/workflows/ringosec-fix.yml`. You can also add it by hand:
 
 ```yaml
+# Written by `ringosec init --fix`. Every Monday: upgrade dependencies that have advisories, run your
+# tests, and open one pull request if they pass. With dry-run: true it opens nothing and prints the
+# pull request in the run's log. Package names and versions go to api.osv.dev and the npm registry.
+# Tests need a secret or a database? Add `test-command:` under `with:` with a command that passes without.
 name: ringosec fix
 on:
   schedule: [{ cron: '17 6 * * 1' }]
   workflow_dispatch:
-    inputs:
-      dry-run: { type: boolean, default: false }
-permissions: { contents: read }
+permissions: {}
 jobs:
   fix:
-    permissions: { contents: write, pull-requests: write }
+    permissions:
+      contents: write # only the job that opens the pull request writes, and it runs none of your code
+      pull-requests: write
     uses: ringosec/scan/.github/workflows/fix.yml@5b40b5de7db7d4a64437c12a99470bd6e461a5fa
     with:
-      dry-run: ${{ inputs.dry-run == true }}
+      dry-run: true
 ```
+
+It starts as a dry run: it prints the pull request and opens nothing. To have it opened, change
+`dry-run` to `false` in the file.
 
 - You grant `contents: write` and `pull-requests: write`. Only the job that opens the PR gets both, and
   it runs none of your code or your packages'.

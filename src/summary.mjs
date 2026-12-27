@@ -18,10 +18,14 @@ export function hasWeeklyFix(root) {
 
 const NOT_CHECKED = 'This is for your code only: your dependencies were not checked for known advisories.';
 
-/** What a green run does not cover. The Action makes no request, so it cannot know if there are advisories. */
-export function dependencyNote(offerFix) {
-  return `${NOT_CHECKED} Run \`ringosec scan\` to check them.`
-    + (offerFix ? ' `ringosec init --fix` sets up a weekly pull request for dependency upgrades.' : '');
+/**
+ * What a green run does not cover. The Action makes no request, so it cannot know if there are advisories.
+ * `folder` is the scanned folder as an argument, empty for the top; `code` formats a command that may hold it.
+ */
+export function dependencyNote(offerFix, folder, code) {
+  const command = (c) => code(folder ? `${c} ${folder}` : c);
+  return `${NOT_CHECKED} Run ${command('ringosec scan')} to check them.`
+    + (offerFix ? ` ${command('ringosec init --fix')} sets up a weekly pull request for dependency upgrades.` : '');
 }
 
 /**

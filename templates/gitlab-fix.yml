@@ -32,6 +32,8 @@
 #       - if: '$CI_PIPELINE_SOURCE == "schedule" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SCHEDULE_DESCRIPTION == "ringosec-fix api"'
 #         variables: { RINGOSEC_PATH: api }
 # Tested: each folder gets its own branch and merge request. Not tried on GitLab: this override.
+# Use one schedule per lockfile: a member of an npm workspace shares the root's lockfile, so `npm ci` and
+# the test command run in the root, not in `path`, and two members would share one branch.
 #
 # What keeps the token from the test job (the one that installs packages and runs your tests):
 # GitLab hands an environment-scoped variable only to jobs that declare that environment, and only

@@ -255,6 +255,8 @@ function otherCi(root, remote) {
 
 const NO_TEST = 'This repository has no test script, so no pull request can be opened yet. Set test-command under `with:` in the file.';
 
+const MEMBERS_TEST = 'The package.json at the top has no test script, but its workspaces do, so no pull request can be opened yet. Set test-command under `with:` in the file.';
+
 // A script of only echo, true, : or exit 0 tests nothing. Anything else, a pipe or $(...) included, may be a real one.
 const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
 
@@ -291,6 +293,7 @@ function noTest(root, atTop = false) {
   const ci = atTop && !usable('test:unit') && !usable('test:ci') && ciTest(root);
   if (ci) return `${why} For example:\n\n  test-command: ${ci}\n\n`;
   const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find(usable);
+  if (!other && atTop && workspacesTest(root)) return `${why === NO_TEST ? MEMBERS_TEST : why} For example:\n\n  test-command: npm test --workspaces --if-present\n\n`;
   if (!other) return `${why}\n\n`;
   return `${why} For example:
 
@@ -407,7 +410,7 @@ const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
 /** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env, node: its one plain Node major }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
   const found = [];
-  let pushOnly = true;
+  let pushOnly = true, tests = false;
   try {
     const dir = join(realpathSync(root), '.github', 'workflows');
     for (const name of readdirSync(dir)) {
@@ -415,9 +418,10 @@ function ciNeeds(root) {
       const file = join(dir, name);
       try {
         const stat = statSync(file);
-        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; continue; }
+        if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; tests = true; continue; }
         const text = readFileSync(file, 'utf8');
         if (text.includes('pull_request')) pushOnly = false;
+        if (/(?<!la)test|jest|mocha/i.test(text)) tests = true; // `latest` is not one
         for (const job of plainJobs(text)) {
           const before = [], setup = [], nodes = [];
           for (const { run, env, node } of job.steps) {
@@ -433,10 +437,29 @@ function ciNeeds(root) {
             }
           }
         }
-      } catch { pushOnly = false; } // one unreadable file says nothing
+      } catch { pushOnly = false; tests = true; } // one unreadable file says nothing
     }
   } catch {} // no workflows folder
-  return { found, pushOnly: pushOnly && found.length > 0 };
+  return { found, tests, pushOnly: pushOnly && found.length > 0 };
+}
+
+/** The workspaces of a project: folder, name, test script, and whether that script is a real one. */
+const membersOf = (root, manifest) => workspaceFiles(root, manifest).map((file) => {
+  const { name, scripts } = parseJson(readFileSync(join(root, file), 'utf8'));
+  const test = scripts?.test;
+  return { folder: dirname(file), name, test, tests: typeof test === 'string' && !test.includes('no test specified') && !NOTHING.test(test) && !WATCHING.test(test) && !MASKED.test(test) && !CHANGED.test(test) };
+});
+
+/** Whether `npm test --workspaces --if-present` is worth suggesting: a workspace has real tests, none has a script that
+ * makes it fail or never end, and CI shows no sign of testing in a way of its own. */
+function workspacesTest(root) {
+  try {
+    const members = membersOf(root, parseJson(readFileSync(join(root, 'package.json'), 'utf8')));
+    const stops = ({ test }) => typeof test === 'string' && (test.includes('no test specified') || WATCHING.test(test));
+    return members.some((m) => m.tests) && !members.some(stops) && !ciNeeds(root).tests;
+  } catch {
+    return false; // a workspace pattern or package.json we cannot read
+  }
 }
 
 /** The one test command the repository's CI runs, with the steps before it, for a project without a test script. Built from
@@ -444,11 +467,7 @@ function ciNeeds(root) {
 function ciTest(root) {
   try {
     const manifest = parseJson(readFileSync(join(root, 'package.json'), 'utf8'));
-    const members = workspaceFiles(root, manifest).map((file) => {
-      const { name, scripts } = parseJson(readFileSync(join(root, file), 'utf8'));
-      const test = scripts?.test;
-      return { folder: dirname(file), name, tests: typeof test === 'string' && !test.includes('no test specified') && !NOTHING.test(test) && !WATCHING.test(test) && !MASKED.test(test) && !CHANGED.test(test) };
-    });
+    const members = membersOf(root, manifest);
     const ours = (bare) => {
       if (/^npx (?:vitest run|jest)$/.test(bare)) return bare;
       const flags = bare.match(/^npm (?:t|test|run(?:-script)? test) (.+)$/)?.[1].split(/\s+/);

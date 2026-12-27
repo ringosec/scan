@@ -420,3 +420,34 @@ test('a CI test command that cannot be told apart or rebuilt is not suggested', 
     assert.ok(out.includes('has no test script') && !out.includes('For example:\n') && !out.includes('SECRET_TEXT'), `${runs}\n${out}`);
   }
 });
+
+test('no test script at the top, but in a workspace: the command for all workspaces is suggested', () => {
+  const lock = { 'package-lock.json': PKG['package-lock.json'] };
+  const ws = (tests, scripts = {}) => Object.fromEntries([
+    ['package.json', JSON.stringify({ workspaces: ['packages/*'], scripts })],
+    ...tests.map((t, i) => [`packages/secret-${i}/package.json`, JSON.stringify({ name: `secret-${i}`, ...(t && { scripts: { test: t } }) })]),
+  ]);
+  const says = (tests, { ci, scripts } = {}) => fix(repo(ci, { ...lock, ...ws(tests, scripts) }));
+  const LINE = '  test-command: npm test --workspaces --if-present\n';
+  const build = 'on: pull_request\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm run build\n';
+
+  for (const r of [says(['node --test']), says(['vitest run', undefined]), says(['node --test'], { ci: build })]) {
+    assert.match(r.out, /has no test script, but its workspaces do/);
+    assert.ok(r.out.includes(LINE), r.out);
+    assert.doesNotMatch(r.out, /secret-\d|node --test|vitest/);
+    assert.doesNotMatch(r.file, /--workspaces/, 'only suggested');
+  }
+  const none = [
+    says([undefined]), // none with tests
+    says(['node --test --watch']), // only watch mode
+    says(['node --test', 'node --test --watch']), // would never end
+    says(['node --test', 'echo "Error: no test specified" && exit 1']), // would fail
+    says(['node --test'], { ci: build.replace('npm run build', 'npx turbo run test') }), // CI tests in a way we do not know
+    says(['node --test'], { ci: build.replace('npm run build', 'npx vitest run --project a') }),
+  ];
+  for (const r of none) {
+    assert.match(r.out, /This repository has no test script/);
+    assert.doesNotMatch(r.out, /--workspaces/);
+  }
+  assert.match(says(['node --test'], { scripts: { 'test:unit': 'node --test' } }).out, /test-command: npm run test:unit\n/);
+});

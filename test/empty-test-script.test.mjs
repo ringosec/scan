@@ -165,3 +165,9 @@ test('a script that also runs the other tests, or in doubt: a real test script; 
   }
   assert.match(tryIt({ test: 'jest -o' }, { command: 'echo checked' }), /^result=green$/m);
 });
+
+test('the test job says when the script only runs linters, and still opens the PR', () => {
+  assert.match(tryIt({ test: 'npm run lint', lint: 'eslint .' }), /^result=green$[^]*^lint-only=true$/m);
+  assert.match(tryIt({ test: 'standard && node test.js' }), /^result=green$[^]*^lint-only=false$/m);
+  assert.match(tryIt({ test: 'eslint .' }, { command: 'npm run own' }), /^lint-only=false$/m);
+});

@@ -371860,7 +371860,7 @@ function loadedLine(touched = {}, upgrades) {
     unknown.length && `Not known for ${list(unknown)}.`
   ].filter(Boolean).join(" ");
 }
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, log, projectUrl }, upgrades) {
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, lintOnly: lintOnly2, log, projectUrl }, upgrades) {
   const loaded = loadedLine(touched, upgrades);
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
@@ -371871,6 +371871,7 @@ Ran` : code(shown);
   return [
     "## Test run",
     `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ""}${url}`,
+    ...lintOnly2 ? ["The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works."] : [],
     ...loaded ? [loaded] : [],
     lastLines(log) || "No test output was captured.",
     `This ran in your runner, next to the new packages' code. ${projectUrl ? "Your own CI is a second check:" : "If your CI runs on pull requests, it is a second check:"}`,
@@ -373642,6 +373643,7 @@ async function open2(env) {
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
     touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
+    lintOnly: env.RINGOSEC_LINT_ONLY === "true",
     log: env.RINGOSEC_LOG
   });
   if (env.RINGOSEC_DRY_RUN !== "false") {

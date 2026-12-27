@@ -91,6 +91,7 @@ version=$(node --version)
 echo "ringosec: Node $version"
 codes=
 tries= # what each failed set of upgrades ended with, as a list for the summary
+lint_only=false # true if `npm test` only runs linters or type checks
 touched=none # one letter per planned upgrade, see look()
 record= # where Node writes the files the tests loaded, set only by look()
 flaky=none # which tests failed once and then passed: none, base, upgrades or both
@@ -144,8 +145,8 @@ finish() { # result index reason base-exit exit
   local end
   end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   {
-    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nfailed=%s\nflaky=%s\ntouched=%s\nnode=%s\n' \
-      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "${failed:-none}" "$flaky" "$touched" "$version"
+    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nfailed=%s\nflaky=%s\ntouched=%s\nlint-only=%s\nnode=%s\n' \
+      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "${failed:-none}" "$flaky" "$touched" "$lint_only" "$version"
     printf 'log<<%s\n' "$end"
     tail -n 20 "$log" | cut -c 1-500
     printf '\n%s\n' "$end"
@@ -179,16 +180,17 @@ import(require("url").pathToFileURL(process.argv[1])).then((m) => {
 if [ "$TEST_COMMAND" = 'npm test' ]; then
   hint=$(node -e '
 const [module, file, dir, target] = process.argv.slice(1);
-import(require("url").pathToFileURL(module)).then(({ testScript }) => {
+import(require("url").pathToFileURL(module)).then(({ lintOnly, testScript }) => {
   const { scripts } = JSON.parse(require("fs").readFileSync(file, "utf8").replace(/^\uFEFF/, "")); // a byte order mark, as in parseJson
   const { why, other } = testScript(scripts);
-  if (!why) return;
+  if (!why) return lintOnly(scripts) && console.log("lint");
   const says = { watch: "the test script runs in watch mode and never ends", changed: "the test script tests changed files only, so it can pass without running any test", passes: "the test script always passes, also when a test fails", none: "package.json has no test script" };
   // A member may have set only its own test script.
   const member = dir !== target && why !== "watch" ? ". The plan covers the whole lockfile, so the tests run in its folder: set test-command to a command that tests from there" : "";
   console.log("no PR: " + says[why] + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));
 });
 ' "$(dirname "$0")/../src/fix/test-script.mjs" "$test_dir/package.json" "$test_dir" "$TARGET_PATH") || hint='no PR: package.json has no test script'
+  if [ "$hint" = lint ]; then lint_only=true hint=; fi
   [ -z "$hint" ] || finish none '' "$hint" '' ''
   # Read now, before any package runs. Used only if the tests fail on the base commit; "if", because the cause is unknown.
   build_first=$(node -e '

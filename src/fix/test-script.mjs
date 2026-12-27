@@ -31,3 +31,16 @@ export function testScript(scripts) {
   else if (test && !test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(test))) why = '';
   return { why, other: ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => usable(scripts?.[name])) };
 }
+
+// Linters and type checks, by name: they never run the project. Plain words and quoted text only, so nothing else hides in one.
+const LINTER = /^\s*(?:npx[ \t]+)?(?:(?:eslint|standard|xo|biome[ \t]+(?:check|lint))|prettier(?=[^]*[ \t](?:--check|-c)(?:[ \t]|$))(?![^]*[ \t](?:--write|-w)(?:[ \t]|$))|tsc(?=[^]*[ \t]--noEmit(?:[ \t]+(?!false)|$)))(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*\s*$/;
+
+// Is `npm test` only linters, joined by && or one `npm run` away? In doubt it is a real test script.
+export function lintOnly(scripts) {
+  let name = 'test';
+  const step = /^\s*npm run ([\w:.-]+)\s*$/.exec(scripts?.test);
+  const extra = (n) => scripts[`pre${n}`] || scripts[`post${n}`];
+  if (!scripts || extra(name)) return false;
+  if (step) name = step[1];
+  return typeof scripts[name] === 'string' && !extra(name) && scripts[name].split('&&').every((part) => LINTER.test(part));
+}

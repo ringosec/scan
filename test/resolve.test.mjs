@@ -315,3 +315,28 @@ test('hostile names and versions never reach npm', async () => {
   assert.deepEqual(out.group, {});
   assert.equal(requests.length, seen);
 });
+
+test('a longer min-release-age is read the way npm reads it, and one npm cannot read stops the plan', async () => {
+  publish('aged', '1.0.0');
+  const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: { aged: '^1.0.0' } } });
+  publish('aged', '1.0.1'); // 151 days before NOW
+  const run = (lines) => {
+    writeFileSync(join(dir, '.npmrc'), `${lines}\n`);
+    return resolve(dir, [direct('aged', '1.0.1')]);
+  };
+  for (const line of ['200', '"200"', "'200'", ' 200 ; ours', '200 # ours', '2e2', '3\nmin-release-age="200"']) {
+    const out = await run(`min-release-age=${line}`);
+    assert.deepEqual(out.upgraded, [], line);
+    assert.equal(out.dropped.length, 1, line);
+    assert.equal(out.blocked, undefined, line);
+  }
+  for (const line of ['3', '"3"', '-200', '']) {
+    const out = await run(`min-release-age=${line}`);
+    assert.equal(version(out.group, 'node_modules/aged'), '1.0.1', line);
+  }
+  for (const line of ['200d', '"200" ; ours', '${AGE}', 'Infinity', '1e300']) {
+    const out = await run(`min-release-age=${line}`);
+    assert.match(out.blocked ?? '', /min-release-age/, line);
+    assert.ok(!out.blocked.includes(line), 'the value is never printed');
+  }
+});

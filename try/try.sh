@@ -4,7 +4,7 @@
 # This does not stop a hostile package from faking a pass; `open` only ever commits the hashed plan.
 #
 # cwd: the checkout. Env: PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND GITHUB_OUTPUT
-# GITHUB_STEP_SUMMARY RUNNER_TEMP RINGOSEC_TRY_SECONDS RINGOSEC_GITLAB (optional)
+# GITHUB_STEP_SUMMARY RUNNER_TEMP RINGOSEC_TRY_SECONDS RINGOSEC_GITLAB RESULTS_FILE (the last two optional)
 set -euo pipefail
 
 # Stop before the job limit (60 minutes in fix.yml, setup steps included), so we can still say why.
@@ -46,6 +46,15 @@ console.log(label(upgrades));
 for (const { includes = [] } of leaveOneOut) console.log(label(upgrades.filter((u) => includes.includes(u.name))));
 ' "$PLAN_FILE")
 
+# For RESULTS_FILE: the upgrades and which of them each set holds. Read before any package runs.
+planned=$(node -e '
+const { upgrades = [], leaveOneOut } = JSON.parse(require("fs").readFileSync(process.argv[1]));
+console.log(JSON.stringify({
+  upgrades: upgrades.map(({ name, from, to }) => ({ name, from, to })),
+  sets: [upgrades.map((u) => u.name), ...leaveOneOut.map((s) => s.includes ?? [])],
+}));
+' "$PLAN_FILE")
+
 # A test job has neither submodules nor LFS files. Read before any package runs.
 missing=$(node -e '
 import(require("url").pathToFileURL(process.argv[1])).then((m) => process.stdout.write(m.notCheckedOut(".")));
@@ -61,7 +70,45 @@ no_install= # the sets where npm ci failed, for the pull request text
 log=$work/log
 : >"$log"
 
+# What was tried and how it ended, as JSON, for later runs. It stays in the workflow run. A package could change
+# it, so whoever reads it treats it as untrusted. A set that ran out of time did not fail, and blames no upgrade.
+save_results() { # result index reason
+  mkdir -p "$(dirname "$RESULTS_FILE")"
+  rm -rf "$RESULTS_FILE"
+  node -e '
+const [file, planned, codes, noInstall, installed, late, result, index, reason] = process.argv.slice(1);
+const { upgrades, sets } = JSON.parse(planned);
+const { base, ...exits } = JSON.parse(codes);
+const ended = (exit, install, last) => (exit === 0 ? "passed" : late && last ? "out of time" : install ? "tests failed" : "npm ci failed");
+const ran = Object.keys(exits), out = noInstall.split(",");
+const tried = ran.map((n) => ({ upgrades: sets[n], ended: ended(exits[n], !out.includes(n), n === ran.at(-1)), exit: exits[n] }));
+const failed = (t) => ["tests failed", "npm ci failed"].includes(t?.ended);
+const green = result === "green" ? sets[index] : [];
+const blame = ({ name }) => {
+  if (green.includes(name)) return "passed";
+  const alone = tried.find((t) => t.upgrades.length === 1 && t.upgrades[0] === name);
+  if (failed(alone)) return alone.ended;
+  // The full set failed, and passes without this one.
+  return green.length && green.length === upgrades.length - 1 && failed(tried[0]) ? tried[0].ended : "unknown";
+};
+require("fs").writeFileSync(file, JSON.stringify({
+  schemaVersion: 1,
+  date: new Date().toISOString(),
+  commit: process.env.GITHUB_SHA,
+  path: process.env.TARGET_PATH,
+  node: process.version,
+  testCommand: process.env.TEST_COMMAND,
+  result,
+  reason,
+  base: base === undefined ? "not run" : ended(base, installed, !ran.length),
+  tried,
+  upgrades: upgrades.map((u) => ({ ...u, result: blame(u) })),
+}, null, 2) + "\n");
+' "$RESULTS_FILE" "$planned" "{${codes%,}}" "$no_install" "$([ ! -e "$work/installed" ] || echo 1)" "${late:-}" "$1" "$2" "$3"
+}
+
 finish() { # result index reason base-exit exit
+  if [ -n "${RESULTS_FILE:-}" ]; then save_results "$1" "$2" "$3" || echo 'ringosec: the results of this run could not be saved'; fi
   local end
   end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   {
@@ -138,7 +185,7 @@ attempt() {
     export HOME=$home GITHUB_WORKSPACE=$copy
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
-      PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND
+      PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND RESULTS_FILE
     { npm ci || npm ci; } && : >"$work/installed" && bash -eo pipefail -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!

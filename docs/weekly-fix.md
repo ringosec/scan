@@ -49,6 +49,9 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - An upgrade that brings in a package with an advisory you did not have before is left out. The commit
   pinned above does not do that yet: check the packages the PR adds.
+- Each run that tests upgrades saves what it tried, and which upgrades passed or failed, as a small JSON file
+  on its run page (Artifacts > `results-ringosec-plan`) for up to 90 days. It stays in your repository: nothing
+  is sent to us. The commit pinned above does not do that yet.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
 - Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step. The
   commit pinned above does not do that yet: until the pin moves, join the commands with `&&` and use no pipe.

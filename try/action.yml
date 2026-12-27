@@ -9,6 +9,9 @@ inputs:
     required: true
   plan-sha256:
     required: true
+  results-file:
+    description: Where to write what was tried and how it ended, as JSON. Empty writes nothing.
+    default: ''
 outputs:
   result:
     description: green or none.
@@ -46,4 +49,5 @@ runs:
         TEST_COMMAND: ${{ inputs.test-command }}
         PLAN_FILE: ${{ inputs.plan-file }}
         PLAN_SHA256: ${{ inputs.plan-sha256 }}
+        RESULTS_FILE: ${{ inputs.results-file }}
       run: bash "$GITHUB_ACTION_PATH/try.sh"

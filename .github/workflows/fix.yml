@@ -104,6 +104,7 @@ jobs:
       failed: ${{ steps.try.outputs.failed }}
       flaky: ${{ steps.try.outputs.flaky }}
       touched: ${{ steps.try.outputs.touched }}
+      lint-only: ${{ steps.try.outputs.lint-only }}
       node: ${{ steps.try.outputs.node }}
       log: ${{ steps.try.outputs.log }}
     steps:
@@ -165,5 +166,6 @@ jobs:
           RINGOSEC_FAILED: ${{ needs.try.outputs.failed }}
           RINGOSEC_FLAKY: ${{ needs.try.outputs.flaky }}
           RINGOSEC_TOUCHED: ${{ needs.try.outputs.touched }}
+          RINGOSEC_LINT_ONLY: ${{ needs.try.outputs.lint-only }}
           RINGOSEC_LOG: ${{ needs.try.outputs.log }}
           GITHUB_TOKEN: ${{ github.token }}

@@ -6,6 +6,7 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, test } from 'node:test';
+import { testScript } from '../src/fix/test-script.mjs';
 
 const made = [];
 after(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
@@ -83,7 +84,7 @@ const MASKED = [
 ];
 const KEPT = [
   'jest', 'jest || exit 1', 'a || true && jest', '(a || true); jest', '(jest || true)', 'jest || true | tee log', 'jest || echo x && exit 1',
-  'jest || echo $(cat x)', 'jest || echo "$CODE"', 'jest || echo x > log', 'jest || trueish', 'jest; exit $?', 'jest; exit 01', 'jest; echo done',
+  'jest || echo $(cat x)', 'jest || echo "$CODE"', 'jest || echo x > log', 'jest || trueish', 'jest; exit $?', 'jest; exit 01',
   'jest "|| true"', "jest '; exit 0'", 'jest -t "x || echo " "y"', 'jest "a \\" || true', "jest 'a; true", 'jest \\|| true', 'find . -exec t {} \\; true',
   'jest # || true', 'jest & true', 'jest || exit 1; exit 0', 'set -e; jest; true',
 ];
@@ -164,4 +165,31 @@ test('a script that also runs the other tests, or in doubt: a real test script; 
     assert.doesNotMatch(init({ test: script }), /changed files only|has no test script/, script);
   }
   assert.match(tryIt({ test: 'jest -o' }, { command: 'echo checked' }), /^result=green$/m);
+});
+
+test('the test job says when the script only runs linters, and still opens the PR', () => {
+  assert.match(tryIt({ test: 'npm run lint', lint: 'eslint .' }), /^result=green$[^]*^lint-only=true$/m);
+  assert.match(tryIt({ test: 'standard && node test.js' }), /^result=green$[^]*^lint-only=false$/m);
+  assert.match(tryIt({ test: 'eslint .' }, { command: 'npm run own' }), /^lint-only=false$/m);
+});
+
+// A pipe and `;` end with the exit code of the last command, so a failing test before them is lost.
+const HIDDEN = [
+  'mocha | tee out.txt', 'node --test | cat', 'npx jest --ci 2>&1 | tee "my log.txt"', 'CI=1 ava | grep -v ok', 'vitest run | pino-pretty',
+  'mocha; eslint .', 'jest; echo done', 'eslint . && mocha; echo done', 'tap test; rm -rf tmp', 'node --test test/*.js ; docker compose down',
+];
+const SHOWN = [
+  'mocha && eslint .', 'eslint .; mocha', 'mocha || exit 1', 'mocha;', 'mocha; exit $?', 'set -e; mocha; echo done', 'set -o pipefail; mocha | tee log',
+  'node --test | tap-spec', 'mocha | tee log | tap-spec', 'mocha; node check.js', 'mocha -g "a | cat"', "echo 'mocha | cat' && node x.js", 'mocha; echo $?', 'mocha | tee log; test ${PIPESTATUS[0]} -eq 0',
+  'node server.js | tee log', 'eslint . | tee log', 'mocha-report | cat',
+];
+
+test('a pipe or ; after a test runner hides a failing test', () => {
+  assert.deepEqual(HIDDEN.filter((test) => testScript({ test }).why !== 'hidden'), []);
+  assert.deepEqual(SHOWN.filter((test) => testScript({ test }).why !== ''), []);
+  assert.match(tryIt({ test: 'mocha | tee zqx.txt', build: 'x' }), /^result=none$[^]*^reason=no PR: the test script can pass when a test fails\. To check upgrades with your build script, set test-command: npm run build$/m);
+  assert.match(tryIt({ test: 'mocha | tee log' }, { command: 'npm run own' }), /^result=green$/m);
+  const out = init({ test: 'mocha | tee zqx.txt' });
+  assert.match(out, /The test script can pass when a test fails/);
+  assert.doesNotMatch(out, /zqx/);
 });

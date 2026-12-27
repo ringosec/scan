@@ -6,7 +6,7 @@ import { dirname, join, posix, relative, sep } from 'node:path';
 import { LOCKS, parseJson, readLockfile, readLockfiles, RELOCK, workspaceFiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
-import { CHANGED, provesNothing, testScript, usable } from './fix/test-script.mjs';
+import { CHANGED, lintOnly, provesNothing, testScript, usable } from './fix/test-script.mjs';
 import { notCheckedOut } from './checkout.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
@@ -258,6 +258,8 @@ const NO_TEST = 'This repository has no test script, so no pull request can be o
 
 const PASSES = 'The test script always passes, also when a test fails, so no pull request can be opened yet. Set test-command under `with:` in the file.';
 
+const HIDDEN = 'The test script can pass when a test fails: a pipe or `;` after the tests hides their result. No pull request can be opened yet. Set test-command under `with:` in the file.';
+
 const WATCH = 'The test script runs in watch mode, so it never ends and no pull request can be opened yet. Set test-command under `with:` in the file to one that ends.';
 
 const CHANGES = 'The test script tests changed files only, so it can pass without running any test, and no pull request can be opened yet. Set test-command under `with:` in the file to one that runs them all.';
@@ -273,7 +275,7 @@ function noTest(root, atTop = false) {
     return `${NO_TEST}\n\n`;
   }
   if (!found.why) return '';
-  const why = { watch: WATCH, changed: CHANGES, passes: PASSES, none: NO_TEST }[found.why];
+  const why = { watch: WATCH, changed: CHANGES, passes: PASSES, hidden: HIDDEN, none: NO_TEST }[found.why];
   const other = found.other;
   const ci = atTop && !usable(scripts?.['test:unit']) && !usable(scripts?.['test:ci']) && ciTest(root);
   if (ci) return `${why} For example:\n\n  test-command: ${ci}\n\n`;
@@ -389,6 +391,16 @@ const SETUP = {
 
 // One plain version. A matrix, an expression, lts/*, node and latest say nothing.
 const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
+
+// A linter as the test script: the weekly job works, but say what it proves. Not when the hints already name another command.
+function onlyLints(root, hints) {
+  let scripts;
+  try { scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts; } catch { return ''; }
+  if (!lintOnly(scripts) || /^ +test-command: /m.test(hints)) return '';
+  const own = ['test:unit', 'test:ci'].find((name) => usable(scripts[name]));
+  return `The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works.
+Set test-command under \`with:\` in the file to one that runs your tests${own ? `. For example:\n\n  test-command: npm run ${own}` : ', if you have one.'}\n\n`;
+}
 
 /** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env, node: its one plain Node major }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
@@ -810,7 +822,8 @@ export function init(dir, { fix = false, dry = false } = {}) {
   // The repository's workflows are about the folder at its top.
   const missing = fix ? notCheckedOut(root, true) : '';
   const atTop = project === root || realpathSync(project) === realpathSync(root);
-  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project, atTop) + (atTop ? ciHints(root) : '') + otherBots(root) + (missing && `${missing}.\n\n`) : '');
+  const hints = fix && atTop ? ciHints(root) : '';
+  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project, atTop) + onlyLints(project, hints) + hints + otherBots(root) + (missing && `${missing}.\n\n`) : '');
   const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
   return { out: `${did}\n${warn}${next}`, code: 0 };
 }

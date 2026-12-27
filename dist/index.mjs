@@ -371886,7 +371886,7 @@ function loadedLine(touched = {}, upgrades) {
     unknown.length && `Not known for ${list(unknown)}.`
   ].filter(Boolean).join(" ");
 }
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, log, projectUrl }, upgrades) {
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, lintOnly: lintOnly2, log, projectUrl }, upgrades) {
   const loaded = loadedLine(touched, upgrades);
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
@@ -371897,6 +371897,7 @@ Ran` : code(shown);
   return [
     "## Test run",
     `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ""}${url}`,
+    ...lintOnly2 ? ["The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works."] : [],
     ...loaded ? [loaded] : [],
     lastLines(log) || "No test output was captured.",
     `This ran in your runner, next to the new packages' code. ${projectUrl ? "Your own CI is a second check:" : "If your CI runs on pull requests, it is a second check:"}`,
@@ -373731,6 +373732,7 @@ async function open2(env) {
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
     touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
+    lintOnly: env.RINGOSEC_LINT_ONLY === "true",
     log: env.RINGOSEC_LOG
   });
   if (env.RINGOSEC_DRY_RUN !== "false") {
@@ -373808,6 +373810,12 @@ var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 // src/init.mjs
 import { execFileSync as execFileSync5, spawnSync as spawnSync3 } from "node:child_process";
 import { dirname as dirname3, join as join7, posix as posix2, relative as relative3, sep as sep4 } from "node:path";
+
+// src/fix/test-script.mjs
+var WORDS = String.raw`(?:[ \t]+(?:"[^"\`$\\]*"|'[^']*'|\d?>&\d|[^\s"'\`$\\&|;<>()#]+))*`;
+var HIDING = new RegExp(String.raw`^(?![^]*(?:\$|\bset -))(?:[^"'\`\\#|;()]*?&&)?\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:node(?:[ \t]+-[^\s"'&|;]+)*[ \t]+--test|(?:jest|vitest|mocha|ava|tap)(?=[\s|;]))${WORDS}\s*(?:\|\s*(?:tee|cat|grep|sed|head|tail|sort|pino-pretty)|;\s*(?:echo|cat|cp|mv|rm|rimraf|eslint|prettier|standard|tsc|docker|docker-compose|pkill))(?=\s|$)${WORDS}\s*;?\s*$`);
+
+// src/init.mjs
 var RINGO = "5b40b5de7db7d4a64437c12a99470bd6e461a5fa";
 var allow = (list) => `If your organization limits which actions may run, an organization owner has to allow these first
 (organization Settings > Actions > General > Policies):

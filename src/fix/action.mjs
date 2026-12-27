@@ -259,6 +259,7 @@ async function open(env) {
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
     touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
+    lintOnly: env.RINGOSEC_LINT_ONLY === 'true',
     log: env.RINGOSEC_LOG,
   });
 

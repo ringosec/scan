@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { openFixPr, stopsPr } from '../src/fix/open.mjs';
 
@@ -276,7 +277,14 @@ test('a push that arrives during the run is not overwritten', async () => {
 
 test('when Actions may not open PRs, say which setting and leave no branch', async () => {
   const server = fake({ fail: { 'POST /pulls': [403, 'GitHub Actions is not permitted to create or approve pull requests.'] } });
-  await assert.rejects(run(server), /Allow GitHub Actions to create and approve pull requests/);
+  const workflow = readFileSync(new URL('../.github/workflows/fix.yml', import.meta.url), 'utf8');
+  const days = workflow.match(/retention-days: (\d+)/)[1];
+  await assert.rejects(run(server), ({ message }) => {
+    assert.match(message, /Allow GitHub Actions to create and approve pull requests/);
+    assert.match(message, /Re-run failed jobs/);
+    assert.match(message, new RegExp(`within ${days} days`));
+    return true;
+  });
   assert.equal(server.state.branch, null);
 });
 

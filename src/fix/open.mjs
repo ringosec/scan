@@ -276,7 +276,9 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
         error.message += `. ${branch} could not be put back: ${undo.message}`;
       });
     }
-    if (/not permitted to create/i.test(error.message)) error.message += ` ${SETTING}`;
+    if (/not permitted to create/i.test(error.message)) {
+      error.message += ` ${SETTING} Then open this run and choose Re-run failed jobs, within 7 days: your tests do not run again.`;
+    }
     throw error;
   }
 }

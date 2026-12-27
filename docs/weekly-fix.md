@@ -32,7 +32,8 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - You grant `contents: write` and `pull-requests: write`. Only the job that opens the PR gets both, and
   it runs none of your code or your packages'.
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
-  Workflow permissions). Without it the PR cannot be opened.
+  Workflow permissions). Without it the PR cannot be opened. If a run already failed on it, turn it on, open
+  that run and choose **Re-run failed jobs** within 7 days: your tests do not run again.
 - If your organization limits which actions may run, an organization owner has to allow
   `ringosec/*, actions/*` first (organization Settings > Actions > General > Policies).
 - If your CI runs on pull requests, it waits on this PR until someone clicks **Approve workflows to run**.

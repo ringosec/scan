@@ -47,6 +47,7 @@ test('dry run: title and body are in the job summary, the log stays fenced, the 
     const head = written.slice(0, written.indexOf('## Upgrades'));
     assert.match(head, /dry run, nothing is opened\n\n.*`dry-run: false` in the workflow file/);
     assert.match(head, /Turn on "Allow GitHub Actions to create and approve pull requests"/);
+    assert.doesNotMatch(head, /Re-run failed jobs/);
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

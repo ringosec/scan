@@ -55,7 +55,8 @@ jobs:
           name: ${{ steps.plan.outputs.artifact || 'ringosec-plan' }}
           path: ${{ runner.temp }}/ringosec/plan.json
           if-no-files-found: error
-          retention-days: 1
+          # Long enough to turn on the setting and re-run only the failed job. src/fix/open.mjs says this number too.
+          retention-days: 7
 
   try:
     needs: plan

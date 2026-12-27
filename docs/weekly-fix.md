@@ -60,6 +60,14 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.
 
+### Next to Dependabot or Renovate
+
+You can keep them. The weekly fix only upgrades packages with a known advisory, all in one pull request. The other
+tool does not know about it, so for a while you may see two pull requests for the same package.
+
+- Merge either one. The next weekly run reads your default branch, so what is already fixed there is left out.
+- When that leaves nothing to fix, the run's summary says our open pull request is no longer needed. You close it.
+
 ### GitLab
 
 The same weekly fix as a merge request. **Not yet run on a real GitLab project**: start with the dry run,

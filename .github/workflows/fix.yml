@@ -28,8 +28,8 @@ concurrency:
 
 jobs:
   # What failed on an earlier run and would fail again. No `permissions` here, on purpose: it takes what the
-  # caller grants, so a caller without `actions: read` still runs, and this finds nothing. It runs only our
-  # own code. A run started by hand tries every upgrade again.
+  # caller grants, so a caller without `actions: read` still runs. In a private repository this then finds
+  # nothing. It runs only our own code. A run started by hand tries every upgrade again.
   past:
     if: github.event_name != 'workflow_dispatch'
     runs-on: ubuntu-latest

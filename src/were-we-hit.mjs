@@ -94,6 +94,13 @@ export async function wereWeHit(dir, wanted) {
     // `before` is new only at the edge of a merge or a shallow clone.
     for (const blob of [...c.before, c.after]) if (blob && !todo.has(blob)) todo.set(blob, { ...c, blob });
   }
+  // A clone without file contents would fetch each lockfile on its own, over a second each. Get them in one call;
+  // when that fails, git still fetches one at a time, and what it cannot get is reported as not read.
+  if (todo.size && git('config', '--default', '', '--get', 'remote.origin.promisor').trim() === 'true') {
+    try {
+      execFileSync('git', ['-C', top, '-c', 'fetch.negotiationAlgorithm=noop', 'fetch', 'origin', '--quiet', '--no-tags', '--no-write-fetch-head', '--recurse-submodules=no', '--filter=blob:none', '--stdin'], { input: [...todo.keys()].map((b) => `${b}\n`).join(''), stdio: 'pipe' });
+    } catch { /* see above */ }
+  }
   const tmp = mkdtempSync(join(tmpdir(), 'ringosec-hit-'));
   try {
     for (const [c, text] of contents(top, [...todo.values()])) {

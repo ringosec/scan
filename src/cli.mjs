@@ -14,10 +14,11 @@ import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
 import { parsePackage, wereWeHit } from './were-we-hit.mjs';
+import { wereWeHitOrg } from './were-we-hit-org.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
-       ringosec were-we-hit [path] [--package <name@version>]
+       ringosec were-we-hit [path | --org <name>] [--package <name@version>]
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
@@ -33,7 +34,8 @@ there are none. It also asks registry.npmjs.org for the age of each one it lists
 
 \`were-we-hit\` searches every version of those lockfiles in the git history of your local branches for
 known malware, also when it is gone by now. With --package it searches for that version only, and
-sends nothing.
+sends nothing. With --org it does this for every repo of a GitHub organization that your gh login can
+see, one temporary clone at a time.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -297,12 +299,45 @@ function hitReport({ hits, checked, lockfiles, unread, unreadable, shallow }, wa
     if (h.on.length) out.push(`    still there on ${h.on.slice(0, 5).join(', ')}${h.on.length > 5 ? ` and ${h.on.length - 5} more` : ''}`);
     else if (!h.went) out.push('    not there now; the commit that removed it could not be found');
   }
-  out.push('', 'An install that bypassed the lockfile leaves no trace here. Branches that are not on this machine were not searched.');
-  return out.map(safe).join('\n');
+  return out.map(safe);
+}
+
+const NO_TRACE = 'An install that bypassed the lockfile leaves no trace here.';
+
+/** Prints one repository's result, and returns its exit status. With `repo`, one of many: only what was found or not read, after its name. */
+function showHits(r, wanted, repo) {
+  const lines = (list) => list.map((l) => (repo && l ? `${repo}: ${l}` : l)).join('\n');
+  if (repo ? r.hits.length : r.lockfiles) console.log(lines(hitReport(r, wanted)));
+  const errors = [];
+  if (r.shallow) errors.push('Not complete: this is a shallow clone, so older commits are missing. Run `git fetch --unshallow`, then this command again');
+  // One line per lockfile and reason: an old format can span hundreds of commits.
+  const groups = new Map(); // Map.groupBy needs Node 21
+  for (const u of r.unreadable) groups.set(`${u.path}\0${u.error}`, [...(groups.get(`${u.path}\0${u.error}`) ?? []), u]);
+  for (const list of groups.values()) errors.push(safe(`Not read: ${plural(list.length, 'version')} of ${list[0].path}, first in ${list[0].commit.slice(0, 10)} (${list[0].day}): ${list[0].error}`));
+  if (r.unread.length) errors.push(safe(`Details not read for ${advisoryCount(new Set(r.unread.map((u) => u.id)).size)}: ${r.unread[0].error}`));
+  if (errors.length) console.error(lines(errors));
+  return errors.length ? 2 : r.hits.length ? 1 : 0;
+}
+
+async function orgHits(org, wanted) {
+  const done = [];
+  const forks = await wereWeHitOrg(org, wanted, {
+    progress: (name, n, of) => console.error(safe(`[${n}/${of}] ${name}`)),
+    each: ({ name, result, error }) => {
+      if (error !== undefined) console.error(safe(`Not searched: ${name}: ${error}`));
+      done.push({ name, hit: result?.hits.length, error, none: !result?.lockfiles, status: error !== undefined ? 2 : result ? showHits(result, wanted, name) : 0 });
+    },
+  });
+  const searched = done.filter((d) => d.error === undefined), none = searched.filter((d) => d.none).length, hit = done.filter((d) => d.hit);
+  const what = wanted ? `${wanted.name}@${wanted.version}` : 'Known malware';
+  if (hit.length) console.log('');
+  console.log(safe(hit.length ? `${what} was in ${plural(hit.length, 'repo')}: ${hit.map((d) => d.name).join(', ')}` : `${what} was in no lockfile that could be read`));
+  console.log(`Searched ${searched.length} of ${plural(done.length, 'repo')} of ${org}${none ? `, ${none} without a lockfile` : ''}${forks ? `, ${plural(forks, 'fork')} skipped` : ''}. A repo that your gh login cannot see is not in this list.\n${NO_TRACE}`);
+  return done.some((d) => d.status === 2) ? 2 : done.some((d) => d.status === 1) ? 1 : 0;
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, package: { type: 'string' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
@@ -322,19 +357,18 @@ async function main() {
   }
   if (command === 'were-we-hit' && !rest.length) {
     const wanted = values.package === undefined ? undefined : parsePackage(values.package);
-    if ((values.package !== undefined && !wanted) || values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: were-we-hit [path] [--package <name@version>]');
+    if ((values.package !== undefined && !wanted) || values.base || values.json || values.sarif !== undefined || values.fix || (values.org !== undefined && positionals.length > 1)) throw new Error('expected: were-we-hit [path | --org <name>] [--package <name@version>]');
+    if (values.org !== undefined) { process.exitCode = await orgHits(values.org, wanted); return; }
     const r = await wereWeHit(resolve(path), wanted);
-    if (r.lockfiles) console.log(hitReport(r, wanted));
-    else console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the local branches');
-    if (r.shallow) console.error('Not complete: this is a shallow clone, so older commits are missing. Run `git fetch --unshallow`, then this command again');
-    // One line per lockfile and reason: an old format can span hundreds of commits.
-    const groups = new Map(); // Map.groupBy needs Node 21
-    for (const u of r.unreadable) groups.set(`${u.path}\0${u.error}`, [...(groups.get(`${u.path}\0${u.error}`) ?? []), u]);
-    for (const list of groups.values()) console.error(safe(`Not read: ${plural(list.length, 'version')} of ${list[0].path}, first in ${list[0].commit.slice(0, 10)} (${list[0].day}): ${list[0].error}`));
-    if (r.unread.length) console.error(safe(`Details not read for ${advisoryCount(new Set(r.unread.map((u) => u.id)).size)}: ${r.unread[0].error}`));
-    process.exitCode = !r.lockfiles || r.shallow || r.unreadable.length || r.unread.length ? 2 : r.hits.length ? 1 : 0;
+    process.exitCode = showHits(r, wanted);
+    if (r.lockfiles) console.log(`\n${NO_TRACE} Branches that are not on this machine were not searched.`);
+    else {
+      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the local branches');
+      process.exitCode = 2;
+    }
     return;
   }
+  if (values.org !== undefined) throw new Error('--org goes with were-we-hit: ringosec were-we-hit --org <name>');
   if (values.package !== undefined) throw new Error('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
   if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
   if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');

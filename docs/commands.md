@@ -88,6 +88,8 @@ Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `
 
 `ringosec were-we-hit` answers "did we ever install a malicious version?". It searches every version of `package-lock.json`, `pnpm-lock.yaml` and `yarn.lock` in the git history of your local branches for known malware, also when it was removed since, and names the commits where it came in and went out. The package names and versions go to OSV; nothing else leaves your machine. With `--package name@version` it searches for that version only and sends nothing. It exits 1 when it finds something and 2 when the search is not complete: a shallow clone, or a lockfile it could not read, such as one npm 6 wrote. An install that bypassed the lockfile leaves no trace in git, so it is not found.
 
+`ringosec were-we-hit --org <name>` does the same for every repo of a GitHub organization, archived ones included and forks left out, on all their branches. It needs the [GitHub CLI](https://cli.github.com), logged in, and searches the repos that login can see. It clones one repo at a time to a temporary folder, without its files, and removes it before the next; nothing on GitHub changes. It names every repo it could not search and then exits 2.
+
 **What leaves your machine:** your source code never does. The package names and versions in your
 `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.

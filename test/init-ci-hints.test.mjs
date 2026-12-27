@@ -214,3 +214,28 @@ test('CI on one plain Node version and none named in the repo: said, with only t
   const both = run([setup('18'), '- run: npm run build', '- run: npm test']);
   assert.ok(both.includes(HINT(18)) && both.includes(LINE), both);
 });
+
+test('engines that allow more than one major, and devEngines, do not name a version: the same decision as node/version.mjs', () => {
+  const ci18 = ci({ steps: ["- uses: actions/setup-node@v4\n        with:\n          node-version: 18", '- run: npm test'] });
+  const weekly = (dir) => {
+    const output = join(dir, 'output');
+    writeFileSync(output, '');
+    const r = spawnSync('node', [resolve('node/version.mjs')], { cwd: dir, encoding: 'utf8', env: { PATH: process.env.PATH, GITHUB_OUTPUT: output } });
+    assert.equal(r.status, 0, r.stderr);
+    return readFileSync(output, 'utf8');
+  };
+  for (const [more, hint, files] of [
+    [{ engines: { node: '>=18' } }, true],
+    [{ engines: { node: '18 || 20' } }, true],
+    [{ devEngines: { runtime: { name: 'node', version: '20' } } }, true],
+    [{ engines: { node: '20' } }, false],
+    [{ engines: { node: '^20.1.0' } }, false],
+    [{ volta: { node: '20.1.0' } }, false],
+    [{ engines: { node: '>=18' } }, false, { '.nvmrc': '20\n' }],
+  ]) {
+    const dir = repo(ci18, { ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'node --test' }, ...more }), ...files });
+    const label = JSON.stringify([more, files]);
+    assert.equal(weekly(dir) === 'version=lts/*\n', hint, label);
+    assert.equal(fix(dir).out.includes('Your CI tests on Node 18.'), hint, label);
+  }
+});

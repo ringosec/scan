@@ -122,3 +122,8 @@ test('both jobs set up Node through the one lookup, before anything else of ours
   }
   assert.match(readFileSync(join(root, 'node/action.yml'), 'utf8'), /node-version: \$\{\{ steps\.version\.outputs\.version \}\}/);
 });
+
+test('a byte order mark in package.json does not hide volta or engines', () => {
+  assert.equal(chosen({ 'package.json': `\uFEFF${pkg({ volta: { node: '20.11.1' } })}` }), is('20.11.1'));
+  assert.equal(chosen({ 'package.json': `\uFEFF${pkg({ engines: { node: '20' } })}` }), is('20'));
+});

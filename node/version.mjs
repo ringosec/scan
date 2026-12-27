@@ -17,7 +17,7 @@ function named() {
     }
   }
   let pkg;
-  try { pkg = JSON.parse(read(join(target, 'package.json'))); } catch { /* the files below may still name one */ }
+  try { pkg = JSON.parse(read(join(target, 'package.json')).replace(/^\uFEFF/, '')); } catch { /* the files below may still name one */ }
   const volta = pkg?.volta?.node;
   if (volta !== undefined) return typeof volta === 'string' && /^\d+\.\d+\.\d+$/.test(volta) ? volta : undefined;
 

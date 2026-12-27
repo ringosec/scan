@@ -13,7 +13,7 @@ function arithmeticEnd(command, from) {
   return -1;
 }
 
-// Simple commands as arrays of words, with '(' and ')' kept so a subshell's `cd` can be undone.
+// Simple commands as arrays of words, with '(' and ')' kept so a subshell's `cd` or `pushd` can be undone.
 function split(command) {
   const out = [];
   const heredocs = [];
@@ -230,8 +230,8 @@ function classify(tool, args) {
 // git, URL, tarball, folder and workspace specs, and `dir` is null when the folder is not literal.
 export function parse(command, cwd = process.cwd()) {
   const packages = new Map(), locks = new Map();
-  let other = 0, here = cwd;
-  const stack = [];
+  let other = 0, here = cwd, pushed = []; // `pushed` holds the folders `popd` goes back to
+  const subshells = [];
   const take = (word) => {
     const found = readSpec(word);
     if (found === 'other') other++;
@@ -239,8 +239,8 @@ export function parse(command, cwd = process.cwd()) {
   };
 
   for (const words of split(String(command ?? ''))) {
-    if (words === '(') { stack.push(here); continue; }
-    if (words === ')') { here = stack.length ? stack.pop() : here; continue; }
+    if (words === '(') { subshells.push([here, [...pushed]]); continue; }
+    if (words === ')') { if (subshells.length) [here, pushed] = subshells.pop(); continue; }
 
     let i = 0, lookupOnly = false, prefix = null, duration = false;
     for (; i < words.length; i++) {
@@ -258,6 +258,14 @@ export function parse(command, cwd = process.cwd()) {
     let [program, ...args] = words.slice(i);
     if (!program || lookupOnly) continue;
     if (program === 'cd') { here = literalDir(here, args.find((a) => a === '-' || !a.startsWith('-'))); continue; }
+    if (program === 'pushd' || program === 'popd') {
+      const rest = args[0] === '--' ? args.slice(1) : args;
+      // `+N`, `-n` or a bare `pushd` reorder or trim the list in ways not followed here: forget all of it.
+      if (program === 'pushd' ? !rest.length || /^[+-]/.test(rest[0]) : rest.length) { here = null; pushed = []; }
+      else if (program === 'popd') here = pushed.pop() ?? null;
+      else { pushed.push(here); here = literalDir(here, rest[0]); }
+      continue;
+    }
 
     let tool = basename(program);
     if (tool === 'yarnpkg') tool = 'yarn';

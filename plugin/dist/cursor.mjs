@@ -742,8 +742,8 @@ function classify(tool, args) {
 }
 function parse(command, cwd = process.cwd()) {
   const packages = /* @__PURE__ */ new Map(), locks = /* @__PURE__ */ new Map();
-  let other = 0, here = cwd;
-  const stack = [];
+  let other = 0, here = cwd, pushed = [];
+  const subshells = [];
   const take = (word) => {
     const found = readSpec(word);
     if (found === "other") other++;
@@ -751,11 +751,11 @@ function parse(command, cwd = process.cwd()) {
   };
   for (const words of split(String(command ?? ""))) {
     if (words === "(") {
-      stack.push(here);
+      subshells.push([here, [...pushed]]);
       continue;
     }
     if (words === ")") {
-      here = stack.length ? stack.pop() : here;
+      if (subshells.length) [here, pushed] = subshells.pop();
       continue;
     }
     let i = 0, lookupOnly = false, prefix = null, duration = false;
@@ -782,6 +782,18 @@ function parse(command, cwd = process.cwd()) {
     if (!program || lookupOnly) continue;
     if (program === "cd") {
       here = literalDir(here, args.find((a) => a === "-" || !a.startsWith("-")));
+      continue;
+    }
+    if (program === "pushd" || program === "popd") {
+      const rest = args[0] === "--" ? args.slice(1) : args;
+      if (program === "pushd" ? !rest.length || /^[+-]/.test(rest[0]) : rest.length) {
+        here = null;
+        pushed = [];
+      } else if (program === "popd") here = pushed.pop() ?? null;
+      else {
+        pushed.push(here);
+        here = literalDir(here, rest[0]);
+      }
       continue;
     }
     let tool = basename(program);

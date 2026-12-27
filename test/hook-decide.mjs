@@ -1,11 +1,12 @@
 // What the hook says about parsed installs: block, warn or nothing. Both sources are a localhost stub.
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { lookupAdvisories } from '../src/advisories.mjs';
 import { decide } from '../src/hook/decide.mjs';
+import { parse } from '../src/hook/parse.mjs';
 import { resolveVersion } from '../src/hook/registry.mjs';
 import { PLANTED, startStub } from './stub.mjs';
 
@@ -206,6 +207,15 @@ test('npm-shrinkwrap.json is read, and wins over package-lock.json as in npm', a
   assert.equal(await run(bare(project({ 'npm-shrinkwrap.json': lockfile({}), 'package-lock.json': planted }))), null);
   const down = await run(bare(project({ 'npm-shrinkwrap.json': planted })), { osv: 'http://127.0.0.1:1' });
   assert.match(warned(down), /not checked: npm-shrinkwrap\.json packages \(OSV did not answer\)/);
+});
+
+test('after pushd the lockfile of that folder is read; popd with nothing pushed is "not checked"', async () => {
+  const root = project({ 'package-lock.json': lockfile({ zod: '3.0.0' }) });
+  mkdirSync(join(root, 'web'));
+  writeFileSync(join(root, 'web', 'package-lock.json'), JSON.stringify(lockfile({ [PLANTED]: '1.0.0' })));
+  denied(await run(parse('pushd web && npm ci && popd', root)));
+  assert.equal(await run(parse('pushd web && popd && npm ci', root)), null);
+  assert.match(warned(await run(parse('popd && npm ci', root))), /not checked: the lockfile \(the folder is not written out/);
 });
 
 test('lockfiles that are not read give one warning', async () => {

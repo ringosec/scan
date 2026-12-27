@@ -100,6 +100,29 @@ test('bare installs name the lockfile folder', () => {
   assert.deepEqual(locks('cd "$DIR" && npm ci'), ['npm:null']);
 });
 
+test('pushd and popd move the lockfile folder like cd', () => {
+  const sub = [`npm:${join(root, 'sub')}`], here = [`npm:${root}`], unknown = ['npm:null'];
+  for (const [c, expected] of [
+    ['pushd sub && npm ci && popd', sub],
+    ['pushd sub >/dev/null; npm ci', sub],
+    ['pushd -- sub && npm ci', sub],
+    ['pushd sub && popd && npm ci', here],
+    ['pushd sub || true; popd | cat; npm ci', here],
+    ['pushd sub && cd .. && pushd sub && popd && npm ci', here],
+    ['(pushd sub && true); npm ci', here],
+    ['pushd sub && (popd) && npm ci', sub],
+    ['pushd "$X" && npm ci', unknown],
+    ['pushd && npm ci', unknown],
+    ['pushd +1 && npm ci', unknown],
+    ['pushd sub && popd -0 && npm ci', unknown],
+    ['popd && npm ci', unknown],
+    ['pushd sub && popd && popd && npm ci', unknown],
+    ['cd "$X" && pushd sub && popd && npm ci', unknown],
+    ['pushd sub && pushd +1 && popd && npm ci', unknown],
+    ['(popd); npm ci', here],
+  ]) assert.deepEqual(locks(c), expected, c);
+});
+
 test('not installs', () => {
   for (const c of ['ls -la', 'npm run build', 'npm test', 'npm update', 'npm init', 'npm init -y', 'yarn build', 'yarn --version', 'yarn -v',
     'command -v yarn', 'npm i -g', 'pnpm why x', 'bun test', 'bun run x', 'eval "npm i bad"', 'bash -c "npm i bad"']) {

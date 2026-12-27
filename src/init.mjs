@@ -416,8 +416,10 @@ function ciHints(root) {
   const setup = (kind) => runs.some((f) => f.setup.includes(kind));
   const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return ''; } };
   const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(read('.npmrc'));
-  // The places node/version.mjs looks in. Any mention counts: a hint too few is better than a wrong one.
-  const named = manifest?.volta?.node || manifest?.engines?.node || manifest?.devEngines?.runtime || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
+  // The places node/version.mjs looks in. Any mention counts, except in engines: only one major is used there, by the same pattern.
+  const engines = manifest?.engines?.node;
+  const oneMajor = typeof engines === 'string' && /^[v=^~]?\s*(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.test(engines.trim());
+  const named = manifest?.volta?.node || oneMajor || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
   const [major, other] = new Set(runs.map((f) => f.node));
   return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }

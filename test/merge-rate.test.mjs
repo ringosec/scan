@@ -324,3 +324,17 @@ test('the command line run of the committed list exits 1: nobody uses this yet',
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /lists no repositories/);
 });
+
+test('major upgrade PRs are counted apart: n, the rate and the 3 repos stay as they were', async () => {
+  const major = { ref: 'ringosec/major' };
+  const data = spread(8, 2);
+  data['o/a'].push(pr('closed', major), pr('merged', { ref: 'ringosec/major-dir-app-0123456789ab' }), pr('open', { ...major, age: 1 }));
+  const r = await measure(data);
+  assert.equal(r.code, 0, r.err);
+  assert.match(r.out, /rate: 8\/10 = 80\.0%/);
+  assert.match(total(r.out), /^total: opened 10, .*under 7 days 0, n 10, major upgrades \(not in n\) 3$/);
+
+  const only = await measure({ 'o/a': many(5, 'merged'), 'o/b': many(5, 'merged'), 'o/c': many(4, 'merged', major) });
+  assert.equal(only.code, 1);
+  assert.match(only.err, /2 repos have PRs, need 3/);
+});

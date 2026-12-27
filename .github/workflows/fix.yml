@@ -17,9 +17,13 @@ on:
         description: Print the PR body and open nothing.
         type: boolean
         default: false
+      major:
+        description: Try one major upgrade instead, in a pull request of its own.
+        type: boolean
+        default: false
 cache-mode: none
 concurrency:
-  group: ringosec-fix-${{ inputs.path }}
+  group: ringosec-fix-${{ inputs.path }}${{ inputs.major && '-major' || '' }}
   cancel-in-progress: false
 
 jobs:
@@ -40,6 +44,7 @@ jobs:
           path: ${{ inputs.path }}
         env:
           RINGOSEC_MODE: past
+          RINGOSEC_MAJOR: ${{ inputs.major }}
           RINGOSEC_TEST_COMMAND: ${{ inputs.test-command }}
           GITHUB_TOKEN: ${{ github.token }}
 
@@ -67,6 +72,7 @@ jobs:
           path: ${{ inputs.path }}
         env:
           RINGOSEC_MODE: plan
+          RINGOSEC_MAJOR: ${{ inputs.major }}
           RINGOSEC_PAST: ${{ needs.past.outputs.failed }}
           RINGOSEC_DRY_RUN: ${{ inputs.dry-run }}
           RINGOSEC_PLAN_FILE: ${{ runner.temp }}/ringosec/plan.json

@@ -2,6 +2,7 @@
 // Step 4 proof: how many of the weekly fix PRs were merged unedited. Read-only, GitHub REST.
 //
 // A PR counts when our bot opened it from ringosec/fix or a folder's branch in that repo, inside the window.
+// A major upgrade PR (ringosec/major) is not a weekly one: it is counted apart and changes neither n nor the 3 repos.
 // "Merged unedited" means its only commit is ours, or the others are "Update branch" clicks that left our change as
 // it was. If GitHub cannot show that it did, the PR is "updated from base": in n, but not in the rate's top number.
 // Any other merge is "after edits".
@@ -13,14 +14,19 @@
 import { readFileSync, realpathSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
+import { isMajorBranch } from '../src/fix/open.mjs';
 import { outcomeOf, REPO, weeklyPrs } from '../src/fix/report.mjs';
 
 const DAY = 86_400_000;
 const MIN_REPOS = 3;
 
 async function measure(repo, { since, now, ...http }) {
-  const counts = { opened: 0, unedited: 0, updated: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0 };
+  const counts = { opened: 0, unedited: 0, updated: 0, edited: 0, closed: 0, open: 0, young: 0, n: 0, major: 0 };
   for (const pr of await weeklyPrs(repo, { since, ...http })) {
+    if (isMajorBranch(pr.head.ref)) {
+      counts.major += 1;
+      continue;
+    }
     counts.opened += 1;
     if (now - Date.parse(pr.created_at) < 7 * DAY) {
       counts.young += 1;
@@ -58,7 +64,7 @@ function options(argv) {
 
 const updated = (c) => (c.updated ? `, updated from base ${c.updated}` : '');
 const line = (name, c) => `${name}: opened ${c.opened}, merged unedited ${c.unedited}, merged after edits ${c.edited}, `
-  + `closed unmerged ${c.closed}, still open ${c.open}, under 7 days ${c.young}, n ${c.n}${updated(c)}`;
+  + `closed unmerged ${c.closed}, still open ${c.open}, under 7 days ${c.young}, n ${c.n}${updated(c)}${c.major ? `, major upgrades (not in n) ${c.major}` : ''}`;
 
 /** Prints the counts and returns the exit code. */
 export async function run(argv, { fetch = globalThis.fetch, now = new Date(), env = process.env, log = console.log, error = console.error } = {}) {

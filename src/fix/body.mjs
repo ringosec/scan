@@ -9,9 +9,11 @@ const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The l
 const VERDICTS = ['reachable', 'unsure'];
 export const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+const MAJOR_NOTE = '**This is a major upgrade (or a 0.x minor one): it may break code that your tests do not cover. Read the package\'s changelog before you merge.**\n\n';
 const REASONS = {
   'no-fix': 'no fixed version is published.',
   major: 'a major version (or 0.x minor) change.',
+  weekly: 'the weekly pull request handles it.',
   closed: 'an earlier pull request with this upgrade was closed without merging.',
   failed: 'its tests failed on an earlier run, and neither the package nor the code has changed since. To try it again, start the workflow by hand.',
   'other-major': 'another major version of this package is also installed, and this pull request targets that one.',
@@ -305,6 +307,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
  * @param {string} [run.flaky] the run that failed once and then passed: "base", "upgrades" or "both"
  * @param {Record<string, string>} [run.touched] per package: "ran", "not seen" or "unknown", from touchedFrom()
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
+ * @param {boolean} [run.major] the PR holds one major upgrade
  * @returns {{title: string, body: string}}
  */
 export function prBody(selection, run = {}) {
@@ -312,11 +315,11 @@ export function prBody(selection, run = {}) {
   let body;
   // Show less until it fits: fewer advisories per package first, then fewer listed packages.
   for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
-    body = render(selection, run, advisories, others);
+    body = (run.major ? MAJOR_NOTE : '') + render(selection, run, advisories, others);
     if (body.length <= LIMIT) break;
   }
   // `chore` for development tools only: semantic-release publishes a version for every `fix`.
-  return { title: `${selection.devOnly ? 'chore(deps-dev)' : 'fix(deps)'}: upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories`, body };
+  return { title: `${selection.devOnly ? 'chore(deps-dev)' : 'fix(deps)'}: upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories${run.major ? ' to a new major version' : ''}`, body };
 }
 
 // What is not upgraded, escaped as in a PR body: its "Not in this PR" section, renamed, as no PR may come.

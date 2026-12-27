@@ -34,9 +34,10 @@ export const headline = (taken) => ({
  * @param {object[]} input.verdicts the reachability filter's verdicts, joined on pkg, version, rule
  * @param {string[]} [input.closed] bodies (or bare markers) of earlier closed, unmerged PRs
  * @param {Map<string, string>} [input.stuck] `name@target` that did not resolve, to its reason: takes no slot
+ * @param {boolean} [input.major] pick one major upgrade of a direct dependency instead; the rest is the weekly PR's
  * @returns {{upgrades: object[], listed: object[], warnings: object[]}}
  */
-export function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = new Map() }) {
+export function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = new Map(), major = false }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
@@ -49,8 +50,8 @@ export function select({ advisories, verdicts, closed = [], cap = Infinity, stuc
     if (verdict === 'unreachable') continue;
     const severity = a.id.startsWith('MAL-') ? 'MALWARE' : a.severity;
     const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line, evidence };
-    const [[major, minor]] = parseVersion(a.version);
-    const group = key(a.package, major, major === 0 ? minor : null);
+    const [[first, minor]] = parseVersion(a.version);
+    const group = key(a.package, first, first === 0 ? minor : null);
     const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
     entry.direct ||= a.relation === 'direct';
     entry.advisories.push(taken);
@@ -62,7 +63,7 @@ export function select({ advisories, verdicts, closed = [], cap = Infinity, stuc
       || order(a.id, b.id) || compare(a.version, b.version));
     // One advisory with no fix, or only a major one, does not hold back the others: it is named as still open.
     // Malware does: the package is never upgraded to a version that still has it.
-    const fixable = (a) => a.fixed && !isMajor(a.version, a.fixed);
+    const fixable = (a) => a.fixed && (major || !isMajor(a.version, a.fixed));
     const partly = all.some(fixable) && !all.some((a) => !fixable(a) && a.severity === 'MALWARE');
     const taken = partly ? all.filter(fixable) : all;
     const open = partly ? all.filter((a) => !fixable(a)) : [];
@@ -76,16 +77,17 @@ export function select({ advisories, verdicts, closed = [], cap = Infinity, stuc
     || Number(b.direct) - Number(a.direct) || order(a.name, b.name) || compare(a.from[0], b.from[0]));
 
   const skip = blocked(closed);
+  const crosses = (p) => p.from.some((v) => isMajor(v, p.to));
   const out = { upgrades: [], listed: [], warnings: [] };
   for (const p of packages) {
     const list = (reason) => out.listed.push({ ...p, reason });
     if (!p.to) {
       if (p.advisories.some((a) => !a.fixed && a.severity === 'MALWARE')) out.warnings.push({ ...p, reason: 'malware-no-fix' });
       else list('no-fix');
-    } else if (p.from.some((v) => isMajor(v, p.to))) {
-      if (p.severity === 'MALWARE') out.warnings.push({ ...p, reason: 'malware-major' });
-      else list('major');
-    } else if (skip.has(`${p.name}@${p.to}`)) list('closed');
+    } else if (p.severity === 'MALWARE' && crosses(p)) out.warnings.push({ ...p, reason: 'malware-major' });
+    else if (crosses(p) && !(major && p.direct)) list('major');
+    else if (major && !crosses(p)) list('weekly');
+    else if (skip.has(`${p.name}@${p.to}`)) list('closed');
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     // If npm refuses the major we picked, plan.mjs selects again with it in `stuck`, and the other one gets the place.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');

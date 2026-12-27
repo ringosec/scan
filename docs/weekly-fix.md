@@ -50,8 +50,8 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
   PR is opened.
 - `package-lock.json` must match `package.json`. If it does not, no PR is opened, and the run says which packages differ.
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
-- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades, only versions at
-  least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
+- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades unless you
+  [turn them on](#major-upgrades), only versions at least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - An upgrade that brings in a package with an advisory you did not have before is left out. The commit
   pinned above does not do that yet: check the packages the PR adds.
 - Each run that tests upgrades saves what it tried, and which upgrades passed or failed, as a small JSON file
@@ -105,6 +105,14 @@ include:
 - The other setup steps and inputs are at the top of [the template](../templates/gitlab-fix.yml).
 - The limits above on npm, upgrades and hostile packages apply here too. Package names and versions go to
   `api.osv.dev` and the npm registry, and the jobs fetch this repo from GitHub.
+
+### Major upgrades
+
+Off by default. To try them, add a second job to the weekly fix file: a copy of the first with another name
+and `major: true` under `with:`. Each week it tries one major upgrade (or 0.x minor one) of a package in your
+package.json that has an advisory, and opens it as a pull request of its own if your tests pass. Read the
+package's changelog before you merge: tests do not cover everything. The commit pinned above does not have
+this yet.
 
 ### Turn it off
 

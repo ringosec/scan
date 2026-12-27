@@ -51,8 +51,8 @@ What it can't do:
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
-- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades, only versions at
-  least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
+- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades unless you
+  [turn them on](docs/weekly-fix.md#major-upgrades), only versions at least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 
 Warnings:
 

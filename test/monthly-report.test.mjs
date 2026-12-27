@@ -144,3 +144,12 @@ test('bad arguments and a month that has not started are refused', async () => {
     assert.deepEqual([r.code, r.out], [2, ''], args.join(' '));
   }
 });
+
+test('a major upgrade is marked in both tables and counted in the totals', async () => {
+  const head = { ref: 'ringosec/major', repo: { full_name: 'o/a' } };
+  const { code, out, err } = await report(FEB, fake([pr(20, '2026-02-03T00:00:00Z', merged), pr(21, '2026-02-04T00:00:00Z', { ...merged, head }), pr(22, '2026-02-05T00:00:00Z', { head })]));
+  assert.equal(code, 0, err);
+  assert.match(out, /^- Opened: 3\n- Of all these, major upgrades: 2$/m);
+  assert.deepEqual(out.match(/^\| \[#\d+\]\S+( \(major upgrade\))? \|/gm).map((l) => [l.match(/#(\d+)/)[1], l.includes('major upgrade')]),
+    [['22', true], ['21', true], ['20', false], ['21', true], ['20', false]]);
+});

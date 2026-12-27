@@ -178,7 +178,7 @@ export function readProject(repo, path) {
  *            late?: planning time ran short, so not everything was tried,
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity, memo }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity, memo, major = false }) {
   const began = Date.now();
   const project = readProject(repo, path);
   const { manifests } = project;
@@ -479,7 +479,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         if (spec === undefined) continue;
         // A workspace on another major keeps it: installing the target there would move it across majors.
         const now = installed(file, packages);
-        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest, now });
+        // The one major upgrade a PR of its own asks for is the exception.
+        if (!now || line(now) === line(target) || (major && compare(now, target) < 0)) declared.push({ file, spec, manifest, now });
       }
       // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
       const alias = (spec) => String(spec).startsWith('npm:');
@@ -506,15 +507,17 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       // and let npm say whether the lockfile may keep it.
       const restore = {};
       for (const { file, spec, manifest } of declared) {
-        const style = STYLE.exec(spec)?.[1];
+        // A major needs a new range: ^7 or 7.x becomes ^8.0.0, unless what is written allows the target already.
+        const moves = major && !STYLE.test(spec) && RANGE.test(spec) && !await allows(name, spec, target);
+        const style = moves ? '^' : STYLE.exec(spec)?.[1];
         const text = readFileSync(join(work, file), 'utf8');
         const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== undefined);
         // `npm install name@version` moves the entry into one section, or rewrites a lone peer range:
         // package.json is then written from the original instead.
         if (sections.length > 1 || sections[0] === 'peerDependencies') {
-          for (const s of sections) if (s !== 'peerDependencies') manifest[s][name] = restyled(manifest[s][name], target);
+          for (const s of sections) if (s !== 'peerDependencies') manifest[s][name] = moves ? `^${target}` : restyled(manifest[s][name], target);
           restore[file] = formatted(manifest, text);
-        } else if (!STYLE.test(spec)) restore[file] = text;
+        } else if (!moves && !STYLE.test(spec)) restore[file] = text;
         const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
         await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
       }

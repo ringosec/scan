@@ -14,22 +14,23 @@ function arithmeticEnd(command, from) {
 }
 
 // Simple commands as arrays of words, with '(' and ')' kept so a subshell's `cd` or `pushd` can be undone.
+// `words.stdin` is the here-document or here-string fed to that command.
 function split(command) {
   const out = [];
   const heredocs = [];
-  let words = [], word = null, quote = null, redirect = false, heredoc = false;
+  let words = [], word = null, quote = null, redirect = null;
   const endWord = () => {
     if (word === null) return;
-    if (heredoc) heredocs.push(word);
+    if (redirect === '<<' || redirect === '<<-') heredocs.push({ end: word, to: words });
+    else if (redirect === '<<<') words.stdin = word;
     else if (!redirect) words.push(word);
-    word = null;
-    redirect = heredoc = false;
+    word = redirect = null;
   };
   const endCommand = () => {
     endWord();
     if (words.length) out.push(words);
     words = [];
-    redirect = heredoc = false;
+    redirect = null;
   };
   for (let i = 0; i < command.length; i++) {
     const c = command[i];
@@ -47,17 +48,18 @@ function split(command) {
       endWord();
       const [operator] = /^(<<<|<<-?|&>>?|>>|>&|<&|>\||<>|[<>])/.exec(command.slice(i, i + 3));
       i += operator.length - 1;
-      redirect = true;
-      heredoc = operator === '<<' || operator === '<<-';
+      redirect = operator;
     } else if (c === '\n') {
       endCommand();
-      // Skip heredoc bodies: they are data, not commands.
-      for (const end of heredocs.splice(0)) {
+      // Heredoc bodies are not commands of this script: each goes to the command it is fed to.
+      for (const { end, to } of heredocs.splice(0)) {
+        to.stdin = '';
         while (i < command.length) {
           const next = command.indexOf('\n', i + 1);
           const line = command.slice(i + 1, next < 0 ? command.length : next);
           i = next < 0 ? command.length : next;
           if (line.trim() === end) break;
+          to.stdin += `${line}\n`;
         }
       }
     } else if (';|&'.includes(c)) endCommand();
@@ -165,20 +167,24 @@ function wrapped(words, from, { run, values, before, optional }) {
   return i;
 }
 
-// The string of `sh -c '…'`, or null when there is none or it is not literal.
-function shellString(args) {
-  let command = false;
+// The string of `sh -c '…'` or the script fed to `sh`, or null when there is none or it is not literal.
+function shellString(args, stdin) {
+  let command = false, fed = false;
+  const literal = (text) => (text !== undefined && !/[$`]/.test(text) ? text : null);
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
-    if (word !== '--' && /^[-+]./.test(word)) {
+    const last = word === '--' || word === '-'; // the end of the flags
+    if (!last && /^[-+]./.test(word)) {
       if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(word)) command = true;
+      if (/^-[a-zA-Z]*s[a-zA-Z]*$/.test(word)) fed = true;
       if (/^[-+][a-zA-Z]*[oO]$/.test(word) || word === '--rcfile' || word === '--init-file') i++;
       continue;
     }
-    const text = word === '--' ? args[i + 1] : word;
-    return command && text !== undefined && !/[$`]/.test(text) ? text : null;
+    const text = last ? args[i + 1] : word;
+    if (command) return literal(text);
+    return fed || text === undefined ? literal(stdin) : null; // a script file is not read
   }
-  return null;
+  return command ? null : literal(stdin);
 }
 
 const NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~_-][a-z0-9._~-]*$/i;
@@ -347,7 +353,7 @@ export function parse(command, cwd = process.cwd()) {
     else if (VARIABLE.test(word)) variable = true;
   };
 
-  // `inner` is true for the string of `sh -c`, which is read one level deep.
+  // `inner` is true for the string of `sh -c` or a script fed to `sh`, which is read one level deep.
   function read(command, here, inner) {
     let pushed = []; // the folders `popd` goes back to
     const subshells = [];
@@ -359,6 +365,7 @@ export function parse(command, cwd = process.cwd()) {
       for (; i < words.length; i++) {
         const word = words[i];
         if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        if (word === 'function') { i++; prefix = null; continue; } // and its name
         const wrapper = basename(word);
         const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : null;
         if (at !== null) { i = at - 1; prefix = null; continue; }
@@ -386,7 +393,7 @@ export function parse(command, cwd = process.cwd()) {
       let tool = basename(program).replace(/\.cmd$/i, '');
       if (prefix === 'corepack') tool = tool.replace(/^(npm|npx|pnpm|pnpx|yarn|yarnpkg)@.*$/, '$1');
       if (SHELLS.includes(tool)) {
-        const text = inner ? null : shellString(args);
+        const text = inner ? null : shellString(args, words.stdin);
         if (text !== null) read(text, here, true);
         continue;
       }

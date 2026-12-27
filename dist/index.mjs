@@ -371485,7 +371485,7 @@ var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
-var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|vendor|vendored|test-files|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
+var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|test-files|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 var configWithoutMcp = [
   { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
@@ -371499,11 +371499,11 @@ var mentionsMcp = (dir2) => {
   const r2 = spawnSync2("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
   return r2.status !== 1 || r2.stderr !== "";
 };
-var OUTPUT = /(?<=^|\/)(build|coverage|out)\//g;
+var OUTPUT = /(?<=^|\/)(build|coverage|out|vendor|vendored)\//g;
 var leftOut = (dir2, f) => {
   const m = SKIP.exec(f);
   if (m) return m[2] ? f.slice(0, m.index + m[0].length) : f.slice(0, f.lastIndexOf("/") + 1) || "./";
-  const built = [...f.matchAll(OUTPUT)].find((o) => existsSync2(join2(dir2, f.slice(0, o.index), "package.json")));
+  const built = [...f.matchAll(OUTPUT)].find((o) => existsSync2(join2(dir2, f.slice(0, o.index), "package.json")) || o.index === 0 && o[1].startsWith("vendor") && existsSync2(join2(dir2, ".git")));
   return built ? f.slice(0, built.index + built[0].length) : null;
 };
 var OTHER2 = /\.(vue|svelte|astro)$/;
@@ -373720,9 +373720,9 @@ function folderNote({ unread, folders: folders2, fixes }, name, code2) {
   ].filter(Boolean).join(" ");
 }
 function skippedText(skipped3, folders2) {
-  if (!skipped3) return `${skipped3} build output or fixture files skipped`;
+  if (!skipped3) return `${skipped3} build output, copied code or fixture files skipped`;
   const more = folders2.length > 10 ? ` and ${folders2.length - 10} more folders` : "";
-  return `${skipped3} build output or fixture file${skipped3 === 1 ? "" : "s"} skipped, in ${folders2.slice(0, 10).join(", ")}${more}`;
+  return `${skipped3} build output, copied code or fixture file${skipped3 === 1 ? "" : "s"} skipped, in ${folders2.slice(0, 10).join(", ")}${more}`;
 }
 function heldBack(files2, suppressed, other2 = {}, submodules2 = []) {
   const more = submodules2.length > 10 ? ` and ${submodules2.length - 10} more` : "";

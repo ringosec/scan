@@ -31,10 +31,23 @@ test('test files are quiet, files that only look like tests are not', () => inRe
 }));
 
 test('vendored code and test-files are skipped, and the folders are named', () => inRepo({
-  'a.mjs': 'export const a = 1;\n', 'vendor/lib/x.js': BAD, 'web/vendored/y.js': BAD, 'packages/p/test-files/z.js': BAD, 'src/vendors/w.mjs': BAD,
+  'a.mjs': 'export const a = 1;\n', 'vendor/lib/x.js': BAD, 'web/package.json': '{}', 'web/vendored/y.js': BAD, 'packages/p/test-files/z.js': BAD, 'src/vendors/w.mjs': BAD,
 }, async (dir) => {
   const { files, skipped, folders } = listFiles(dir);
   assert.deepEqual(files.sort(), ['a.mjs', 'src/vendors/w.mjs']);
   assert.equal(skipped, 3);
   assert.deepEqual(folders, ['packages/p/test-files/', 'vendor/', 'web/vendored/']);
+}));
+
+test("the repo's own code in a folder named vendor is scanned", () => inRepo({
+  'src/vendor/orders.js': BAD, 'app/vendor/page.js': BAD, 'app/vendored/list.js': BAD,
+  'vendor/lib.js': BAD, 'packages/a/package.json': '{}', 'packages/a/vendor/lib.js': BAD,
+}, async (dir) => {
+  const { files, folders } = listFiles(dir);
+  assert.deepEqual(files.sort(), ['app/vendor/page.js', 'app/vendored/list.js', 'src/vendor/orders.js']);
+  assert.deepEqual(folders, ['packages/a/vendor/', 'vendor/']);
+  // Scanning one folder does not turn its own vendor folder into the one at the root of the repo.
+  assert.deepEqual(listFiles(join(dir, 'app')).files.sort(), ['vendor/page.js', 'vendored/list.js']);
+  const { findings } = await scan(dir);
+  assert.deepEqual([...new Set(findings.map((f) => f.file))].sort(), ['app/vendor/page.js', 'app/vendored/list.js', 'src/vendor/orders.js']);
 }));

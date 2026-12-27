@@ -44,9 +44,9 @@ export function folderNote({ unread, folders, fixes }, name, code) {
 
 // What the scan left out, in the words the command line, the log and the summary share.
 export function skippedText(skipped, folders) {
-  if (!skipped) return `${skipped} build output or fixture files skipped`;
+  if (!skipped) return `${skipped} build output, copied code or fixture files skipped`;
   const more = folders.length > 10 ? ` and ${folders.length - 10} more folders` : '';
-  return `${skipped} build output or fixture file${skipped === 1 ? '' : 's'} skipped, in ${folders.slice(0, 10).join(', ')}${more}`;
+  return `${skipped} build output, copied code or fixture file${skipped === 1 ? '' : 's'} skipped, in ${folders.slice(0, 10).join(', ')}${more}`;
 }
 export function heldBack(files, suppressed, other = {}, submodules = []) {
   const more = submodules.length > 10 ? ` and ${submodules.length - 10} more` : '';

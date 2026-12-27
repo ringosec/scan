@@ -371960,6 +371960,7 @@ function folderId(folder) {
 }
 var branchFor = (folder, major) => `${major === true ? MAJOR_BRANCH : BRANCH}${folderId(folder) && `-dir-${folderId(folder)}`}`;
 var isFixBranch = (ref) => [BRANCH, MAJOR_BRANCH].includes(ref) || /^ringosec\/(fix|major)-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
+var isMajorBranch = (ref) => isFixBranch(ref) && ref.startsWith(MAJOR_BRANCH);
 var lockFolders = (paths) => paths.filter((p) => posix.basename(p) === "package-lock.json").map((p) => folderName(posix.dirname(p)));
 var folderOf = (paths) => lockFolders(paths)[0] ?? folderName(posix.dirname(paths[0] ?? "."));
 function choose({ planText, planSha256, index, repo, baseSha }) {
@@ -373337,6 +373338,7 @@ async function monthlyReport(repo, month, http) {
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
     prs.push({
       number: pr.number,
+      major: isMajorBranch(pr.head.ref),
       earlier: created(repo, pr) < since && pr.created_at.slice(0, 10),
       outcome: await outcomeOf(repo, pr, http),
       packages: packagesOf(pr.body ?? ""),
@@ -373351,19 +373353,22 @@ async function monthlyReport(repo, month, http) {
   const earlier = prs.filter((p) => p.earlier).length;
   log(`- Opened: ${prs.length - earlier}`);
   if (earlier) log(`- Opened earlier: ${earlier}`);
+  const majors = prs.filter((p) => p.major).length;
+  if (majors) log(`- Of all these, major upgrades: ${majors}`);
   for (const [key, label] of Object.entries(LABELS)) {
     log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
   }
   const names = (list) => list.join(", ") || "not recorded";
   log("\n| Pull request | Outcome | Packages |\n|---|---|---|");
-  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.earlier ? ` (opened ${p.earlier})` : ""} | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
+  const link = (p) => `[#${p.number}](https://github.com/${repo}/pull/${p.number})${p.major ? " (major upgrade)" : ""}`;
+  for (const p of prs) log(`| ${link(p)}${p.earlier ? ` (opened ${p.earlier})` : ""} | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
   const merged = prs.filter((p) => ["unedited", "updated", "edited"].includes(p.outcome));
   if (!merged.length) return lines.join("\n");
   log(`
 Packages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
   log("\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|");
   for (const p of merged) {
-    log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === "edited" ? " (merged after edits)" : ""} | ${duration(p.took)} | ${p.advisories.join(" ") || "not recorded"} |`);
+    log(`| ${link(p)}${p.outcome === "edited" ? " (merged after edits)" : ""} | ${duration(p.took)} | ${p.advisories.join(" ") || "not recorded"} |`);
   }
   log(`
 Median time from opened to merged: ${duration(median(merged.map((p) => p.took)))}`);

@@ -1,7 +1,7 @@
 // What the weekly fix did in one repository in one month (UTC), as Markdown. Read-only, GitHub REST: it needs
 // contents: read and pull-requests: read. scripts/monthly-report.mjs prints it, the plan job adds it once a month.
 import { cell } from './body.mjs';
-import { askGitHub, isBot, isFixBranch, isOurs, isUpdate } from './open.mjs';
+import { askGitHub, isBot, isFixBranch, isMajorBranch, isOurs, isUpdate } from './open.mjs';
 import { blocked as packagesIn } from './select.mjs';
 
 const API = 'https://api.github.com';
@@ -43,7 +43,7 @@ const created = (repo, pr) => {
 };
 const isWeekly = (repo, pr) => isFixBranch(pr.head?.ref) && pr.head.repo?.full_name?.toLowerCase() === repo.toLowerCase() && isBot(pr.user);
 
-/** Our weekly fix PRs in `repo`, opened from `since` up to, not including, `until`. */
+/** Our PRs in `repo`, weekly fixes and major upgrades, opened from `since` up to, not including, `until`. */
 export async function weeklyPrs(repo, { since, until = Infinity, ...http }) {
   // Newest first, so older pages of a large repository are not read.
   const old = (page) => Date.parse(page.at(-1)?.created_at) < since;
@@ -142,7 +142,7 @@ export async function monthlyReport(repo, month, http) {
   const prs = [];
   for (const pr of await reportedPrs(repo, { since, until, ...http })) {
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
-    prs.push({ number: pr.number, earlier: created(repo, pr) < since && pr.created_at.slice(0, 10), outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? ''),
+    prs.push({ number: pr.number, major: isMajorBranch(pr.head.ref), earlier: created(repo, pr) < since && pr.created_at.slice(0, 10), outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? ''),
       advisories: advisoriesOf(pr.body ?? ''), took: Date.parse(pr.merged_at) - Date.parse(pr.created_at) });
   }
   if (!prs.length) return;
@@ -152,18 +152,21 @@ export async function monthlyReport(repo, month, http) {
   const earlier = prs.filter((p) => p.earlier).length;
   log(`- Opened: ${prs.length - earlier}`);
   if (earlier) log(`- Opened earlier: ${earlier}`);
+  const majors = prs.filter((p) => p.major).length;
+  if (majors) log(`- Of all these, major upgrades: ${majors}`);
   for (const [key, label] of Object.entries(LABELS)) {
     log(`- ${label[0].toUpperCase()}${label.slice(1)}: ${prs.filter((p) => p.outcome === key).length}`);
   }
   const names = (list) => list.join(', ') || 'not recorded';
   log('\n| Pull request | Outcome | Packages |\n|---|---|---|');
-  for (const p of prs) log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.earlier ? ` (opened ${p.earlier})` : ''} | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
+  const link = (p) => `[#${p.number}](https://github.com/${repo}/pull/${p.number})${p.major ? ' (major upgrade)' : ''}`;
+  for (const p of prs) log(`| ${link(p)}${p.earlier ? ` (opened ${p.earlier})` : ''} | ${LABELS[p.outcome]} | ${names(p.packages)} |`);
   const merged = prs.filter((p) => ['unedited', 'updated', 'edited'].includes(p.outcome));
   if (!merged.length) return lines.join('\n');
   log(`\nPackages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
   log('\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|');
   for (const p of merged) {
-    log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === 'edited' ? ' (merged after edits)' : ''} | ${duration(p.took)} | ${p.advisories.join(' ') || 'not recorded'} |`);
+    log(`| ${link(p)}${p.outcome === 'edited' ? ' (merged after edits)' : ''} | ${duration(p.took)} | ${p.advisories.join(' ') || 'not recorded'} |`);
   }
   log(`\nMedian time from opened to merged: ${duration(median(merged.map((p) => p.took)))}`);
   return lines.join('\n');

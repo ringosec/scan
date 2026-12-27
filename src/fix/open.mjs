@@ -42,6 +42,7 @@ export function folderId(folder) {
 // Not ringosec/fix/…: git cannot hold that next to ringosec/fix.
 export const branchFor = (folder, major) => `${major === true ? MAJOR_BRANCH : BRANCH}${folderId(folder) && `-dir-${folderId(folder)}`}`;
 export const isFixBranch = (ref) => [BRANCH, MAJOR_BRANCH].includes(ref) || /^ringosec\/(fix|major)-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
+export const isMajorBranch = (ref) => isFixBranch(ref) && ref.startsWith(MAJOR_BRANCH);
 
 // The folders whose lockfile these paths hold. A PR or a plan for one project has exactly one.
 const lockFolders = (paths) => paths.filter((p) => posix.basename(p) === 'package-lock.json').map((p) => folderName(posix.dirname(p)));

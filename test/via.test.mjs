@@ -18,7 +18,7 @@ before(async () => {
     let body = '';
     for await (const chunk of req) body += chunk;
     if (req.url === '/v1/querybatch') {
-      return res.end(JSON.stringify({ results: JSON.parse(body).queries.map((q) => ({ vulns: FIXED[q.package.name] ? [{ id: `X-${q.package.name}` }] : [] })) }));
+      return res.end(JSON.stringify({ results: JSON.parse(body).queries.map((q) => ({ vulns: FIXED[q.package.name] && q.version !== FIXED[q.package.name] ? [{ id: `X-${q.package.name}` }] : [] })) }));
     }
     const id = req.url.split('/').pop(), name = id.slice(2);
     res.end(JSON.stringify({ id, summary: 's', database_specific: { severity: 'HIGH' }, affected: [{ package: { ecosystem: 'npm', name }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: FIXED[name] }] }] }] }));

@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { compare } from '../src/advisories.mjs';
 
 const CLI = resolve('src/cli.mjs');
 // id: [package, severity, ...ranges]
@@ -27,7 +28,7 @@ before(async () => {
     let body = '';
     for await (const chunk of req) body += chunk;
     if (req.url === '/v1/querybatch') {
-      return res.end(JSON.stringify({ results: JSON.parse(body).queries.map((q) => ({ vulns: Object.keys(VULNS).filter((id) => VULNS[id][0] === q.package.name).map((id) => ({ id })) })) }));
+      return res.end(JSON.stringify({ results: JSON.parse(body).queries.map((q) => ({ vulns: Object.keys(VULNS).filter((id) => VULNS[id][0] === q.package.name && VULNS[id].slice(2).some(([from, to]) => compare(q.version, from) >= 0 && (!to || compare(q.version, to) < 0))).map((id) => ({ id })) })) }));
     }
     const id = req.url.split('/').pop();
     const [name, severity, ...ranges] = VULNS[id];

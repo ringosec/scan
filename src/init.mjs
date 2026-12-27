@@ -443,6 +443,19 @@ function engineRules(project, root) {
 const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
 
 // The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
+// Other tools that open dependency PRs, found by their config file. Only our own fixed names are printed, nothing from the files.
+const BOTS = ['.github/dependabot.yml', '.github/dependabot.yaml', 'renovate.json', 'renovate.jsonc', 'renovate.json5', '.renovaterc', '.renovaterc.json', '.renovaterc.jsonc', '.renovaterc.json5',
+  '.github/renovate.json', '.github/renovate.jsonc', '.github/renovate.json5'];
+function otherBots(root) {
+  const tracked = git(root, ['ls-files', '-z', '--', ...BOTS]).stdout?.split('\0') ?? [];
+  const found = BOTS.filter((file) => {
+    if (!tracked.includes(file)) return false;
+    if (!file.includes('dependabot')) return true;
+    try { return /^[ \t]*(?:-[ \t]+)?package-ecosystem[ \t]*:[ \t]*(["']?)npm\1[ \t]*(?:#.*)?$/m.test(readFileSync(join(root, file), 'utf8').replaceAll('\r', '')); } catch { return false; }
+  });
+  return found.length ? `${quoted(found)} may open a PR for the same package: https://github.com/ringosec/scan/blob/main/docs/weekly-fix.md#next-to-dependabot-or-renovate\n\n` : '';
+}
+
 function defaultBranch(root) {
   const usual = ['heads', 'remotes/origin'].flatMap((d) => [`refs/${d}/main`, `refs/${d}/master`]);
   for (const [ref, prefix] of [['refs/remotes/origin/HEAD', 'refs/remotes/origin/'], ['HEAD', 'refs/heads/']]) {
@@ -680,7 +693,7 @@ export function init(dir, { fix = false, dry = false } = {}) {
   }
   // The repository's workflows are about the folder at its top.
   const missing = fix ? notCheckedOut(root, true) : '';
-  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') + (missing && `${missing}.\n\n`) : '');
+  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') + otherBots(root) + (missing && `${missing}.\n\n`) : '');
   const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
   return { out: `${did}\n${warn}${next}`, code: 0 };
 }

@@ -561,8 +561,10 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         const copy = structuredClone(manifest);
         for (const { path } of changed) path.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path.at(-1)] = value;
         put({ 'package.json': JSON.stringify(copy), [LOCK]: lock });
+        // It does not resolve like this: the target conflicts with a direct dependency, or the entry stands in for a
+        // version that is no longer published.
         return reached().catch((e) => {
-          if (value && /EOVERRIDE/.test(e.stderr)) return false; // the target conflicts with a direct dependency
+          if (Object.hasOwn(REASONS, codeOf(e))) return false;
           throw e;
         });
       };

@@ -245,6 +245,33 @@ test('a Bun lockfile of a dependency does not count', async () => {
   assert.equal(status, 0, stderr);
 });
 
+const clone = (r) => {
+  const dir = join(r.dir, 'clone');
+  execFileSync('git', ['clone', '-q', `file://${r.dir}`, dir], { stdio: 'pipe' });
+  return dir;
+};
+
+test('a version that is only on a remote branch of a clone is found, with the name git gives that branch', async () => {
+  const r = repo();
+  r.commit(npm(OK));
+  const came = r.commit(npm(BAD), (git) => git('switch', '-q', '-c', 'team/side'));
+  r.git('switch', '-q', 'main');
+  const { status, stdout } = await run(clone(r), '--package', 'evil@6.6.6');
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, new RegExp(`came in +${came}`));
+  assert.match(stdout, /still there on origin\/team\/side\n/);
+  assert.match(stdout, /not fetched to this machine were not searched.*`git fetch --all`/);
+});
+
+test('a local branch and its remote copy are named once, unless they differ', async () => {
+  const r = repo();
+  r.commit(npm(BAD));
+  const dir = clone(r);
+  assert.match((await run(dir, '--package', 'evil@6.6.6')).stdout, /still there on main\n/);
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'c'], { cwd: dir, stdio: 'pipe' });
+  assert.match((await run(dir, '--package', 'evil@6.6.6')).stdout, /still there on main, origin\/main\n/);
+});
+
 test('no lockfile in the history is not a clean result', async () => {
   const r = repo();
   r.commit({ 'readme.md': 'x' });

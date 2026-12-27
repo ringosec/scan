@@ -32,10 +32,11 @@ private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 advisories, and the packages it moves to a version with a known advisory. It prints nothing when
 there are none. It also asks registry.npmjs.org for the age of each one it lists.
 
-\`were-we-hit\` searches every version of those lockfiles in the git history of your local branches for
-known malware, also when it is gone by now. With --package it searches for that exact version
-only, and sends nothing; repeat --package for more. With --org it does this for every repo of a
-GitHub organization that your gh login can see, one temporary clone at a time.
+\`were-we-hit\` searches every version of those lockfiles in the git history of every branch on
+this machine, fetched ones included, for known malware, also when it is gone by now. With
+--package it searches for that exact version only, and sends nothing; repeat --package for more.
+With --org it does this for every repo of a GitHub organization that your gh login can see, one
+temporary clone at a time.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -366,9 +367,9 @@ async function main() {
     if (values.org !== undefined) { process.exitCode = await orgHits(values.org, wanted); return; }
     const r = await wereWeHit(resolve(path), wanted);
     process.exitCode = showHits(r, wanted);
-    if (r.lockfiles) console.log(`\n${NO_TRACE} Branches that are not on this machine were not searched.`);
+    if (r.lockfiles) console.log(`\n${NO_TRACE} Branches not fetched to this machine were not searched; \`git fetch --all\` gets them.`);
     else {
-      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the local branches');
+      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the branches on this machine');
       process.exitCode = 2;
     }
     return;

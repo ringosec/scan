@@ -18,7 +18,7 @@ export const PACKAGE = /^@?[^@\s,]+@\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/;
 // With -c, git shows a merge only for a file that differs from all its parents, so a merge that just carries a
 // package over is no arrival.
 function changes(git) {
-  const log = git('-c', 'log.showRoot=true', 'log', '--branches', 'HEAD', '--topo-order', '--reverse', '--full-history', '-c', '--raw',
+  const log = git('-c', 'log.showRoot=true', 'log', '--branches', '--remotes', 'HEAD', '--topo-order', '--reverse', '--full-history', '-c', '--raw',
     '--no-abbrev', '--no-renames', '--no-color', '--no-show-signature', '--format=%x01%H|%P|%ct|%cs', '--', ...FILES.map((f) => `:(top,glob)**/${f}`));
   const out = [];
   let at;
@@ -72,7 +72,7 @@ function packagesOf(top, tmp, { path, commit }, text) {
 }
 
 /**
- * Searches all local branches of the repository that dir is in. With `wanted`, a list of "name@version", for those and
+ * Searches all branches, local and remote-tracking, of the repository that dir is in. With `wanted`, a list of "name@version", for those and
  * without asking OSV; otherwise for every version OSV lists as malware.
  * `hits`: { package, version, advisories, path, came, times, went, on }, where `on` names the branches that still have it.
  * `unreadable`: lockfile versions that could not be read; `unread`: advisories whose details could not be.
@@ -131,7 +131,12 @@ export async function wereWeHit(dir, wanted) {
 
   const tips = new Map(); // path -> [[branch, blob]]
   if ([...found.keys()].some((id) => packages.has(id))) {
-    const branches = git('for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads').split('\n').filter(Boolean).map((l) => [l.slice(l.indexOf(' ') + 1), l.slice(0, l.indexOf(' '))]);
+    const refs = (format, where) => git('for-each-ref', `--format=${format}`, where).split('\n').filter(Boolean).map((l) => l.split(' '));
+    const branches = refs('%(refname:short) %(objectname)', 'refs/heads');
+    // A third field is the target of origin/HEAD, which is no branch of its own.
+    for (const [name, id, target] of refs('%(refname:short) %(objectname) %(symref)', 'refs/remotes')) {
+      if (!target && !branches.some(([b, at]) => at === id && b === name.slice(name.indexOf('/') + 1))) branches.push([name, id]);
+    }
     const head = git('rev-parse', 'HEAD').trim();
     if (!branches.some(([, id]) => id === head)) branches.push(['HEAD', head]);
     for (const [branch, id] of branches) {

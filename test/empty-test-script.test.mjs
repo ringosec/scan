@@ -74,6 +74,7 @@ test('npm test also runs pretest and posttest: with one of them the script is re
 
 test('a custom test-command is taken as it is', () => {
   assert.match(tryIt({ test: 'true' }, { command: 'echo checked' }), /^result=green$/m);
+  assert.match(tryIt({}, { command: 'npm test --workspaces --if-present' }), /^result=green$/m); // init suggests it when only workspaces have tests
 });
 
 // A script that throws the result away passes with every test broken. The same table for try.sh and init.

@@ -363768,7 +363768,7 @@ var require_char_classes = __commonJS({
     exports.maxChar = maxChar;
     var range = (max, lo, hi) => char_set_1.CharSet.of(max, [[lo, hi]]);
     var DIGIT = [[48, 57]];
-    var WORD = [[48, 57], [65, 90], [95, 95], [97, 122]];
+    var WORD2 = [[48, 57], [65, 90], [95, 95], [97, 122]];
     var SPACE = [[9, 13], [32, 32], [160, 160], [5760, 5760], [8192, 8202], [8232, 8233], [8239, 8239], [8287, 8287], [12288, 12288], [65279, 65279]];
     var LINE_TERMINATOR = [[10, 10], [13, 13], [8232, 8233]];
     var folds = [void 0, void 0];
@@ -363850,7 +363850,7 @@ var require_char_classes = __commonJS({
       const slot = width(flags) * 2 + (flags.ignoreCase ? 1 : 0);
       let set = wordSets[slot];
       if (set === void 0) {
-        set = char_set_1.CharSet.of((0, exports.maxChar)(flags), WORD);
+        set = char_set_1.CharSet.of((0, exports.maxChar)(flags), WORD2);
         if (slot === 3) set = caseClosure(set, true);
         wordSets[slot] = set;
       }
@@ -373998,6 +373998,12 @@ function lockFolders2(dir2, names = LOCKS) {
     }
   });
 }
+var FLAG = "--(?:rm|init|interactive|tty|privileged|read-only|publish-all|no-healthcheck|oom-kill-disable|quiet)|-[itPq]+";
+var WORD = `(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
+var DETACHED = new RegExp(`^(?:sudo )?docker (?:container )?run(?: (?:(?:${FLAG})(?= )|(?!(?:${FLAG}) )-[\\w-]+(?:=${WORD}| (?!-)${WORD})))*? (?:--detach|-[itPq]*d[itPq]*p?)(?= |$)`);
+var NO_DATABASE = " The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n";
+var SERVICES = `Your CI runs the tests with \`services:\`.${NO_DATABASE}`;
+var ACTION = `Your CI starts a database with an action before the tests.${NO_DATABASE}`;
 var PROJECT = ["package.json", "npm-shrinkwrap.json", ...LOCKS];
 var shell = (s) => /^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 

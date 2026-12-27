@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -185,6 +185,90 @@ test('system packages, docker compose and --legacy-peer-deps before the tests: s
   }
   const { out } = fix(repo(ci({ steps: ['- run: docker compose up -d', '- run: npm run build', '- run: npm test'] })));
   assert.ok(COMPOSE.test(out) && out.includes(LINE), out);
+});
+
+test('a container started with `docker run` before the tests: said, and nothing of theirs is printed', () => {
+  const RUN = /Your CI starts a container with `docker run` before the tests\./;
+  for (const [steps, said] of [
+    [['- run: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=zebra postgres:17', '- run: npm test'], true],
+    [['- run: sudo docker run --name zebra --rm -dp 5432:5432 postgres:17', '- run: npm test'], true],
+    [['- run: docker run --health-cmd "zebra ready" --detach postgres:17', '- run: npm test'], true],
+    [['- run: |\n          docker run \\\n            --name zebra \\\n            -d postgres:17\n          npm test'], true],
+    [['- run: docker run postgres:17 zebra', '- run: npm test'], false],
+    [['- run: docker run --rm zebra -d', '- run: npm test'], false], // the -d is the program's own
+    [['- run: npm test', '- run: docker run -d zebra'], false],
+    [[`- run: docker run${' --name zebra'.repeat(40)} zebra`, '- run: npm test'], false], // read in one pass, not 2^40
+  ]) {
+    const { out, file } = fix(repo(ci({ steps })));
+    assert.equal(RUN.test(out), said, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra|postgres/);
+    assert.equal(file, plain().file);
+  }
+});
+
+test('a database started by a known action before the tests: said, any other action is not', () => {
+  const ACTION = /Your CI starts a database with an action before the tests\. The weekly test job has no database or secrets/;
+  for (const [steps, said] of [
+    [['- uses: supercharge/mongodb-github-action@1.12.0', '- run: npm test'], true],
+    [["- name: zebra\n        uses: 'Harmon758/postgresql-action@v1' # zebra", '- run: npm test'], true],
+    [['- uses: elastic/elastic-github-actions/elasticsearch@master', '- run: npm test'], true],
+    [['- uses: zebra/mongodb-github-action@v1', '- run: npm test'], false],
+    [['- uses: supercharge/mongodb-github-action-zebra@v1', '- run: npm test'], false],
+    [['- run: npm test', '- uses: ankane/setup-postgres@v1'], false],
+  ]) {
+    const { out } = fix(repo(ci({ steps })));
+    assert.equal(ACTION.test(out), said, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra|mongodb|Harmon758/);
+  }
+  const { out } = fix(repo(ci({ services: true, steps: ['- uses: ankane/setup-postgres@v1', '- run: npm test'] })));
+  assert.ok(SERVICES.test(out) && !ACTION.test(out), out); // once is enough
+});
+
+test('a tracked file copied to .env before the tests: the line does the same', () => {
+  const said = (command, name, tracked = true) => {
+    const dir = repo(ci({ steps: [`- run: ${command}`, '- run: npm test'] }), { ...PKG, [name]: 'A=1\n' });
+    if (tracked) execFileSync('git', ['add', '--', name], { cwd: dir });
+    return fix(dir).out;
+  };
+  for (const command of ['cp .env.example .env', 'cp -n ./.env.example ./.env']) assert.ok(said(command, '.env.example').includes('\n  test-command: cp .env.example .env && npm test\n'), command);
+  for (const [command, name, tracked] of [
+    ['cp .env.example .env', '.env.example', false],
+    ['cp a b', 'a'],
+    ['cp .env.example web/.env', '.env.example'],
+    ['cp "a;b" .env', 'a;b'],
+  ]) assert.doesNotMatch(said(command, name, tracked), /test-command: |Your CI runs/, command);
+});
+
+test('tests that never run on plain Linux: said, and no system, image or label is printed', () => {
+  const SYSTEM = /Your CI runs the tests on Windows or macOS only\./, IMAGE = /Your CI runs the tests inside a `container:`\./;
+  const job = (name, on, extra = '', run = 'npm test') => `  ${name}:\n    runs-on: ${on}\n${extra}    steps:\n      - uses: actions/checkout@v5\n      - run: ${run}\n`;
+  const file = (...jobs) => `name: ci\non: [push, pull_request]\njobs:\n${jobs.join('')}`;
+  const image = '    container: zebra:1\n', long = '    container:\n      image: zebra:1\n';
+  for (const [jobs, said] of [
+    [[job('a', 'windows-latest')], SYSTEM],
+    [[job('a', "'macos-15' # zebra"), job('b', 'windows-2025')], SYSTEM],
+    [[job('a', 'ubuntu-latest', '', 'npm run lint'), job('b', 'macos-latest')], SYSTEM],
+    [[job('a', 'ubuntu-latest', image)], IMAGE],
+    [[job('a', 'ubuntu-latest', long), job('b', 'ubuntu-24.04', image)], IMAGE],
+    [[job('a', 'ubuntu-latest'), job('b', 'windows-latest')]],
+    [[job('a', 'ubuntu-latest', image), job('b', 'ubuntu-latest')]],
+    [[job('a', 'ubuntu-latest', '    container: ${{ matrix.zebra }}\n')]],
+    [[job('a', '${{ matrix.zebra }}')]],
+    [[job('a', '[self-hosted, windows]')]],
+    [[job('a', 'windows-zebra')]],
+    [[job('a', 'windows-latest'), job('b', '${{ matrix.zebra }}')]],
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'make zebra-test')]], // it may test there
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'npx mocha')]],
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'npm test\n        working-directory: zebra')]],
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest').replace('run: npm test', 'uses: ./zebra')]],
+  ]) {
+    const { out, file: written } = fix(repo(file(...jobs)));
+    for (const hint of [SYSTEM, IMAGE]) assert.equal(hint.test(out), hint === said, `${file(...jobs)}\n${out}`);
+    assert.doesNotMatch(out, /zebra|macos-|windows-/);
+    assert.equal(written, plain().file);
+  }
+  // A workflow too large to read may be the one that tests on Linux.
+  assert.doesNotMatch(fix(repo(file(job('a', 'windows-latest')), { ...PKG, '.github/workflows/big.yml': '#'.repeat(262145) })).out, SYSTEM);
 });
 
 test('an install with --force before the tests: said, unless .npmrc already covers it', () => {
@@ -419,4 +503,102 @@ test('a CI test command that cannot be told apart or rebuilt is not suggested', 
     const { out } = fix(repo(ci({ steps: runs.map((r) => `- run: ${r}`) }), { ...LOCK, ...files }));
     assert.ok(out.includes('has no test script') && !out.includes('For example:\n') && !out.includes('SECRET_TEXT'), `${runs}\n${out}`);
   }
+});
+
+test('no test script at the top, but in a workspace: the command for all workspaces is suggested', () => {
+  const lock = { 'package-lock.json': PKG['package-lock.json'] };
+  const ws = (tests, scripts = {}) => Object.fromEntries([
+    ['package.json', JSON.stringify({ workspaces: ['packages/*'], scripts })],
+    ...tests.map((t, i) => [`packages/secret-${i}/package.json`, JSON.stringify({ name: `secret-${i}`, ...(t && { scripts: { test: t } }) })]),
+  ]);
+  const says = (tests, { ci, scripts } = {}) => fix(repo(ci, { ...lock, ...ws(tests, scripts) }));
+  const LINE = '  test-command: npm test --workspaces --if-present\n';
+  const build = 'on: pull_request\njobs:\n  a:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm run build\n';
+
+  for (const r of [says(['node --test']), says(['vitest run', undefined]), says(['node --test'], { ci: build })]) {
+    assert.match(r.out, /has no test script, but its workspaces do/);
+    assert.ok(r.out.includes(LINE), r.out);
+    assert.doesNotMatch(r.out, /secret-\d|node --test|vitest/);
+    assert.doesNotMatch(r.file, /--workspaces/, 'only suggested');
+  }
+  const none = [
+    says([undefined]), // none with tests
+    says(['node --test --watch']), // only watch mode
+    says(['node --test', 'node --test --watch']), // would never end
+    says(['node --test', 'echo "Error: no test specified" && exit 1']), // would fail
+    says(['node --test'], { ci: build.replace('npm run build', 'npx turbo run test') }), // CI tests in a way we do not know
+    says(['node --test'], { ci: build.replace('npm run build', 'npx vitest run --project a') }),
+  ];
+  for (const r of none) {
+    assert.match(r.out, /This repository has no test script/);
+    assert.doesNotMatch(r.out, /--workspaces/);
+  }
+  assert.match(says(['node --test'], { scripts: { 'test:unit': 'node --test' } }).out, /test-command: npm run test:unit\n/);
+});
+
+test('a local composite action before the tests: its steps count as steps of the job', () => {
+  const USES = './.github/actions/setup', FILE = '.github/actions/setup/action.yml';
+  const action = (steps, using = 'composite') => `name: zebra\ninputs:\n  zebra:\n    default: '1'\nruns:\n  using: ${using}\n  steps:\n${steps.map((s) => `    - run: ${s}\n      shell: bash\n`).join('')}`;
+  const BUILD = action(['npm ci', 'npm run build']);
+  const run = (files, uses = USES) => fix(repo(ci({ steps: [`- uses: ${uses}`, '- run: npm test'] }), { ...PKG, ...files }));
+  const none = plain().file;
+  for (const [files, uses] of [
+    [{ [FILE]: BUILD }],
+    [{ [FILE]: BUILD }, `'${USES}/' # zebra`],
+    [{ '.github/actions/setup/action.yaml': action(['npm ci', 'npm run build'], '"composite" # zebra') }],
+  ]) {
+    const { out, file } = run(files, uses);
+    assert.ok(out.includes(LINE), out);
+    assert.equal(file, none); // a hint, never written into the file
+    assert.doesNotMatch(out + file, /zebra/);
+  }
+  assert.match(run({ [FILE]: action(['npm ci --legacy-peer-deps']) }).out, /Add `legacy-peer-deps=true` to\n\.npmrc/);
+  // The tests themselves can be in the action, after its other steps.
+  assert.ok(fix(repo(ci({ steps: [`- uses: ${USES}`] }), { ...PKG, [FILE]: action(['npm run build', 'npm test']) })).out.includes(LINE));
+  for (const [files, uses] of [
+    [{ [FILE]: action(['npm run build'], 'node24') }],
+    [{ [FILE]: BUILD }, 'acme/zebra/.github/actions/setup@v1'],
+    [{ [FILE]: BUILD }, './.github/actions/zebra'],
+    [{ [FILE]: `runs:\n  using: composite\n  steps:\n    - uses: ./.github/actions/inner\n`, '.github/actions/inner/action.yml': BUILD }], // one level only
+  ]) assert.ok(!run(files, uses).out.includes(LINE));
+
+  // Outside the repository, by path or through a link.
+  const outside = tmp();
+  writeFileSync(join(outside, 'action.yml'), BUILD);
+  const dir = repo(ci({ steps: [`- uses: ./../${basename(outside)}`, '- uses: ./linked', '- run: npm test'] }));
+  symlinkSync(outside, join(dir, 'linked'));
+  assert.ok(!fix(dir).out.includes(LINE));
+});
+
+test('a server started before the tests: said, and nothing of theirs is printed', () => {
+  const SERVER = /Your CI starts a server before the tests\. The weekly test job does not\./, ALONE = /The line below is not enough on its own\./;
+  const scripts = (test) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test, build: 'tsc', start: 'node zebra.js' } }) });
+  const WAIT = '- run: npx wait-on http://localhost:3000/zebra', TEST = '- run: npm test';
+  for (const [steps, said, files] of [
+    [['- run: npm start &', WAIT, TEST], true],
+    [['- run: |\n          npm start &\n          npx wait-on http://localhost:3000/zebra\n          npm test'], true],
+    [['- run: npm start > zebra.log 2>&1 &', TEST], true],
+    [['- run: npm run zebra:dev &', TEST], true],
+    [['- run: PORT=3000 node ./zebra/server.js &', TEST], true],
+    [['- run: npm start & npx wait-on http://localhost:3000/zebra', TEST], true],
+    [['- run: npm run build && npm test'], false],
+    [['- run: npm start && echo zebra', TEST], false],
+    [['- run: npm run build &', TEST], false],
+    [['- run: echo "zebra uses wait-on now"', TEST], false],
+    [[TEST, '- run: npm start &', WAIT], false],
+    [['- run: npm start &', WAIT, TEST], false, scripts('start-server-and-test start http://localhost:3000 zebra')],
+    [['- run: npm start &', TEST], true, { ...scripts('playwright test'), 'playwright.config.ts': 'export default {}' }],
+    [['- run: npm start &', TEST], false, { ...scripts('playwright test'), 'playwright.config.ts': "export default { webServer: { command: 'zebra' } }" }],
+  ]) {
+    const { out, file } = fix(repo(ci({ steps }), files));
+    assert.equal(SERVER.test(out), said, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra|3000/);
+    assert.equal(file, plain().file);
+  }
+  const build = fix(repo(ci({ steps: ['- run: npm run build', '- run: npm start &', TEST] }))).out;
+  assert.ok(SERVER.test(build) && ALONE.test(build) && build.includes(LINE), build);
+  assert.doesNotMatch(fix(repo(ci({ steps: ['- run: npm start &', TEST] }))).out, ALONE);
+  // A server in another job is not there for the tests. Waiting for a container is not a server of the project's own.
+  assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm start &\n      ${WAIT}\n`)).out, SERVER);
+  assert.doesNotMatch(fix(repo(ci({ steps: ['- run: docker compose up -d', WAIT, TEST] }))).out, SERVER);
 });

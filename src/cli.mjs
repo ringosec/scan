@@ -149,7 +149,7 @@ function report(c, d, fixes, via, none, { read, ignored }, untracked) {
 // ponytail: npm only, as lockDir is, and only a workspace root at the top of the repository.
 function rootAbove(dir) {
   try {
-    const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, ''));
+    const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).replace(/\n$/, ''));
     if (!up) return null;
     // pnpm and Yarn: the nearest folder above whose lockfile covers this one.
     const parts = prefix.split('/').slice(0, -1);
@@ -186,7 +186,7 @@ function shellWord(path) {
 // Would `ringosec init --fix` write the weekly fix here? Its own answer, and no when a workflow already calls it.
 function weeklyFixWorks(dir) {
   try {
-    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+    const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).replace(/\n$/, '');
     return !hasWeeklyFix(top) && init(dir, { fix: true, dry: true }).code === 0;
   } catch { return false; }
 }
@@ -199,10 +199,21 @@ const aliasOnly = (a, via) => {
   return names?.size > 0 && aliases(a, via).length === names.size;
 };
 
+// What to upgrade, in words that fit the list above: only direct packages, only packages others brought in, or both.
+function upgradeAdvice(advisories) {
+  const fixable = advisories.filter((a) => a.fixed);
+  if (!fixable.some((a) => a.relation === 'transitive')) return 'upgrade the packages above to their "fixed in" versions';
+  if (fixable.every((a) => a.relation === 'transitive')) return 'upgrade the packages above named after "via", which may not be enough';
+  return 'upgrade the packages above that are direct to their "fixed in" versions; for the others, upgrade the package named after "via", which may not be enough';
+}
+
 // One next step per result (flows.md B). Name only commands that exist in this build.
 function nextStep(c, d, dir, others, ignored, untracked, via) {
   if (!c.ran) {
-    if (c.error.startsWith('git could not list')) return 'run `ringosec scan` on a folder inside a git repository (git must be installed).';
+    if (c.error.startsWith('git could not list')) {
+      const inGit = 'run `ringosec scan` on a folder inside a git repository (git must be installed)';
+      return d.ran && d.advisories.some((a) => a.fixed) ? `${upgradeAdvice(d.advisories)}; to check the code too, ${inGit}.` : `${inGit}.`;
+    }
     if (/^Cannot find (module|package)/.test(c.error)) return 'reinstall ringosec, then run `ringosec scan` again.';
     return 'check that the files in this folder can be read, then run `ringosec scan` again.';
   }
@@ -224,7 +235,7 @@ function nextStep(c, d, dir, others, ignored, untracked, via) {
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.unread) return 'some advisory details could not be read, so this result is incomplete; run `ringosec scan` again.';
   const offerFix = weeklyFixWorks(dir);
-  if (d.advisories.some((a) => a.fixed)) return 'upgrade the packages above that are direct to their "fixed in" versions; for the others, upgrade the package named after "via", which may not be enough; then run `ringosec scan` again.' + (offerFix && !d.advisories.every((a) => !a.fixed || aliasOnly(a, via)) ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
+  if (d.advisories.some((a) => a.fixed)) return `${upgradeAdvice(d.advisories)}${d.advisories.some((a) => a.fixed && a.relation === 'transitive') ? ';' : ','} then run \`ringosec scan\` again.` + (offerFix && !d.advisories.every((a) => !a.fixed || aliasOnly(a, via)) ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return offerFix ? 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.' : 'no fixed version is published yet.';
   if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';
@@ -245,7 +256,7 @@ function writeSarif(file, dir, c, d) {
     console.error(`ringosec: ${safe(file)} was not written, because a check did not run or did not finish`);
     return false;
   }
-  const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
+  const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).replace(/\n$/, '');
   const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
   const sarif = toSarif(findings, advisorySarif(d.advisories, dir, chooseLocks(dir).read, prefix));
   try {

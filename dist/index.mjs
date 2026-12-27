@@ -371481,7 +371481,7 @@ var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, f
 
 // src/checkout.mjs
 import { execFileSync, spawnSync } from "node:child_process";
-var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1));
+var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd: dir2, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 }).split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1));
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
@@ -371508,7 +371508,7 @@ var leftOut = (dir2, f) => {
 };
 var OTHER2 = /\.(vue|svelte|astro)$/;
 var listFiles = (dir2, which = []) => {
-  const git = (...args) => execFileSync2("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const git = (...args) => execFileSync2("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 }).split("\0");
   const submodules2 = new Set(which.length ? [] : submodulesOf(dir2));
   const tracked = git(...which).filter((f) => !submodules2.has(f));
   const all = tracked.filter((f) => CODE.test(f)), other2 = {};

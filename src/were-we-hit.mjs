@@ -6,7 +6,9 @@ import { join, posix } from 'node:path';
 import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
 
 const NONE = /^0+$/; // git's id for "no file here"
-const lockName = (path) => LOCKS.find((f) => posix.basename(path) === f);
+const BUN = ['bun.lock', 'bun.lockb']; // named, not read
+const FILES = [...LOCKS, 'npm-shrinkwrap.json', ...BUN];
+const lockName = (path) => FILES.find((f) => posix.basename(path) === f);
 const isOurs = (path) => lockName(path) && !path.split('/').includes('node_modules');
 
 /** "name@version" with one exact version: no range, no list. */
@@ -17,7 +19,7 @@ export const PACKAGE = /^@?[^@\s,]+@\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/;
 // package over is no arrival.
 function changes(git) {
   const log = git('-c', 'log.showRoot=true', 'log', '--branches', 'HEAD', '--topo-order', '--reverse', '--full-history', '-c', '--raw',
-    '--no-abbrev', '--no-renames', '--no-color', '--no-show-signature', '--format=%x01%H|%P|%ct|%cs', '--', ...LOCKS.map((f) => `:(top,glob)**/${f}`));
+    '--no-abbrev', '--no-renames', '--no-color', '--no-show-signature', '--format=%x01%H|%P|%ct|%cs', '--', ...FILES.map((f) => `:(top,glob)**/${f}`));
   const out = [];
   let at;
   for (const line of log.split('\n')) {
@@ -57,6 +59,7 @@ function* contents(top, list) {
 function packagesOf(top, tmp, { path, commit }, text) {
   if (!text) throw new Error('git does not have its contents');
   const file = lockName(path);
+  if (BUN.includes(file)) throw new Error('Bun lockfiles are not read yet');
   let dir = tmp;
   if (file === 'yarn.lock') {
     dir = mkdtempSync(join(tmp, 'yarn-'));

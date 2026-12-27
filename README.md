@@ -80,6 +80,8 @@ Delete `.github/workflows/ringosec-fix.yml` and commit. [All the steps](docs/wee
 Install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
 [Every command and option](docs/commands.md#command-line).
 
+`ringosec were-we-hit` answers "did we ever install a malicious version?" from your git history: [how it works](docs/commands.md#command-line).
+
 **What leaves your machine:** your source code never does. The package names and versions in your
 `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.

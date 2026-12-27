@@ -216,6 +216,35 @@ test('--package takes one exact version, and says so', async () => {
   }
 });
 
+test('an old npm-shrinkwrap.json is searched like a package-lock.json', async () => {
+  const r = repo(), old = { 'npm-shrinkwrap.json': npm(BAD)['package-lock.json'] };
+  const came = r.commit(old);
+  const went = r.commit(npm(OK), (git) => git('rm', '-q', 'npm-shrinkwrap.json'));
+  const { status, stdout } = await run(r.dir, '--package', 'evil@6.6.6');
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, new RegExp(`npm-shrinkwrap\\.json\\n +came in +${came}.*\\n +went out +${went}`));
+});
+
+test('an old Bun lockfile is named once, and the result is not called clean', async () => {
+  for (const file of ['bun.lock', 'bun.lockb']) {
+    const r = repo();
+    r.commit({ [`node_modules/x/${file}`]: 'theirs', [`web/${file}`]: 'one' });
+    r.commit({ [`web/${file}`]: 'two' });
+    r.commit(npm(OK), (git) => git('rm', '-q', `web/${file}`));
+    const { status, stdout, stderr } = await run(r.dir, '--package', 'evil@6.6.6');
+    assert.equal(status, 2, stdout);
+    assert.match(stderr, new RegExp(`^Not read: 2 versions of web/${file}, first in [0-9a-f]{10} .*Bun`));
+    assert.equal(stderr.trim().split('\n').length, 1, stderr);
+  }
+});
+
+test('a Bun lockfile of a dependency does not count', async () => {
+  const r = repo();
+  r.commit({ ...npm(OK), 'node_modules/x/bun.lock': 'theirs', 'node_modules/x/npm-shrinkwrap.json': 'theirs' });
+  const { status, stderr } = await run(r.dir, '--package', 'evil@6.6.6');
+  assert.equal(status, 0, stderr);
+});
+
 test('no lockfile in the history is not a clean result', async () => {
   const r = repo();
   r.commit({ 'readme.md': 'x' });

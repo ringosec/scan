@@ -278,18 +278,30 @@ function noTest(root) {
 ${other.startsWith('test:') ? '' : 'It only proves that this command still passes, not that the project works.\n\n'}`;
 }
 
-// The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` block. Anything
+// A one-line `run:` value without its quotes. Escapes are not read.
+const unquoted = (value) => value.match(/^'([^']*)'\s*(?:#.*)?$/)?.[1] ?? value.match(/^"([^"\\]*)"\s*(?:#.*)?$/)?.[1] ?? value;
+
+// The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` or `>` block. Anything
 // else is not read. No YAML parser: what cannot be told from the lines says nothing.
 // A job that runs in another folder tests something else, so it is left out.
 function plainJobs(text) {
   const jobs = [];
   let topEnv = false;
   let inJobs = false, jobAt, job, keyAt, key, itemAt, step, blockAt;
+  // A folded block is one command. With an empty line or one further in it is several: not read.
+  const endBlock = () => {
+    const { read, folded, lines } = blockAt;
+    blockAt = undefined;
+    if (!read) return;
+    while (lines.length && !lines.at(-1).trim()) lines.pop();
+    if (!folded) step.run.push(...lines);
+    else if (new Set(lines.map((l) => l.search(/\S/))).size === 1) step.run.push(lines.map((l) => l.trim()).join(' '));
+  };
   for (const line of text.split(/\r?\n/)) {
     const at = line.search(/\S/);
     if (blockAt !== undefined) {
-      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) step.run.push(line); continue; }
-      blockAt = undefined;
+      if (at < 0 || at > blockAt.column) { if (blockAt.read) blockAt.lines.push(line); continue; }
+      endBlock();
     }
     if (at < 0 || line[at] === '#') continue;
     if (line.includes('working-directory')) {
@@ -319,9 +331,10 @@ function plainJobs(text) {
     const run = inStep && name === 'run';
     if (inStep && name === 'env') step.env = true;
     if (key === 'steps' && step && name === 'node-version' && lead.length > itemAt + 2) step.node = value;
-    if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
-    else if (run) step.run.push(value);
+    if (block) blockAt = { column: lead.length, read: run, folded: value[0] === '>', lines: [] };
+    else if (run) step.run.push(unquoted(value));
   }
+  if (blockAt) endBlock();
   // An alias can bring one job's folder into another.
   if (jobs.some((j) => j.elsewhere) && /(?::|-)\s+\*[\w-]+\s*(#.*)?$/m.test(text)) return [];
   return jobs.filter((j) => !j.elsewhere).map((j) => (topEnv ? { ...j, env: true } : j));
@@ -329,6 +342,7 @@ function plainJobs(text) {
 
 // Only these exact commands count, so nothing from the workflow is ever printed.
 const TESTS = /^(npm (run )?test|npm t|(pnpm|yarn)( run)? test)( |$)/;
+const RUNNERS = /^npx (?:vitest run|jest(?!.* --(?:clearCache|listTests|showConfig|init|version|help)))(?: |$)/;
 const NAMED_TESTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (test[:-][\w:-]+)(?: |$)/;
 const SCRIPTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (build|codegen|generate)$/;
 const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| webkit| chrome| msedge)*$/;
@@ -339,6 +353,16 @@ const GETS_BROWSERS = /(?<![\w./-])playwright\s+install(?![\w-])/;
 
 // NAME=value words before a command. A value that runs a command is not read.
 const VARIABLES = /^(?:[A-Za-z_]\w*=(?:"[^"`(]*"|'[^']*'|[^\s"'`()]*)\s+)+/;
+
+// Flags that change what npm prints, not what it runs. Every other flag stays, so the command is not known.
+const HARMLESS = /^(?:-s|--silent|-q|--quiet|--if-present)$/;
+/** The command in its usual spelling. What follows ` -- ` goes to the script and stays. */
+function usual(command) {
+  const words = command.replace(/^xvfb-run -a\s+/, '').split(/\s+/);
+  if (!/^(?:npm|pnpm|yarn)$/.test(words[0])) return words.join(' ');
+  const end = words.includes('--') ? words.indexOf('--') : words.length;
+  return words.filter((w, i) => i >= end || !HARMLESS.test(w)).join(' ').replace(/^npm run-script /, 'npm run ');
+}
 
 /** The same step in our own words, or undefined for one we do not know. */
 function preparation(command) {
@@ -377,12 +401,13 @@ function ciNeeds(root) {
           for (const { run, env, node } of job.steps) {
             if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
             for (const whole of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
-              const command = whole.replace(VARIABLES, '');
+              const bare = whole.replace(VARIABLES, '');
+              const command = usual(bare);
               const known = preparation(command);
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
-              const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env || command !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
+              const script = TESTS.test(command) || RUNNERS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
+              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }
         }

@@ -148,7 +148,6 @@ test('a plain repo, or nothing to read simply, keeps the output byte for byte', 
     repo(ci({ steps: ['- run: npm test', '- run: npm run build'] })),
     repo(ci({ services: true, steps: ['- run: npm run lint'] })),
     repo('jobs: { test: { services: { db: {} }, steps: [ { run: npm test } ] } }\n'),
-    repo(ci({ steps: ['- run: >', '    npm run build', '    && npm test'] })),
     repo(`${ci({ services: true, steps: BUILD })}        working-directory: web\n`),
     linked,
     unreadable,
@@ -318,4 +317,39 @@ test('working-directory drops only the job that has it, or all of them from the 
     // An alias can bring the folder in from anywhere, so nothing is said.
     both.replace('    steps:', '    defaults: *web\n    steps:').replace('jobs:', 'x-web: &web\n  run:\n    working-directory: web\njobs:'),
   ]) assert.equal(fix(repo(text)).out, plain().out, text);
+});
+
+test('a build written another common way gives the same line', () => {
+  const same = [
+    '- run: npm run build --if-present', '- run: npm -s run build', '- run: npm run --silent build', '- run: npm run-script build',
+    "- run: 'npm run build'", '- run: "npm run build"  # SECRET_TEXT', '- run: >-\n          npm run\n          build',
+  ];
+  for (const build of same) {
+    const { out } = fix(repo(ci({ steps: ['- run: npm ci', build, '- run: npm test'] })));
+    assert.ok(out.includes(LINE), `${build}\n${out}`);
+    assert.doesNotMatch(out, /SECRET_TEXT|if-present|silent/);
+  }
+  for (const steps of [['- run: "npm ci && npm run build && npm test"'], ['- run: >', '    npm run build', '    && npm test']]) {
+    const { out } = fix(repo(ci({ steps })));
+    assert.ok(out.includes(LINE), out);
+  }
+});
+
+test('a test run written another common way counts as one', () => {
+  for (const run of ['npx vitest run', 'npx vitest run --coverage SECRET_TEXT', 'npx jest', 'npx jest --ci', 'xvfb-run -a npm test', 'npm -s test', "'npm test'", '>\n          npm test\n          --silent']) {
+    const { out } = fix(repo(ci({ steps: ['- run: npm run build', `- run: ${run}`] })));
+    assert.ok(out.includes(LINE), `${run}\n${out}`);
+    assert.doesNotMatch(out, /SECRET_TEXT|vitest|jest|xvfb/);
+  }
+});
+
+test('close to those, but something else: nothing is said', () => {
+  const quiet = [
+    ['npm run build --workspace=a', 'npm test'], ['npm --prefix SECRET_TEXT run build', 'npm test'], ['npm run build -- --if-present', 'npm test'],
+    ['npm run build', 'npx vitest'], ['npm run build', 'npx jest --clearCache'], ['npm run build', 'npx jest-SECRET_TEXT'],
+    // One folded command, not two; and a line further in, which YAML keeps apart.
+    ['>-\n          npm run build\n          npm test', 'echo done'], ['>-\n          npm run\n            build', 'npm test'],
+    ['"npm run build\\n"', 'npm test'],
+  ];
+  for (const steps of quiet) assert.equal(fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }))).out, plain().out, steps.join(' | '));
 });

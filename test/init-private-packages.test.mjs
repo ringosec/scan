@@ -30,6 +30,7 @@ function fix(from, npmrc) {
 }
 const PRIVATE = /installs packages that need a login.*no secret.*cannot open a fix PR here yet/s;
 const GITHUB = 'https://npm.pkg.github.com/download/@acme/ui/1.0.0/abc';
+const OTHER = 'https://npm.acme.test/ui-1.0.0.tgz';
 const PUBLIC = 'https://registry.npmjs.org/@acme/ui/-/ui-1.0.0.tgz';
 const TOKEN = '//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}\n';
 
@@ -38,6 +39,14 @@ test('a login line and a package from that host: the warning, before the next st
   assert.match(out, PRIVATE);
   assert.ok(out.search(PRIVATE) < out.indexOf('Nothing was committed'));
   assert.doesNotMatch(out, /pkg\.github\.com|NODE_AUTH_TOKEN/);
+});
+
+test('GitHub Packages asks for a login for every package: the lockfile alone is enough', () => {
+  for (const npmrc of ['@acme:registry=https://npm.pkg.github.com\n', undefined]) {
+    const out = fix(GITHUB, npmrc);
+    assert.match(out, PRIVATE);
+    assert.doesNotMatch(out, /pkg\.github\.com/);
+  }
 });
 
 test('the other two kinds of login, on a host with a port and a path', () => {
@@ -50,8 +59,10 @@ test('nothing new without both parts, or for the public registry', () => {
   const plain = fix(PUBLIC);
   assert.doesNotMatch(plain, PRIVATE);
   assert.equal(fix(PUBLIC, TOKEN), plain, 'no package from the host with the login');
-  assert.equal(fix(GITHUB, 'save-exact=true\n'), plain, 'another host, no login line');
-  assert.equal(fix(GITHUB, `# ${TOKEN}`), plain, 'the login line is a comment');
+  assert.equal(fix(OTHER), plain, 'another host, no .npmrc');
+  assert.equal(fix(OTHER, 'save-exact=true\n'), plain, 'another host, no login line');
+  assert.equal(fix(OTHER, '# //npm.acme.test/:_authToken=${NPM_TOKEN}\n'), plain, 'the login line is a comment');
+  assert.equal(fix(GITHUB.replace('.com/', '.com.example.org/')), plain, 'a host that only contains the name');
   assert.equal(fix(PUBLIC, '//registry.npmjs.org/:_authToken=${NPM_TOKEN}\n'), plain, 'npmjs with public packages');
 });
 

@@ -2,7 +2,7 @@
 // Output carries names, versions, ids and dates only: advisory and registry text is untrusted.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { coversWorkspace, parseJson, readLockfile } from '../advisories.mjs';
+import { coversWorkspace, parseJson, proxyHint, readLockfile } from '../advisories.mjs';
 import { isPackageName } from './parse.mjs';
 import { exactVersion, fetchPackage, resolveVersion } from './registry.mjs';
 
@@ -57,13 +57,15 @@ const LOCK = {
 
 export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeout(DEADLINE_MS), now = Date.now() }) {
   const block = [], warn = [];
+  let unreached = false;
+  const missed = (e) => { unreached ||= e?.name === 'TimeoutError' || /^(fetch failed|cannot reach)/.test(e?.message); };
   // Out of time, the malware found so far still blocks.
   const ask = (packages) => {
     const malware = new Map();
     return within(signal, Promise.resolve().then(() => lookup(packages, { partial: true, malware })))
-      .catch(() => (malware.size ? [...malware.values()].flat() : null));
+      .catch((e) => { missed(e); return malware.size ? [...malware.values()].flat() : null; });
   };
-  const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl });
+  const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl }).catch((e) => { missed(e); throw e; });
 
   async function checkPackage({ name, spec, ranged, guess }) {
     if (!isPackageName(name)) return;
@@ -152,6 +154,8 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
   if (parsed.variable) warn.push(['', 'not checked: a package named through a variable']);
   if (parsed.other) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
+
+  if (unreached && proxyHint()) warn.push(['~', proxyHint().slice(2)]);
 
   const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
   const text = (lines) => [...new Set(lines

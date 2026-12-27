@@ -94,6 +94,9 @@ Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `
 `package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
+**Behind a company proxy:** set `NODE_USE_ENV_PROXY=1` next to `HTTPS_PROXY`. Without it, Node ignores
+`HTTPS_PROXY` and the checks cannot reach OSV or the npm registry. It needs Node 22.21 or 24 on.
+
 `--sarif <file>` also writes the code findings and the advisories as one SARIF file, which
 `github/codeql-action/upload-sarif` puts in GitHub's Security tab. The file is not written when a check
 did not run or did not finish.

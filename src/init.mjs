@@ -440,7 +440,7 @@ function engineRules(project, root) {
   return `${!named && (strict || stops(manifest?.devEngines?.runtime)) ? NODE_RULE : ''}${stops(manifest?.devEngines?.packageManager) ? NPM_RULE : ''}`;
 }
 
-const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8' });
+const git = (cwd, args, input) => spawnSync('git', args, { cwd, input, encoding: 'utf8', maxBuffer: 1 << 28 });
 
 // The default branch: origin's, else the current one, unless the repo has a main or master. Unknown when HEAD is detached.
 // Other tools that open dependency PRs, found by their config file. Only our own fixed names are printed, nothing from the files.
@@ -634,11 +634,17 @@ export function init(dir, { fix = false, dry = false } = {}) {
   // On GitHub, but built by Jenkins.
   if (!fix && has(root, 'Jenkinsfile') && !has(root, '.github')) return otherCi(root, '');
 
+  // New files count too: they may be committed along with the workflow.
+  const files = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']).stdout.split('\0');
+  const npmProject = files.some((f) => /(^|\/)package\.json$/.test(f));
+  if (fix && !npmProject) return { out: 'The weekly fix works on npm projects only, and there is no package.json in this repository. No file was written.', code: 2 };
+
   let { file, text, next } = fix ? FIX : SCAN;
   let project = root; // the folder with the package.json and lockfile the weekly run uses
   let note = '';
   let folderPath = '.'; // the folder the weekly fix's job is for
   if (!fix) ({ text, note } = onBranch(text, defaultBranch(root)));
+  if (!fix && !npmProject && !files.some((f) => /\.[cm]?[jt]sx?$/.test(f))) note += 'No JavaScript or TypeScript file was found in this repository, and the scan reads nothing else.\n\n';
   // What the weekly run would refuse, said before there is a file to commit.
   if (fix) {
     // The folder named, from the top. One with no package.json or lockfile of its own is not a project.

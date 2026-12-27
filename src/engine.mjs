@@ -54,7 +54,7 @@ const leftOut = (dir, f) => {
 const OTHER = /\.(vue|svelte|astro)$/;
 
 export const listFiles = (dir, which = []) => {
-  const git = (...args) => execFileSync('git', ['ls-files', '-z', ...args], { cwd: dir, encoding: 'utf8', maxBuffer: 1 << 28 }).split('\0');
+  const git = (...args) => execFileSync('git', ['ls-files', '-z', ...args], { cwd: dir, encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 28 }).split('\0');
   // A submodule's files are another repo's: it is named, not read, whatever its name ends in.
   const submodules = new Set(which.length ? [] : submodulesOf(dir));
   const tracked = git(...which).filter((f) => !submodules.has(f));

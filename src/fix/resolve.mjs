@@ -1,6 +1,7 @@
 // Turns chosen upgrades into new package.json and lockfile contents. The repo is untrusted: npm runs on
 // temporary copies of the manifests, lockfile and a filtered .npmrc, resolves only, and runs no scripts.
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -171,11 +172,13 @@ export function readProject(repo, path) {
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @param deadline epoch ms: no npm call runs past it. Before the group is done it throws LATE; after, the smaller sets
  *        that do not fit are left out and `late` is true
+ * @param memo a Map that calls with the same repo can share: what npm answered to `view`, `ls`, `install` and `update`,
+ *        by the arguments and the files read. A repeat is not run again. Failures are never kept
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity, memo }) {
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -206,15 +209,41 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       '--allow-git=none', `--git=${noGit}`,
       ...(registry ? [`--registry=${registry}`] : []), ...(cache ? [`--cache=${cache}`] : []),
     ];
-    const npm = async (args) => {
+    const timeLeft = () => {
       const left = Math.ceil(deadline - Date.now());
       if (left <= 0) throw new Error(LATE);
+      return left;
+    };
+    // What `ask` answers, and what it leaves in `files`, from `memo` when the same was asked of the same files before.
+    // `common` is left out of the key but for the registry and cache: the rest is fixed, or a path in this temp folder.
+    const remember = async (args, files, ask) => {
+      timeLeft();
+      if (!memo) return ask();
+      const read = () => Object.fromEntries(files.map((f) => [f, readFileSync(join(work, f), 'utf8')]));
+      const key = createHash('sha256').update(JSON.stringify([args, registry, cache, env, basename(work), project.npmrc, read()])).digest('hex');
+      const had = memo.get(key);
+      if (had) {
+        put(had.left);
+        return had.answer;
+      }
+      const answer = await ask();
+      memo.set(key, { answer, left: read() });
+      return answer;
+    };
+    const spawn = async (args) => {
+      const left = timeLeft();
       return run('npm', [...args, ...common], { cwd: work, env, timeout: Math.min(180_000, left), maxBuffer: 64 * 1024 * 1024 })
         // SIGTERM is our own time limit.
         .catch((e) => {
           if (e.signal === 'SIGTERM' && left < 180_000) throw new Error(LATE);
           throw e.signal === 'SIGTERM' || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
         });
+    };
+    const inputs = () => [...Object.keys(project.files), '.npmrc'];
+    const npm = (args) => {
+      if (args[0] === 'view') return remember(args, [], () => spawn(args));
+      if (args[0] === 'install' || args[0] === 'update') return remember(args, inputs(), () => spawn(args));
+      return spawn(args);
     };
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
 
@@ -546,11 +575,17 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     // leaves a lockfile `npm ci` rejects. `npm ls` names those; each is compared by kind and folder.
     async function problems() {
       if (project.npmrc.some((l) => /^\s*(legacy-peer-deps|force)\s*=\s*true/.test(l))) return []; // the repo opted out
-      const { stdout } = await npm(['ls', '--all', '--json', '--package-lock-only']).catch((e) => {
-        if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
-        return e;
+      const args = ['ls', '--all', '--json', '--package-lock-only'];
+      return remember(args, inputs(), async () => {
+        // ELSPROBLEMS is an answer, not a failure.
+        const { stdout } = await npm(args).catch((e) => {
+          if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
+          return e;
+        });
+        // Without the temp folder, which is another one the next time this is asked.
+        const here = [realpathSync(work), work];
+        return (json(stdout, 'npm ls').problems ?? []).map((p) => here.reduce((s, at) => s.replaceAll(at, ''), p.replace(/ \S+@\S+ /, ' ')));
       });
-      return (json(stdout, 'npm ls').problems ?? []).map((p) => p.replace(/ \S+@\S+ /, ' '));
     }
     let known;
 

@@ -324226,7 +324226,7 @@ var require_shared = __commonJS({
     exports.getPathToSameFile = getPathToSameFile;
     exports.getSourceFileFromProgram = getSourceFileFromProgram;
     exports.getAstFromProgram = getAstFromProgram;
-    exports.createHash = createHash4;
+    exports.createHash = createHash5;
     var tsconfig_utils_1 = require_dist12();
     var node_path_1 = __importDefault(__require("node:path"));
     var ts = __importStar(require_typescript());
@@ -324341,7 +324341,7 @@ var require_shared = __commonJS({
       }
       return ast && { ast, program: currentProgram };
     }
-    function createHash4(content) {
+    function createHash5(content) {
       if (ts.sys?.createHash) {
         return ts.sys.createHash(content);
       }
@@ -371598,7 +371598,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
 }
 
 // src/fix/action.mjs
-import { createHash as createHash3, randomBytes } from "node:crypto";
+import { createHash as createHash4, randomBytes } from "node:crypto";
 import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync5, realpathSync as realpathSync3, writeFileSync as writeFileSync2 } from "node:fs";
 import { dirname as dirname2, join as join5, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
@@ -372134,7 +372134,7 @@ async function stopsPr({ api = "https://api.github.com", fetch: fetch2 = globalT
 
 // src/fix/plan.mjs
 import { execFileSync as execFileSync3 } from "node:child_process";
-import { createHash as createHash2 } from "node:crypto";
+import { createHash as createHash3 } from "node:crypto";
 import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
 import { join as join4, resolve as resolve2, sep as sep2 } from "node:path";
 
@@ -372179,6 +372179,7 @@ function allows(engines, version) {
 
 // src/fix/resolve.mjs
 import { execFile } from "node:child_process";
+import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync3, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join as join3, relative, resolve, sep } from "node:path";
@@ -372299,7 +372300,7 @@ function readProject(repo, path2) {
   const npmrc = existsSync3(join3(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
 }
-async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity }) {
+async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity, memo }) {
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
@@ -372332,13 +372333,37 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       ...registry ? [`--registry=${registry}`] : [],
       ...cache ? [`--cache=${cache}`] : []
     ];
-    const npm = async (args) => {
+    const timeLeft = () => {
       const left = Math.ceil(deadline - Date.now());
       if (left <= 0) throw new Error(LATE);
+      return left;
+    };
+    const remember = async (args, files2, ask) => {
+      timeLeft();
+      if (!memo) return ask();
+      const read = () => Object.fromEntries(files2.map((f) => [f, readFileSync3(join3(work, f), "utf8")]));
+      const key = createHash2("sha256").update(JSON.stringify([args, registry, cache, env, basename(work), project.npmrc, read()])).digest("hex");
+      const had = memo.get(key);
+      if (had) {
+        put(had.left);
+        return had.answer;
+      }
+      const answer = await ask();
+      memo.set(key, { answer, left: read() });
+      return answer;
+    };
+    const spawn = async (args) => {
+      const left = timeLeft();
       return run("npm", [...args, ...common], { cwd: work, env, timeout: Math.min(18e4, left), maxBuffer: 64 * 1024 * 1024 }).catch((e) => {
         if (e.signal === "SIGTERM" && left < 18e4) throw new Error(LATE);
         throw e.signal === "SIGTERM" || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
       });
+    };
+    const inputs = () => [...Object.keys(project.files), ".npmrc"];
+    const npm = (args) => {
+      if (args[0] === "view") return remember(args, [], () => spawn(args));
+      if (args[0] === "install" || args[0] === "update") return remember(args, inputs(), () => spawn(args));
+      return spawn(args);
     };
     const resolving = ["--package-lock-only", "--package-lock=true", "--dry-run=false", `--before=${cutoff.toISOString()}`];
     const version = (await npm(["--version"])).stdout.trim();
@@ -372623,11 +372648,15 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     }
     async function problems() {
       if (project.npmrc.some((l) => /^\s*(legacy-peer-deps|force)\s*=\s*true/.test(l))) return [];
-      const { stdout } = await npm(["ls", "--all", "--json", "--package-lock-only"]).catch((e) => {
-        if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
-        return e;
+      const args = ["ls", "--all", "--json", "--package-lock-only"];
+      return remember(args, inputs(), async () => {
+        const { stdout } = await npm(args).catch((e) => {
+          if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
+          return e;
+        });
+        const here = [realpathSync(work), work];
+        return (json(stdout, "npm ls").problems ?? []).map((p) => here.reduce((s, at) => s.replaceAll(at, ""), p.replace(/ \S+@\S+ /, " ")));
       });
-      return (json(stdout, "npm ls").problems ?? []).map((p) => p.replace(/ \S+@\S+ /, " "));
     }
     let known;
     const pairsIn = (lock) => Object.entries(json(lock, LOCK).packages).filter(([key, e]) => key.includes("node_modules/") && e.version).map(([key, e]) => ({ name: nameAt(key, e), version: e.version }));
@@ -372802,7 +372831,7 @@ async function planFix({
   registry,
   cache,
   osv,
-  now,
+  now = /* @__PURE__ */ new Date(),
   lookup = lookupAdvisories,
   resolveSets = resolveUpgrades,
   minutes = Number(process.env.RINGOSEC_PLAN_MINUTES)
@@ -372829,6 +372858,7 @@ async function planFix({
   if (!advisories.length) return nothing("no known advisories in package-lock.json");
   if (!upgrades.length) return nothing("no advisory has an upgrade that can go in this PR");
   let longest = 0;
+  const memo = /* @__PURE__ */ new Map();
   const resolveAll = async () => {
     const from = Date.now();
     const found = await resolveSets({
@@ -372839,6 +372869,7 @@ async function planFix({
       osv,
       now,
       deadline,
+      memo,
       skip: blocked(bodies),
       upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
         name,
@@ -372903,7 +372934,7 @@ async function planFix({
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan2);
-  return { plan: plan2, text, sha256: createHash2("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
+  return { plan: plan2, text, sha256: createHash3("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
 }
 function lateFixes(u, { open: open3, late }) {
   const left = (a) => open3.includes(a.id);
@@ -373330,7 +373361,7 @@ var integer = (value) => /^-?\d+$/.test(value ?? "") ? Number(value) : void 0;
 async function open2(env) {
   const bytes = readFileSync5(need(env, "RINGOSEC_PLAN_FILE"));
   const sha256 = need(env, "RINGOSEC_PLAN_SHA256");
-  if (createHash3("sha256").update(bytes).digest("hex") !== sha256) throw new Error("the plan does not match its sha256");
+  if (createHash4("sha256").update(bytes).digest("hex") !== sha256) throw new Error("the plan does not match its sha256");
   const text = bytes.toString("utf8");
   const chosen = JSON.parse(text);
   const index = env.RINGOSEC_INDEX ?? "";

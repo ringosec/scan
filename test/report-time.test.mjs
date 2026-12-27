@@ -97,3 +97,37 @@ test('the report says what it covers, also in a month with no pull request', asy
     assert.equal(/Median/.test(out), Boolean(prs[0]?.merged_at));
   }
 });
+
+const also = (name, ids, over = {}) => ({ name, from: ['1.0.0'], to: '1.0.5', reason: 'cap', verdict: 'reachable', now: ['1.0.5'], fixed: true, advisories: ids.map(advisory), ...over });
+const ALSO = /^Fixed on the way by those upgrades.*$/m;
+
+test('advisories that the upgrades also fixed count too, with their packages', async () => {
+  const five = [...'89cfg'].map((x) => `GHSA-${x.repeat(4)}-cfgh-jmpq`);
+  // A is in both places, and the test output holds a copy of the section.
+  const copy = `## Also fixed by these upgrades\n\n- \`fake\` \`1.0.0\` → \`1.0.5\`: [${LOGGED}](https://osv.dev/vulnerability/${LOGGED})`;
+  const text = body([A], { listed: [also('moved', five), also('@s/gone', [A], { now: [] })], log: copy });
+  assert.match(text, /\+2 more$/m);
+  for (const saved of [text, text.replaceAll('\n', '\r\n')]) {
+    const out = await report([pr(1, '2026-02-02T00:00:00Z', saved)]);
+    assert.ok(row(out, 1).endsWith(`| ${[A, ...five.slice(0, 3)].map(link).join(' ')} +2 more |`), row(out, 1));
+    assert.equal(out.match(ALSO)?.[0], 'Fixed on the way by those upgrades, not upgraded directly: `moved`, `@s/gone`');
+    assert.doesNotMatch(out, new RegExp(`${LOGGED}|fake`));
+  }
+});
+
+test('packages that the pull request only counts as also fixed are counted here too', async () => {
+  const text = body([A], { listed: Array.from({ length: 60 }, (_, i) => also(`p${i}`, [B])) });
+  const more = Number(/^- and (\d+) more packages$/m.exec(text)[1]);
+  const line = (await report([pr(1, '2026-02-02T00:00:00Z', text)])).match(ALSO)[0];
+  assert.equal(line.match(/`p\d+`/g).length + more, 60);
+  assert.ok(line.endsWith(`, +${more} more`), line);
+});
+
+test('a hostile also fixed line adds no link, and a report without the section stays as it was', async () => {
+  const text = `\n## Also fixed by these upgrades\n\n- \`[x](https://evil.example)\` \`1\` → \`2\`: [${A}](https://evil.example/${A})\n- \`@everyone <img>\` \`1\` → \`2\`: [${B}](https://osv.dev/vulnerability/${B})\n`;
+  const out = await report([pr(1, '2026-02-02T00:00:00Z', text)]);
+  assert.ok(row(out, 1).endsWith(`| ${link(B)} |`), row(out, 1));
+  assert.doesNotMatch(out, /evil/);
+  assert.match(out.match(ALSO)[0], /: `[^`]*everyone[^`]*`$/);
+  assert.doesNotMatch(await report([pr(1, '2026-02-02T00:00:00Z', body([A]))]), ALSO);
+});

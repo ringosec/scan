@@ -373702,8 +373702,9 @@ function hasWeeklyFix(root2) {
   }
 }
 var NOT_CHECKED = "This is for your code only: your dependencies were not checked for known advisories.";
-function dependencyNote(offerFix) {
-  return `${NOT_CHECKED} Run \`ringosec scan\` to check them.` + (offerFix ? " `ringosec init --fix` sets up a weekly pull request for dependency upgrades." : "");
+function dependencyNote(offerFix, folder, code2) {
+  const command = (c) => code2(folder ? `${c} ${folder}` : c);
+  return `${NOT_CHECKED} Run ${command("ringosec scan")} to check them.` + (offerFix ? ` ${command("ringosec init --fix")} sets up a weekly pull request for dependency upgrades.` : "");
 }
 function folderNote({ unread, folders: folders2, fixes }, name, code2) {
   const list = (all) => `${all.slice(0, 10).map((o) => name(o.folder)).join(", ")}${all.length > 10 ? ` and ${all.length - 10} more folders` : ""}`;
@@ -373800,8 +373801,13 @@ var safe = (f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, " ");
 var named = folders.map(safe);
 var note = "";
 var summaryNote = "";
+var inLog = (c) => `\`${c}\``;
+var inSummary = (c) => cell(c, 200);
+var folderArgument = (path2) => shell(safe(path2.startsWith("-") ? `./${path2}` : path2));
 if (LOCKS.some((f) => existsSync5(join8(dir, f)))) {
-  note = summaryNote = dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root));
+  const path2 = relative4(root, dir).split("\\").join("/");
+  const offer = weeklyFixReads(dir, path2 || ".") && !hasWeeklyFix(root);
+  [note, summaryNote] = [inLog, inSummary].map((code2) => dependencyNote(offer, path2 && folderArgument(path2), code2));
 } else {
   const unread = UNREAD.filter((f) => existsSync5(join8(dir, f)));
   const locked = lockFolders2(dir, [...LOCKS, ...UNREAD]);
@@ -373811,10 +373817,10 @@ if (LOCKS.some((f) => existsSync5(join8(dir, f)))) {
     const parts = {
       unread,
       folders: under.map((o) => ({ folder: safe(o.path), readable: o.readable })),
-      fixes: under.filter((o) => offer && o.readable && weeklyFixReads(dir, o.path)).map((o) => `ringosec init --fix ${shell(safe(o.path.startsWith("-") ? `./${o.path}` : o.path))}`)
+      fixes: under.filter((o) => offer && o.readable && weeklyFixReads(dir, o.path)).map((o) => `ringosec init --fix ${folderArgument(o.path)}`)
     };
-    note = folderNote(parts, (f) => f, (c) => `\`${c}\``);
-    summaryNote = folderNote(parts, (f) => cell(f), (c) => cell(c, 200));
+    note = folderNote(parts, (f) => f, inLog);
+    summaryNote = folderNote(parts, (f) => cell(f), inSummary);
   }
 }
 var held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));

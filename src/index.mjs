@@ -60,8 +60,12 @@ const safe = (f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
 const named = folders.map(safe);
 // The dependency note, once for the log and once for the summary.
 let note = '', summaryNote = '';
+const inLog = (c) => `\`${c}\``, inSummary = (c) => cell(c, 200);
+const folderArgument = (path) => shell(safe(path.startsWith('-') ? `./${path}` : path));
 if (LOCKS.some((f) => existsSync(join(dir, f)))) {
-  note = summaryNote = dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root));
+  const path = relative(root, dir).split('\\').join('/');
+  const offer = weeklyFixReads(dir, path || '.') && !hasWeeklyFix(root);
+  [note, summaryNote] = [inLog, inSummary].map((code) => dependencyNote(offer, path && folderArgument(path), code));
 } else {
   const unread = UNREAD.filter((f) => existsSync(join(dir, f)));
   const locked = lockFolders(dir, [...LOCKS, ...UNREAD]);
@@ -72,10 +76,10 @@ if (LOCKS.some((f) => existsSync(join(dir, f)))) {
       unread,
       folders: under.map((o) => ({ folder: safe(o.path), readable: o.readable })),
       fixes: under.filter((o) => offer && o.readable && weeklyFixReads(dir, o.path))
-        .map((o) => `ringosec init --fix ${shell(safe(o.path.startsWith('-') ? `./${o.path}` : o.path))}`),
+        .map((o) => `ringosec init --fix ${folderArgument(o.path)}`),
     };
-    note = folderNote(parts, (f) => f, (c) => `\`${c}\``);
-    summaryNote = folderNote(parts, (f) => cell(f), (c) => cell(c, 200));
+    note = folderNote(parts, (f) => f, inLog);
+    summaryNote = folderNote(parts, (f) => cell(f), inSummary);
   }
 }
 const held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));

@@ -15,7 +15,7 @@ const NOTE = /code only.*dependencies were not checked.*`ringosec scan`/;
 // Any connection ends the process with its own exit code.
 const OFFLINE = "import net from 'node:net'; net.Socket.prototype.connect = () => process.exit(99);\n";
 
-function action(files, failOn = 'none') {
+function action(files, failOn = 'none', path = '.') {
   const base = mkdtempSync(join(tmpdir(), 'deps-note-'));
   try {
     const dir = join(base, 'repo');
@@ -27,7 +27,7 @@ function action(files, failOn = 'none') {
     const [summary, output, offline] = ['summary.md', 'output', 'offline.mjs'].map((f) => join(base, f));
     writeFileSync(offline, OFFLINE);
     const { RINGOSEC_MODE, ...rest } = process.env;
-    const env = { ...rest, GITHUB_WORKSPACE: dir, INPUT_PATH: '.', 'INPUT_FAIL-ON': failOn, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output };
+    const env = { ...rest, GITHUB_WORKSPACE: dir, INPUT_PATH: path, 'INPUT_FAIL-ON': failOn, GITHUB_STEP_SUMMARY: summary, GITHUB_OUTPUT: output };
     const r = spawnSync('node', ['--import', pathToFileURL(offline).href, resolve('src/index.mjs')], { cwd: dir, encoding: 'utf8', env, timeout: 60_000 });
     return {
       status: r.status,
@@ -139,4 +139,30 @@ test('a folder name from the repo stays text', () => {
   const r = action({ ...GOOD, 'a|b `c`/package-lock.json': LOCK });
   assert.match(r.summary, /Lockfiles are in ``a¦b `c```|Lockfiles are in `` a¦b `c` ``/);
   assert.match(r.last, /`ringosec init --fix 'a\|b `c`'`/);
+});
+
+test('a scan of one folder names that folder in its commands', () => {
+  const named = 'This is for your code only: your dependencies were not checked for known advisories. Run `ringosec scan web` to check them. `ringosec init --fix web` sets up a weekly pull request for dependency upgrades.';
+  for (const top of [{}, NPM]) {
+    for (const path of ['web', './web/']) {
+      const r = action({ ...top, 'web/a.js': GOOD['a.js'], 'web/package-lock.json': LOCK }, 'none', path);
+      assert.equal(r.status, 0);
+      assert.equal(r.last, named);
+      assert.equal(r.summary, `### ringosec: 0 findings\n\n${named}\n`);
+    }
+  }
+});
+
+test('a scanned folder the weekly fix cannot read, or with the weekly fix set up: no offer', () => {
+  for (const files of [{ ...NPM, 'web/pnpm-lock.yaml': PNPM }, { ...FIX, 'web/package-lock.json': LOCK }]) {
+    const r = action({ ...files, 'web/a.js': GOOD['a.js'] }, 'none', 'web');
+    assert.match(r.last, /`ringosec scan web`/);
+    assert.doesNotMatch(r.last + r.summary, /init --fix/);
+  }
+});
+
+test('the name of the scanned folder stays text and one argument', () => {
+  const r = action({ '-a `b $(x)/a.js': GOOD['a.js'], '-a `b $(x)/package-lock.json': LOCK }, 'none', '-a `b $(x)');
+  assert.ok(r.last.includes("ringosec init --fix './-a `b $(x)'"), r.last);
+  assert.match(r.summary, /(`{2,}) ?ringosec init --fix '\.\/-a `b \$\(x\)' ?\1/);
 });

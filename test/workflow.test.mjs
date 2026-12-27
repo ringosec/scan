@@ -21,11 +21,15 @@ function jobs() {
 const permissions = (job) => Object.fromEntries(
   [...(/^ {4}permissions:\n((?: {6}.*\n)+)/m.exec(job)?.[1] ?? '').matchAll(/([\w-]+): (\w+)/g)].map((m) => [m[1], m[2]]));
 
-test('job permissions are exactly the three in the spec, and none by default', () => {
-  const { head, plan, try: attempt, open, ...more } = jobs();
+test('job permissions are exactly the three in the spec; only the job that reads earlier runs takes the caller\'s', () => {
+  const { head, past, plan, try: attempt, open, ...more } = jobs();
   assert.deepEqual(Object.keys(more), []);
   assert.match(head, /^on:\n {2}workflow_call:/m);
-  assert.match(head, /^permissions: \{\}$/m);
+  // `past` cannot ask for `actions: read`: a caller that does not grant it would not start at all. So it holds
+  // the caller's token, and may run only our own action: no checkout, no shell, nothing from the repo.
+  assert.doesNotMatch(head, /^permissions:/m);
+  assert.doesNotMatch(past, /permissions:|\brun:/);
+  assert.deepEqual([...past.matchAll(/uses: (.*)/g)].map((m) => m[1]), ['$/']);
   assert.match(head, /^concurrency:/m);
   assert.deepEqual(permissions(plan), { contents: 'read', 'pull-requests': 'read' });
   assert.deepEqual(permissions(attempt), { contents: 'read' });

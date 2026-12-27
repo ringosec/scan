@@ -40,6 +40,8 @@ nothing, never overwrites a file and needs no token. On GitLab, Bitbucket and Az
 host's CI file; for Jenkins it prints a stage to add. With --fix it writes ringosec-fix.yml instead:
 a weekly pull request with dependency upgrades, dry run on.`;
 
+// The command itself was written wrong, so the usage helps. Any other error is its reason alone.
+const wrong = (message) => Object.assign(new Error(message), { usage: true });
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Names, messages and summaries come from the scanned repo and from OSV: no control characters.
 const safe = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
@@ -279,7 +281,7 @@ async function main() {
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
-    if (!values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: new [path] --base <ref>');
+    if (!values.base || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] --base <ref>');
     const added = await newPackages(resolve(path), values.base);
     if (added.length) console.log(newReport(added));
     const changed = changedLockFolders(resolve(path), values.base);
@@ -292,8 +294,8 @@ async function main() {
     process.exitCode = noAge.length || unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
-  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw new Error('expected: scan [path], new [path] --base <ref> or init [path]');
-  if (command === 'init' && values.sarif !== undefined) throw new Error('--sarif goes with scan: ringosec scan --sarif <file>');
+  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw wrong('expected: scan [path], new [path] --base <ref> or init [path]');
+  if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
   const at = statSync(dir, { throwIfNoEntry: false });
   // With --json the answer stays JSON, with the reason in it.
@@ -308,7 +310,7 @@ async function main() {
     // A diff shows the repo's own file: no control characters.
     return console.log(out.split('\n').map(safe).join('\n'));
   }
-  if (values.fix) throw new Error('--fix goes with init: ringosec init --fix');
+  if (values.fix) throw wrong('--fix goes with init: ringosec init --fix');
   const fixes = new Map(), via = new Map();
   const [c, d] = [await code(dir), await dependencies(dir, fixes, via)];
   const written = values.sarif === undefined || writeSarif(values.sarif, dir, c, d);
@@ -327,6 +329,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`ringosec: ${safe(e.message)}\n\n${USAGE}`);
+  console.error(`ringosec: ${safe(e.message)}${e.usage || e.code?.startsWith?.('ERR_PARSE_ARGS') ? `\n\n${USAGE}` : ''}`);
   process.exitCode = 2;
 });

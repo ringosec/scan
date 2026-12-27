@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -12,7 +13,7 @@ const lock = (deps) => JSON.stringify({
   packages: { '': { dependencies: deps }, ...Object.fromEntries(Object.entries(deps).map(([n, version]) => [`node_modules/${n}`, { version }])) },
 });
 const DAY = 86_400_000;
-let server, dir, down = false;
+let server, dir, down = false, ci = '';
 const asked = [];
 const git = (...args) => execFileSync('git', ['-C', dir, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' });
 const write = (deps) => writeFileSync(join(dir, 'package-lock.json'), lock(deps));
@@ -39,9 +40,10 @@ before(async () => {
 });
 after(() => { server.closeAllConnections(); server.close(); rmSync(dir, { recursive: true, force: true }); });
 
+// GITHUB_ACTIONS changes one message, so a case sets it itself: GitHub's run must see what a laptop sees.
 const runIn = (path, ...args) => new Promise((done) => {
   const url = `http://127.0.0.1:${server.address().port}`;
-  execFile('node', [resolve('src/cli.mjs'), 'new', path, ...args], { env: { ...process.env, RINGOSEC_OSV_URL: url, RINGOSEC_NPM_URL: url }, timeout: 60_000 },
+  execFile('node', [resolve('src/cli.mjs'), 'new', path, ...args], { env: { ...process.env, GITHUB_ACTIONS: ci, RINGOSEC_OSV_URL: url, RINGOSEC_NPM_URL: url }, timeout: 60_000 },
     (e, stdout, stderr) => done({ status: e?.code ?? 0, stdout, stderr }));
 });
 const run = (...args) => runIn(dir, ...args);
@@ -82,14 +84,40 @@ test('exits 2 when it could not compare or look up, and never reads as clean', a
   write({ old: '1.0.0', fine: '1.0.0' });
   const none = await run();
   assert.equal(none.status, 2); assert.match(none.stderr, /--base/);
-  const wrong = await run('--base', 'no-such-ref');
-  assert.equal(wrong.status, 2); assert.match(wrong.stderr, /no-such-ref.*fetch-depth: 0/s);
   const option = await run('--base=--output=x');
   assert.equal(option.status, 2);
   down = true;
   const offline = await run('--base', 'main');
   down = false;
   assert.equal(offline.status, 2); assert.match(offline.stderr, /npm registry/);
+});
+
+test('a base git does not know: one line, and CI advice only in GitHub Actions', async () => {
+  assert.deepEqual(await run('--base', 'no-such-ref'), { status: 2, stdout: '', stderr: 'ringosec: git does not know "no-such-ref"; check the name, or run `git fetch`\n' });
+  ci = 'true';
+  const there = await run('--base', 'no-such-ref');
+  ci = '';
+  assert.equal(there.status, 2);
+  assert.match(there.stderr, /^ringosec: git does not know "no-such-ref".*In GitHub Actions, set `fetch-depth: 0`.*\n$/);
+});
+
+test('no commit yet, and no shared commit with or without a shallow clone', async (t) => {
+  const tmp = mkdtempSync(join(tmpdir(), 'ringosec-start-'));
+  t.after(() => rmSync(tmp, { recursive: true, force: true }));
+  const at = join(tmp, 'repo'), shallow = join(tmp, 'shallow');
+  const g = (...args) => execFileSync('git', ['-C', at, '-c', 'user.name=t', '-c', 'user.email=t@example.com', '-c', 'commit.gpgsign=false', ...args], { stdio: 'pipe' });
+  execFileSync('git', ['init', '-q', '-b', 'main', at]);
+  writeFileSync(join(at, 'package-lock.json'), lock({}));
+  assert.equal((await runIn(at, '--base', 'main')).stderr, 'ringosec: there is no commit yet, so there is no branch to compare\n');
+
+  g('add', '.'); g('commit', '-qm', 'base');
+  g('switch', '-qc', 'side'); g('commit', '-qm', 'side', '--allow-empty');
+  g('switch', '-q', 'main'); g('commit', '-qm', 'main', '--allow-empty');
+  execFileSync('git', ['clone', '-q', '--depth', '1', '--no-single-branch', pathToFileURL(at).href, shallow], { stdio: 'pipe' });
+  assert.match((await runIn(shallow, '--base', 'origin/side')).stderr, /^ringosec: git found no common commit for "origin\/side" and HEAD\..*fetch-depth: 0.*\n$/);
+
+  g('switch', '-q', '--orphan', 'alone'); g('commit', '-qm', 'alone', '--allow-empty');
+  assert.equal((await runIn(at, '--base', 'main')).stderr, 'ringosec: git found no common commit for "main" and HEAD\n');
 });
 
 test('yarn.lock with a workspace: only the added package is listed', async () => {

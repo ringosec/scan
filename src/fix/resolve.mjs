@@ -20,7 +20,7 @@ const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 const KEEP_STYLE = 'cannot keep the version range style';
 const BRINGS_IN = 'brings in';
-const STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+const STYLE = /^(\^|~|>=|=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 // Everything else in a repo's .npmrc is left behind: it can name a git binary, a cache or a cutoff date.
 const NPMRC = /^\s*(registry|@[\w.~-]+:registry|\/\/[^=]+|legacy-peer-deps|strict-peer-deps|force|install-strategy|replace-registry-host|engine-strict|min-release-age)\s*=/;
 // npm error codes that mean "this upgrade does not resolve". Anything else (network, disk) is thrown.

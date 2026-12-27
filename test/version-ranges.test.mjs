@@ -126,6 +126,30 @@ test('a range that does not allow the target keeps the refusal, and no new range
   assert.deepEqual(out.group, {});
 });
 
+for (const [i, spec] of ['=7.3.7', '= 7.3.7'].entries()) {
+  test(`"${spec}" is an exact version: it is upgraded and keeps its =`, { timeout: 180_000 }, async () => {
+    const name = `equals-${i}`;
+    const dir = await locked(name, { 'package.json': { name: 'app', version: '1.0.0', dependencies: { [name]: spec } } });
+    const out = await run(dir, [direct(name, '7.3.8')]);
+    assert.deepEqual(out.dropped, []);
+    assert.equal(JSON.parse(out.group['package.json']).dependencies[name], '=7.3.8');
+    const { packages } = JSON.parse(out.group['package-lock.json']);
+    assert.equal(packages[`node_modules/${name}`].version, '7.3.8');
+    assert.equal(packages[''].dependencies[name], '=7.3.8');
+    await installable(dir, out.group);
+  });
+}
+
+test('"=7.3.7" in two sections: both keep their =', { timeout: 180_000 }, async () => {
+  const dir = await locked('equals-twice', { 'package.json': { name: 'app', version: '1.0.0',
+    devDependencies: { 'equals-twice': '=7.3.7' }, peerDependencies: { 'equals-twice': '^7.3.7' } } });
+  const out = await run(dir, [direct('equals-twice', '7.3.8')]);
+  assert.deepEqual(out.dropped, []);
+  const manifest = JSON.parse(out.group['package.json']);
+  assert.deepEqual([manifest.devDependencies, manifest.peerDependencies], [{ 'equals-twice': '=7.3.8' }, { 'equals-twice': '^7.3.7' }]);
+  await installable(dir, out.group);
+});
+
 test('workspaces: a full version is rewritten and a short range next to it is left alone', async () => {
   publish('both', '7.3.7');
   const dir = await repo({

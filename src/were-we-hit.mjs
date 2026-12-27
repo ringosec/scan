@@ -9,11 +9,8 @@ const NONE = /^0+$/; // git's id for "no file here"
 const lockName = (path) => LOCKS.find((f) => posix.basename(path) === f);
 const isOurs = (path) => lockName(path) && !path.split('/').includes('node_modules');
 
-/** "name@version" as { name, version }; undefined when it is something else. */
-export function parsePackage(text) {
-  const [, name, version] = /^(@?[^@\s]+)@(\d\S*)$/.exec(text) ?? [];
-  return name && { name, version };
-}
+/** "name@version" with one exact version: no range, no list. */
+export const PACKAGE = /^@?[^@\s,]+@\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/;
 
 // Commits that changed a lockfile, oldest first: { path, commit, day, time, root, before: [blob], after: blob }.
 // With -c, git shows a merge only for a file that differs from all its parents, so a merge that just carries a
@@ -72,8 +69,8 @@ function packagesOf(top, tmp, { path, commit }, text) {
 }
 
 /**
- * Searches all local branches of the repository that dir is in. With `wanted`, { name, version }, for that one and without
- * asking OSV; otherwise for every version OSV lists as malware.
+ * Searches all local branches of the repository that dir is in. With `wanted`, a list of "name@version", for those and
+ * without asking OSV; otherwise for every version OSV lists as malware.
  * `hits`: { package, version, advisories, path, came, times, went, on }, where `on` names the branches that still have it.
  * `unreadable`: lockfile versions that could not be read; `unread`: advisories whose details could not be.
  * ponytail: yarn.lock still starts git once per version, for its package.json files; batch those too when that is too slow.
@@ -120,7 +117,7 @@ export async function wereWeHit(dir, wanted) {
 
   const unread = [];
   const found = new Map(); // name@version -> advisories
-  if (wanted) found.set(`${wanted.name}@${wanted.version}`, []);
+  if (wanted) for (const id of wanted) found.set(id, []);
   else {
     for (const a of await lookupAdvisories([...packages.values()], undefined, { unread })) {
       if (a.severity !== 'MALWARE') continue;

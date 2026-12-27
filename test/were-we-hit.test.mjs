@@ -189,6 +189,33 @@ test('--package searches for one version and asks nobody', async () => {
   assert.equal((await run(r.dir, '--package', 'fine')).status, 2);
 });
 
+test('--package can be repeated: every version gets its own answer, in any order', async () => {
+  const r = repo();
+  r.commit(npm(BAD)); const went = r.commit(npm(OK));
+  for (const list of [['evil@6.6.6', 'gone@1.0.0'], ['gone@1.0.0', 'evil@6.6.6']]) {
+    const { status, stdout } = await run(r.dir, ...list.flatMap((p) => ['--package', p]));
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, new RegExp(`^evil@6\\.6\\.6\\n[^]*went out +${went}`, 'm'));
+    assert.match(stdout, /^gone@1\.0\.0 was in none of/m);
+    assert.doesNotMatch(stdout, /^evil@6\.6\.6 was in none of/m);
+  }
+  assert.deepEqual(asked, []);
+  const none = await run(r.dir, '--package', 'gone@1.0.0', '--package', 'gone@2.0.0-rc.1');
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stdout, /^gone@1\.0\.0 was in none of.*\ngone@2\.0\.0-rc\.1 was in none of/m);
+});
+
+test('--package takes one exact version, and says so', async () => {
+  const r = repo();
+  r.commit(npm(BAD));
+  for (const bad of ['evil@6.6.6,fine@1.0.0', 'evil@6.6.6,6.6.7', 'evil@6', 'evil@6.x', 'evil@^6.6.6', 'evil@6.6.6 fine@1.0.0']) {
+    const { status, stdout, stderr } = await run(r.dir, '--package', 'fine@1.0.0', '--package', bad);
+    assert.equal(status, 2, bad);
+    assert.equal(stdout, '');
+    assert.match(stderr, /one exact version.*repeat --package for more/);
+  }
+});
+
 test('no lockfile in the history is not a clean result', async () => {
   const r = repo();
   r.commit({ 'readme.md': 'x' });

@@ -59,6 +59,13 @@ test('a version that came and went in one of three repos is found, with the name
   assert.deepEqual(left, [], 'the clones are removed');
 });
 
+test('two versions get one line each, with the repos that had them', async () => {
+  const { status, stdout } = await org({ one: clean, two: cameAndWent }).run('--org', 'acme', '--package', 'gone@1.0.0', ...EVIL);
+  assert.equal(status, 1);
+  assert.match(stdout, /^gone@1\.0\.0 was in no lockfile that could be read\nevil@1\.0\.0 was in 1 repo: two$/m);
+  assert.doesNotMatch(stdout, /^two: gone/m);
+});
+
 test('a branch that is not the default one is searched too', async () => {
   const { status, stdout } = await org({ one: [...clean, { branch: 'side', files: { 'package-lock.json': lock('evil') } }] }).run('--org', 'acme', ...EVIL);
   assert.equal(status, 1);

@@ -371743,7 +371743,7 @@ function evidence(p, run2, max, plain2) {
     chain.length > 1 && `Chain: ${code(chain.slice(0, 10).join(" > "), 300)}`,
     !sure && !plain2 && "We have not shown whether your code reaches this.",
     p.needsNode && `Newer Node: ${code(p.name, 100)} ${code(p.now ?? p.to, 60)} needs Node ${code(p.needsNode, 60)}, and your package.json states ${code(p.statesNode, 60)}.`,
-    p.peerRange !== void 0 && `peerDependencies keeps ${code(p.peerRange, 100)}: where no other section lists this package, only the lockfile changes. People who install your package can still install an affected version.`,
+    p.peerRange !== void 0 && `peerDependencies keeps ${code(p.peerRange, 100)}: ${p.peerDev ? "the new version is only for your own development" : "where no other section lists this package, only the lockfile changes"}. People who install your package can still install an affected version.`,
     p.along?.length && `Upgraded along with it, because their peer ranges only allow matching versions: ${some(p.along, 10, (a) => `${code(a.name, 100)} ${code(a.from, 60)} \u2192 ${code(a.to, 60)}`, ", ")}`,
     p.remaining?.length && `Older copies still installed after this upgrade: ${some(p.remaining, 5, (v) => code(v, 120), ", ")}`,
     ...p.advisories.slice(0, max).map((a) => advisoryLine(a, p, run2)),
@@ -372445,11 +372445,12 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       } else candidates.push(u);
     }
     const restyled = (spec, target) => STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ""}${target}` : spec;
-    const allows2 = async (name, range, target) => {
+    const versionsIn = async (name, range) => {
       const { stdout } = await npm(["view", `${name}@${range}`, "version", "--json"]);
-      return [json(stdout || "[]", "npm view")].flat().includes(target);
+      return [json(stdout || "[]", "npm view")].flat();
     };
-    const peerOnly = /* @__PURE__ */ new Map();
+    const allows2 = async (name, range, target) => (await versionsIn(name, range)).includes(target);
+    const peers = /* @__PURE__ */ new Map();
     const formatted = (manifest, text) => {
       const eol = text.includes("\r\n") ? "\r\n" : "\n";
       const indent = /^[ \t]+/m.exec(text)?.[0];
@@ -372466,8 +372467,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       return usable.get(key);
     }
     async function withHolders({ name, target }, reason) {
-      const peers = reason === REASONS2.ERESOLVE;
-      if (!peers && reason !== PARENT) return reason;
+      const peers2 = reason === REASONS2.ERESOLVE;
+      if (!peers2 && reason !== PARENT) return reason;
       try {
         const packages = json(project.files[LOCK], LOCK).packages;
         const own = new Set(manifests2.flatMap((f) => specs(json(project.files[f], f)).map(([n]) => n)));
@@ -372476,14 +372477,14 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const found = /* @__PURE__ */ new Map();
         for (const [key, e] of Object.entries(packages)) {
           const parent = nameAt(key, e);
-          const range = peers ? e.peerDependencies?.[name] : e.optionalDependencies?.[name] ?? e.dependencies?.[name];
+          const range = peers2 ? e.peerDependencies?.[name] : e.optionalDependencies?.[name] ?? e.dependencies?.[name];
           if (!range || !key.includes("node_modules/") || !NAME2.test(parent) || !VERSION2.test(e.version)) continue;
-          let at = peers ? key.slice(0, key.lastIndexOf("node_modules/")) : `${key}/`;
+          let at = peers2 ? key.slice(0, key.lastIndexOf("node_modules/")) : `${key}/`;
           while (at && !packages[`${at}node_modules/${name}`]) at = at.slice(0, Math.max(0, at.lastIndexOf("node_modules/")));
           const installed2 = older2.get(`${at}node_modules/${name}`);
-          if (!installed2 || !await refuses(name, range, target) || peers && await refuses(name, range, installed2)) continue;
+          if (!installed2 || !await refuses(name, range, target) || peers2 && await refuses(name, range, installed2)) continue;
           const yours = own.has(parent) && key.split("node_modules/").length === 2;
-          if (peers && yours) {
+          if (peers2 && yours) {
             let free = false;
             for (const v of await versionsFrom(parent, e.version)) {
               const r2 = v.peerDependencies?.[name];
@@ -372495,7 +372496,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
           found.set(text, yours);
         }
         const now2 = older2.get(`node_modules/${name}`);
-        if (peers && now2) {
+        if (peers2 && now2) {
           const { stdout } = await npm(["view", `${name}@${target}`, "peerDependencies", "--json"]);
           for (const [peer, range] of Object.entries(json(stdout || "{}", "npm view"))) {
             const has = packages[`node_modules/${peer}`]?.version;
@@ -372522,7 +372523,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const needs = (await versionsFrom(name, at(name))).find((v) => v.version === version2)?.peerDependencies ?? {};
         for (const other2 of direct) {
           if (!at(other2) || moves.has(other2)) continue;
-          const matches2 = async (v, peers) => await fits(name, peers?.[name], version2) && await fits(other2, needs[other2], v);
+          const matches2 = async (v, peers2) => await fits(name, peers2?.[name], version2) && await fits(other2, needs[other2], v);
           if (await matches2(at(other2), packages[`node_modules/${other2}`].peerDependencies)) continue;
           for (const v of await versionsFrom(other2, at(other2))) {
             if (!skip.has(`${other2}@${v.version}`) && await matches2(v.version, v.peerDependencies)) {
@@ -372570,7 +372571,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const spec = specs(manifest).find(([n]) => n === name)?.[1];
         if (spec === void 0) continue;
         const now2 = installed2(file, packages);
-        if (!now2 || line(now2) === line(target)) declared.push({ file, spec, manifest });
+        if (!now2 || line(now2) === line(target)) declared.push({ file, spec, manifest, now: now2 });
       }
       const alias = (spec) => String(spec).startsWith("npm:");
       if (declared.some((d) => alias(d.spec)) || !declared.length && manifests2.some((f) => specs(manifestOf(f)).some(([, spec]) => String(spec).startsWith(`npm:${name}@`)))) {
@@ -372578,13 +372579,16 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       if (!declared.length) return "not a direct dependency of this project";
       let kept;
-      for (const { manifest } of declared) {
+      for (const { manifest, now: now2 } of declared) {
         const range = manifest.peerDependencies?.[name];
         if (range === void 0) continue;
         const others = SECTIONS.filter((s) => s !== "peerDependencies" && manifest[s]?.[name] !== void 0);
-        if (others.length === 1 && others[0] === "devDependencies") continue;
+        if (others.length === 1 && others[0] === "devDependencies") {
+          if (!kept && now2 && RANGE.test(range) && (await versionsIn(name, range)).some((v) => line(v) === line(now2) && compare(v, now2) <= 0)) kept = { peerRange: range, peerDev: true };
+          continue;
+        }
         if (!await allows2(name, range, target)) return `the peerDependencies range "${range}" does not allow ${target}`;
-        if (!others.length) kept = range;
+        if (!others.length) kept = { peerRange: range };
       }
       const restore = {};
       for (const { file, spec, manifest } of declared) {
@@ -372605,7 +372609,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed2(file, updated) === target);
       if (got) {
-        if (kept !== void 0) peerOnly.set(name, kept);
+        if (kept) peers.set(name, kept);
         return null;
       }
       const asWritten = declared.find((d) => !STYLE.test(d.spec));
@@ -372769,7 +372773,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       direct: u.direct,
       ...u.open && { open: u.open },
       ...u.late && { late: u.late },
-      ...peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) },
+      ...peers.get(u.name),
       ...alongWith.has(u.name) && { along: alongWith.get(u.name) },
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target)
@@ -372919,7 +372923,7 @@ async function planFix({
   const kept = [];
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange }, ...done.along && { along: done.along }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }, ...done.late && lateFixes(u, done) });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...done.peerRange !== void 0 && { peerRange: done.peerRange, ...done.peerDev && { peerDev: true } }, ...done.along && { along: done.along }, ...u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }, ...done.late && lateFixes(u, done) });
     else {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone.reason === "closed") movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);

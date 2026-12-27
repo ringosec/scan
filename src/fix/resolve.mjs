@@ -334,11 +334,12 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     // A spec with an upgrade's version, in the style it had. Other styles are left as they are.
     const restyled = (spec, target) => (STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ''}${target}` : spec);
-    const allows = async (name, range, target) => {
+    const versionsIn = async (name, range) => {
       const { stdout } = await npm(['view', `${name}@${range}`, 'version', '--json']);
-      return [json(stdout || '[]', 'npm view')].flat().includes(target);
+      return [json(stdout || '[]', 'npm view')].flat();
     };
-    const peerOnly = new Map(); // upgrade name -> the peer range kept where no other section names it
+    const allows = async (name, range, target) => (await versionsIn(name, range)).includes(target);
+    const peers = new Map(); // upgrade name -> the peer range kept, and whether devDependencies names it too
 
     const formatted = (manifest, text) => {
       const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -477,7 +478,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         if (spec === undefined) continue;
         // A workspace on another major keeps it: installing the target there would move it across majors.
         const now = installed(file, packages);
-        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest });
+        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest, now });
       }
       // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
       const alias = (spec) => String(spec).startsWith('npm:');
@@ -487,15 +488,18 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       }
       if (!declared.length) return 'not a direct dependency of this project';
       // A peer range is what the project's users may install, so it is never rewritten. devDependencies
-      // override it for npm here, so beside those alone it is not checked either.
+      // override it for npm here, so beside those alone it only has to be told when it allows the installed version or older.
       let kept;
-      for (const { manifest } of declared) {
+      for (const { manifest, now } of declared) {
         const range = manifest.peerDependencies?.[name];
         if (range === undefined) continue;
         const others = SECTIONS.filter((s) => s !== 'peerDependencies' && manifest[s]?.[name] !== undefined);
-        if (others.length === 1 && others[0] === 'devDependencies') continue;
+        if (others.length === 1 && others[0] === 'devDependencies') {
+          if (!kept && now && RANGE.test(range) && (await versionsIn(name, range)).some((v) => line(v) === line(now) && compare(v, now) <= 0)) kept = { peerRange: range, peerDev: true };
+          continue;
+        }
         if (!await allows(name, range, target)) return `the peerDependencies range "${range}" does not allow ${target}`;
-        if (!others.length) kept = range;
+        if (!others.length) kept = { peerRange: range };
       }
       // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
       // and let npm say whether the lockfile may keep it.
@@ -520,7 +524,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
       if (got) {
-        if (kept !== undefined) peerOnly.set(name, kept);
+        if (kept) peers.set(name, kept);
         return null;
       }
       const asWritten = declared.find((d) => !STYLE.test(d.spec));
@@ -715,7 +719,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
       name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }), ...(u.late && { late: u.late }),
-      ...(peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) }),
+      ...peers.get(u.name),
       ...(alongWith.has(u.name) && { along: alongWith.get(u.name) }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target),

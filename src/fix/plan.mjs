@@ -53,7 +53,7 @@ export function weeklyFixReads(dir) {
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, cap, registry, cache, osv, now,
+  repo, path = '.', closed, cap, registry, cache, osv, now = new Date(),
   lookup = lookupAdvisories, resolveSets = resolveUpgrades, minutes = Number(process.env.RINGOSEC_PLAN_MINUTES),
 }) {
   const started = Date.now();
@@ -80,11 +80,13 @@ export async function planFix({
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   let longest = 0;
+  // The rounds ask npm much of the same. Kept in memory, for this plan only; one `now` keeps --before the same.
+  const memo = new Map();
   // Undefined when the time ran out first.
   const resolveAll = async () => {
     const from = Date.now();
     const found = await resolveSets({
-      repo, path, registry, cache, osv, now, deadline, skip: blocked(bodies),
+      repo, path, registry, cache, osv, now, deadline, memo, skip: blocked(bodies),
       upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
         fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
     }).catch((e) => { if (e.message !== LATE) throw e; });

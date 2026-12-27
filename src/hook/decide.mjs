@@ -65,7 +65,7 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
   };
   const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl });
 
-  async function checkPackage({ name, spec }) {
+  async function checkPackage({ name, spec, ranged, guess }) {
     if (!isPackageName(name)) return;
     const note = (text) => warn.push([name, text]);
     const exact = exactVersion(spec);
@@ -74,7 +74,12 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
     try { doc = await document(name); }
     catch { failed = true; }
 
-    const version = exact ?? (doc ? resolveVersion(doc, spec) : null);
+    let version = exact ?? (doc ? resolveVersion(doc, spec) : null);
+    // An update whose version cannot be told is checked at the newest release.
+    if (doc && (guess || (ranged && !version))) {
+      version = resolveVersion(doc);
+      note(`${name}: the version this update would fetch is not known, so the newest release was checked.`);
+    }
     const label = version ? `${name}@${version}` : name;
     if (failed) {
       note(`not checked: ${label} (registry did not answer)`);
@@ -143,6 +148,7 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
     for (const [label, found] of bad) block.push([label, malwareLine(label, found)]);
   }
 
+  if (parsed.unnamed) warn.push(['', 'not checked: an update without package names changes many packages at once']);
   if (parsed.other) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
 

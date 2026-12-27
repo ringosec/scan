@@ -69,8 +69,8 @@ function directKeys(packages) {
   const direct = [];
   for (const [from, entry] of Object.entries(packages)) {
     if (from.includes("node_modules/")) continue;
-    const declared = { ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
-    for (const name of Object.keys(declared)) {
+    const declared2 = { ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
+    for (const name of Object.keys(declared2)) {
       const key = resolveKey(packages, from, name);
       if (key !== void 0) direct.push([name, key]);
     }
@@ -480,11 +480,11 @@ async function lookupAdvisories(packages, api = process.env.RINGOSEC_OSV_URL || 
 }
 
 // src/hook/decide.mjs
-import { existsSync as existsSync3, readFileSync as readFileSync2 } from "node:fs";
+import { existsSync as existsSync3, readFileSync as readFileSync3 } from "node:fs";
 import { dirname as dirname2, join as join3, relative, sep } from "node:path";
 
 // src/hook/parse.mjs
-import { existsSync as existsSync2 } from "node:fs";
+import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
 import { homedir } from "node:os";
 import { basename, dirname, join as join2, resolve } from "node:path";
 function arithmeticEnd(command, from) {
@@ -573,7 +573,7 @@ var PNPM_VALUE_FLAGS = ["-F", ...`allow-build audit-level cache-dir catalog-mode
   node-linker node-package-map-type noproxy npm-path npmrc-auth-file only-built-dependencies os pack-destination pack-gzip-level
   package-import-method patches-dir peers-suffix-max-length pm-on-fail pnpmfile pnpr-server public-hoist-pattern publish-branch
   registry reporter resolution-mode runtime-on-fail save-catalog-name save-prefix script-shell state-dir store-dir
-  sync-injected-deps-after-scripts tag test-pattern trust-policy trust-policy-exclude trust-policy-ignore-after use-node-version user-agent
+  sync-injected-deps-after-scripts depth tag test-pattern trust-policy trust-policy-exclude trust-policy-ignore-after use-node-version user-agent
   virtual-store-dir virtual-store-dir-max-length virtual-store-type workspace-concurrency workspace-packages`.split(/\s+/).map((f) => `--${f}`)];
 var VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
@@ -677,7 +677,7 @@ function createSpec(word, tool, dir) {
   return `${scope ? `${scope}/` : ""}${full}${version}`;
 }
 function readArgs(args, tool, run) {
-  const names = [], packages = [];
+  const names = [], packages = [], flags = /* @__PURE__ */ new Map();
   let dir, global = false, info = false;
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
@@ -694,7 +694,8 @@ function readArgs(args, tool, run) {
     const eq = word.indexOf("=");
     const flag = eq < 0 ? word : word.slice(0, eq);
     const value = () => eq < 0 ? args[++i] : word.slice(eq + 1);
-    if (flag === "-p" || flag === "--package") {
+    flags.set(flag, eq < 0 ? args[i + 1] : word.slice(eq + 1));
+    if (flag === "-p" && !(tool === "bun" && !run) || flag === "--package") {
       const v = value();
       if (v !== void 0) packages.push(v);
     } else if (DIR_FLAGS[tool].includes(flag)) dir = value() ?? null;
@@ -702,7 +703,7 @@ function readArgs(args, tool, run) {
     else if (flag === "-g" || flag === "--global") global = true;
     else if (["-v", "--version", "-h", "--help"].includes(flag)) info = true;
   }
-  return { names, packages, dir, global, info };
+  return { names, packages, flags, dir, global, info };
 }
 function subcommand(args, tool) {
   for (let i = 0; i < args.length; i++) {
@@ -720,6 +721,39 @@ function isLocalBin(name, cwd) {
 }
 var NPM_INSTALL = ["in", "ins", "inst", "insta", "instal", "isnt", "isnta", "isntal", "isntall", "it", "install-test"];
 var NPM_CI = ["ci", "ic", "install-clean", "isntall-clean", "clean-install", "install-ci-test", "cit", "clean-install-test", "sit"];
+var UPDATE = { npm: ["update", "u", "up", "upgrade", "udpate"], pnpm: ["update", "up", "upgrade"], yarn: ["up", "upgrade"], bun: ["update", "up"] };
+function declared(dir, name) {
+  for (let at = dir; at; at = dirname(at) === at ? null : dirname(at)) {
+    let text;
+    try {
+      text = readFileSync2(join2(at, "package.json"), "utf8");
+    } catch {
+      continue;
+    }
+    try {
+      const json = JSON.parse(text.replace(/^\uFEFF/, ""));
+      for (const field of ["dependencies", "devDependencies", "optionalDependencies"]) {
+        if (typeof json[field]?.[name] === "string") return json[field][name];
+      }
+    } catch {
+    }
+    return null;
+  }
+  return null;
+}
+function updateSpec(word, { tool, verb, flags, global, elsewhere, dir }) {
+  const found = readSpec(word);
+  if (!found || found === "other" || found.spec) return found;
+  const { name } = found;
+  if (global) return tool === "npm" ? found : { name, guess: true };
+  if (tool === "yarn" && verb === "up" && !flags.has("-R") && !flags.has("--recursive") || tool !== "npm" && (flags.has("--latest") || flags.has("-L"))) return found;
+  if (tool === "pnpm" && flags.get("--tag")) return { name, spec: flags.get("--tag") };
+  const several = elsewhere || ["-r", "--recursive", "-F", "--filter", "--filter-prod", "-w", "--workspace", "--workspaces"].some((f) => flags.has(f));
+  const range = several ? null : declared(dir, name);
+  if (range === null || range.startsWith("catalog:")) return { name, guess: true };
+  const inside = readSpec(`${name}@${range}`);
+  return inside?.spec ? { ...inside, ranged: true } : inside;
+}
 function classify(tool, args) {
   if (tool === "npx" || tool === "bunx") return { kind: "run", args, local: true };
   const at = subcommand(args, tool);
@@ -727,10 +761,15 @@ function classify(tool, args) {
   const rest = at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 1)];
   if (tool === "yarn") {
     if (at < 0) return { kind: "lock", args: rest };
-    if (sub === "workspace" && args.length > at + 2) return classify(tool, [...args.slice(0, at), ...args.slice(at + 2)]);
+    if (sub === "workspace" && args.length > at + 2) {
+      const inner = classify(tool, [...args.slice(0, at), ...args.slice(at + 2)]);
+      return inner && { ...inner, elsewhere: true };
+    }
     if (sub === "global" && args[at + 1] === "add") return { kind: "add", args: args.slice(at + 2) };
+    if (sub === "global" && args[at + 1] === "upgrade") return { kind: "update", args: args.slice(at + 2), verb: "upgrade", global: true };
     if (sub === "install") return { kind: "lock", args: rest };
   }
+  if (UPDATE[tool].includes(sub)) return { kind: "update", args: rest, verb: sub };
   if (sub === "create" || tool === "npm" && (sub === "init" || sub === "innit")) return { kind: "create", args: rest };
   if (sub === "add" || tool === "bun" && sub === "a") return { kind: "add", args: rest };
   if ((sub === "install" || sub === "i" || tool === "npm" && NPM_INSTALL.includes(sub)) && tool !== "yarn") return { kind: "add", args: rest, bare: true };
@@ -742,10 +781,9 @@ function classify(tool, args) {
 }
 function parse(command, cwd = process.cwd()) {
   const packages = /* @__PURE__ */ new Map(), locks = /* @__PURE__ */ new Map();
-  let other = 0, here = cwd, pushed = [];
+  let other = 0, unnamed = false, here = cwd, pushed = [];
   const subshells = [];
-  const take = (word) => {
-    const found = readSpec(word);
+  const take = (word, found = readSpec(word)) => {
     if (found === "other") other++;
     else if (found) packages.set(`${found.name}@${found.spec ?? ""}`, found);
   };
@@ -805,23 +843,28 @@ function parse(command, cwd = process.cwd()) {
     if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
     const action = classify(tool, args);
     if (!action) continue;
-    const { names, packages: flagged, dir, global, info } = readArgs(action.args, tool, action.kind === "run" || action.kind === "create");
+    const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === "run" || action.kind === "create");
     const where = dir === void 0 ? here : literalDir(here, dir);
     if (action.kind === "create") {
       const spec = names.length ? createSpec(names[0], tool, where) : null;
       if (spec && readSpec(spec) !== "other") take(spec);
     } else if (action.kind === "run") {
-      if (flagged.length) flagged.forEach(take);
+      if (flagged.length) flagged.forEach((word) => take(word));
       else for (const word of names) {
         if (!(action.local && isPackageName(word) && !word.includes("/") && word.indexOf("@") < 0 && isLocalBin(word, where))) take(word);
       }
-    } else if (action.kind === "add" && names.length) names.forEach(take);
+    } else if (action.kind === "update") {
+      const many = names.filter((word) => word.startsWith("!") || word.includes("*"));
+      if ((many.length || !names.length) && !info) unnamed = true;
+      const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
+      for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
+    } else if (action.kind === "add" && names.length) names.forEach((word) => take(word));
     else if ((action.kind === "lock" || action.bare) && !global && !info) {
       const lockTool = tool === "npx" ? "npm" : tool;
       locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
     }
   }
-  return { packages: [...packages.values()], locks: [...locks.values()], other };
+  return { packages: [...packages.values()], locks: [...locks.values()], other, ...unnamed && { unnamed } };
 }
 
 // src/hook/registry.mjs
@@ -877,7 +920,7 @@ function lockHome(tool, dir) {
         if (tool !== "npm") {
           if (coversWorkspace(at, folder)) return at;
         } else {
-          const { packages } = parseJson(readFileSync2(join3(at, file), "utf8"));
+          const { packages } = parseJson(readFileSync3(join3(at, file), "utf8"));
           if (packages[""].workspaces && packages[folder]) return at;
         }
       } catch {
@@ -910,7 +953,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
     return within(signal, Promise.resolve().then(() => lookup(packages, { partial: true, malware }))).catch(() => malware.size ? [...malware.values()].flat() : null);
   };
   const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl });
-  async function checkPackage({ name, spec }) {
+  async function checkPackage({ name, spec, ranged, guess }) {
     if (!isPackageName(name)) return;
     const note = (text2) => warn.push([name, text2]);
     const exact = exactVersion(spec);
@@ -921,7 +964,11 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
     } catch {
       failed2 = true;
     }
-    const version = exact ?? (doc ? resolveVersion(doc, spec) : null);
+    let version = exact ?? (doc ? resolveVersion(doc, spec) : null);
+    if (doc && (guess || ranged && !version)) {
+      version = resolveVersion(doc);
+      note(`${name}: the version this update would fetch is not known, so the newest release was checked.`);
+    }
     const label = version ? `${name}@${version}` : name;
     if (failed2) {
       note(`not checked: ${label} (registry did not answer)`);
@@ -987,6 +1034,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
     }
     for (const [label, found] of bad) block.push([label, malwareLine(label, found)]);
   }
+  if (parsed.unnamed) warn.push(["", "not checked: an update without package names changes many packages at once"]);
   if (parsed.other) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
   const order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -1011,7 +1059,7 @@ async function main() {
   const { command, cwd, workspace_roots: roots } = JSON.parse(input);
   if (typeof command !== "string") throw new TypeError("no command");
   const parsed = parse(command, cwd || roots?.[0]);
-  if (!parsed.packages.length && !parsed.locks.length && !parsed.other) process.exit(0);
+  if (!parsed.packages.length && !parsed.locks.length && !parsed.other && !parsed.unnamed) process.exit(0);
   const out = await decide(parsed, { lookup: (packages, options) => lookupAdvisories(packages, void 0, options) });
   if (!out) process.exit(0);
   const reason = out.hookSpecificOutput.permissionDecisionReason;

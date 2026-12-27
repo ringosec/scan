@@ -1,6 +1,6 @@
-// Which packages would this shell command install? Reads the text only: nothing is ever executed.
+// Which packages would this shell command install or update? Reads the text and package.json only: nothing is ever executed.
 // A seat belt for ordinary installs, not a shell: see "Not caught" in plugin/README.md.
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
@@ -88,7 +88,7 @@ const PNPM_VALUE_FLAGS = ['-F', ...`allow-build audit-level cache-dir catalog-mo
   node-linker node-package-map-type noproxy npm-path npmrc-auth-file only-built-dependencies os pack-destination pack-gzip-level
   package-import-method patches-dir peers-suffix-max-length pm-on-fail pnpmfile pnpr-server public-hoist-pattern publish-branch
   registry reporter resolution-mode runtime-on-fail save-catalog-name save-prefix script-shell state-dir store-dir
-  sync-injected-deps-after-scripts tag test-pattern trust-policy trust-policy-exclude trust-policy-ignore-after use-node-version user-agent
+  sync-injected-deps-after-scripts depth tag test-pattern trust-policy trust-policy-exclude trust-policy-ignore-after use-node-version user-agent
   virtual-store-dir virtual-store-dir-max-length virtual-store-type workspace-concurrency workspace-packages`.split(/\s+/).map((f) => `--${f}`)];
 const VALUE_FLAGS = {
   npm: NPM_VALUE_FLAGS,
@@ -152,7 +152,7 @@ function createSpec(word, tool, dir) {
 
 // Flags out, positionals in. `run` is a command that runs one package: the words after it are its own.
 function readArgs(args, tool, run) {
-  const names = [], packages = [];
+  const names = [], packages = [], flags = new Map();
   let dir, global = false, info = false;
   for (let i = 0; i < args.length; i++) {
     const word = args[i];
@@ -169,7 +169,8 @@ function readArgs(args, tool, run) {
     const eq = word.indexOf('=');
     const flag = eq < 0 ? word : word.slice(0, eq);
     const value = () => (eq < 0 ? args[++i] : word.slice(eq + 1));
-    if (flag === '-p' || flag === '--package') {
+    flags.set(flag, eq < 0 ? args[i + 1] : word.slice(eq + 1));
+    if ((flag === '-p' && !(tool === 'bun' && !run)) || flag === '--package') {
       const v = value();
       if (v !== undefined) packages.push(v);
     } else if (DIR_FLAGS[tool].includes(flag)) dir = value() ?? null;
@@ -177,7 +178,7 @@ function readArgs(args, tool, run) {
     else if (flag === '-g' || flag === '--global') global = true;
     else if (['-v', '--version', '-h', '--help'].includes(flag)) info = true;
   }
-  return { names, packages, dir, global, info };
+  return { names, packages, flags, dir, global, info };
 }
 
 // The subcommand is the first word that is not a flag or a flag's value.
@@ -203,7 +204,45 @@ function isLocalBin(name, cwd) {
 const NPM_INSTALL = ['in', 'ins', 'inst', 'insta', 'instal', 'isnt', 'isnta', 'isntal', 'isntall', 'it', 'install-test'];
 const NPM_CI = ['ci', 'ic', 'install-clean', 'isntall-clean', 'clean-install', 'install-ci-test', 'cit', 'clean-install-test', 'sit'];
 
-// What one tool invocation does: { run: words } runs packages, { add: words } adds them, { lock: true } installs a lockfile.
+// What each tool calls "update".
+const UPDATE = { npm: ['update', 'u', 'up', 'upgrade', 'udpate'], pnpm: ['update', 'up', 'upgrade'], yarn: ['up', 'upgrade'], bun: ['update', 'up'] };
+
+// The range package.json gives `name`, in the nearest package.json at or above `dir`.
+function declared(dir, name) {
+  for (let at = dir; at; at = dirname(at) === at ? null : dirname(at)) {
+    let text;
+    try { text = readFileSync(join(at, 'package.json'), 'utf8'); } catch { continue; }
+    try {
+      const json = JSON.parse(text.replace(/^\uFEFF/, ''));
+      for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+        if (typeof json[field]?.[name] === 'string') return json[field][name];
+      }
+    } catch { /* not readable: the range is unknown */ }
+    return null;
+  }
+  return null;
+}
+
+// Which version an update of `word` fetches, from each tool's help: a written version or tag; else the newest release
+// (`yarn up`, --latest, `npm update -g`); else the newest inside the range in package.json. `guess`: not knowable here.
+function updateSpec(word, { tool, verb, flags, global, elsewhere, dir }) {
+  const found = readSpec(word);
+  if (!found || found === 'other' || found.spec) return found;
+  const { name } = found;
+  if (global) return tool === 'npm' ? found : { name, guess: true };
+  if ((tool === 'yarn' && verb === 'up' && !flags.has('-R') && !flags.has('--recursive'))
+    || (tool !== 'npm' && (flags.has('--latest') || flags.has('-L')))) return found;
+  if (tool === 'pnpm' && flags.get('--tag')) return { name, spec: flags.get('--tag') };
+  // Another workspace's package.json decides.
+  const several = elsewhere || ['-r', '--recursive', '-F', '--filter', '--filter-prod', '-w', '--workspace', '--workspaces'].some((f) => flags.has(f));
+  const range = several ? null : declared(dir, name);
+  if (range === null || range.startsWith('catalog:')) return { name, guess: true };
+  const inside = readSpec(`${name}@${range}`); // an alias names another package
+  return inside?.spec ? { ...inside, ranged: true } : inside;
+}
+
+// What one tool invocation does: { run: words } runs packages, { add: words } adds them, { update: words } updates them,
+// { lock: true } installs a lockfile.
 function classify(tool, args) {
   if (tool === 'npx' || tool === 'bunx') return { kind: 'run', args, local: true };
   const at = subcommand(args, tool);
@@ -212,10 +251,15 @@ function classify(tool, args) {
   if (tool === 'yarn') {
     if (at < 0) return { kind: 'lock', args: rest };
     // `yarn workspace <name> <command>` is that yarn command, run in one workspace.
-    if (sub === 'workspace' && args.length > at + 2) return classify(tool, [...args.slice(0, at), ...args.slice(at + 2)]);
+    if (sub === 'workspace' && args.length > at + 2) {
+      const inner = classify(tool, [...args.slice(0, at), ...args.slice(at + 2)]);
+      return inner && { ...inner, elsewhere: true };
+    }
     if (sub === 'global' && args[at + 1] === 'add') return { kind: 'add', args: args.slice(at + 2) };
+    if (sub === 'global' && args[at + 1] === 'upgrade') return { kind: 'update', args: args.slice(at + 2), verb: 'upgrade', global: true };
     if (sub === 'install') return { kind: 'lock', args: rest };
   }
+  if (UPDATE[tool].includes(sub)) return { kind: 'update', args: rest, verb: sub };
   if (sub === 'create' || (tool === 'npm' && (sub === 'init' || sub === 'innit'))) return { kind: 'create', args: rest };
   if (sub === 'add' || (tool === 'bun' && sub === 'a')) return { kind: 'add', args: rest };
   if ((sub === 'install' || sub === 'i' || (tool === 'npm' && NPM_INSTALL.includes(sub))) && tool !== 'yarn') return { kind: 'add', args: rest, bare: true };
@@ -226,14 +270,14 @@ function classify(tool, args) {
   return null;
 }
 
-// Returns { packages: [{ name, spec? }], locks: [{ tool, dir }], other }, where `other` counts
-// git, URL, tarball, folder and workspace specs, and `dir` is null when the folder is not literal.
+// Returns { packages: [{ name, spec?, ranged?, guess? }], locks: [{ tool, dir }], other, unnamed? }, where `other` counts
+// git, URL, tarball, folder and workspace specs, `unnamed` is an update of many packages, and `dir` is null when the
+// folder is not literal.
 export function parse(command, cwd = process.cwd()) {
   const packages = new Map(), locks = new Map();
-  let other = 0, here = cwd, pushed = []; // `pushed` holds the folders `popd` goes back to
+  let other = 0, unnamed = false, here = cwd, pushed = []; // `pushed` holds the folders `popd` goes back to
   const subshells = [];
-  const take = (word) => {
-    const found = readSpec(word);
+  const take = (word, found = readSpec(word)) => {
     if (found === 'other') other++;
     else if (found) packages.set(`${found.name}@${found.spec ?? ''}`, found);
   };
@@ -273,22 +317,28 @@ export function parse(command, cwd = process.cwd()) {
     if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
     const action = classify(tool, args);
     if (!action) continue;
-    const { names, packages: flagged, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
+    const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
     const where = dir === undefined ? here : literalDir(here, dir);
 
     if (action.kind === 'create') {
       const spec = names.length ? createSpec(names[0], tool, where) : null;
       if (spec && readSpec(spec) !== 'other') take(spec);
     } else if (action.kind === 'run') {
-      if (flagged.length) flagged.forEach(take);
+      if (flagged.length) flagged.forEach((word) => take(word));
       else for (const word of names) {
         if (!(action.local && isPackageName(word) && !word.includes('/') && word.indexOf('@') < 0 && isLocalBin(word, where))) take(word);
       }
-    } else if (action.kind === 'add' && names.length) names.forEach(take);
+    } else if (action.kind === 'update') {
+      // A pattern such as `@scope/*` or `!name` stands for many packages.
+      const many = names.filter((word) => word.startsWith('!') || word.includes('*'));
+      if ((many.length || !names.length) && !info) unnamed = true;
+      const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
+      for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
+    } else if (action.kind === 'add' && names.length) names.forEach((word) => take(word));
     else if ((action.kind === 'lock' || action.bare) && !global && !info) {
       const lockTool = tool === 'npx' ? 'npm' : tool;
       locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
     }
   }
-  return { packages: [...packages.values()], locks: [...locks.values()], other };
+  return { packages: [...packages.values()], locks: [...locks.values()], other, ...(unnamed && { unnamed }) };
 }

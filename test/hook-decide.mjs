@@ -272,3 +272,16 @@ test('a failed detail request: MAL- still blocks, any other id is "not fully che
   assert.match(denied(await run(['evil'], { url: down.url, lookup: (p, o) => lookupAdvisories(p, down.url, o) })), /MAL-0000-9/);
   await Promise.all([broken.close(), down.close()]);
 });
+
+test('an update checks the newest version inside the range, and says when that cannot be told', async () => {
+  const update = (name, more) => run({ packages: [{ name, ...more }], locks: [], other: 0 });
+  // `semver` has 1.0.0, 1.2.0 and a malicious 2.0.0, which is the latest.
+  assert.equal(await update('semver', { spec: '^1.0.0', ranged: true }), null);
+  denied(await update('semver'));
+  assert.match(denied(await update('semver', { spec: '>=1 <2', ranged: true })), /semver@2\.0\.0/);
+  denied(await update('semver', { guess: true }));
+  const unknown = /^Ringo Security: zod: the version this update would fetch is not known, so the newest release was checked\.$/;
+  assert.match(warned(await update('zod', { guess: true })), unknown);
+  assert.match(warned(await update('zod', { spec: '>=1 <2', ranged: true })), unknown);
+  assert.equal(await update('zod', { spec: '^3.0.0', ranged: true }), null);
+});

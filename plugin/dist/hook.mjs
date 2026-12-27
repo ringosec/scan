@@ -366,12 +366,18 @@ function fixedIn(vuln, name, version) {
   return null;
 }
 var isMalware = (record) => !record.withdrawn && ([record.id, ...record.aliases ?? []].some((id) => String(id).startsWith("MAL-")) || (record.database_specific?.cwe_ids ?? []).includes("CWE-506"));
+function proxyHint(env = process.env, node = process.versions.node) {
+  if (!(env.HTTPS_PROXY || env.https_proxy) || env.NODE_USE_ENV_PROXY || /--use-env-proxy/.test(env.NODE_OPTIONS ?? "")) return "";
+  const [major, minor] = node.split(".").map(Number);
+  const reads = major >= 24 || major === 22 && minor >= 21;
+  return `. HTTPS_PROXY is set, but Node uses it only with NODE_USE_ENV_PROXY=1${reads ? "" : ", from Node 22.21 or 24 on"}`;
+}
 var WAITS = [1e3, 3e3];
 async function call(url, body, ms = 2e4, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
-        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: true });
+        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})${proxyHint()}`), { again: true });
       });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => {
@@ -1088,11 +1094,21 @@ var LOCK = {
 };
 async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeout(DEADLINE_MS), now = Date.now() }) {
   const block = [], warn = [];
+  let unreached = false;
+  const missed = (e) => {
+    unreached ||= e?.name === "TimeoutError" || /^(fetch failed|cannot reach)/.test(e?.message);
+  };
   const ask = (packages) => {
     const malware = /* @__PURE__ */ new Map();
-    return within(signal, Promise.resolve().then(() => lookup(packages, { partial: true, malware }))).catch(() => malware.size ? [...malware.values()].flat() : null);
+    return within(signal, Promise.resolve().then(() => lookup(packages, { partial: true, malware }))).catch((e) => {
+      missed(e);
+      return malware.size ? [...malware.values()].flat() : null;
+    });
   };
-  const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl });
+  const document = (name, full) => fetchPackage(name, { full, signal, url: registryUrl }).catch((e) => {
+    missed(e);
+    throw e;
+  });
   async function checkPackage({ name, spec, ranged, guess }) {
     if (!isPackageName(name)) return;
     const note = (text2) => warn.push([name, text2]);
@@ -1178,6 +1194,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   if (parsed.variable) warn.push(["", "not checked: a package named through a variable"]);
   if (parsed.other) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
+  if (unreached && proxyHint()) warn.push(["~", proxyHint().slice(2)]);
   const order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
   const text = (lines2) => [...new Set(lines2.sort((a, b) => order2(a[0], b[0]) || order2(a[1], b[1])).map(([, line]) => `Ringo Security: ${line}`))].join("\n");
   if (block.length) {

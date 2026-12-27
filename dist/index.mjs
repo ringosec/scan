@@ -371360,12 +371360,18 @@ function fixedIn(vuln, name, version) {
   return null;
 }
 var isMalware = (record) => !record.withdrawn && ([record.id, ...record.aliases ?? []].some((id) => String(id).startsWith("MAL-")) || (record.database_specific?.cwe_ids ?? []).includes("CWE-506"));
+function proxyHint(env = process.env, node2 = process.versions.node) {
+  if (!(env.HTTPS_PROXY || env.https_proxy) || env.NODE_USE_ENV_PROXY || /--use-env-proxy/.test(env.NODE_OPTIONS ?? "")) return "";
+  const [major, minor] = node2.split(".").map(Number);
+  const reads = major >= 24 || major === 22 && minor >= 21;
+  return `. HTTPS_PROXY is set, but Node uses it only with NODE_USE_ENV_PROXY=1${reads ? "" : ", from Node 22.21 or 24 on"}`;
+}
 var WAITS = [1e3, 3e3];
 async function call(url, body, ms = 2e4, waits = WAITS) {
   for (let i = 0; ; i++) {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(ms), ...body && { method: "POST", body: JSON.stringify(body) } }).catch((e) => {
-        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})`), { again: true });
+        throw Object.assign(new Error(`cannot reach OSV (${e.cause?.code ?? e.cause?.message ?? e.message})${proxyHint()}`), { again: true });
       });
       if (!res.ok) throw Object.assign(new Error(`OSV answered HTTP ${res.status}`), { again: res.status === 429 || res.status >= 500 });
       return await res.json().catch((e) => {

@@ -6,7 +6,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, RELOCK, chooseLocks, cleanFixes, coversWorkspace, lookupAdvisories, parseJson, readLockfile, readLockfiles } from './advisories.mjs';
+import { LOCKS, RELOCK, chooseLocks, cleanFixes, coversWorkspace, lookupAdvisories, parseJson, proxyHint, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
 import { init, lockFolders } from './init.mjs';
@@ -367,7 +367,7 @@ async function main() {
     const [other, ...more] = lockFolders(resolve(path)).filter((o) => changed.has(o.folder));
     if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`ringosec new ${folderWord(resolve(path), other.folder)} --base ${shellWord(values.base)}\``));
     const noAge = added.filter((p) => p.ageError);
-    if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})`));
+    if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})${/^status /.test(noAge[0].ageError) ? '' : proxyHint()}`));
     const unread = added.flatMap((p) => p.unread ?? []);
     if (unread.length) console.error(safe(`Details not read for ${advisoryCount(new Set(unread.map((u) => u.id)).size)}: ${unread[0].error}`));
     process.exitCode = noAge.length || unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;

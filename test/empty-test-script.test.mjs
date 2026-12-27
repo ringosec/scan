@@ -132,10 +132,14 @@ test('FORCE_COLOR changes no output', () => {
 // Tests for changed files only: on the base nothing changed, so it passes without running any.
 const CHANGED = [
   'jest -o', 'jest --onlyChanged', 'jest --onlyChanged=true', 'jest --changedSince=main', 'jest --changedSince main', 'npx jest --ci -o --coverage',
+  'nx affected -t test', 'npx nx affected --target=test --base=main', 'turbo run test --affected', 'turbo test --affected --continue',
+  'lerna run test --since main', 'lerna run test --since=main', 'lerna run test --since',
   'CI=1 jest -o', ' jest -o\n', 'vitest run --changed', 'vitest --run --changed', 'vitest --changed --run', 'npx vitest run --changed=main --coverage',
 ];
 const ALL = [
   'jest --coverage', 'node run.js --changed', 'node run.js -o', 'vitest run', 'vitest run --changed=false', 'jest --onlyChanged=false', 'jest --onlyChanged false',
+  'nx run-many -t test', 'nx affected -t test --all', 'nx test affected', 'turbo run test', 'turbo run test --affected=false', 'lerna run test',
+  'turbo run test --affected && node --test', 'node run.js --affected', 'node run.js --since main',
   'jest -t "a -o"', 'jest -o && jest', 'jest -o; node --test', 'node --test && jest -o', 'jest # -o', 'eslint -o out && jest', 'jest --outputFile x', 'vitest run changed',
 ];
 

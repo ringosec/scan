@@ -183,7 +183,7 @@ const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8
 const nothing = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
 const masked = /^(?![^]*\b(?:exit [^0]|set -))(?:[^"\x27\\#]|\\[^]|"(?:[^"\\]|\\[^])*"|\x27[^\x27]*\x27)*?(?:(?:\|\||;)\s*(?:true|:|exit 0)|\|\|\s*echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()#]+))*)\s*(?:;\s*)?$/;
 const watching = /(?:^|&&|;)\s*(?:\w+=[^\s"\x27&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"\x27&|;]+)*|jest(?:\s+[^\s"\x27&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
-const changed = /^\s*(?:\w+=[^\s"\x27&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"\x27&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"\x27&|;#]+)?)(?!\s+false)|vitest(?=(?:\s+[^\s"\x27&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"\x27&|;#]+)*\s+--changed(?:=(?!false)[^\s"\x27&|;#]+)?)(?:\s+[^\s"\x27&|;#]+)*\s*$/;
+const changed = /^\s*(?:\w+=[^\s"\x27&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"\x27&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"\x27&|;#]+)?)(?!\s+false)|nx\s+affected(?!(?:\s+[^\s"\x27&|;#]+)*\s+--all(?![\w-]))|turbo(?:\s+[^\s"\x27&|;#]+)*\s+--affected(?:=true)?(?=\s|$)|lerna\s+run(?:\s+[^\s"\x27&|;#]+)*\s+--since(?:=[^\s"\x27&|;#]+)?(?=\s|$)|vitest(?=(?:\s+[^\s"\x27&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"\x27&|;#]+)*\s+--changed(?:=(?!false)[^\s"\x27&|;#]+)?)(?:\s+[^\s"\x27&|;#]+)*\s*$/;
 const watch = scripts?.test && watching.test(scripts.test);
 const only = !watch && scripts?.test && changed.test(scripts.test);
 const passes = !watch && !only && scripts?.test && masked.test(scripts.test) && !nothing.test(scripts.test);

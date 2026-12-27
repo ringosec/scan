@@ -267,7 +267,7 @@ const WATCH = 'The test script runs in watch mode, so it never ends and no pull 
 
 // Tests for changed files only: on the base commit nothing changed, so it passes without running any. Only when that is the
 // whole script: one that also runs something else, or is in doubt, is a real one.
-const CHANGED = /^\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"'&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"'&|;#]+)?)(?!\s+false)|vitest(?=(?:\s+[^\s"'&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"'&|;#]+)*\s+--changed(?:=(?!false)[^\s"'&|;#]+)?)(?:\s+[^\s"'&|;#]+)*\s*$/;
+const CHANGED = /^\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"'&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"'&|;#]+)?)(?!\s+false)|nx\s+affected(?!(?:\s+[^\s"'&|;#]+)*\s+--all(?![\w-]))|turbo(?:\s+[^\s"'&|;#]+)*\s+--affected(?:=true)?(?=\s|$)|lerna\s+run(?:\s+[^\s"'&|;#]+)*\s+--since(?:=[^\s"'&|;#]+)?(?=\s|$)|vitest(?=(?:\s+[^\s"'&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"'&|;#]+)*\s+--changed(?:=(?!false)[^\s"'&|;#]+)?)(?:\s+[^\s"'&|;#]+)*\s*$/;
 const CHANGES = 'The test script tests changed files only, so it can pass without running any test, and no pull request can be opened yet. Set test-command under `with:` in the file to one that runs them all.';
 
 // The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.

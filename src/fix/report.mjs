@@ -109,12 +109,27 @@ function packagesOf(body) {
     ? cell(`${planned.slice(0, planned.lastIndexOf('@'))}@${installed.get(planned)}`) : `${cell(planned)} (lowest fixed version)`));
 }
 
-// The advisories a PR fixed: one line each, before the test output, which could hold a copy of such a line.
-// Those still open or not in the PR are written in other lines.
-function advisoriesOf(body) {
+// The packages that the upgrades of a PR also fixed, with their advisories, from that section only and before the test
+// output. Each line starts with the name and ends with the links; what is between them may change.
+const ADVISORY = String.raw`GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10}`;
+const ON_THE_WAY = new RegExp(String.raw`^- (${'`'}{1,20}) ?(.{1,220}?) ?\1 .{0,1000}?: ((?:\[(${ADVISORY})\]\(https://osv\.dev/vulnerability/\4\) ?)+)(?:\+(\d{1,4}) more)?\r?$`, 'gm');
+function alsoFixedIn(body) {
+  const text = body.split('\n## Test run')[0].split('\n## Also fixed by these upgrades')[1]?.split('\n## ')[0] ?? '';
+  const found = [...text.matchAll(ON_THE_WAY)];
+  return {
+    names: found.map((m) => cell(m[2])),
+    more: Number(/^- and (\d{1,4}) more packages\r?$/m.exec(text)?.[1] ?? 0),
+    ids: found.flatMap((m) => [...m[3].matchAll(/\[([^\]]+)\]/g)].map((x) => x[1])),
+    moreIds: found.reduce((sum, m) => sum + Number(m[5] ?? 0), 0),
+  };
+}
+
+// The advisories a PR fixed: one line each, before the test output, which could hold a copy of such a line, and those
+// of the packages it also fixed. Those still open or not in the PR are written in other lines.
+function advisoriesOf(body, also) {
   const text = body.split('\n## Test run')[0];
-  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
-  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
+  const ids = [...[...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]), ...also.ids];
+  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), also.moreIds);
   return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://${id.startsWith('MAL-') ? 'osv.dev/vulnerability' : 'github.com/advisories'}/${id})`), ...(more ? [`+${more} more`] : [])];
 }
 
@@ -141,9 +156,10 @@ export async function monthlyReport(repo, month, http) {
   // Read everything before printing, so an API error never leaves a partial report behind.
   const prs = [];
   for (const pr of await reportedPrs(repo, { since, until, ...http })) {
+    const also = alsoFixedIn(pr.body ?? '');
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
     prs.push({ number: pr.number, earlier: created(repo, pr) < since && pr.created_at.slice(0, 10), outcome: await outcomeOf(repo, pr, http), packages: packagesOf(pr.body ?? ''),
-      advisories: advisoriesOf(pr.body ?? ''), took: Date.parse(pr.merged_at) - Date.parse(pr.created_at) });
+      also, advisories: advisoriesOf(pr.body ?? '', also), took: Date.parse(pr.merged_at) - Date.parse(pr.created_at) });
   }
   if (!prs.length) return;
   const lines = [];
@@ -161,6 +177,9 @@ export async function monthlyReport(repo, month, http) {
   const merged = prs.filter((p) => ['unedited', 'updated', 'edited'].includes(p.outcome));
   if (!merged.length) return lines.join('\n');
   log(`\nPackages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
+  const onTheWay = [...new Set(merged.flatMap((p) => p.also.names))];
+  const uncounted = merged.reduce((sum, p) => sum + p.also.more, 0);
+  if (onTheWay.length) log(`\nFixed on the way by those upgrades, not upgraded directly: ${onTheWay.join(', ')}${uncounted ? `, +${uncounted} more` : ''}`);
   log('\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|');
   for (const p of merged) {
     log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === 'edited' ? ' (merged after edits)' : ''} | ${duration(p.took)} | ${p.advisories.join(' ') || 'not recorded'} |`);

@@ -348239,7 +348239,7 @@ var require_no_shared_stateless_transport = __commonJS({
     var tool_registration_1 = require_tool_registration();
     var STREAMABLE_TRANSPORTS = /* @__PURE__ */ new Set(["StreamableHTTPServerTransport", "NodeStreamableHTTPServerTransport", "WebStandardStreamableHTTPServerTransport"]);
     var SERVER_CLASSES = /* @__PURE__ */ new Set(["McpServer", "Server"]);
-    var ADVISORY = "https://nvd.nist.gov/vuln/detail/CVE-2026-25536";
+    var ADVISORY2 = "https://nvd.nist.gov/vuln/detail/CVE-2026-25536";
     function ownerOf(node2) {
       for (let current = node2.parent; current; current = current.parent) {
         if ((0, tool_registration_1.isFunctionNode)(current) || current.type === "PropertyDefinition") return current;
@@ -348252,7 +348252,7 @@ var require_no_shared_stateless_transport = __commonJS({
       }
       return false;
     }
-    exports.noSharedStatelessTransport = (0, eslint_devkit_1.createRule)({ name: "no-shared-stateless-transport", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-shared-stateless-transport.md", description: "Disallow sharing one stateless Streamable HTTP transport or one MCP server across requests", cwe: "CWE-488", cvss: 7.5 }, messages: { statelessTransportAtModuleLevel: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Stateless MCP Transport Shared Across Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "This stateless `{{transport}}` is created once at module level, so every request goes through one transport with no session to key responses by; JSON-RPC IDs from different clients collide and one client receives another's responses (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Create the server and the transport inside the request handler, per request, and close both when the response closes, or switch to stateful mode with `sessionIdGenerator: () => randomUUID()` and a transport per session.", documentationLink: ADVISORY }), sharedServerAcrossRequests: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Server Shared Across Stateless Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "A per-request stateless transport is connected to an `{{server}}` built outside this handler, so one server instance serves every request and responses can be delivered to the wrong client (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Build the server per request as well: call a `getServer()` factory (or `new McpServer(...)`) inside the handler, connect it to the new transport, and close both when the response closes.", documentationLink: ADVISORY }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+    exports.noSharedStatelessTransport = (0, eslint_devkit_1.createRule)({ name: "no-shared-stateless-transport", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-shared-stateless-transport.md", description: "Disallow sharing one stateless Streamable HTTP transport or one MCP server across requests", cwe: "CWE-488", cvss: 7.5 }, messages: { statelessTransportAtModuleLevel: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Stateless MCP Transport Shared Across Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "This stateless `{{transport}}` is created once at module level, so every request goes through one transport with no session to key responses by; JSON-RPC IDs from different clients collide and one client receives another's responses (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Create the server and the transport inside the request handler, per request, and close both when the response closes, or switch to stateful mode with `sessionIdGenerator: () => randomUUID()` and a transport per session.", documentationLink: ADVISORY2 }), sharedServerAcrossRequests: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Server Shared Across Stateless Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "A per-request stateless transport is connected to an `{{server}}` built outside this handler, so one server instance serves every request and responses can be delivered to the wrong client (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Build the server per request as well: call a `getServer()` factory (or `new McpServer(...)`) inside the handler, connect it to the new transport, and close both when the response closes.", documentationLink: ADVISORY2 }) }, schema: [] }, defaultOptions: [], createOnce(context) {
       let sourceCode;
       let builtBy;
       let perRequest;
@@ -373177,10 +373177,22 @@ function packagesOf(body) {
   const installed2 = new Map(pairs.map((pair) => pair.split("=")));
   return [...blocked([body])].map((planned) => installed2.get(planned) ? cell(`${planned.slice(0, planned.lastIndexOf("@"))}@${installed2.get(planned)}`) : `${cell(planned)} (lowest fixed version)`);
 }
-function advisoriesOf(body) {
+var ADVISORY = String.raw`GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10}`;
+var ON_THE_WAY = new RegExp(String.raw`^- (${"`"}{1,20}) ?(.{1,220}?) ?\1 .{0,1000}?: ((?:\[(${ADVISORY})\]\(https://osv\.dev/vulnerability/\4\) ?)+)(?:\+(\d{1,4}) more)?\r?$`, "gm");
+function alsoFixedIn(body) {
+  const text = body.split("\n## Test run")[0].split("\n## Also fixed by these upgrades")[1]?.split("\n## ")[0] ?? "";
+  const found = [...text.matchAll(ON_THE_WAY)];
+  return {
+    names: found.map((m) => cell(m[2])),
+    more: Number(/^- and (\d{1,4}) more packages\r?$/m.exec(text)?.[1] ?? 0),
+    ids: found.flatMap((m) => [...m[3].matchAll(/\[([^\]]+)\]/g)].map((x) => x[1])),
+    moreIds: found.reduce((sum, m) => sum + Number(m[5] ?? 0), 0)
+  };
+}
+function advisoriesOf(body, also) {
   const text = body.split("\n## Test run")[0];
-  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
-  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
+  const ids = [...[...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]), ...also.ids];
+  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), also.moreIds);
   return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://${id.startsWith("MAL-") ? "osv.dev/vulnerability" : "github.com/advisories"}/${id})`), ...more ? [`+${more} more`] : []];
 }
 var DAY = 864e5;
@@ -373202,13 +373214,15 @@ async function monthlyReport(repo, month, http) {
   const until = new Date(since).setUTCMonth(new Date(since).getUTCMonth() + 1);
   const prs = [];
   for (const pr of await reportedPrs(repo, { since, until, ...http })) {
+    const also = alsoFixedIn(pr.body ?? "");
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
     prs.push({
       number: pr.number,
       earlier: created(repo, pr) < since && pr.created_at.slice(0, 10),
       outcome: await outcomeOf(repo, pr, http),
       packages: packagesOf(pr.body ?? ""),
-      advisories: advisoriesOf(pr.body ?? ""),
+      also,
+      advisories: advisoriesOf(pr.body ?? "", also),
       took: Date.parse(pr.merged_at) - Date.parse(pr.created_at)
     });
   }
@@ -373229,6 +373243,10 @@ async function monthlyReport(repo, month, http) {
   if (!merged.length) return lines.join("\n");
   log(`
 Packages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
+  const onTheWay = [...new Set(merged.flatMap((p) => p.also.names))];
+  const uncounted = merged.reduce((sum, p) => sum + p.also.more, 0);
+  if (onTheWay.length) log(`
+Fixed on the way by those upgrades, not upgraded directly: ${onTheWay.join(", ")}${uncounted ? `, +${uncounted} more` : ""}`);
   log("\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|");
   for (const p of merged) {
     log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === "edited" ? " (merged after edits)" : ""} | ${duration(p.took)} | ${p.advisories.join(" ") || "not recorded"} |`);

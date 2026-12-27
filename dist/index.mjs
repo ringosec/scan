@@ -372641,7 +372641,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         for (const { path: path3 } of changed2) path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)] = value;
         put({ "package.json": JSON.stringify(copy), [LOCK]: lock });
         return reached().catch((e) => {
-          if (value && /EOVERRIDE/.test(e.stderr)) return false;
+          if (Object.hasOwn(REASONS2, codeOf(e))) return false;
           throw e;
         });
       };

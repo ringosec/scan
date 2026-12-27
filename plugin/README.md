@@ -81,7 +81,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 
 ## What it does not catch
 
-- Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a `-c` string that holds `$` or a backtick, or a `-c` inside another; a package name held in a variable (warned, not checked).
+- Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a script piped to a shell (`cat x | bash`); a `-c` string or a script fed with `<<` that holds `$` or a backtick, or one inside another; a package name held in a variable (warned, not checked).
 - Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, `deno add npm:x`, and `npm audit fix`.
 - `npm link`, and names written as `{a,b}`.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).

@@ -298,6 +298,24 @@ test('bash, sh and zsh -c with a literal string, one level deep', () => {
   assert.deepEqual(locks("bash -c 'cd sub && true'; npm ci"), [`npm:${root}`]);
 });
 
+test('a script fed to bash, sh or zsh is read like a -c string', () => {
+  for (const c of ["bash <<'EOF'\nset -e\nnpm i bad\nEOF", 'sh <<EOF\nnpm i bad\nEOF', 'sudo zsh -e <<-EOF > log.txt\n\tnpm i bad\n\tEOF', 'bash -s -- arg <<EOF\nnpm i bad\nEOF',
+    'bash - <<EOF\nnpm i bad\nEOF', 'bash <<EOF | tee log.txt\nnpm i bad\nEOF', 'bash <<< "npm i bad"', "sh <<<'npm i bad'"]) is(c, ['bad']);
+  is("bash <<'EOF'\nnpm i a\nEOF\nnpm i b", ['a', 'b']);
+  is('cat <<A; bash <<B\nnpm i a\nA\nnpm i b\nB', ['b']);
+  for (const c of ['cat <<EOF > install.sh\nnpm i bad\nEOF', 'git commit -F - <<EOF\nnpm i bad\nEOF', 'ssh host bash <<EOF\nnpm i bad\nEOF', 'docker exec -i c bash <<EOF\nnpm i bad\nEOF',
+    'bash script.sh <<EOF\nnpm i bad\nEOF', "bash -c 'cat' <<EOF\nnpm i bad\nEOF", 'bash <<EOF\nnpm i bad $X\nEOF', 'bash <<< "npm i `x`"', 'cat <<< "npm i bad"',
+    `bash -c "bash <<< 'npm i bad'"`, 'bash <<', 'bash <<<', 'bash <<EOF']) is(c, []);
+  assert.deepEqual(locks('bash <<EOF\ncd sub\nEOF\nnpm ci'), [`npm:${root}`]);
+});
+
+test('a function written with the function keyword', () => {
+  is('function f { npm i bad; }; f', ['bad']);
+  is('function f() { npm i bad; }; f', ['bad']);
+  is('echo function f npm i bad', []);
+  is('function', []);
+});
+
 test('a package named through a variable is flagged, not looked up', () => {
   for (const c of ['npm i $PKG', 'npm i ${A} $B', 'npx "$TOOL"', 'pnpm add bad@$V', 'npm update $PKG']) {
     assert.equal(parse(c, root).variable, true, c);

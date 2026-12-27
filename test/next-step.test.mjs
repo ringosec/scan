@@ -110,7 +110,14 @@ test('code findings, no advisory with a fix', () => check({ 'a.js': BAD, 'packag
 
 test('advisories with no fix only', () => check({ 'package.json': '{}', 'a.js': OK, 'package-lock.json': lock('nofix') }, 1, /no fixed version .*`ringosec init --fix`/));
 
-test('an old pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }, 2, /not supported yet.*Code results above/));
+const OLD_PNPM = /^Next: this lockfile is from an older pnpm\. With pnpm 9 or later, `pnpm install --lockfile-only` writes a new one\. That can also change versions, so review it, then run `ringosec scan` again\.$/;
+test('an old pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }, 2, OLD_PNPM));
+
+test('an older pnpm lockfile, with the version unquoted', () => check({ 'a.js': OK, 'pnpm-lock.yaml': 'lockfileVersion: 5.4\n' }, 2, OLD_PNPM));
+
+test('a pnpm lockfile newer than we read', () => check({ 'a.js': OK, 'pnpm-lock.yaml': "lockfileVersion: '10.0'\n" }, 2, /not supported yet.*Code results above/));
+
+test('a pnpm lockfile version we cannot read', () => check({ 'a.js': OK, 'pnpm-lock.yaml': 'lockfileVersion: next\n' }, 2, /not supported yet.*Code results above/));
 
 test('an empty pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': '' }, 2, /`pnpm install --lockfile-only`/));
 

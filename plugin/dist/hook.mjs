@@ -650,25 +650,66 @@ var PREFIXES = {
   timeout: ["-s", "--signal", "-k", "--kill-after"],
   nice: ["-n", "--adjustment"],
   exec: ["-a"],
-  ...Object.fromEntries(["command", "nohup", "corepack", "if", "elif", "while", "until", "then", "do", "else", "{", "!"].map((w) => [w, []]))
+  stdbuf: ["-i", "--input", "-o", "--output", "-e", "--error"],
+  caffeinate: ["-t", "-w"],
+  watch: ["-n", "--interval", "-q", "--equexit", "-s", "--shotsdir"],
+  ...Object.fromEntries(["command", "nohup", "setsid", "corepack", "if", "elif", "while", "until", "then", "do", "else", "{", "!"].map((w) => [w, []]))
 };
 var WRAPPERS = {
-  nvm: { run: "exec", values: [] },
-  fnm: { run: "exec", values: ["--using", "--node-dist-mirror", "--fnm-dir", "--log-level", "--arch", "--version-file-strategy", "--resolve-engines"] },
-  volta: { run: "run", values: ["--node", "--npm", "--pnpm", "--yarn", "--env"] }
+  nvm: { run: ["exec"], values: [], before: "version" },
+  fnm: { run: ["exec"], values: ["--using", "--node-dist-mirror", "--fnm-dir", "--log-level", "--arch", "--version-file-strategy", "--resolve-engines"] },
+  volta: { run: ["run"], values: ["--node", "--npm", "--pnpm", "--yarn", "--env"] },
+  mise: { run: ["exec", "x"], values: ["-C", "--cd", "-E", "--env", "-j", "--jobs"], before: "tools" },
+  asdf: { run: ["exec"], values: [] },
+  direnv: { run: ["exec"], values: [], before: "folder" },
+  doppler: { run: ["run"], values: [
+    "-p",
+    "--project",
+    "-c",
+    "--config",
+    "--fallback",
+    "--passphrase",
+    "--name-transformer",
+    "--mount",
+    "--mount-format",
+    "--mount-template",
+    "--mount-max-reads",
+    "--only-secrets",
+    "--format",
+    "--dynamic-ttl",
+    "-t",
+    "--token",
+    "--api-host",
+    "--dashboard-host",
+    "--timeout",
+    "--attempts",
+    "--dns-resolver-address",
+    "--dns-resolver-proto",
+    "--dns-resolver-timeout",
+    "--scope",
+    "--config-dir"
+  ] },
+  op: { run: ["run"], values: ["--env-file", "--environment", "--account", "--config", "--encoding", "--format", "--session"] },
+  dotenv: { run: ["run"], optional: true, values: ["-e", "--export", "-v", "-c", "-f", "--file", "--quote"] }
 };
 var SHELLS = ["bash", "sh", "zsh"];
 var VARIABLE = /\$[\w{@*]/;
-function wrapped(words, from, { run, values }) {
+function wrapped(words, from, { run, values, before, optional }) {
   let i = from + 1;
   const flags = () => {
-    while (words[i]?.startsWith("-") && words[i] !== "--") i += values.includes(words[i]) ? 2 : 1;
+    while (words[i]?.startsWith("-") && words[i] !== "--") i += values.includes(words[i]) && !words[i + 1]?.startsWith("-") ? 2 : 1;
   };
   flags();
-  if (words[i++] !== run) return null;
+  if (run.includes(words[i])) i++;
+  else if (!optional) return null;
+  if (before === "tools") {
+    const end = words.indexOf("--", i);
+    return end < 0 ? null : end + 1;
+  }
   flags();
   if (words[i] === "--") i++;
-  if (run === "exec" && values.length === 0) {
+  if (before === "folder") i++;
+  if (before === "version") {
     const word = words[i] ?? "";
     const name = basename(word);
     if (!Object.hasOwn(VALUE_FLAGS, name) && !Object.hasOwn(PREFIXES, name) && !SHELLS.includes(name) && !["pnpx", "yarnpkg"].includes(name)) i++;
@@ -882,7 +923,8 @@ function parse(command, cwd = process.cwd()) {
         }
         continue;
       }
-      let tool = basename(program);
+      let tool = basename(program).replace(/\.cmd$/i, "");
+      if (prefix === "corepack") tool = tool.replace(/^(npm|npx|pnpm|pnpx|yarn|yarnpkg)@.*$/, "$1");
       if (SHELLS.includes(tool)) {
         const text = inner ? null : shellString(args);
         if (text !== null) read(text, here, true);

@@ -67,7 +67,7 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `pnpm add`, `install`, `i`, `dlx`, and `pnpx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
-- The same commands after `nvm exec`, `fnm exec` or `volta run`, and inside the string of `bash -c`, `sh -c` or `zsh -c` (also `-lc`), one level deep, when the string holds no `$` or backtick.
+- The same commands after `nvm exec`, `fnm exec`, `volta run`, `mise exec --` or `mise x --`, `asdf exec`, `direnv exec`, `doppler run`, `op run` or `dotenv`, and inside the string of `bash -c`, `sh -c` or `zsh -c` (also `-lc`), one level deep, when the string holds no `$` or backtick.
 - Updates that name packages: `npm update` (also `up`, `u`, `upgrade`, `udpate`), `pnpm update`, `up`, `upgrade`, `yarn up` (Yarn 4), `yarn upgrade` (Yarn 1), `yarn global upgrade`, `bun update`, `up`
 - `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
 
@@ -82,6 +82,7 @@ Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 -
 ## What it does not catch
 
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a `-c` string that holds `$` or a backtick, or a `-c` inside another; a package name held in a variable (warned, not checked).
+- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, `deno add npm:x`, and `npm audit fix`.
 - `npm link`, and names written as `{a,b}`.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.

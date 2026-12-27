@@ -1,5 +1,5 @@
 // Which packages would this shell command install or update? Reads the text and package.json only: nothing is ever executed.
-// A seat belt for ordinary installs, not a shell: see "Not caught" in plugin/README.md.
+// A seat belt for ordinary installs, not a shell: see "What it does not catch" in plugin/README.md.
 import { existsSync, readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -114,28 +114,48 @@ const PREFIXES = {
   timeout: ['-s', '--signal', '-k', '--kill-after'],
   nice: ['-n', '--adjustment'],
   exec: ['-a'],
-  ...Object.fromEntries(['command', 'nohup', 'corepack', 'if', 'elif', 'while', 'until', 'then', 'do', 'else', '{', '!'].map((w) => [w, []])),
+  stdbuf: ['-i', '--input', '-o', '--output', '-e', '--error'],
+  caffeinate: ['-t', '-w'],
+  watch: ['-n', '--interval', '-q', '--equexit', '-s', '--shotsdir'],
+  ...Object.fromEntries(['command', 'nohup', 'setsid', 'corepack', 'if', 'elif', 'while', 'until', 'then', 'do', 'else', '{', '!'].map((w) => [w, []])),
 };
-// Version managers that run the command written after them, and their flags that take a value: `fnm exec --help`,
-// src/command/run.rs of Volta. `nvm exec` also takes a version (its values are joined with `=`).
+// Tools that run the command written after them, and their flags that take a value, from each tool's help or source.
+// `before` is what stands between `run` and the command: a version nvm can do without, mise's tools up to a required `--`,
+// or direnv's folder. Of the two tools named dotenv, only the Python one has a `run`.
 const WRAPPERS = {
-  nvm: { run: 'exec', values: [] },
-  fnm: { run: 'exec', values: ['--using', '--node-dist-mirror', '--fnm-dir', '--log-level', '--arch', '--version-file-strategy', '--resolve-engines'] },
-  volta: { run: 'run', values: ['--node', '--npm', '--pnpm', '--yarn', '--env'] },
+  nvm: { run: ['exec'], values: [], before: 'version' },
+  fnm: { run: ['exec'], values: ['--using', '--node-dist-mirror', '--fnm-dir', '--log-level', '--arch', '--version-file-strategy', '--resolve-engines'] },
+  volta: { run: ['run'], values: ['--node', '--npm', '--pnpm', '--yarn', '--env'] },
+  mise: { run: ['exec', 'x'], values: ['-C', '--cd', '-E', '--env', '-j', '--jobs'], before: 'tools' },
+  asdf: { run: ['exec'], values: [] },
+  direnv: { run: ['exec'], values: [], before: 'folder' },
+  doppler: { run: ['run'], values: ['-p', '--project', '-c', '--config', '--fallback', '--passphrase', '--name-transformer', '--mount',
+    '--mount-format', '--mount-template', '--mount-max-reads', '--only-secrets', '--format', '--dynamic-ttl', '-t', '--token', '--api-host',
+    '--dashboard-host', '--timeout', '--attempts', '--dns-resolver-address', '--dns-resolver-proto', '--dns-resolver-timeout', '--scope', '--config-dir'] },
+  op: { run: ['run'], values: ['--env-file', '--environment', '--account', '--config', '--encoding', '--format', '--session'] },
+  dotenv: { run: ['run'], optional: true, values: ['-e', '--export', '-v', '-c', '-f', '--file', '--quote'] },
 };
 const SHELLS = ['bash', 'sh', 'zsh'];
 // A `$NAME`, `${NAME}` or `$1` in a word, not `$(…)`.
 const VARIABLE = /\$[\w{@*]/;
 
 // Where the command a wrapper runs starts, or null when `words[from]` does not run one.
-function wrapped(words, from, { run, values }) {
+function wrapped(words, from, { run, values, before, optional }) {
   let i = from + 1;
-  const flags = () => { while (words[i]?.startsWith('-') && words[i] !== '--') i += values.includes(words[i]) ? 2 : 1; };
+  const flags = () => {
+    while (words[i]?.startsWith('-') && words[i] !== '--') i += values.includes(words[i]) && !words[i + 1]?.startsWith('-') ? 2 : 1;
+  };
   flags();
-  if (words[i++] !== run) return null;
+  if (run.includes(words[i])) i++;
+  else if (!optional) return null;
+  if (before === 'tools') {
+    const end = words.indexOf('--', i);
+    return end < 0 ? null : end + 1;
+  }
   flags();
   if (words[i] === '--') i++;
-  if (run === 'exec' && values.length === 0) {
+  if (before === 'folder') i++;
+  if (before === 'version') {
     // The word before a command is the version or alias. nvm runs without one too.
     const word = words[i] ?? '';
     const name = basename(word);
@@ -363,7 +383,8 @@ export function parse(command, cwd = process.cwd()) {
         continue;
       }
 
-      let tool = basename(program);
+      let tool = basename(program).replace(/\.cmd$/i, '');
+      if (prefix === 'corepack') tool = tool.replace(/^(npm|npx|pnpm|pnpx|yarn|yarnpkg)@.*$/, '$1');
       if (SHELLS.includes(tool)) {
         const text = inner ? null : shellString(args);
         if (text !== null) read(text, here, true);

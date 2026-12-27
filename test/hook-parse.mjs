@@ -267,6 +267,29 @@ test('nvm exec, fnm exec and volta run are read through', () => {
   for (const c of ['nvm use 20', 'nvm install 20', 'fnm install 20', 'volta install node', 'nvm exec 20 echo npm i bad', 'volta run --node npm i bad']) is(c, []);
 });
 
+test('mise, asdf, direnv, doppler, op and dotenv are read through', () => {
+  for (const c of ['mise exec -- npm i bad', 'mise x node@22 -- npm i bad', 'mise x node@22 python@3 -- npm i bad', 'asdf exec npm i bad',
+    'direnv exec . npm i bad', 'doppler run -- npm i bad', 'op run -- npm i bad', 'dotenv -- npm i bad', 'sudo mise x -- npm i bad',
+    'doppler run -- mise exec -- npm i bad', 'mise -C sub -q exec -j 2 -- npm i bad', 'doppler run npm i bad', 'doppler run -p web -c dev --only-secrets A -- npm i bad',
+    'op --account me run --env-file .env --no-masking -- npm i bad', 'dotenv npm i bad', 'dotenv -e .env.local -v A=1 npm i bad', 'dotenv -c -- npm i bad',
+    'dotenv -c test npm i bad', 'dotenv -f .env run -- npm i bad', 'dotenv run npm i bad']) is(c, ['bad']);
+  for (const c of ['mise exec -- echo npm i bad', 'mise use node@22', 'mise install npm', 'asdf install nodejs', 'asdf exec echo npm i bad',
+    'direnv allow .', 'direnv exec . echo npm i bad', 'doppler secrets', 'doppler run -- echo npm i bad', 'op read x', 'op run -- echo npm i bad',
+    'dotenv -- echo npm i bad']) is(c, []);
+});
+
+test('stdbuf, setsid, caffeinate and watch before a command', () => {
+  for (const c of ['stdbuf -oL npm i bad', 'stdbuf -o L npm i bad', 'stdbuf --output=L --error L npm i bad', 'setsid npm i bad', 'setsid -w npm i bad',
+    'caffeinate npm i bad', 'caffeinate -dims -t 60 npm i bad', 'watch npm i bad', 'watch -n 5 npm i bad', 'watch -n5 --color npm i bad']) is(c, ['bad']);
+  is('caffeinate -i echo npm i bad', []);
+});
+
+test('corepack with a version, and the .cmd names on Windows', () => {
+  for (const c of ['corepack yarn@4 add bad', 'corepack yarn@4.5.0 add bad', 'corepack pnpm@9 add bad', 'corepack npm@10 i bad', 'corepack pnpm@9 dlx bad',
+    'npm.cmd i bad', 'npx.cmd bad', 'pnpm.cmd add bad', 'yarn.cmd add bad', 'corepack enable && npm.cmd i bad']) is(c, ['bad']);
+  for (const c of ['corepack prepare yarn@4 --activate', 'corepack use pnpm@9', 'yarn@4 add bad']) is(c, []);
+});
+
 test('bash, sh and zsh -c with a literal string, one level deep', () => {
   for (const c of ['bash -c "npm i bad"', "sh -lc 'npm i bad'", "zsh -ic 'true; npm i bad'", '/bin/bash --norc -e -c "npm i bad" name',
     "bash -o pipefail -c 'npm i bad'", "bash -euo pipefail -c 'npm i bad'", "bash -c -- 'npm i bad'", 'sudo bash -c "npm i bad"', 'nvm exec 20 bash -c "npm i bad"']) is(c, ['bad']);

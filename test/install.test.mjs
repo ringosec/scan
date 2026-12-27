@@ -27,7 +27,7 @@ test('a git install gives a ringosec command that finds a planted eval', { timeo
     commit(source);
 
     const prefix = join(tmp, 'prefix');
-    const install = spawnSync('npm', ['install', '-g', '--prefix', prefix, '--no-audit', '--no-fund', `git+${pathToFileURL(source)}`],
+    const install = spawnSync('npm', ['install', '-g', '--allow-git=all', '--prefix', prefix, '--no-audit', '--no-fund', `git+${pathToFileURL(source)}`],
       { cwd: tmp, env, encoding: 'utf8', timeout: 600_000 });
     assert.equal(install.status, 0, `npm install failed (${install.signal ?? install.status}):\n${install.stderr}`);
 

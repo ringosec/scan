@@ -102,3 +102,10 @@ test('the weekly fix example pins the same commit as ringosec init', () => {
   assert.ok(readme.includes(`ringosec/scan/.github/workflows/fix.yml@${init}`));
   assert.ok(!readme.includes('<full commit sha>'));
 });
+
+test('every install line allows the git install that npm 12 refuses by default', () => {
+  const lines = ['README.md', 'docs/commands.md', 'docs/weekly-fix.md', 'src/init.mjs'].filter((f) => existsSync(f))
+    .flatMap((f) => readFileSync(f, 'utf8').split('\n').filter((l) => /npm (install|i) -g /.test(l)).map((l) => `${f}: ${l.trim()}`));
+  assert.ok(lines.length >= 8, `only ${lines.length} install lines found`);
+  assert.deepEqual(lines.filter((l) => !/npm install -g --allow-git=all /.test(l)), []);
+});

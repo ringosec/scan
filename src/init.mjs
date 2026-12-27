@@ -97,9 +97,10 @@ https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enab
 
 // Other CI tools run the CLI. CLI is a commit on main whose scan reads pnpm and Yarn lockfiles too. Bump by hand.
 const CLI = 'bd01f682c1a7b5d43382ce79035b40479d02bfc4';
+// npm 12 refuses git installs unless told otherwise; `root` instead of `all` fails on npm 11.
 const PACKAGE = `"github:ringosec/scan#${CLI}"`;
 // A failed npm install exits 1, the same as findings, so the install and the scan are told apart.
-const RUN = `npm install -g ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
+const RUN = `npm install -g --allow-git=all ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
 const ABOUT = `Written by \`ringosec init\`. Scans the JS and TS code, and checks the packages in the lockfile for advisories.
 # Package names and versions go to api.osv.dev; your source code does not leave the job.`;
 const SHOWN = 'Findings do not fail the job; a check that could not run does.';
@@ -112,7 +113,7 @@ const GITLAB_JOB = `ringosec:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - npm install -g ${PACKAGE} || exit 2
+    - npm install -g --allow-git=all ${PACKAGE} || exit 2
     - ringosec scan
   allow_failure:
     exit_codes: 1 # findings show as a warning; a check that could not run fails the job
@@ -132,7 +133,7 @@ const AZURE_STEPS = `- task: UseNode@1
 const JENKINS_STAGE = `stage('ringosec') {
   steps {
     script {
-      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
+      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --allow-git=all --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
       if (code == 1) unstable('ringosec: findings, see the log')
       if (code > 1) error('ringosec: a check did not run or did not finish')
     }
@@ -215,7 +216,7 @@ function scanEach(text, folders) {
   if (!folders.length) return text;
   const names = folders.map((f) => shell(f.startsWith('-') ? `./${f}` : f)).join(' ');
   const each = (scan) => `code=0; for f in ${names}; do ${scan} "$f" || { s=$?; [ $s -le $code ] || code=$s; }; done`;
-  const run = `npm install -g ${PACKAGE} && { ${each('ringosec scan')}; [ $code -le 1 ]; }`;
+  const run = `npm install -g --allow-git=all ${PACKAGE} && { ${each('ringosec scan')}; [ $code -le 1 ]; }`;
   const yaml = (line) => `'${line.replaceAll("'", "''")}'`;
   const groovy = (line) => line.replace(/[\\']/g, '\\$&');
   return text
@@ -229,8 +230,11 @@ function scanEach(text, folders) {
 // The CI file for the host, or what to paste when the repository already has one.
 function otherCi(root, remote) {
   const found = OTHER.find((c) => has(root, c.file));
-  const already = found && readFileSync(join(root, found.file), 'utf8').includes('github:ringosec/scan');
-  if (already) return { out: `${found.file} already runs ringosec. Nothing was changed.`, code: 0 };
+  const theirs = found ? readFileSync(join(root, found.file), 'utf8') : '';
+  if (theirs.includes('github:ringosec/scan')) {
+    const refused = theirs.includes('--allow-git=all') ? '' : `\nnpm 12 refuses its install line. Put --allow-git=all after "npm install -g" in ${found.file}.`;
+    return { out: `${found.file} already runs ringosec. Nothing was changed.${refused}`, code: 0 };
+  }
   const { folders, note: scanned, stop } = jobFolders(root);
   if (stop) return { out: stop, code: 2 };
   if (!found && has(root, 'Jenkinsfile')) return { out: `Add this stage to your Jenkinsfile. The agent needs Node 20.19 or later and git:\n\n${scanEach(JENKINS_STAGE, folders)}\n${scanned}Findings mark the build unstable; a check that could not run fails it. No file was written.`, code: 0 };
@@ -381,6 +385,7 @@ const SETUP = {
   apt: /^(sudo )?apt(-get)?( -\S+)* install( |$)/,
   compose: /^(sudo )?docker[ -]compose( .*)? up( |$)/,
   legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
+  force: /^npm (ci|i|install)( (?!-- )\S+)* (--force|-f)( |$)/,
 };
 
 // One plain version. A matrix, an expression, lts/*, node and latest say nothing.
@@ -455,6 +460,7 @@ const ENV = 'Your CI sets environment variables for the tests. The weekly test j
 const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
+const FORCE = 'Your CI installs with `--force`. The weekly test job runs plain `npm ci`. If that fails with ERESOLVE, add\n`legacy-peer-deps=true` to .npmrc and commit it.\n\n';
 const nodeHint = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version, so the weekly test job uses the newest LTS.\nTo test on the same one, commit a .nvmrc file that contains ${major}.\n\n`;
 const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
@@ -486,13 +492,15 @@ function ciHints(root) {
   }
   const setup = (kind) => runs.some((f) => f.setup.includes(kind));
   const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return ''; } };
-  const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(read('.npmrc'));
+  const npmrc = read('.npmrc');
+  const peers = !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(npmrc) && (setup('legacy') ? PEERS
+    : setup('force') && !/^\s*force\s*=\s*true\s*$/m.test(npmrc) ? FORCE : '');
   // The places node/version.mjs looks in. Any mention counts, except in engines: only one major is used there, by the same pattern.
   const engines = manifest?.engines?.node;
   const oneMajor = typeof engines === 'string' && /^[v=^~]?\s*(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.test(engines.trim());
   const named = manifest?.volta?.node || oneMajor || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
   const [major, other] = new Set(runs.map((f) => f.node));
-  return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  return `${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

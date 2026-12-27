@@ -57,3 +57,27 @@ test('the error shown is the real mistake, in an ES module and in a CommonJS fil
   const { code } = JSON.parse(cli(dir, '--json').stdout);
   assert.deepEqual(code.unparsed.map(({ file, line }) => `${file}:${line}`).sort(), ['cjs.js:2', 'esm.js:2']);
 }));
+
+const INJECT = "import { exec } from 'node:child_process';\n";
+const scanned = (dir) => JSON.parse(cli(dir, '--json').stdout).code;
+const shellAt = (code) => code.findings.filter((f) => /shell-injection|child-process/.test(f.rule)).map(({ file, line }) => `${file}:${line}`);
+
+test('a .js file with a decorator or Flow types is checked, with JSX and with an eslint comment', () => inRepo({
+  'dec.js': `${INJECT}const log = (f) => f;\nexport class A {\n  @log\n  run(name) { exec(\`ls \${name}\`); }\n}\n`,
+  'flow.js': `// @flow\n${INJECT}type P = {a: string};\nexport function run(p: P) { exec(\`ls \${p.a}\`); }\n`,
+  'view.jsx': `${INJECT}type P = {a: string};\nexport const V = (p: P) => <b onClick={() => exec(\`ls \${p.a}\`)}>x</b>;\n`,
+  'off.js': `/* eslint no-undef: "error" */\n${INJECT}type P = {a: string};\nexport function run(p: P) { exec(\`ls \${p.a}\`); }\n`,
+}, (dir) => {
+  const code = scanned(dir);
+  assert.deepEqual(code.unparsed, []);
+  assert.deepEqual([...new Set(shellAt(code))].sort(), ['dec.js:5', 'flow.js:4', 'off.js:4', 'view.jsx:3']);
+}));
+
+test('a decorated file that is really broken stays listed with its first error; a plain file is reported as before', () => inRepo({
+  'broken.js': 'const log = (f) => f;\nexport class A {\n  @log\n  run() {}\n}\nconst = ;\n',
+  'plain.js': `${INJECT}export function run(name) { exec(\`ls \${name}\`); }\n`,
+}, (dir) => {
+  const code = scanned(dir);
+  assert.deepEqual(code.unparsed.map(({ file, line }) => `${file}:${line}`), ['broken.js:3']);
+  assert.deepEqual([...new Set(shellAt(code))], ['plain.js:2']);
+}));

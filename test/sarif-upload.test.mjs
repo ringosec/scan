@@ -39,6 +39,10 @@ test('the upload step runs after a failed scan, and only when there is a file', 
   }
 });
 
+test('an upload that fails, as it does without code scanning, does not fail the job', (t) => {
+  for (const text of [BLOCK, written(t).text]) assert.match(upload(text), /^ +continue-on-error: true$/m);
+});
+
 test('docs/commands.md shows the same permissions as init writes', (t) => {
   const job = written(t).text.split('\njobs:')[1];
   assert.deepEqual(permissions(job), ['actions: read', 'contents: read', 'security-events: write']);

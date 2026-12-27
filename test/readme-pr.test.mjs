@@ -45,7 +45,7 @@ function step(env = {}) {
   return new Promise((done) => execFile('bash', ['-e', '-c', body.join('\n')], {
     cwd: repo, timeout: 60_000,
     env: { ...process.env, PATH: `${join(tmp, 'bin')}:${process.env.PATH}`, GITHUB_BASE_REF: 'main', GITHUB_STEP_SUMMARY: summary, RUNNER_TEMP: tmp, RINGOSEC_OSV_URL: stub.url, RINGOSEC_NPM_URL: stub.url, ...env },
-  }, (e, stdout, stderr) => done({ status: e?.code ?? 0, stderr })));
+  }, (e, stdout, stderr) => done({ status: e?.code ?? 0, stdout, stderr })));
 }
 const written = () => (existsSync(summary) ? readFileSync(summary, 'utf8') : '');
 
@@ -75,6 +75,15 @@ test('a check that could not run fails the job', async () => {
   assert.equal((await step({ GITHUB_BASE_REF: 'missing' })).status, 1);
   assert.equal((await step({ RINGOSEC_OSV_URL: 'http://127.0.0.1:1' })).status, 1);
   assert.equal(written(), '');
+});
+
+test('what was found is in the log and the summary, also when the job fails because a package age was not read', async () => {
+  branch({ old: '1.0.0', [PLANTED]: '1.0.0' });
+  const { status, stdout, stderr } = await step({ RINGOSEC_NPM_URL: 'http://127.0.0.1:1' });
+  assert.equal(status, 1);
+  assert.match(stderr, /Age not checked/);
+  assert.match(stdout, /MAL-0000-0/);
+  assert.match(written(), /MAL-0000-0/);
 });
 
 test('the workflow can only read, has the full history, and pins every action to a commit', () => {

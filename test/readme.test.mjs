@@ -1,6 +1,6 @@
 // The README is one page: it names the weekly fix setup and keeps the warnings; the reference is in docs/.
 // Every fix.yml pin matches what `init --fix` writes, and every relative link lands.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
@@ -101,4 +101,27 @@ test('the headings that links already point to are still in README.md', () => {
   const have = anchors('README.md');
   for (const old of ['inputs', 'code-scanning-optional', 'weekly-fix-pr', 'gitlab', 'turn-it-off',
     'new-packages-in-a-pull-request-optional', 'command-line', 'claude-code-plugin', 'price']) assert.ok(have.includes(old), old);
+});
+
+test('docs/weekly-fix.md says how to get a newer version, with what `init --fix` really prints', () => {
+  const section = weekly.split(/^### /m).find((s) => s.startsWith('Get a newer version')) ?? '';
+  const dir = mkdtempSync(join(tmpdir(), 'ringosec-doc-'));
+  try {
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    writeFileSync(join(dir, 'package.json'), '{"scripts":{"test":"node --test"}}');
+    writeFileSync(join(dir, 'package-lock.json'), '{"lockfileVersion":3,"packages":{"":{}}}');
+    const init = () => spawnSync(process.execPath, [resolve('src/cli.mjs'), 'init', '--fix', dir], { encoding: 'utf8' });
+    init();
+    const file = join(dir, '.github/workflows/ringosec-fix.yml');
+    writeFileSync(file, readFileSync(file, 'utf8').replace(/(fix\.yml@)[0-9a-f]{40}/, `$1${'a'.repeat(40)}`));
+    const said = init().stdout.replace(/from [0-9a-f]{40}/, 'from <the commit you have>').replace(/to   [0-9a-f]{40}/, 'to   <the new commit>');
+    assert.match(said, /from <the commit you have>\n  to   <the new commit>/);
+    assert.equal(section.match(/^```text\n([\s\S]*?)^```$/m)?.[1].trim(), said.trim());
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+  const text = section.replace(/\s+/g, ' ');
+  assert.match(text, /does not tell you/);
+  assert.match(text, /GitLab[^.]*`remote`[^.]*`ref`/);
+  assert.match(weekly, /does not do that yet[^.]*\(#get-a-newer-version\)/, 'the first "not yet" links here');
 });

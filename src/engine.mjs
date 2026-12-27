@@ -11,8 +11,8 @@ import { plainFinding } from './message.mjs';
 import { submodulesOf } from './checkout.mjs';
 
 const CODE = /\.(c|m)?(j|t)sx?$/;
-// ponytail: fixtures and build output are not the repo's own runtime code; counted as skipped, not linted.
-const SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
+// ponytail: fixtures, copied third-party code and build output are not the repo's own runtime code; counted as skipped, not linted.
+const SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|vendor|vendored|test-files|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 
 const configWithoutMcp = [
   { files: ['**/*.{js,mjs,cjs,jsx}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
@@ -76,6 +76,9 @@ const NEEDS_ATTACKER = new Set(['secure-coding/no-redos-vulnerable-regex', 'node
 const EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
 const TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
 const isLocalScript = (source) => (source.startsWith('#!') || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
+
+// Test code runs on made-up input and holds attack strings on purpose.
+const TEST_FILE = /(^|\/)__tests__\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 
 // Rules that report the same mistake, best explanation of the fix first. When two of them report one line, one CWE and
 // overlapping code, only the first is shown. A rule that is not listed is never merged.
@@ -156,7 +159,8 @@ export async function scan(dir, files = listFiles(dir).files) {
   const crashes = [first, again, modules, scripts, typedFiles].flatMap((x) => x.crashes);
   // An inline disable naming a rule we don't load reports "Definition for rule … was not found": not a finding.
   const own = (m) => !/^Definition for rule /.test(m.message);
-  const reachable = (r) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? '');
+  const inTests = (r) => TEST_FILE.test(path(r).split('\\').join('/'));
+  const reachable = (r) => (m) => !inTests(r) && (!NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? ''));
   const reported = (r, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r));
   const toFinding = (r) => (m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
   const findings = results.flatMap((r) => mergeSame(reported(r, r.messages)).map(toFinding(r)));

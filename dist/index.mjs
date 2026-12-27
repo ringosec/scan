@@ -371485,7 +371485,7 @@ var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
-var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
+var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|vendor|vendored|test-files|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 var configWithoutMcp = [
   { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
@@ -371531,6 +371531,7 @@ var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable
 var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
 var TAKES_REQUESTS = /\bcreateServer\b|\.listen\(|\b(req|request|ctx|event)\b\s*\.|\.on\(\s*['"](message|connection|request)['"]/;
 var isLocalScript = (source) => (source.startsWith("#!") || !EXPORTS.test(source)) && !TAKES_REQUESTS.test(source);
+var TEST_FILE = /(^|\/)__tests__\/|\.(test|spec)\.[cm]?[jt]sx?$/;
 var SAME_MISTAKE = [
   "mcp-sdk-security/no-command-injection-in-tool",
   "node-security/no-shell-injection",
@@ -371606,7 +371607,8 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const results = [...modules.results, ...scripts.results, ...typedFiles.results];
   const crashes = [first, again, modules, scripts, typedFiles].flatMap((x) => x.crashes);
   const own = (m) => !/^Definition for rule /.test(m.message);
-  const reachable = (r2) => (m) => !NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? "");
+  const inTests = (r2) => TEST_FILE.test(path2(r2).split("\\").join("/"));
+  const reachable = (r2) => (m) => !inTests(r2) && (!NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? ""));
   const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
   const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
   const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));

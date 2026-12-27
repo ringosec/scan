@@ -264,6 +264,14 @@ once_more() {
 # npm 12 skips an install script that allowScripts does not cover and still exits 0. Only npm's own line counts, and no name from it is repeated.
 blocked() { grep -Eq '^npm warn install-scripts [0-9]+ packages? had install scripts blocked because' "$log"; }
 
+# A runner can find no test and still exit 0. True only if one says so and no line shows a test that ran; in doubt, tests ran.
+# The log is untrusted, so only fixed patterns count and nothing from it is repeated.
+no_tests() {
+  sed $'s/\x1b\\[[0-9;]*m//g' "$log" >"$work/plain"
+  grep -Eq '(^|[[:space:]])(ℹ|#) tests 0$|(^|[[:space:]])No (tests|test files) found, exiting with code 0' "$work/plain" &&
+    ! grep -Eq '(^|[^0-9.])[1-9][0-9]* ([Tt]ests?|[Ss]pecs?|pass|passed|passing)([^a-z]|$)|([Tt]ests?|[Ss]pecs?|pass|passed|passing):? +[1-9]|(^|[[:space:]])(ok [1-9]|✓|✔|√|PASS )' "$work/plain"
+}
+
 attempt base
 [ -n "$late" ] || once_more base base
 base=$rc
@@ -280,6 +288,7 @@ fi
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}$unapproved" "$base" ''
+! no_tests || finish none '' 'no PR: the test command says it ran no tests, so it cannot check an upgrade. Set test-command to the command that runs your tests' 0 ''
 rc= tried=0 broken=0 best=
 total=$(echo $sets | wc -w)
 total=$((total))

@@ -23,7 +23,7 @@ const COMMIT = {
 // The report is the only reader of state=all.
 const isReport = (url) => url.includes('state=all') || /\/pulls\/\d+\/commits/.test(url);
 
-async function plan(t, { day = 3, event = 'schedule', prs = [PR], path = '.', report, seconds } = {}) {
+async function plan(t, { day = 3, event = 'schedule', prs = [PR], path = '.', report, seconds, broken } = {}) {
   t.mock.timers.enable({ apis: ['Date'], now: Date.UTC(2026, 2, day, 9) });
   const dir = mkdtempSync(join(tmp, 'repo-'));
   const at = join(dir, path);
@@ -31,6 +31,7 @@ async function plan(t, { day = 3, event = 'schedule', prs = [PR], path = '.', re
   const root = { name: 'a', version: '1.0.0' };
   writeFileSync(join(at, 'package.json'), JSON.stringify(root));
   writeFileSync(join(at, 'package-lock.json'), JSON.stringify({ ...root, lockfileVersion: 3, packages: { '': root } }));
+  if (broken) writeFileSync(join(at, 'package-lock.json'), 'not json');
   const calls = [];
   t.mock.method(globalThis, 'fetch', async (input, init = {}) => {
     const url = String(input);
@@ -89,8 +90,18 @@ for (const [name, options] of [
 
 test('a month with no weekly PR writes nothing', async (t) => {
   const quiet = await plan(t, { day: 8 });
-  const { text } = await plan(t, { prs: [{ ...PR, created_at: '2026-01-31T09:00:00Z' }, { ...PR, created_at: '2026-03-02T09:00:00Z' }] });
+  const { text } = await plan(t, { prs: [{ ...PR, created_at: '2026-01-30T09:00:00Z', merged_at: '2026-01-31T09:00:00Z' }, { ...PR, created_at: '2026-03-02T09:00:00Z' }] });
   assert.equal(text, quiet.text);
+});
+
+test('a plan that fails still writes the report, and the run fails with its own error', async (t) => {
+  const alone = await plan(t, { broken: true, day: 8 });
+  const { text, log, code } = await plan(t, { broken: true });
+  assert.ok(text.includes(TITLE), text);
+  assert.equal(code, 1);
+  const errors = (l) => l.split('\n').filter((x) => x.startsWith('::error'));
+  assert.equal(errors(log).length, 1);
+  assert.deepEqual(errors(log).map((l) => l.replace(/repo-\w+/g, '')), errors(alone.log).map((l) => l.replace(/repo-\w+/g, '')));
 });
 
 test('an API error adds one line and changes nothing else', async (t) => {

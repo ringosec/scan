@@ -44,7 +44,7 @@ jobs:
   `package.json`, else `.tool-versions`, `mise.toml` or `engines.node` when it allows one major.
   Without one, they run on the newest LTS.
 - The first scheduled run of a month adds last month's report to its summary (Actions > ringosec fix >
-  the run): each weekly fix PR in the repo and what became of it. The commit pinned above does not do that yet.
+  the run): each weekly fix PR opened, merged or closed that month, or still open, and what became of it. The commit pinned above does not do that yet.
 - Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
   once per project folder. The commit pinned above does not do that yet: until the pin moves, use one
   job per repo.

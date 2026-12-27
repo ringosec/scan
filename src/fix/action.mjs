@@ -272,8 +272,8 @@ export async function runFix(env = process.env) {
   try {
     const mode = { plan, open }[env.RINGOSEC_MODE];
     if (!mode) throw new Error(`RINGOSEC_MODE must be plan or open, got ${env.RINGOSEC_MODE}`);
-    await mode(env);
-    if (mode === plan) await report(env);
+    // Also after a plan that failed: the next run may be past the week the report is made in.
+    try { await mode(env); } finally { if (mode === plan) await report(env); }
   } catch (error) {
     const message = String(error?.message ?? error);
     console.log(`::error title=ringosec::${esc(env.GITHUB_TOKEN ? message.replaceAll(env.GITHUB_TOKEN, '***') : message)}`);

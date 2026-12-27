@@ -372396,6 +372396,11 @@ var tradeOffText = (version, fixed, but) => `${version} would fix ${fixed} ${fix
 var LEGACY = "this project only installs with --legacy-peer-deps; add `legacy-peer-deps=true` to .npmrc and commit it";
 var OTHER_NODE = "this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it";
 var OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
+var UNREADABLE_AGE = "npm cannot read min-release-age in .npmrc as a number of days; write it as a plain number, such as min-release-age=30, and commit it";
+var releaseAge = (line2) => {
+  const value = line2.slice(line2.indexOf("=") + 1).trim();
+  return Number(/^(["'])(.*)\1$/.exec(value)?.[2] ?? value.split(/[;#]/)[0]);
+};
 var oldNpm = (v) => `this job runs npm ${v}, which cannot work with this project's lockfile version; put Node 16 or newer in .nvmrc or .node-version and commit it`;
 var blockedBy = (blocked2, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked: blocked2 });
 var json = (text, file) => {
@@ -372488,9 +372493,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     const current = () => Object.fromEntries(Object.keys(project.files).map((f) => [f, readFileSync3(join4(work, f), "utf8")]));
     const manifestOf = (file) => json(readFileSync3(join4(work, file), "utf8"), file);
     const packagesNow = () => manifestOf(LOCK).packages;
-    const ages = project.npmrc.map((l) => /^\s*min-release-age\s*=\s*(\d+)/.exec(l)?.[1]).filter(Boolean).map(Number);
-    const days = Math.max(MIN_AGE_DAYS, ...ages);
+    const days = Math.max(MIN_AGE_DAYS, ...project.npmrc.filter((l) => /^\s*min-release-age/.test(l)).map(releaseAge));
     const cutoff = new Date(now.getTime() - days * 864e5);
+    if (Number.isNaN(cutoff.getTime())) return blockedBy(UNREADABLE_AGE);
     put({ ...project.files, ".npmrc": project.npmrc.filter((l) => !/^\s*min-release-age/.test(l)).join("\n") });
     const env = { PATH: process.env.PATH, HOME: process.env.HOME };
     const noGit = join4(temp, "no-git");

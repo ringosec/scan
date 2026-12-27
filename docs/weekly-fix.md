@@ -52,7 +52,7 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - `package-lock.json` must match `package.json`. If it does not, no PR is opened, and the run says which packages differ.
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades unless you
-  [turn them on](#major-upgrades), only versions at least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
+  [turn them on](#major-upgrades), only versions at least 7 days old, or older when `min-release-age` in your `.npmrc` asks for more days. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - An upgrade that brings in a package with an advisory you did not have before is left out. The commit
   pinned above does not do that yet: check the packages the PR adds.
 - Each run that tests upgrades saves what it tried, and which upgrades passed or failed, as a small JSON file

@@ -62,6 +62,13 @@ const LEGACY = 'this project only installs with --legacy-peer-deps; add `legacy-
 const OTHER_NODE = 'this project asks for another Node version than this job runs; put the version it needs in .nvmrc or .node-version and commit it';
 const OTHER_NPM = 'this project asks for another npm version than this job runs (devEngines in package.json); name a Node version that comes with it in .nvmrc, or set onFail to "warn"';
 
+const UNREADABLE_AGE = 'npm cannot read min-release-age in .npmrc as a number of days; write it as a plain number, such as min-release-age=30, and commit it';
+// The value as npm reads it: quotes around all of it go, else a comment does. NaN when npm refuses it.
+const releaseAge = (line) => {
+  const value = line.slice(line.indexOf('=') + 1).trim();
+  return Number(/^(["'])(.*)\1$/.exec(value)?.[2] ?? value.split(/[;#]/)[0]);
+};
+
 const oldNpm = (v) => `this job runs npm ${v}, which cannot work with this project's lockfile version; put Node 16 or newer in .nvmrc or .node-version and commit it`;
 const blockedBy = (blocked, dropped = []) => ({ upgraded: [], group: {}, leaveOneOut: [], dropped, blocked });
 
@@ -201,9 +208,9 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     const manifestOf = (file) => json(readFileSync(join(work, file), 'utf8'), file);
     const packagesNow = () => manifestOf(LOCK).packages;
 
-    const ages = project.npmrc.map((l) => /^\s*min-release-age\s*=\s*(\d+)/.exec(l)?.[1]).filter(Boolean).map(Number);
-    const days = Math.max(MIN_AGE_DAYS, ...ages);
+    const days = Math.max(MIN_AGE_DAYS, ...project.npmrc.filter((l) => /^\s*min-release-age/.test(l)).map(releaseAge));
     const cutoff = new Date(now.getTime() - days * 86_400_000);
+    if (Number.isNaN(cutoff.getTime())) return blockedBy(UNREADABLE_AGE);
     put({ ...project.files, '.npmrc': project.npmrc.filter((l) => !/^\s*min-release-age/.test(l)).join('\n') });
 
     // No secrets from our environment: a repo's .npmrc could send ${VARS} to its own registry.

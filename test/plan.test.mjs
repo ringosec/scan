@@ -113,7 +113,7 @@ test('a package that does not resolve gives its place to the next one', async ()
     const out = await resolveSets({ upgrades: upgrades.filter((u) => !bad.includes(u.name)) });
     return { ...out, dropped: upgrades.filter((u) => bad.includes(u.name)).map(({ name, target }) => ({ name, target, reason: 'range' })) };
   };
-  const run = (bad) => make({ lookup: async () => names.map((n) => advisory(n)), resolveSets: stuck(bad) });
+  const run = (bad) => make({ lookup: async () => names.map((n) => advisory(n)), resolveSets: stuck(bad), cap: 5 });
   const { plan } = await run(['a', 'b']);
   assert.deepEqual(plan.upgrades.map((u) => u.name), ['c', 'd', 'e', 'f', 'g']);
   assert.deepEqual(plan.listed.map((u) => [u.name, u.reason]), [['a', 'range'], ['b', 'range'], ['h', 'cap']]);

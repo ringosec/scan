@@ -84,9 +84,10 @@ test('one cannot be installed: that is not a failed test', () => {
   assert.deepEqual(run({ broken: ['a'] }).each, { a: 'npm ci failed', b: 'passed', c: 'passed' });
 });
 
-test('two break: the one tried alone is marked, one never tried alone stays unknown', () => {
+test('two break: one that failed alone or on top of the passing set is marked, one never tried that way stays unknown', () => {
   assert.deepEqual(run({ bad: ['a', 'b'] }).each, { a: 'tests failed', b: 'tests failed', c: 'passed' });
-  assert.deepEqual(run({ bad: ['b', 'c'] }).each, { a: 'passed', b: 'unknown', c: 'unknown' });
+  assert.deepEqual(run({ bad: ['b', 'c'] }).each, { a: 'passed', b: 'tests failed', c: 'tests failed' });
+  assert.deepEqual(run({ bad: ['b', 'c'], sets: [['a']] }).each, { a: 'passed', b: 'unknown', c: 'unknown' });
 });
 
 test('a single upgrade that fails is marked', () => {

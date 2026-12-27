@@ -291,7 +291,7 @@ async function open(env) {
   const projectUrl = need(env, 'CI_PROJECT_URL');
   const baseSha = need(env, 'CI_COMMIT_SHA');
   const chosen = JSON.parse(text);
-  const selection = selectionFor(chosen, tried.index, tried['no-install']);
+  const selection = selectionFor(chosen, tried.index, tried['no-install'], tried.failed);
   const files = Number(tried.index) ? chosen.leaveOneOut[Number(tried.index) - 1].files : chosen.group;
   const { title, body: quoted } = prBody(selection, {
     branch: branchOf(text),

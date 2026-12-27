@@ -33,7 +33,7 @@ export const headline = (taken) => ({
  * @param {Map<string, string>} [input.stuck] `name@target` that did not resolve, to its reason: takes no slot
  * @returns {{upgrades: object[], listed: object[], warnings: object[]}}
  */
-export function select({ advisories, verdicts, closed = [], cap = 5, stuck = new Map() }) {
+export function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));

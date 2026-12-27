@@ -48,6 +48,8 @@ const SILENT = 'the npm registry did not answer, so the upgrades could not be ch
 const DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
 // The message of the error when `deadline` passes before the group is resolved.
 export const LATE = 'the plan ran out of time';
+// Most characters in all the smaller sets of one plan.
+const MAX_SETS = 100_000_000;
 const isLate = (e) => e.message === LATE;
 // An extra try that cannot even ask the registry leaves `value`; one that is out of time ends the run.
 const unlessLate = (value) => (e) => { if (isLate(e)) throw e; return value; };
@@ -176,9 +178,11 @@ export function readProject(repo, path) {
  *        by the arguments and the files read. A repeat is not run again. Failures are never kept
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
+ *            late?: planning time ran short, so not everything was tried,
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
 export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity, memo }) {
+  const began = Date.now();
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -663,12 +667,20 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     // One at a time, in order; a failing one is undone and reported. Only the first pass may move a target:
     // the smaller sets after it must hold the versions the PR names.
-    async function apply(asked, mayMove = false) {
+    // `start` is one of its steps: the files after the first upgrades, so those are not resolved again.
+    async function apply(asked, mayMove = false, start) {
       const list = [...asked];
-      put(project.files);
+      put(start?.state ?? project.files);
       known ??= new Set(await problems());
-      const reasons = new Map();
+      const reasons = new Map(), steps = [];
+      let short = false;
       for (let [i, u] of list.entries()) {
+        // Half of the time is for the smaller sets. Better a PR with some of the upgrades than none.
+        if (mayMove && steps.length && Date.now() > began + (deadline - began) / 2) {
+          short = true;
+          reasons.set(u, `not checked: ${LATE}`);
+          continue;
+        }
         const before = current();
         let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
         if (u.direct && (reason === REASONS.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
@@ -687,18 +699,19 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
           }
         }
         if (reason) { put(before); reasons.set(u, (reason.startsWith(BRINGS_IN) && choices.get(u)) || reason); }
+        else if (mayMove) steps.push({ last: u, state: current() });
       }
       // One that failed alone can still have been brought to its target by an upgrade after it.
       const packages = packagesNow();
-      for (const u of reasons.keys()) {
-        if (sameLine(packages, u.name, u.target).length && !olderCopies(packages, u.name, u.target).length) reasons.delete(u);
-      }
+      const inPlace = (pkgs, u) => sameLine(pkgs, u.name, u.target).length && !olderCopies(pkgs, u.name, u.target).length;
+      const brought = [...reasons.keys()].filter((u) => inPlace(packages, u));
+      for (const u of brought) reasons.delete(u);
       const applied = list.filter((u) => !reasons.has(u)), failed = [...reasons];
-      const files = Object.fromEntries(Object.entries(current())
-        .filter(([file, content]) => content !== project.files[file])
-        .map(([file, content]) => [join(project.prefix, file).split(sep).join('/'), content]));
-      return { applied, failed, files };
+      return { applied, failed, files: changed(current()), steps: brought.length ? [] : steps, short };
     }
+    const changed = (state) => Object.fromEntries(Object.entries(state)
+      .filter(([file, content]) => content !== project.files[file])
+      .map(([file, content]) => [join(project.prefix, file).split(sep).join('/'), content]));
 
     // A project locked with --legacy-peer-deps and no .npmrc fails every upgrade; no upgrade is to blame.
     let clean;
@@ -728,20 +741,37 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     }));
 
     const { applied: all } = whole;
-    const sets = [
-      ...(all.length > 1 ? all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) })) : []),
-      // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
-      ...(all.length > 2 ? all.map((only) => ({ tried: [only] })) : []),
-    ];
+    const without = all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) }));
+    const alone = all.map((only) => ({ tried: [only] }));
+    // With more than three, try.sh halves the set to find the bad one: the first two, the first three and so on cost nothing
+    // here. Then the quickest sets first, because the time can run out: without a late upgrade, few are resolved again.
+    const many = all.length > 3;
+    // Two bad upgrades fail every set without one, so with few each upgrade alone comes last, in the order given.
+    const sets = many ? [...alone, ...without.reverse()] : [...(all.length > 1 ? without : []), ...(all.length > 2 ? alone : [])];
     const leaveOneOut = [];
+    // ponytail: every set holds its whole lockfile; store differences if plans with a big lockfile lose sets to this limit.
+    let room = MAX_SETS;
+    const keep = (set) => {
+      room -= Object.values(set.files).reduce((sum, content) => sum + content.length, 0);
+      if (room >= 0) leaveOneOut.push(set);
+    };
+    if (many) {
+      for (const { last, state } of whole.steps) {
+        const includes = all.slice(0, all.indexOf(last) + 1).map((u) => u.name);
+        if (includes.length > 1 && includes.length < all.length - 1) keep({ includes, files: changed(state) });
+      }
+    }
     let late = false;
     for (const { tried, ...set } of sets) {
+      if (late || room < 0) break;
       from = Date.now();
       late = deadline - from < longest;
       if (late) break;
       try {
-        const { applied, files } = await apply(tried);
-        leaveOneOut.push({ ...set, includes: applied.map((u) => u.name), files });
+        const at = many && set.without ? all.findIndex((u) => u.name === set.without) : 0;
+        const start = at ? whole.steps.find((s) => s.last === all[at - 1]) : undefined;
+        const { applied, files } = await apply(start ? tried.slice(at) : tried, false, start);
+        keep({ ...set, includes: [...(start ? tried.slice(0, at) : []), ...applied].map((u) => u.name), files });
       } catch (e) {
         if (!isLate(e)) throw e;
         late = true;
@@ -749,7 +779,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       }
       longest = Math.max(longest, Date.now() - from);
     }
-    return { upgraded, group: whole.files, leaveOneOut, dropped, ...(late && { late }) };
+    return { upgraded, group: whole.files, leaveOneOut, dropped, ...((late || whole.short) && { late: true }) };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }

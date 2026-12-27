@@ -96,9 +96,9 @@ test('order: reachable first, then severity, then direct, then name', async () =
   assert.deepEqual(names(out.upgrades), ['b-direct', 'z-direct', 'a-transitive', 'low', 'unsure-critical']);
 });
 
-test('cap of 5 packages, the rest listed; packages that cannot be taken use no slot', async () => {
+test('with a cap of 5 packages, the rest are listed; packages that cannot be taken use no slot', async () => {
   const hits = ['g', 'f', 'e', 'd', 'c', 'b'].map((n) => hit(n, '1.0.0', '1.0.1'));
-  const out = await run([hit('a', '1.0.0', '2.0.0'), ...hits]);
+  const out = await run([hit('a', '1.0.0', '2.0.0'), ...hits], { cap: 5 });
   assert.deepEqual(names(out.upgrades), ['b', 'c', 'd', 'e', 'f']);
   assert.deepEqual(reasons(out.listed), { a: 'major', g: 'cap' });
 });

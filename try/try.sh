@@ -46,6 +46,28 @@ console.log(label(upgrades));
 for (const { includes = [] } of leaveOneOut) console.log(label(upgrades.filter((u) => includes.includes(u.name))));
 ' "$PLAN_FILE")
 
+# The order to try the sets in, as three lines of numbers. `row`: sets that each hold the one before and more. `but`: for each
+# set of the row, and then for the full set, the one with every upgrade but the one added there (0: none). `rest`: the others,
+# largest first. A plan with few upgrades has no row. Read before any package runs.
+order=$(node -e '
+const { upgrades = [], leaveOneOut } = JSON.parse(require("fs").readFileSync(process.argv[1]));
+const usable = process.argv[2].split("\n").map(Number).filter(Boolean);
+const names = (n) => leaveOneOut[n - 1].includes ?? [];
+const steps = usable.filter((n) => !leaveOneOut[n - 1].without && names(n).length > 1 && names(n).length < upgrades.length - 1);
+const without = usable.filter((n) => leaveOneOut[n - 1].without);
+const single = usable.filter((n) => !without.includes(n) && !steps.includes(n));
+const count = (name) => steps.filter((n) => names(n).includes(name)).length;
+const sorted = upgrades.map((u) => u.name).sort((a, b) => count(b) - count(a));
+const row = !steps.length ? [] : sorted.slice(0, -1).flatMap((_, i) =>
+  usable.find((n) => names(n).length === i + 1 && sorted.slice(0, i + 1).every((name) => names(n).includes(name))) ?? []);
+const sizes = [0, ...row.map((n) => names(n).length), sorted.length];
+const but = row.length ? sizes.slice(1).map((size, i) =>
+  (size - sizes[i] === 1 && without.find((n) => leaveOneOut[n - 1].without === sorted[size - 1])) || 0) : [];
+const rest = row.length ? single.filter((n) => !row.includes(n)) : [...without, ...usable.filter((n) => !without.includes(n))];
+for (const list of [row, but, rest]) console.log(list.join(" "));
+' "$PLAN_FILE" "$sets")
+{ read -r row; read -r but; read -r rest; } <<<"$order" || : # empty last lines are gone from $order
+
 # For RESULTS_FILE: the upgrades and which of them each set holds. Read before any package runs.
 planned=$(node -e '
 const { upgrades = [], leaveOneOut } = JSON.parse(require("fs").readFileSync(process.argv[1]));
@@ -66,6 +88,7 @@ codes=
 tries= # what each failed set of upgrades ended with, as a list for the summary
 flaky=none # which tests failed once and then passed: none, base, upgrades or both
 longest=0 # seconds the longest attempt took
+failed= # the sets that failed, for the pull request text
 no_install= # the sets where npm ci failed, for the pull request text
 log=$work/log
 : >"$log"
@@ -78,9 +101,9 @@ save_results() { # result index reason
   node -e '
 const [file, planned, codes, noInstall, installed, late, result, index, reason] = process.argv.slice(1);
 const { upgrades, sets } = JSON.parse(planned);
-const { base, ...exits } = JSON.parse(codes);
+const { base, ...exits } = JSON.parse(codes); // number keys lose their order
 const ended = (exit, install, last) => (exit === 0 ? "passed" : late && last ? "out of time" : install ? "tests failed" : "npm ci failed");
-const ran = Object.keys(exits), out = noInstall.split(",");
+const ran = [...codes.matchAll(/"(\d+)":/g)].map((m) => m[1]), out = noInstall.split(",");
 const tried = ran.map((n) => ({ upgrades: sets[n], ended: ended(exits[n], !out.includes(n), n === ran.at(-1)), exit: exits[n] }));
 const failed = (t) => ["tests failed", "npm ci failed"].includes(t?.ended);
 const green = result === "green" ? sets[index] : [];
@@ -88,8 +111,10 @@ const blame = ({ name }) => {
   if (green.includes(name)) return "passed";
   const alone = tried.find((t) => t.upgrades.length === 1 && t.upgrades[0] === name);
   if (failed(alone)) return alone.ended;
-  // The full set failed, and passes without this one.
-  return green.length && green.length === upgrades.length - 1 && failed(tried[0]) ? tried[0].ended : "unknown";
+  // The green set failed with this one added.
+  const added = green.length && tried.find((t) => failed(t) && t.upgrades.length === green.length + 1
+    && t.upgrades.includes(name) && green.every((other) => t.upgrades.includes(other)));
+  return added ? added.ended : "unknown";
 };
 require("fs").writeFileSync(file, JSON.stringify({
   schemaVersion: 1,
@@ -112,8 +137,8 @@ finish() { # result index reason base-exit exit
   local end
   end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   {
-    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nflaky=%s\nnode=%s\n' \
-      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "$flaky" "$version"
+    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nfailed=%s\nflaky=%s\nnode=%s\n' \
+      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "${failed:-none}" "$flaky" "$version"
     printf 'log<<%s\n' "$end"
     tail -n 20 "$log" | cut -c 1-500
     printf '\n%s\n' "$end"
@@ -230,20 +255,56 @@ base=$rc
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}" "$base" ''
-rc= tried=0 broken=0
+rc= tried=0 broken=0 best=
 total=$(echo $sets | wc -w)
 total=$((total))
-for n in $sets; do
-  [ $((limit - SECONDS)) -gt "$longest" ] || out_of_time "$tried of $total sets of upgrades tried" 0 "$rc"
-  attempt "$n" "$n"
+
+# Out of time: a smaller set that passed is still a pull request.
+spent() { # exit
+  [ -z "$best" ] || pass
+  out_of_time "$tried of $total sets of upgrades tried" 0 "$1"
+}
+
+pass() {
+  cp "$work/best.log" "$log"
+  finish green "$best" "tests pass with file set $best" 0 0
+}
+
+# try_set <set>: sets $rc, and $best if the tests pass.
+try_set() {
+  local what='tests failed'
+  [ $((limit - SECONDS)) -gt "$longest" ] || spent "$rc"
+  attempt "$1" "$1"
   # Only the full set: a second run for each smaller one would use up the time.
-  if [ "$n" = 0 ] && [ -z "$late" ]; then once_more upgrades "$n" "$n"; fi
-  [ -z "$late" ] || out_of_time "$tried of $total sets of upgrades tried" 0 ''
-  [ "$rc" != 0 ] || finish green "$n" "tests pass with file set $n" 0 0
+  if [ "$1" = 0 ] && [ -z "$late" ]; then once_more upgrades "$1" "$1"; fi
+  [ -z "$late" ] || spent ''
+  if [ "$rc" = 0 ]; then
+    best=$1
+    cp "$log" "$work/best.log"
+    return 0
+  fi
   tried=$((tried + 1))
-  what='tests failed'
-  [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$n"; }
-  tries+="- $(sed -n "$((n + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
+  failed+="${failed:+,}$1"
+  [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$1"; }
+  tries+="- $(sed -n "$(($1 + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
+}
+
+case $'\n'$sets$'\n' in *$'\n0\n'*) try_set 0 ;; esac
+[ -z "$best" ] || pass
+# Halve the row to the first upgrade that makes the tests fail, then try every upgrade but that one.
+# ponytail: a second bad upgrade is not searched for, so the good ones after the first wait for a later run.
+row=($row) but=($but) lo=0 hi=${#row[@]}
+while [ "$lo" -lt "$hi" ]; do
+  mid=$(((lo + hi - 1) / 2))
+  try_set "${row[$mid]}"
+  if [ "$rc" = 0 ]; then lo=$((mid + 1)); else hi=$mid; fi
+done
+other=${but[$hi]:-0}
+if [ "$other" != 0 ] && [ "$other" != "$best" ]; then try_set "$other"; fi
+[ -z "$best" ] || pass
+for n in $rest; do
+  try_set "$n"
+  [ -z "$best" ] || pass
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
 if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi

@@ -45,7 +45,7 @@ export function weeklyFixReads(dir, path = '.') {
  * @param {string} input.repo the checkout
  * @param {string} [input.path] folder with the package.json and lockfile, relative to repo
  * @param {(string | {number: number, body: string})[]} [input.closed] earlier closed, unmerged PRs, or only their bodies
- * @param {number} [input.cap] most packages in one PR
+ * @param {number} [input.cap] most packages in one PR; no limit by default, only the planning time
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {Date} [input.now] for the release age cutoff
  * @param {number} [input.minutes] most time for the plan; also RINGOSEC_PLAN_MINUTES
@@ -266,22 +266,33 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files) {
 
 /**
  * prBody's selection for the tested file set: 0 is `group`, n is `leaveOneOut[n - 1]`.
- * `noInstall` is try.sh's list of the sets where `npm ci` failed ("0,2", or "none"); anything else counts as unknown.
+ * `noInstall` and `failed` are try.sh's lists of the sets where `npm ci` failed and of all that failed ("0,2", or "none");
+ * anything else counts as unknown.
  */
-export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall) {
+export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall, failed) {
   const n = Number(index);
   if (n === 0) return asInstalled({ upgrades, listed, warnings, had, covered }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
-  const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? '') ? noInstall.split(',').filter((s) => s !== 'none').map(Number) : undefined;
+  const numbers = (list) => /^(none|\d+(,\d+)*)$/.test(list ?? '') ? list.split(',').filter((s) => s !== 'none').map(Number) : undefined;
+  const broken = numbers(noInstall), tried = numbers(failed);
   const what = (sets, tests) => {
     const failed = broken && sets.filter((s) => broken.includes(s)).length;
     if (failed === 0) return tests;
     return failed === sets.length ? 'npm ci failed' : 'npm ci or the tests failed';
   };
   const why = (u) => {
-    if (!set.without) return `left out: ${what([...Array(n).keys()], 'the tests failed')} with every larger set that was tried.`;
+    if (!set.without) {
+      // The set that failed and holds just this one more, if there was one.
+      const added = tried?.find((s) => {
+        const names = s ? leaveOneOut[s - 1]?.includes : upgrades.map((p) => p.name);
+        return names?.length === set.includes.length + 1 && names.includes(u.name) && set.includes.every((name) => names.includes(name));
+      });
+      if (added !== undefined) return `left out: ${what([added], 'the tests failed')} with it added.`;
+      if (set.includes.length > 1) return 'left out: no larger set of upgrades passed the tests.';
+      return `left out: ${what(tried ?? [...Array(n).keys()], 'the tests failed')} with every larger set that was tried.`;
+    }
     return u.name === set.without
       ? `left out: ${what([0], 'the tests did not pass')} with every upgrade together.`
       : `left out: it does not resolve without ${set.without}.`;

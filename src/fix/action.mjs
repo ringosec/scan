@@ -220,7 +220,7 @@ async function open(env) {
   const repo = need(env, 'GITHUB_REPOSITORY');
   const baseSha = need(env, 'GITHUB_SHA');
   const files = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
-  const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
+  const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL, env.RINGOSEC_FAILED), {
     branch: branchFor(folderOf(Object.keys(files))),
     folder: folderOf(Object.keys(files)),
     files: Object.keys(files),

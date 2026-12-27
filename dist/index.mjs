@@ -371642,7 +371642,7 @@ var headline = (taken) => ({
   why: taken[0].why,
   severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))]
 });
-function select({ advisories, verdicts, closed = [], cap = 5, stuck = /* @__PURE__ */ new Map() }) {
+function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* @__PURE__ */ new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = /* @__PURE__ */ new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
@@ -372254,6 +372254,7 @@ var REFUSED = "the registry refused to show this package";
 var SILENT = "the npm registry did not answer, so the upgrades could not be checked; run the workflow again later";
 var DOWN = /^(E429|E5\d\d|FETCH_ERROR|ECONNREFUSED|ECONNRESET|ENOTFOUND|EAI_AGAIN|ETIMEDOUT|EIDLETIMEOUT|ERR_SOCKET_TIMEOUT)$/;
 var LATE = "the plan ran out of time";
+var MAX_SETS = 1e8;
 var isLate = (e) => e.message === LATE;
 var unlessLate = (value) => (e) => {
   if (isLate(e)) throw e;
@@ -372339,6 +372340,7 @@ function readProject(repo, path2) {
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
 }
 async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity, memo }) {
+  const began = Date.now();
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
@@ -372674,9 +372676,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (now2.filter((c) => compare(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
       const entries = overridesOf(manifest.overrides, name);
-      const reachedWith = (changed2, value) => {
+      const reachedWith = (changed3, value) => {
         const copy = structuredClone(manifest);
-        for (const { path: path3 } of changed2) path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)] = value;
+        for (const { path: path3 } of changed3) path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)] = value;
         put({ "package.json": JSON.stringify(copy), [LOCK]: lock });
         return reached().catch((e) => {
           if (Object.hasOwn(REASONS2, codeOf(e))) return false;
@@ -372754,12 +372756,18 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         return typeof REASONS2[code2] === "function" ? REASONS2[code2](days) : REASONS2[code2];
       }
     }
-    async function apply(asked2, mayMove = false) {
+    async function apply(asked2, mayMove = false, start) {
       const list = [...asked2];
-      put(project.files);
+      put(start?.state ?? project.files);
       known ??= new Set(await problems());
-      const reasons = /* @__PURE__ */ new Map();
+      const reasons = /* @__PURE__ */ new Map(), steps = [];
+      let short = false;
       for (let [i, u] of list.entries()) {
+        if (mayMove && steps.length && Date.now() > began + (deadline - began) / 2) {
+          short = true;
+          reasons.set(u, `not checked: ${LATE}`);
+          continue;
+        }
         const before = current();
         let reason = await attempt(u.direct ? addDirect : updateTransitive, u, before);
         if (u.direct && (reason === REASONS2.ERESOLVE || reason?.startsWith(KEEP_STYLE)) && await installs()) {
@@ -372778,16 +372786,16 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         if (reason) {
           put(before);
           reasons.set(u, reason.startsWith(BRINGS_IN) && choices.get(u) || reason);
-        }
+        } else if (mayMove) steps.push({ last: u, state: current() });
       }
       const packages = packagesNow();
-      for (const u of reasons.keys()) {
-        if (sameLine(packages, u.name, u.target).length && !olderCopies(packages, u.name, u.target).length) reasons.delete(u);
-      }
+      const inPlace = (pkgs, u) => sameLine(pkgs, u.name, u.target).length && !olderCopies(pkgs, u.name, u.target).length;
+      const brought = [...reasons.keys()].filter((u) => inPlace(packages, u));
+      for (const u of brought) reasons.delete(u);
       const applied = list.filter((u) => !reasons.has(u)), failed = [...reasons];
-      const files2 = Object.fromEntries(Object.entries(current()).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join3(project.prefix, file).split(sep).join("/"), content]));
-      return { applied, failed, files: files2 };
+      return { applied, failed, files: changed2(current()), steps: brought.length ? [] : steps, short };
     }
+    const changed2 = (state) => Object.fromEntries(Object.entries(state).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join3(project.prefix, file).split(sep).join("/"), content]));
     let clean2;
     async function installs() {
       if (clean2 === void 0) {
@@ -372817,20 +372825,33 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       remaining: olderCopies(packagesNow(), u.name, u.target)
     }));
     const { applied: all } = whole;
-    const sets = [
-      ...all.length > 1 ? all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) })) : [],
-      // Two bad upgrades fail every set above, so each upgrade alone comes last, in the order given.
-      ...all.length > 2 ? all.map((only) => ({ tried: [only] })) : []
-    ];
+    const without = all.map((out) => ({ without: out.name, tried: all.filter((u) => u !== out) }));
+    const alone = all.map((only) => ({ tried: [only] }));
+    const many = all.length > 3;
+    const sets = many ? [...alone, ...without.reverse()] : [...all.length > 1 ? without : [], ...all.length > 2 ? alone : []];
     const leaveOneOut = [];
+    let room = MAX_SETS;
+    const keep = (set) => {
+      room -= Object.values(set.files).reduce((sum, content) => sum + content.length, 0);
+      if (room >= 0) leaveOneOut.push(set);
+    };
+    if (many) {
+      for (const { last, state } of whole.steps) {
+        const includes = all.slice(0, all.indexOf(last) + 1).map((u) => u.name);
+        if (includes.length > 1 && includes.length < all.length - 1) keep({ includes, files: changed2(state) });
+      }
+    }
     let late = false;
     for (const { tried, ...set } of sets) {
+      if (late || room < 0) break;
       from = Date.now();
       late = deadline - from < longest;
       if (late) break;
       try {
-        const { applied, files: files2 } = await apply(tried);
-        leaveOneOut.push({ ...set, includes: applied.map((u) => u.name), files: files2 });
+        const at = many && set.without ? all.findIndex((u) => u.name === set.without) : 0;
+        const start = at ? whole.steps.find((s) => s.last === all[at - 1]) : void 0;
+        const { applied, files: files2 } = await apply(start ? tried.slice(at) : tried, false, start);
+        keep({ ...set, includes: [...start ? tried.slice(0, at) : [], ...applied].map((u) => u.name), files: files2 });
       } catch (e) {
         if (!isLate(e)) throw e;
         late = true;
@@ -372838,7 +372859,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       longest = Math.max(longest, Date.now() - from);
     }
-    return { upgraded, group: whole.files, leaveOneOut, dropped, ...late && { late } };
+    return { upgraded, group: whole.files, leaveOneOut, dropped, ...(late || whole.short) && { late: true } };
   } finally {
     rmSync(temp, { recursive: true, force: true });
   }
@@ -373079,20 +373100,29 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) 
     }
   };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall) {
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall, failed) {
   const n = Number(index);
   if (n === 0) return asInstalled({ upgrades, listed, warnings, had, covered }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
-  const broken = /^(none|\d+(,\d+)*)$/.test(noInstall ?? "") ? noInstall.split(",").filter((s) => s !== "none").map(Number) : void 0;
+  const numbers = (list) => /^(none|\d+(,\d+)*)$/.test(list ?? "") ? list.split(",").filter((s) => s !== "none").map(Number) : void 0;
+  const broken = numbers(noInstall), tried = numbers(failed);
   const what = (sets, tests) => {
-    const failed = broken && sets.filter((s) => broken.includes(s)).length;
-    if (failed === 0) return tests;
-    return failed === sets.length ? "npm ci failed" : "npm ci or the tests failed";
+    const failed2 = broken && sets.filter((s) => broken.includes(s)).length;
+    if (failed2 === 0) return tests;
+    return failed2 === sets.length ? "npm ci failed" : "npm ci or the tests failed";
   };
   const why = (u) => {
-    if (!set.without) return `left out: ${what([...Array(n).keys()], "the tests failed")} with every larger set that was tried.`;
+    if (!set.without) {
+      const added = tried?.find((s) => {
+        const names = s ? leaveOneOut[s - 1]?.includes : upgrades.map((p) => p.name);
+        return names?.length === set.includes.length + 1 && names.includes(u.name) && set.includes.every((name) => names.includes(name));
+      });
+      if (added !== void 0) return `left out: ${what([added], "the tests failed")} with it added.`;
+      if (set.includes.length > 1) return "left out: no larger set of upgrades passed the tests.";
+      return `left out: ${what(tried ?? [...Array(n).keys()], "the tests failed")} with every larger set that was tried.`;
+    }
     return u.name === set.without ? `left out: ${what([0], "the tests did not pass")} with every upgrade together.` : `left out: it does not resolve without ${set.without}.`;
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
@@ -373422,7 +373452,7 @@ async function open2(env) {
   const repo = need(env, "GITHUB_REPOSITORY");
   const baseSha = need(env, "GITHUB_SHA");
   const files2 = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
-  const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL), {
+  const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL, env.RINGOSEC_FAILED), {
     branch: branchFor(folderOf(Object.keys(files2))),
     folder: folderOf(Object.keys(files2)),
     files: Object.keys(files2),

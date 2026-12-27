@@ -198,7 +198,7 @@ test('--help says what leaves the machine; bad usage exits 2', async () => {
   assert.equal(help.code, 0, help.stderr);
   assert.match(help.stdout, /package names and versions[^]*sent to OSV/i);
   assert.match(help.stdout, /source code never leaves/i);
-  for (const args of [[], ['nope'], ['scan', '--wat'], ['scan', 'a', 'b']]) {
+  for (const args of [[], ['scan', '--wat'], ['scan', 'a', 'b']]) {
     const r = await cli(args);
     assert.equal(r.code, 2, args.join(' '));
     assert.match(r.stderr, /usage/i);

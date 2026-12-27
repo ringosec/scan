@@ -52,6 +52,12 @@ a weekly pull request with dependency upgrades, dry run on.`;
 
 // The command itself was written wrong, so the usage helps. Any other error is its reason alone.
 const wrong = (message) => Object.assign(new Error(message), { usage: true });
+const COMMANDS = ['scan', 'new', 'were-we-hit', 'init'];
+const OPTIONS = { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
+// Read without complaint: which answer a mistake gets depends on the command.
+const typed = () => parseArgs({ allowPositionals: true, strict: false, options: OPTIONS });
+// One command's line of the usage, or all of it when there is no such command.
+const usageOf = (command) => (COMMANDS.includes(command) ? `usage: ${USAGE.split('\n').find((l) => l.includes(`ringosec ${command} `)).replace(/^(usage:)? */, '')}` : USAGE);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 // Names, messages and summaries come from the scanned repo and from OSV: no control characters.
 const safe = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
@@ -355,7 +361,13 @@ async function orgHits(org, wanted) {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const lenient = typed(), [word] = lenient.positionals;
+  if (word !== undefined && !COMMANDS.includes(word) && !lenient.values.help && !lenient.values.version) {
+    console.error(`ringosec: unknown command "${safe(word)}": the commands are scan, new, were-we-hit and init${word === 'fix' ? '. For the weekly fix run `ringosec init --fix`' : ''}\nringosec --help shows them all`);
+    process.exitCode = 2;
+    return;
+  }
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: OPTIONS });
   if (values.help) return console.log(USAGE);
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
@@ -389,7 +401,9 @@ async function main() {
   }
   if (values.org !== undefined) throw wrong('--org goes with were-we-hit: ringosec were-we-hit --org <name>');
   if (values.package !== undefined) throw wrong('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
-  if ((command !== 'scan' && command !== 'init') || rest.length || values.base) throw wrong('expected: scan [path], new [path] --base <ref> or init [path]');
+  if (command === undefined) throw wrong('no command: the commands are scan, new, were-we-hit and init');
+  if (rest.length) throw wrong(`${command} takes one path`);
+  if (values.base) throw wrong('--base goes with new: ringosec new [path] --base <ref>');
   if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
   const at = statSync(dir, { throwIfNoEntry: false });
@@ -424,6 +438,6 @@ async function main() {
 }
 
 main().catch((e) => {
-  console.error(`ringosec: ${safe(e.message)}${e.usage || e.code?.startsWith?.('ERR_PARSE_ARGS') ? `\n\n${USAGE}` : ''}`);
+  console.error(`ringosec: ${safe(e.message)}${e.usage || e.code?.startsWith?.('ERR_PARSE_ARGS') ? `\n\n${usageOf(typed().positionals[0])}` : ''}`);
   process.exitCode = 2;
 });

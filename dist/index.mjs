@@ -371818,6 +371818,13 @@ function newPackages({ added = [], removed = 0 }, it2, max) {
   return `## Packages this ${it2} adds
 ${count(added.length).replace(" ", " new ")}: ${shown.join(", ")}${added.length > max ? ` and ${added.length - max} more` : ""}.` + (removed ? ` ${count(removed)} ${removed === 1 ? "is" : "are"} no longer installed.` : "");
 }
+function notApproved(unapproved = []) {
+  const found = unapproved.filter((p) => NAME.test(p.name) && !p.name.startsWith("-")).slice(0, 20);
+  if (!found.length) return null;
+  const list = found.flatMap((p) => p.versions.map((v) => code(`${p.name}@${v}`, 300)));
+  const one = list.length === 1;
+  return `npm 12 skips the install script${one ? "" : "s"} of ${list.join(", ")}, because \`allowScripts\` in your package.json approves only ${one ? "another version" : "other versions"}. If you trust ${one ? "it" : "them"}, run ${code(`npm approve-scripts ${found.map((p) => p.name).join(" ")}`, 5e3)} on this branch after \`npm ci\`, and commit package.json.`;
+}
 function fixedToo(p) {
   const list = (versions) => some(versions, 5, (v) => code(v, 60), ", ");
   const sameLine2 = p.now.filter((v) => p.from.some((old) => line(old) === line(v)));
@@ -371911,7 +371918,7 @@ function check(upgrades, run2, max) {
 ${fence(commands, "sh")}
 Open each ${linked ? "file:line link above; open each " : ""}advisory link for the fixed version.`;
 }
-function render({ upgrades, listed, warnings, added, removed }, run2, advisories, others) {
+function render({ upgrades, listed, warnings, added, removed, unapproved }, run2, advisories, others) {
   const plain2 = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it2 = run2.projectUrl ? "merge request" : "PR";
   const table = upgrades.length && [
@@ -371946,6 +371953,7 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
     ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
     alsoFixed,
     newPackages({ added, removed }, it2, Math.min(20, others)),
+    notApproved(unapproved),
     testRun(run2, upgrades),
     check(upgrades, run2, advisories),
     notHere,
@@ -373162,7 +373170,8 @@ async function planFix({
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   const had = [...namesIn(parseJson(readFileSync4(join5(dir2, LOCK2), "utf8")).packages).keys()];
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
-  const plan2 = { ...major && { major }, group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
+  const approved = approvals(dir2);
+  const plan2 = { ...major && { major }, group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered, ...approved.length && { approved } };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash3("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
 }
@@ -373177,7 +373186,13 @@ function lateFixes(u, { open: open3, late }) {
 }
 var versionsOf = (packages, name) => [...new Set(packages.filter((p) => p.name === name && p.version).map((p) => p.version))].sort(compare);
 var otherMajor = (listed, upgrades) => listed.map((p) => p.reason === "other-major" && !upgrades.some((u) => u.name === p.name) ? { ...p, reason: "other-major-out" } : p);
-var installed = (locked) => Object.entries(locked).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({ name: e.name ?? key.split("node_modules/").at(-1), version: e.version, engines: e.engines, dev: e.dev === true }));
+var installed = (locked) => Object.entries(locked).filter(([key]) => key.includes("node_modules/")).map(([key, e]) => ({
+  name: e.name ?? key.split("node_modules/").at(-1),
+  version: e.version,
+  engines: e.engines,
+  dev: e.dev === true,
+  script: e.hasInstallScript === true && !e.inBundle
+}));
 function namesIn(locked) {
   const names = /* @__PURE__ */ new Map();
   for (const { name, version } of installed(locked)) names.set(name, (names.get(name) ?? /* @__PURE__ */ new Set()).add(version));
@@ -373190,6 +373205,24 @@ function withNode(dir2, upgrades) {
   if (!oldest) return upgrades;
   const packages = installed(parseJson(readFileSync4(join5(dir2, LOCK2), "utf8")).packages);
   return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
+}
+function approvals(dir2) {
+  const file = join5(dir2, "package.json");
+  const allow2 = existsSync4(file) ? parseJson(readFileSync4(file, "utf8"))?.allowScripts : void 0;
+  if (!allow2 || typeof allow2 !== "object") return [];
+  const keys = Object.entries(allow2).map(([key, value]) => {
+    const at = key.indexOf("@", 1);
+    const versions = at < 0 ? ["*"] : key.slice(at + 1).split("||").map((v) => v.trim());
+    return { name: at < 0 ? key : key.slice(0, at), versions, value };
+  }).filter((k) => typeof k.value === "boolean" && (["", "*"].includes(k.versions.join()) || k.versions.every((v) => VERSION.test(v))));
+  const old = namesIn(parseJson(readFileSync4(join5(dir2, LOCK2), "utf8")).packages);
+  return [...new Set(keys.map((k) => k.name))].sort().flatMap((name) => {
+    const mine = keys.filter((k) => k.name === name);
+    if (!old.has(name) || mine.some((k) => ["", "*"].includes(k.versions.join()))) return [];
+    const pinned = (value) => mine.filter((k) => k.value === value).flatMap((k) => k.versions);
+    if (![...old.get(name)].some((v) => pinned(true).includes(v) && !pinned(false).includes(v))) return [];
+    return [{ name, versions: [.../* @__PURE__ */ new Set([...pinned(true), ...pinned(false), ...old.get(name)])] }];
+  });
 }
 var lockedIn = (files2) => parseJson(files2[Object.keys(files2).find((f) => f.split("/").at(-1) === LOCK2)]).packages;
 async function stillCovered(sets, listed, advisories, lookup) {
@@ -373217,7 +373250,7 @@ async function stillCovered(sets, listed, advisories, lookup) {
   for (const a of [...advisories, ...more]) if (Object.hasOwn(out, known(a))) out[known(a)].push(a.id);
   return out;
 }
-function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) {
+function asInstalled({ upgrades, listed, warnings, had, covered = {}, approved = [] }, files2) {
   let locked;
   try {
     locked = lockedIn(files2);
@@ -373244,8 +373277,13 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) 
     const copies = packages.filter((p) => p.name === name);
     return copies.length > 0 && copies.every((p) => p.dev);
   });
+  const unapproved = approved.map(({ name, versions }) => ({
+    name,
+    versions: versionsOf(packages.filter((p) => p.script), name).filter((v) => !versions.includes(v))
+  })).filter((p) => p.versions.length);
   return {
     devOnly,
+    ...unapproved.length && { unapproved },
     upgrades: upgrades.map((u) => {
       const own = versionsOf(packages, u.name).filter((v) => !isMajor(v, u.to));
       const fixed = own.filter((v) => compare(v, u.to) >= 0);
@@ -373263,9 +373301,9 @@ function asInstalled({ upgrades, listed, warnings, had, covered = {} }, files2) 
     }
   };
 }
-function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered }, index, noInstall, failed) {
+function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, covered, approved }, index, noInstall, failed) {
   const n = Number(index);
-  if (n === 0) return asInstalled({ upgrades, listed, warnings, had, covered }, group);
+  if (n === 0) return asInstalled({ upgrades, listed, warnings, had, covered, approved }, group);
   const set = leaveOneOut[n - 1];
   if (!set) throw new Error(`the plan has no file set ${index}`);
   const has = (u) => set.includes.includes(u.name);
@@ -373290,7 +373328,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, cov
   };
   const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
   const kept = upgrades.filter(has);
-  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered }, set.files);
+  return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered, approved }, set.files);
 }
 
 // src/fix/report.mjs

@@ -126,6 +126,17 @@ function newPackages({ added = [], removed = 0 }, it, max) {
     + (removed ? ` ${count(removed)} ${removed === 1 ? 'is' : 'are'} no longer installed.` : '');
 }
 
+// npm 12 does not run an install script that package.json does not approve, and says so only in the install log.
+function notApproved(unapproved = []) {
+  // A name like `--all` would be an option of the command.
+  const found = unapproved.filter((p) => NAME.test(p.name) && !p.name.startsWith('-')).slice(0, 20);
+  if (!found.length) return null;
+  const list = found.flatMap((p) => p.versions.map((v) => code(`${p.name}@${v}`, 300)));
+  const one = list.length === 1;
+  return `npm 12 skips the install script${one ? '' : 's'} of ${list.join(', ')}, because \`allowScripts\` in your package.json approves only ${one ? 'another version' : 'other versions'}. `
+    + `If you trust ${one ? 'it' : 'them'}, run ${code(`npm approve-scripts ${found.map((p) => p.name).join(' ')}`, 5000)} on this branch after \`npm ci\`, and commit package.json.`;
+}
+
 // A left-out package that the upgrades fixed on the way.
 function fixedToo(p) {
   const list = (versions) => some(versions, 5, (v) => code(v, 60), ', ');
@@ -245,7 +256,7 @@ function check(upgrades, run, max) {
   return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }
 
-function render({ upgrades, listed, warnings, added, removed }, run, advisories, others) {
+function render({ upgrades, listed, warnings, added, removed, unapproved }, run, advisories, others) {
   // No upgrade has a verdict: show how serious each one is, and say the rest once.
   const plain = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it = run.projectUrl ? 'merge request' : 'PR';
@@ -284,6 +295,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
     ...upgrades.map((p) => evidence(p, run, advisories, plain)),
     alsoFixed,
     newPackages({ added, removed }, it, Math.min(20, others)),
+    notApproved(unapproved),
     testRun(run, upgrades),
     check(upgrades, run, advisories),
     notHere,
@@ -295,7 +307,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
 }
 
 /**
- * @param {{upgrades: object[], listed: object[], warnings: object[], devOnly?: boolean, added?: object[], removed?: number}} selection as returned by selectionFor()
+ * @param {{upgrades: object[], listed: object[], warnings: object[], devOnly?: boolean, added?: object[], removed?: number, unapproved?: object[]}} selection as returned by selectionFor()
  * @param {object} [run] the test run; every field is optional
  * @param {string} [run.command] default "npm ci && npm test"
  * @param {string} [run.node] exact Node version

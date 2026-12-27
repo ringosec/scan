@@ -45,12 +45,15 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
-- An upgrade that brings in a package with an advisory you did not have before is left out.
+- An upgrade that brings in a package with an advisory you did not have before is left out. The commit
+  pinned above does not do that yet: check the packages the PR adds.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
-- Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step.
+- Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step. The
+  commit pinned above does not do that yet: until the pin moves, join the commands with `&&` and use no pipe.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
   `package.json`, else `.tool-versions`, `mise.toml` or `engines.node` when it allows one major.
-  Without one, they run on the newest LTS.
+  Without one, they run on the newest LTS. The commit pinned above does not do that yet: it reads only
+  `.nvmrc`, so add one.
 - The first scheduled run of a month adds last month's report to its summary (Actions > ringosec fix >
   the run): each weekly fix PR opened, merged or closed that month, or still open, and what became of it. The commit pinned above does not do that yet.
 - Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this

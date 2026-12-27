@@ -372396,6 +372396,10 @@ var json = (text, file) => {
     throw new Error(`${file} is not valid JSON: ${e.message}`);
   }
 };
+var viewed = (text) => {
+  const answer = json(text, "npm view");
+  return Array.isArray(answer) && answer.length === 1 ? answer[0] : answer;
+};
 var isGitOrFile = (spec) => typeof spec === "string" && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 var specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 var outsideRegistry = (packages) => Object.values(packages).some((e) => /^(git|github:|file:)/.test(e.resolved ?? "") || specs(e).some(([, spec]) => isGitOrFile(spec)));
@@ -372534,6 +372538,13 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (code2 === "EBADENGINE") return blockedBy(OTHER_NODE);
       if (code2 === "EBADDEVENGINES") return blockedBy(/Invalid devEngines\.runtime/.test(refusal.stderr) ? OTHER_NODE : OTHER_NPM);
     }
+    const publishDates = async (name) => {
+      const times = viewed((await npm(["view", name, "time", "--json"])).stdout);
+      if (!times || typeof times !== "object" || Array.isArray(times) || !Object.values(times).some((at) => typeof at === "string" && !Number.isNaN(Date.parse(at)))) {
+        throw new Error(`npm ${version} gave an answer that does not hold the publish dates of ${name}`);
+      }
+      return times;
+    };
     const dropped = [];
     const drop = ({ name, target }, reason) => dropped.push({ name, target, reason });
     const valid = upgrades.filter((u) => NAME2.test(u.name) && VERSION2.test(u.target) || drop(u, "not a valid package name and exact version") === 0);
@@ -372587,7 +372598,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       let times;
       try {
-        times = json((await npm(["view", u.name, "time", "--json"])).stdout, "npm view");
+        times = await publishDates(u.name);
       } catch (e) {
         const code2 = codeOf(e);
         if (code2 === "E401" || code2 === "E403") {
@@ -372621,7 +372632,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const key = `${name}@^${installed2}`;
       if (!usable.has(key)) {
         const { stdout } = await npm(["view", key, "version", "peerDependencies", "--json"]);
-        const times = json((await npm(["view", name, "time", "--json"])).stdout, "npm view");
+        const times = await publishDates(name);
         usable.set(key, [json(stdout || "[]", "npm view")].flat().map((v) => typeof v === "string" ? { version: v } : v).filter(({ version: v }) => new Date(times[v]) <= cutoff).sort((a, b) => compare(a.version, b.version)));
       }
       return usable.get(key);
@@ -372658,7 +372669,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const now2 = older2.get(`node_modules/${name}`);
         if (peers2 && now2) {
           const { stdout } = await npm(["view", `${name}@${target}`, "peerDependencies", "--json"]);
-          for (const [peer, range] of Object.entries(json(stdout || "{}", "npm view"))) {
+          for (const [peer, range] of Object.entries(viewed(stdout || "{}"))) {
             const has = packages[`node_modules/${peer}`]?.version;
             if (range === packages[`node_modules/${name}`].peerDependencies?.[peer] || !NAME2.test(peer) || !VERSION2.test(has)) continue;
             if (await refuses(peer, range, has)) found.set(`${name} ${target} asks for ${peer} ${range}, and ${has} is installed`, true);

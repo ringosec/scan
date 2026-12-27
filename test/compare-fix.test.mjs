@@ -17,6 +17,7 @@ let base, server;
 
 // Every package has 1.0.0, with an advisory, and the fixed 1.0.1. `fresh`: 1.0.1 came out an hour ago.
 // `worse`: npm audit knows an advisory in 1.0.1 that OSV does not.
+// `step`: a second advisory is fixed only in 1.0.2, which has one of its own that npm audit does not know.
 before(async () => {
   server = createServer(async (req, res) => {
     const chunks = [];
@@ -27,19 +28,24 @@ before(async () => {
     if (req.url === '/-/npm/v1/security/advisories/bulk') {
       const found = Object.entries(body).map(([name, versions]) => {
         const advisory = (id, range) => ({ id: `${id}-${name}`, url: `https://github.com/advisories/GHSA-${id}-${name}`, title: id, severity: 'high', vulnerable_versions: range });
-        return [name, [...(versions.includes('1.0.0') ? [advisory('old', '<1.0.1')] : []), ...(name === 'worse' && versions.includes('1.0.1') ? [advisory('new', '=1.0.1')] : [])]];
+        return [name, [...(versions.includes('1.0.0') ? [advisory('old', '<1.0.1')] : []), ...(name === 'worse' && versions.includes('1.0.1') ? [advisory('new', '=1.0.1')] : []),
+          ...(name === 'step' && versions.some((v) => v !== '1.0.2') ? [advisory('late', '<1.0.2')] : [])]];
       });
       return send(Object.fromEntries(found.filter(([, list]) => list.length)));
     }
     if (req.url === '/v1/querybatch') {
-      return send({ results: body.queries.map((q) => (q.version === '1.0.0' ? { vulns: [{ id: `GHSA-old-${q.package.name}` }] } : {})) });
+      return send({ results: body.queries.map(({ version, package: { name } }) => {
+        const ids = [version === '1.0.0' && 'old', name === 'step' && (version === '1.0.2' ? 'own' : 'late')].filter(Boolean);
+        return ids.length ? { vulns: ids.map((id) => ({ id: `GHSA-${id}-${name}` })) } : {};
+      }) });
     }
-    const name = req.url.split('/').pop().replace('GHSA-old-', '');
+    const [, id = 'old', name] = /(?:GHSA-(\w+)-)?([^/]+)$/.exec(req.url);
     if (req.url.startsWith('/v1/vulns/')) {
-      return send({ id: `GHSA-old-${name}`, affected: [{ package: { ecosystem: 'npm', name }, ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '1.0.1' }] }] }] });
+      const events = { old: [{ introduced: '0' }, { fixed: '1.0.1' }], late: [{ introduced: '0' }, { fixed: '1.0.2' }], own: [{ introduced: '1.0.2' }] }[id];
+      return send({ id: `GHSA-${id}-${name}`, affected: [{ package: { ecosystem: 'npm', name }, ranges: [{ type: 'SEMVER', events }] }] });
     }
-    const time = { '1.0.0': old, '1.0.1': name === 'fresh' ? new Date(Date.now() - 3_600_000).toISOString() : '2025-01-01T00:00:00.000Z' };
-    send({ name, 'dist-tags': { latest: '1.0.1' }, time,
+    const time = { '1.0.0': old, '1.0.1': name === 'fresh' ? new Date(Date.now() - 3_600_000).toISOString() : '2025-01-01T00:00:00.000Z', ...(name === 'step' && { '1.0.2': '2025-02-01T00:00:00.000Z' }) };
+    send({ name, 'dist-tags': { latest: Object.keys(time).at(-1) }, time,
       versions: Object.fromEntries(Object.keys(time).map((v) => [v, { name, version: v, dist: { tarball: `${base}/${name}/-/${name}-${v}.tgz`, integrity: `sha512-${createHash('sha512').update(name + v).digest('base64')}` } }])) });
   });
   await new Promise((ok) => server.listen(0, '127.0.0.1', ok));
@@ -73,6 +79,13 @@ test('npm clears more: a fix too new for us, with our reason', async () => {
   assert.equal(code, 0, stdout);
   assert.match(stdout, /^fresh: 1 before, npm audit fix clears 1, our plan clears 0$/m);
   assert.match(stdout, /^Cleared only by npm audit fix, by our reason:\n +1 {2}\S/m);
+});
+
+test('an upgrade that stops before a version with its own advisory says so', async () => {
+  const { code, stdout } = await compare(['step']);
+  assert.equal(code, 0, stdout);
+  assert.match(stdout, /^step: 2 before, npm audit fix clears 2, our plan clears 1$/m);
+  assert.match(stdout, /^ +1 {2}upgraded, but the version that fixes it has its own advisory$/m);
 });
 
 test('ours clears more: an exact version npm does not change without --force', async () => {

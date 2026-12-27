@@ -55,11 +55,16 @@ async function compare(name, dir) {
 
   const [afterNpm, afterOurs] = [await audit(theirs), await audit(ours)];
   const reasons = new Map((plan?.listed ?? listed).map((p) => [p.name, p.reason]));
+  // Left open by an upgrade of ours: the PR names these too.
+  for (const u of plan?.upgrades ?? []) for (const a of u.open ?? []) {
+    reasons.set(`${u.name} ${a.id}`, a.ownAdvisory ? 'upgraded, but the version that fixes it has its own advisory'
+      : a.tooNew ? 'upgraded, but the version that fixes it is too new' : 'upgraded, but still open');
+  }
   return {
     name, before: before.size,
     npm: { clears: without(before, afterNpm).length, adds: without(afterNpm, before).length },
     ours: { clears: without(before, afterOurs).length, adds: without(afterOurs, before).length },
-    missed: without(before, afterNpm).filter((key) => afterOurs.has(key)).map((key) => reasons.get(before.get(key)) ?? nothing ?? 'not in our plan or its list'),
+    missed: without(before, afterNpm).filter((key) => afterOurs.has(key)).map((key) => reasons.get(key) ?? reasons.get(before.get(key)) ?? nothing ?? 'not in our plan or its list'),
   };
 }
 

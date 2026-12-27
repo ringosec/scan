@@ -70,11 +70,11 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - Updates that name packages: `npm update` (also `up`, `u`, `upgrade`, `udpate`), `pnpm update`, `up`, `upgrade`, `yarn up` (Yarn 4), `yarn upgrade` (Yarn 1), `yarn global upgrade`, `bun update`, `up`
 - `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
 
-An update is checked at the version or tag you wrote. Without one: `yarn up`, `--latest` and `npm update -g` are checked at the newest release, the others at the newest version inside the range in the nearest `package.json`. When that cannot be told (the package is not listed there, the range is not a `^`, `~` or `x` one, or the command picks workspaces or a global pnpm, Yarn or bun install), the newest release is checked and the warning says so. An update without names, or with a `*` or `!` pattern, gets one "not checked" warning.
+An update is checked at the version or tag you wrote. Without one: `yarn up`, `--latest` and `npm update -g` are checked at the newest release, the others at the newest version inside the range in the nearest `package.json`. When that cannot be told (the package is not listed there, the range cannot be read or nothing in it fits, or the command picks workspaces or a global pnpm, Yarn or bun install), the newest release is checked and the warning says so. An update without names, or with a `*` or `!` pattern, gets one "not checked" warning.
 
 A bare install (`npm install`, `npm ci`, `pnpm install`, `yarn`) checks every pinned version in the lockfile, for malware only: `npm-shrinkwrap.json` or `package-lock.json` (lockfileVersion 2 or 3), `pnpm-lock.yaml` (lockfileVersion 9.0) or `yarn.lock`. Older versions and bun lockfiles are not read: you get a "not checked" warning.
 
-Version ranges with `^`, `~` or `x` are resolved. Other ranges (`>=`, `||`, `1 - 2`) are not: the install is blocked only if every published version is reported as malware, and warned otherwise.
+Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the version npm would pick. For a range that cannot be read, such as one that names a prerelease (`>=1.0.0-rc.1`), the install is blocked only if every published version is reported as malware, and warned otherwise.
 
 ## What it does not catch
 

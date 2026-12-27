@@ -869,7 +869,8 @@ function parse(command, cwd = process.cwd()) {
 
 // src/hook/registry.mjs
 var EXACT = /^[=v]*(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?)$/;
-var RANGE = /^([~^]?)v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+var COMPARATOR = /^(>=|<=|~>|[<>=~^]?)v?(\d+|[xX*])(?:\.(\d+|[xX*]))?(?:\.(\d+|[xX*]))?$/;
+var MAX_RANGE = 256;
 var exactVersion = (spec) => typeof spec === "string" ? EXACT.exec(spec)?.[1] ?? null : null;
 async function fetchPackage(name, { full = false, signal, url = process.env.RINGOSEC_REGISTRY_URL || "https://registry.npmjs.org" } = {}) {
   const res = await fetch(`${url}/${encodeURIComponent(name).replace(/^%40/, "@")}`, {
@@ -884,24 +885,55 @@ async function fetchPackage(name, { full = false, signal, url = process.env.RING
 }
 var compare2 = (a, b) => a[0] - b[0] || a[1] - b[1] || a[2] - b[2];
 var numbers = (v) => v.split("+")[0].split(".").map(Number);
+var ZERO = [0, 0, 0];
+var MAX = [Infinity, 0, 0];
+function bounds(text) {
+  const match = COMPARATOR.exec(text);
+  if (!match) return null;
+  const [, operator, ...parts] = match;
+  const open = parts.findIndex((p) => p === void 0 || /[xX*]/.test(p));
+  if (open >= 0 && !/[~^]/.test(operator) && parts.slice(open).some((p) => /^\d/.test(p ?? ""))) return null;
+  const [major, minor, patch] = parts.slice(0, open < 0 ? 3 : open).map(Number);
+  if (major === void 0) return /^[<>]$/.test(operator) ? [ZERO, ZERO] : [ZERO, MAX];
+  const low = [major, minor ?? 0, patch ?? 0];
+  const nextMajor = [major + 1, 0, 0], nextMinor = minor === void 0 ? nextMajor : [major, minor + 1, 0];
+  const next = patch === void 0 ? nextMinor : [major, minor, patch + 1];
+  switch (operator) {
+    case ">=":
+      return [low, MAX];
+    case ">":
+      return [next, MAX];
+    case "<":
+      return [ZERO, low];
+    case "<=":
+      return [ZERO, next];
+    case "~":
+    case "~>":
+      return [low, nextMinor];
+    case "^":
+      return [low, major > 0 ? nextMajor : minor > 0 ? nextMinor : next];
+    default:
+      return [low, next];
+  }
+}
+function readRange(spec) {
+  if (spec.length > MAX_RANGE) return null;
+  const alternatives = spec.split("||").map((text) => {
+    const hyphen = /^(\S+)\s+-\s+(\S+)$/.exec(text.trim());
+    const parts = hyphen ? [`>=${hyphen[1]}`, `<=${hyphen[2]}`] : text.replace(/([<>=~^])\s+/g, "$1").trim().split(/\s+/);
+    return parts.map((part) => bounds(part || "*"));
+  });
+  return alternatives.flat().includes(null) ? null : alternatives;
+}
 function resolveVersion(doc, spec) {
   if (exactVersion(spec)) return exactVersion(spec);
   const tags = doc["dist-tags"] ?? {};
   const latest = exactVersion(tags.latest);
   if (!spec) return latest;
   if (Object.hasOwn(tags, spec)) return exactVersion(tags[spec]);
-  const range = RANGE.exec(spec);
+  const range = readRange(spec);
   if (!range) return null;
-  const [, operator, ...parts] = range;
-  const [major, minor, patch] = parts.map((p) => p === void 0 || /[xX*]/.test(p) ? void 0 : Number(p));
-  let low = [0, 0, 0], high = [Infinity, 0, 0];
-  if (major !== void 0) {
-    low = [major, minor ?? 0, patch ?? 0];
-    if (minor === void 0 || operator === "^" && major > 0) high = [major + 1, 0, 0];
-    else if (operator !== "^" || minor > 0 || patch === void 0) high = [major, minor + 1, 0];
-    else high = [0, 0, patch + 1];
-  }
-  const fits = (v) => exactVersion(v) === v && !v.split("+")[0].includes("-") && compare2(numbers(v), low) >= 0 && compare2(numbers(v), high) < 0;
+  const fits = (v) => exactVersion(v) === v && !v.split("+")[0].includes("-") && range.some((all) => all.every(([low, high]) => compare2(numbers(v), low) >= 0 && compare2(numbers(v), high) < 0));
   if (latest && fits(latest)) return latest;
   return Object.keys(doc.versions).filter(fits).sort((a, b) => compare2(numbers(b), numbers(a)))[0] ?? null;
 }

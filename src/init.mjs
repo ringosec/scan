@@ -595,6 +595,19 @@ function refused(folder) {
 
 export const shell = (s) => (/^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`);
 
+/** An npm project with no lockfile anywhere, so making one is the next step. */
+function noLock(e, root, project) {
+  if (!e.message.startsWith('no package-lock.json') || !has(project, 'package.json')) return false;
+  const names = [...LOCKS, 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb'];
+  if (names.some((f) => has(root, f)) || lockFolders(root, names).length) return false;
+  if (git(project, ['check-ignore', '-q', 'package-lock.json']).status === 0) return false;
+  try {
+    return /^npm(@|$)/.test(parseJson(readFileSync(join(project, 'package.json'), 'utf8')).packageManager ?? 'npm');
+  } catch {
+    return false; // a package.json that cannot be read: npm would stop on it too
+  }
+}
+
 // For a repo with no lockfile at the top: tracked folders that have one. Their names are untrusted.
 function elsewhere(root, cwd) {
   if (LOCKS.some((f) => existsSync(join(root, f)))) return '';
@@ -758,7 +771,8 @@ export function init(dir, { fix = false, dry = false } = {}) {
       project = lockDir(root, folder || '.');
       readLockfile(project);
     } catch (e) {
-      const step = e.message.startsWith('lockfileVersion') ? ` To go on, ${RELOCK}, then \`ringosec init --fix\` again.` : '';
+      const old = e.message.startsWith('lockfileVersion');
+      const step = old || noLock(e, root, project) ? ` To go on, ${RELOCK},${old ? '' : ' commit package-lock.json,'} then \`ringosec init --fix\` again.` : '';
       return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${step}${folder ? '' : elsewhere(root, dir)}`, code: 2 };
     }
     const path = relative(realpathSync(root), realpathSync(project)).split(sep).join('/');

@@ -53,7 +53,7 @@ export function weeklyFixReads(dir) {
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, cap, registry, cache, osv, now,
+  repo, path = '.', closed, cap, registry, cache, osv, now = new Date(),
   lookup = lookupAdvisories, resolveSets = resolveUpgrades, minutes = Number(process.env.RINGOSEC_PLAN_MINUTES),
 }) {
   const started = Date.now();
@@ -80,11 +80,13 @@ export async function planFix({
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
 
   let longest = 0;
+  // The rounds ask npm much of the same. Kept in memory, for this plan only; one `now` keeps --before the same.
+  const memo = new Map();
   // Undefined when the time ran out first.
   const resolveAll = async () => {
     const from = Date.now();
     const found = await resolveSets({
-      repo, path, registry, cache, osv, now, deadline, skip: blocked(bodies),
+      repo, path, registry, cache, osv, now, deadline, memo, skip: blocked(bodies),
       upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
         fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
     }).catch((e) => { if (e.message !== LATE) throw e; });
@@ -124,7 +126,7 @@ export async function planFix({
   for (const u of upgrades) {
     const done = out.upgraded.find((d) => d.name === u.name);
     // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
-    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange }), ...(done.along && { along: done.along }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
+    if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange, ...(done.peerDev && { peerDev: true }) }), ...(done.along && { along: done.along }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
     else {
       const gone = out.dropped.find((d) => d.name === u.name);
       if (gone.reason === 'closed') movedTo.set(`${u.name}@${u.to}`, `${gone.name}@${gone.target}`);

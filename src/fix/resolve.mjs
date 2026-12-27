@@ -1,6 +1,7 @@
 // Turns chosen upgrades into new package.json and lockfile contents. The repo is untrusted: npm runs on
 // temporary copies of the manifests, lockfile and a filtered .npmrc, resolves only, and runs no scripts.
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
@@ -171,11 +172,13 @@ export function readProject(repo, path) {
  * @param skip `name@version` pairs of closed PRs: a target is never moved onto one
  * @param deadline epoch ms: no npm call runs past it. Before the group is done it throws LATE; after, the smaller sets
  *        that do not fit are left out and `late` is true
+ * @param memo a Map that calls with the same repo can share: what npm answered to `view`, `ls`, `install` and `update`,
+ *        by the arguments and the files read. A repeat is not run again. Failures are never kept
  * @returns { upgraded: [{name,target,direct,remaining,open?,late?,along?}], group: {file: content},
  *            leaveOneOut: [{without?, includes, files}], dropped: [{name,target,reason}],
  *            blocked?: why nothing can be upgraded, when the project itself is the cause }
  */
-export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity }) {
+export async function resolveUpgrades({ repo, path = '.', upgrades, registry, cache, osv, now = new Date(), skip = new Set(), deadline = Infinity, memo }) {
   const project = readProject(repo, path);
   const { manifests } = project;
   const temp = mkdtempSync(join(tmpdir(), 'ringosec-fix-'));
@@ -206,15 +209,41 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       '--allow-git=none', `--git=${noGit}`,
       ...(registry ? [`--registry=${registry}`] : []), ...(cache ? [`--cache=${cache}`] : []),
     ];
-    const npm = async (args) => {
+    const timeLeft = () => {
       const left = Math.ceil(deadline - Date.now());
       if (left <= 0) throw new Error(LATE);
+      return left;
+    };
+    // What `ask` answers, and what it leaves in `files`, from `memo` when the same was asked of the same files before.
+    // `common` is left out of the key but for the registry and cache: the rest is fixed, or a path in this temp folder.
+    const remember = async (args, files, ask) => {
+      timeLeft();
+      if (!memo) return ask();
+      const read = () => Object.fromEntries(files.map((f) => [f, readFileSync(join(work, f), 'utf8')]));
+      const key = createHash('sha256').update(JSON.stringify([args, registry, cache, env, basename(work), project.npmrc, read()])).digest('hex');
+      const had = memo.get(key);
+      if (had) {
+        put(had.left);
+        return had.answer;
+      }
+      const answer = await ask();
+      memo.set(key, { answer, left: read() });
+      return answer;
+    };
+    const spawn = async (args) => {
+      const left = timeLeft();
       return run('npm', [...args, ...common], { cwd: work, env, timeout: Math.min(180_000, left), maxBuffer: 64 * 1024 * 1024 })
         // SIGTERM is our own time limit.
         .catch((e) => {
           if (e.signal === 'SIGTERM' && left < 180_000) throw new Error(LATE);
           throw e.signal === 'SIGTERM' || DOWN.test(codeOf(e)) ? new Error(SILENT) : e;
         });
+    };
+    const inputs = () => [...Object.keys(project.files), '.npmrc'];
+    const npm = (args) => {
+      if (args[0] === 'view') return remember(args, [], () => spawn(args));
+      if (args[0] === 'install' || args[0] === 'update') return remember(args, inputs(), () => spawn(args));
+      return spawn(args);
     };
     const resolving = ['--package-lock-only', '--package-lock=true', '--dry-run=false', `--before=${cutoff.toISOString()}`];
 
@@ -305,11 +334,12 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
 
     // A spec with an upgrade's version, in the style it had. Other styles are left as they are.
     const restyled = (spec, target) => (STYLE.test(spec) ? `${STYLE.exec(spec)[1] ?? ''}${target}` : spec);
-    const allows = async (name, range, target) => {
+    const versionsIn = async (name, range) => {
       const { stdout } = await npm(['view', `${name}@${range}`, 'version', '--json']);
-      return [json(stdout || '[]', 'npm view')].flat().includes(target);
+      return [json(stdout || '[]', 'npm view')].flat();
     };
-    const peerOnly = new Map(); // upgrade name -> the peer range kept where no other section names it
+    const allows = async (name, range, target) => (await versionsIn(name, range)).includes(target);
+    const peers = new Map(); // upgrade name -> the peer range kept, and whether devDependencies names it too
 
     const formatted = (manifest, text) => {
       const eol = text.includes('\r\n') ? '\r\n' : '\n';
@@ -448,7 +478,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         if (spec === undefined) continue;
         // A workspace on another major keeps it: installing the target there would move it across majors.
         const now = installed(file, packages);
-        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest });
+        if (!now || line(now) === line(target)) declared.push({ file, spec, manifest, now });
       }
       // "sv": "npm:semver@^7" installs semver under another name, or another package under this one.
       const alias = (spec) => String(spec).startsWith('npm:');
@@ -458,15 +488,18 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       }
       if (!declared.length) return 'not a direct dependency of this project';
       // A peer range is what the project's users may install, so it is never rewritten. devDependencies
-      // override it for npm here, so beside those alone it is not checked either.
+      // override it for npm here, so beside those alone it only has to be told when it allows the installed version or older.
       let kept;
-      for (const { manifest } of declared) {
+      for (const { manifest, now } of declared) {
         const range = manifest.peerDependencies?.[name];
         if (range === undefined) continue;
         const others = SECTIONS.filter((s) => s !== 'peerDependencies' && manifest[s]?.[name] !== undefined);
-        if (others.length === 1 && others[0] === 'devDependencies') continue;
+        if (others.length === 1 && others[0] === 'devDependencies') {
+          if (!kept && now && RANGE.test(range) && (await versionsIn(name, range)).some((v) => line(v) === line(now) && compare(v, now) <= 0)) kept = { peerRange: range, peerDev: true };
+          continue;
+        }
         if (!await allows(name, range, target)) return `the peerDependencies range "${range}" does not allow ${target}`;
-        if (!others.length) kept = range;
+        if (!others.length) kept = { peerRange: range };
       }
       // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
       // and let npm say whether the lockfile may keep it.
@@ -491,7 +524,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);
       if (got) {
-        if (kept !== undefined) peerOnly.set(name, kept);
+        if (kept) peers.set(name, kept);
         return null;
       }
       const asWritten = declared.find((d) => !STYLE.test(d.spec));
@@ -523,19 +556,26 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       if (now.filter((c) => compare(c.version, target) < 0).length < old.length
         && now.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
 
-      // An override is the cause only if the update gets there without it. The probe's files are never kept:
-      // a reason is returned, and apply() puts the lockfile back.
+      // An override is the cause only if the update gets there without it, or, when a parent's own range is too
+      // old as well, with the override set to the target. The probe's files are never kept: a reason is
+      // returned, and apply() puts the lockfile back.
       const manifest = json(kept.find(([f]) => f === 'package.json')[1], 'package.json');
       const entries = overridesOf(manifest.overrides, name);
-      const reachedWithout = (gone) => {
+      const reachedWith = (changed, value) => { // no value: without those entries
         const copy = structuredClone(manifest);
-        for (const { path } of gone) delete path.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path.at(-1)];
+        for (const { path } of changed) path.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path.at(-1)] = value;
         put({ 'package.json': JSON.stringify(copy), [LOCK]: lock });
-        return reached();
+        // It does not resolve like this: the target conflicts with a direct dependency, or the entry stands in for a
+        // version that is no longer published.
+        return reached().catch((e) => {
+          if (Object.hasOwn(REASONS, codeOf(e))) return false;
+          throw e;
+        });
       };
-      if (entries.length && await reachedWithout(entries)) {
+      for (const value of [undefined, target]) {
+        if (!entries.length || !await reachedWith(entries, value)) continue;
         const holding = [];
-        for (const e of entries) if (entries.length === 1 || !await reachedWithout(entries.filter((x) => x !== e))) holding.push(e);
+        for (const e of entries) if (entries.length === 1 || !await reachedWith(entries.filter((x) => x !== e), value)) holding.push(e);
         const named = holding.map(({ path, value }) => `${path.map((k) => `"${k}"`).join(' > ')}: ${JSON.stringify(value)}`).join(', ');
         if (named) return `the override ${named} in package.json holds it below the fixed version; it would need to allow ${target}`;
       }
@@ -546,11 +586,17 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     // leaves a lockfile `npm ci` rejects. `npm ls` names those; each is compared by kind and folder.
     async function problems() {
       if (project.npmrc.some((l) => /^\s*(legacy-peer-deps|force)\s*=\s*true/.test(l))) return []; // the repo opted out
-      const { stdout } = await npm(['ls', '--all', '--json', '--package-lock-only']).catch((e) => {
-        if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
-        return e;
+      const args = ['ls', '--all', '--json', '--package-lock-only'];
+      return remember(args, inputs(), async () => {
+        // ELSPROBLEMS is an answer, not a failure.
+        const { stdout } = await npm(args).catch((e) => {
+          if (!/code ELSPROBLEMS/.test(e.stderr)) throw e;
+          return e;
+        });
+        // Without the temp folder, which is another one the next time this is asked.
+        const here = [realpathSync(work), work];
+        return (json(stdout, 'npm ls').problems ?? []).map((p) => here.reduce((s, at) => s.replaceAll(at, ''), p.replace(/ \S+@\S+ /, ' ')));
       });
-      return (json(stdout, 'npm ls').problems ?? []).map((p) => p.replace(/ \S+@\S+ /, ' '));
     }
     let known;
 
@@ -675,7 +721,7 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
     put(Object.fromEntries(Object.entries(whole.files).map(([f, c]) => [relative(project.prefix, f), c])));
     const upgraded = whole.applied.map((u) => ({
       name: u.name, target: u.target, direct: u.direct, ...(u.open && { open: u.open }), ...(u.late && { late: u.late }),
-      ...(peerOnly.has(u.name) && { peerRange: peerOnly.get(u.name) }),
+      ...peers.get(u.name),
       ...(alongWith.has(u.name) && { along: alongWith.get(u.name) }),
       // Older copies on the same major that this upgrade did not reach.
       remaining: olderCopies(packagesNow(), u.name, u.target),

@@ -116,6 +116,20 @@ test('only peerDependencies: the range stays, the lockfile moves, and the PR say
   assert.match(prBody(selectionFor(plan, 0)).body, /peerDependencies keeps `\^1\.0\.0`.*only the lockfile.*can still install an affected version/);
 });
 
+for (const [range, told] of [['1.0.0', true], ['^1.0.0', true], ['>=1.0.1', false]]) {
+  test(`devDependencies and a peer range of ${range}: the PR ${told ? 'says consumers can still get the old version' : 'has nothing to say about it'}`, { timeout: 180_000 }, async () => {
+    const dir = await repo(['both'], { 'package.json': app({ devDependencies: { both: '1.0.0' } }) });
+    writeFileSync(join(dir, 'package.json'), `${JSON.stringify(app({ devDependencies: { both: '1.0.0' }, peerDependencies: { both: range } }), null, 2)}\n`);
+    const lookup = async () => [{ package: 'both', version: '1.0.0', id: 'GHSA-test-both', severity: 'HIGH', fixed: '1.0.1', relation: 'direct', summary: 'x' }];
+    const { plan } = await planFix({ repo: dir, lookup, registry: base, osv: base, cache: cache(), now: NOW });
+    assert.deepEqual(JSON.parse(plan.group['package.json']), app({ devDependencies: { both: '1.0.1' }, peerDependencies: { both: range } }));
+    const { body } = prBody(selectionFor(plan, 0));
+    assert.doesNotMatch(body, /no other section/);
+    if (told) assert.ok(body.includes(`peerDependencies keeps \`${range}\`: the new version is only for your own development. People who install your package can still install an affected version.`), body);
+    else assert.doesNotMatch(body, /peerDependencies keeps/);
+  });
+}
+
 for (const [title, sections] of Object.entries({
   'only peerDependencies': { peerDependencies: { narrow: '~1.0.0' } },
   'dependencies and peerDependencies': { dependencies: { narrow: '1.0.0' }, peerDependencies: { narrow: '1.0.0' } },

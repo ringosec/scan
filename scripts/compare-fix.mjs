@@ -94,5 +94,5 @@ console.log(`\n${results.length} projects, ${sum((r) => r.before)} before: npm a
 if (unchecked) console.log(`${unchecked} not checked`);
 const missed = Object.entries(Object.groupBy(results.flatMap((r) => r.missed), (reason) => reason)).sort((a, b) => b[1].length - a[1].length);
 if (missed.length) console.log(`\nCleared only by npm audit fix, by our reason:\n${missed.map(([reason, all]) => `${String(all.length).padStart(5)}  ${reason}`).join('\n')}`);
-console.log('\nOur plan: at most 5 packages, versions at least 7 days old, no major upgrades. Tests are not part of this comparison.');
+console.log('\nOur plan: versions at least 7 days old, no major upgrades. Tests are not part of this comparison.');
 process.exitCode = unchecked || !results.length ? 2 : 0;

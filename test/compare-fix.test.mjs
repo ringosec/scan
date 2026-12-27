@@ -70,7 +70,8 @@ test('both clear the same: equal numbers, exit 0, nothing left behind', async ()
   assert.equal(code, 0, stdout + stderr);
   assert.match(stdout, /^alpha: 1 before, npm audit fix clears 1, our plan clears 1$/m);
   assert.match(stdout, /^2 projects, 2 before: npm audit fix clears 2 and adds 0, our plan clears 2 and adds 0$/m);
-  assert.match(stdout, /at most 5 packages.*7 days.*no major.*Tests are not part/s);
+  assert.doesNotMatch(stdout, /at most \d+ packages/);
+  assert.match(stdout, /Our plan: versions at least 7 days.*no major.*Tests are not part/s);
   assert.deepEqual(left, []);
 });
 

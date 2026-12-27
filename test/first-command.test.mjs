@@ -87,14 +87,14 @@ test('--version prints the version in package.json', () => {
 });
 
 test('the usage error names every command', () => {
-  assert.match(run(repo(PKG), 'scna').err, /^ringosec: expected: scan \[path\], new \[path\] --base <ref> or init \[path\]\n/);
+  assert.match(run(repo(PKG), 'scna').err, /^ringosec: unknown command "scna": the commands are scan, new, were-we-hit and init\n/);
 });
 
 test('only a command written wrong prints the usage', () => {
   for (const args of [['scan', '--wat'], ['new'], ['new', '--base']]) {
     const r = run(repo(PKG), ...args);
     assert.equal(r.code, 2, args.join(' '));
-    assert.match(r.err, /\n\nusage: ringosec scan/, args.join(' '));
+    assert.match(r.err, new RegExp(`\\n\\nusage: ringosec ${args[0]} `), args.join(' '));
   }
   const failed = run(repo(PKG), 'new', '--base', 'nope');
   assert.equal(failed.code, 2);

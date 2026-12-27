@@ -192,7 +192,7 @@ const NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~_-][a-z0-9._~-]*$/i;
 export const isPackageName = (name) => typeof name === 'string' && name.length <= 214 && NAME.test(name);
 
 // A package spec: { name, spec } from the registry, 'other' for git/URL/folder, null for what we cannot read.
-function readSpec(word) {
+export function readSpec(word) {
   if (/[$`]/.test(word)) return null;
   if (/^(\.|\/|~|git@|[a-z+]+:)|:\/\/|\.(tgz|tar|tar\.gz)$/i.test(word) && !word.startsWith('npm:')) return 'other';
   const text = word.replace(/^npm:/, '');
@@ -422,7 +422,10 @@ export function parse(command, cwd = process.cwd()) {
       } else if (action.kind === 'add' && names.length) names.forEach((word) => take(word));
       else if ((action.kind === 'lock' || action.bare) && !global && !info) {
         const lockTool = tool === 'npx' ? 'npm' : tool;
-        locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+        const key = `${lockTool}:${where}`;
+        // Unlike `npm ci`, a bare `npm install` also adds what package.json names and the lockfile does not have yet.
+        const edited = (lockTool === 'npm' && action.bare) || locks.get(key)?.edited;
+        locks.set(key, { tool: lockTool, dir: where, ...(edited && { edited }) });
       }
     }
   }

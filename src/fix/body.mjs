@@ -1,7 +1,7 @@
 // The weekly fix PR's title and body. Pure: no network, no files, no clock.
 // Every string from advisories, packages, evidence and logs is hostile: it only appears inside a code
 // span or a fence, where GitHub and GitLab make no links, mentions, issue references or HTML.
-import { NO_VERDICT, severityRank } from './select.mjs';
+import { compare, line, NO_VERDICT, severityRank } from './select.mjs';
 
 const LIMIT = 60_000; // characters
 // The same text in every PR: a link with the repo or test output in it would leak them.
@@ -125,8 +125,13 @@ function newPackages({ added = [], removed = 0 }, it, max) {
 
 // A left-out package that the upgrades fixed on the way.
 function fixedToo(p) {
-  const now = p.now.length ? some(p.now, 5, (v) => code(v, 60), ', ') : 'no longer installed';
-  return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ', ')} → ${now}: ${links([...p.advisories, ...(p.open ?? [])])}`;
+  const list = (versions) => some(versions, 5, (v) => code(v, 60), ', ');
+  // The copy on the line of an old one took its place, else a newer one. An older major would read as a downgrade.
+  const sameLine = p.now.filter((v) => p.from.some((old) => line(old) === line(v)));
+  const took = sameLine.length ? sameLine : p.now.filter((v) => p.from.some((old) => compare(v, old) > 0));
+  const now = took.length ? `→ ${list(took)}`
+    : p.now.length ? `is no longer installed, only ${list(p.now)}` : '→ no longer installed';
+  return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ', ')} ${now}: ${links([...p.advisories, ...(p.open ?? [])])}`;
 }
 
 // All of a left-out package's advisories stay open, also the ones that no upgrade fixes.

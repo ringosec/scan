@@ -75,11 +75,12 @@ for (const line of lines) {
     const item = /^- (?:\*\*Warning:\*\* )?(`+) ?([^`]+?) ?\1([^:]*):/.exec(line);
     if (!item) continue;
     const [, , name, versions] = item;
-    const from = spans(versions.split('→')[0]);
+    const [before, after = ''] = versions.split(/→| is no longer installed, only /);
+    const from = spans(before);
     const moved = / The upgrades above also (?:changed it: now installed (.*)|removed it)\.$/.exec(line);
     if (moved && hidden(moved[1] ?? '')) say(null, `${name}: the installed versions the body does not show`);
     if (section !== 'Not in this PR') {
-      const now = spans(versions.split('→')[1] ?? '');
+      const now = spans(after);
       if (hidden(versions)) say(null, `${name}: the installed versions the body does not show`);
       leftOut.push({ name, from, now });
       for (const id of linked(line)) advisories.push({ id, name, old: from, gone: now });

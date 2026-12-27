@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { promisify } from 'node:util';
 import { lookupAdvisories, parseJson } from '../advisories.mjs';
-import { compare } from './select.mjs';
+import { compare, line } from './select.mjs';
 
 const run = promisify(execFile);
 const MIN_AGE_DAYS = 7;
@@ -77,9 +77,6 @@ const specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?
 
 const outsideRegistry = (packages) => Object.values(packages)
   .some((e) => /^(git|github:|file:)/.test(e.resolved ?? '') || specs(e).some(([, spec]) => isGitOrFile(spec)));
-
-// Same line as ^target: the same major, or the same minor for 0.x.
-const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
 
 const nameAt = (key, e) => e.name ?? key.split('node_modules/').at(-1);
 

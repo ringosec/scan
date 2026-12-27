@@ -88,3 +88,22 @@ test('odd names and versions are escaped', () => {
   assert.doesNotMatch(text, /^## x|^- z|<!-- y/m);
   assert.match(section(text, ALSO), /^- ``a`b/m);
 });
+
+const alsoLine = (from, now) => section(prBody({ upgrades: [], warnings: [], listed: [{
+  name: 'ansi', from, to: '9.9.9', advisories: [], reason: 'cap', now, fixed: true,
+}] }).body, ALSO);
+
+test('another installed major is not shown as what the package became', () => {
+  assert.match(alsoLine(['4.1.0'], ['3.0.1', '4.1.1']), /^- `ansi` `4\.1\.0` → `4\.1\.1`:/m);
+  assert.match(alsoLine(['3.0.0', '4.1.0'], ['3.0.1', '4.1.1']), /^- `ansi` `3\.0\.0`, `4\.1\.0` → `3\.0\.1`, `4\.1\.1`:/m);
+  assert.match(alsoLine(['0.2.1'], ['0.1.9', '0.2.4']), /^- `ansi` `0\.2\.1` → `0\.2\.4`:/m);
+});
+
+test('a newer major that replaced the old copy gets the arrow, an older one next to it does not', () => {
+  assert.match(alsoLine(['4.1.0'], ['3.0.1', '5.0.0']), /^- `ansi` `4\.1\.0` → `5\.0\.0`:/m);
+});
+
+test('only an older major is left: the old copy is gone, and no arrow points at the other one', () => {
+  assert.match(alsoLine(['4.1.0'], ['3.0.1']), /^- `ansi` `4\.1\.0` is no longer installed, only `3\.0\.1`:/m);
+  assert.doesNotMatch(alsoLine(['4.1.0'], ['3.0.1']), /→/);
+});

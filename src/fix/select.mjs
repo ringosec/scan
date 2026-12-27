@@ -1,6 +1,9 @@
 // Picks what goes into the weekly fix PR and what is only listed. Pure: no network, no files.
 import { compare, parseVersion } from '../advisories.mjs';
 
+// Same line as ^target: the same major, or the same minor for 0.x.
+export const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
+
 export { compare };
 
 const SEVERITY = ['MALWARE', 'CRITICAL', 'HIGH', 'MODERATE', 'LOW', 'UNKNOWN'];

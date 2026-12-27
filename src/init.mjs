@@ -97,9 +97,10 @@ https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enab
 
 // Other CI tools run the CLI. CLI is a commit on main whose scan reads pnpm and Yarn lockfiles too. Bump by hand.
 const CLI = 'bd01f682c1a7b5d43382ce79035b40479d02bfc4';
+// npm 12 refuses git installs unless told otherwise; `root` instead of `all` fails on npm 11.
 const PACKAGE = `"github:ringosec/scan#${CLI}"`;
 // A failed npm install exits 1, the same as findings, so the install and the scan are told apart.
-const RUN = `npm install -g ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
+const RUN = `npm install -g --allow-git=all ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
 const ABOUT = `Written by \`ringosec init\`. Scans the JS and TS code, and checks the packages in the lockfile for advisories.
 # Package names and versions go to api.osv.dev; your source code does not leave the job.`;
 const SHOWN = 'Findings do not fail the job; a check that could not run does.';
@@ -112,7 +113,7 @@ const GITLAB_JOB = `ringosec:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - npm install -g ${PACKAGE} || exit 2
+    - npm install -g --allow-git=all ${PACKAGE} || exit 2
     - ringosec scan
   allow_failure:
     exit_codes: 1 # findings show as a warning; a check that could not run fails the job
@@ -132,7 +133,7 @@ const AZURE_STEPS = `- task: UseNode@1
 const JENKINS_STAGE = `stage('ringosec') {
   steps {
     script {
-      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
+      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --allow-git=all --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
       if (code == 1) unstable('ringosec: findings, see the log')
       if (code > 1) error('ringosec: a check did not run or did not finish')
     }
@@ -215,7 +216,7 @@ function scanEach(text, folders) {
   if (!folders.length) return text;
   const names = folders.map((f) => shell(f.startsWith('-') ? `./${f}` : f)).join(' ');
   const each = (scan) => `code=0; for f in ${names}; do ${scan} "$f" || { s=$?; [ $s -le $code ] || code=$s; }; done`;
-  const run = `npm install -g ${PACKAGE} && { ${each('ringosec scan')}; [ $code -le 1 ]; }`;
+  const run = `npm install -g --allow-git=all ${PACKAGE} && { ${each('ringosec scan')}; [ $code -le 1 ]; }`;
   const yaml = (line) => `'${line.replaceAll("'", "''")}'`;
   const groovy = (line) => line.replace(/[\\']/g, '\\$&');
   return text
@@ -229,8 +230,11 @@ function scanEach(text, folders) {
 // The CI file for the host, or what to paste when the repository already has one.
 function otherCi(root, remote) {
   const found = OTHER.find((c) => has(root, c.file));
-  const already = found && readFileSync(join(root, found.file), 'utf8').includes('github:ringosec/scan');
-  if (already) return { out: `${found.file} already runs ringosec. Nothing was changed.`, code: 0 };
+  const theirs = found ? readFileSync(join(root, found.file), 'utf8') : '';
+  if (theirs.includes('github:ringosec/scan')) {
+    const refused = theirs.includes('--allow-git=all') ? '' : `\nnpm 12 refuses its install line. Put --allow-git=all after "npm install -g" in ${found.file}.`;
+    return { out: `${found.file} already runs ringosec. Nothing was changed.${refused}`, code: 0 };
+  }
   const { folders, note: scanned, stop } = jobFolders(root);
   if (stop) return { out: stop, code: 2 };
   if (!found && has(root, 'Jenkinsfile')) return { out: `Add this stage to your Jenkinsfile. The agent needs Node 20.19 or later and git:\n\n${scanEach(JENKINS_STAGE, folders)}\n${scanned}Findings mark the build unstable; a check that could not run fails it. No file was written.`, code: 0 };

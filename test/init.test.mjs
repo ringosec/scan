@@ -103,8 +103,15 @@ for (const [file, remotes, command] of HOSTS) {
       assert.match(command(yaml(text)), PIN);
       assert.ok(!existsSync(join(dir, '.github')));
       nothingCommitted(dir);
-      assert.match(run('init', dir).stdout, /already runs ringosec/);
+      const again = run('init', dir).stdout;
+      assert.match(again, /already runs ringosec/);
+      assert.doesNotMatch(again, /npm 12/);
       assert.equal(read(dir, file), text);
+      // A file from before the flag: still seen as set up, and told what npm 12 needs.
+      const old = text.replaceAll(' --allow-git=all', '');
+      writeFileSync(join(dir, file), old);
+      assert.match(run('init', dir).stdout, /already runs ringosec[^]*npm 12 refuses its install line[^]*--allow-git=all/);
+      assert.equal(read(dir, file), old);
     }
   });
 

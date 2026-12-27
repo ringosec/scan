@@ -373779,7 +373779,7 @@ https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enab
 };
 var CLI = "bd01f682c1a7b5d43382ce79035b40479d02bfc4";
 var PACKAGE = `"github:ringosec/scan#${CLI}"`;
-var RUN = `npm install -g ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
+var RUN = `npm install -g --allow-git=all ${PACKAGE} && { ringosec scan || [ $? -eq 1 ]; }`;
 var ABOUT = `Written by \`ringosec init\`. Scans the JS and TS code, and checks the packages in the lockfile for advisories.
 # Package names and versions go to api.osv.dev; your source code does not leave the job.`;
 var SHOWN = "Findings do not fail the job; a check that could not run does.";
@@ -373790,7 +373790,7 @@ var GITLAB_JOB = `ringosec:
     - if: $CI_PIPELINE_SOURCE == "merge_request_event"
     - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
   script:
-    - npm install -g ${PACKAGE} || exit 2
+    - npm install -g --allow-git=all ${PACKAGE} || exit 2
     - ringosec scan
   allow_failure:
     exit_codes: 1 # findings show as a warning; a check that could not run fails the job
@@ -373810,7 +373810,7 @@ var AZURE_STEPS = `- task: UseNode@1
 var JENKINS_STAGE = `stage('ringosec') {
   steps {
     script {
-      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
+      def code = sh(returnStatus: true, script: 'd=$(mktemp -d) && npm install -g --allow-git=all --prefix "$d" --cache "$d/npm" ${PACKAGE} || exit 2; "$d/bin/ringosec" scan')
       if (code == 1) unstable('ringosec: findings, see the log')
       if (code > 1) error('ringosec: a check did not run or did not finish')
     }

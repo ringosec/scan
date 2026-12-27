@@ -54,7 +54,7 @@ jobs:
         with: { fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with: { node-version: 24 }
-      - run: npm install -g "github:ringosec/scan#bd01f682c1a7b5d43382ce79035b40479d02bfc4"
+      - run: npm install -g --allow-git=all "github:ringosec/scan#bd01f682c1a7b5d43382ce79035b40479d02bfc4"
       - run: |
           code=0
           ringosec new --base "origin/$GITHUB_BASE_REF" > "$RUNNER_TEMP/new.txt" || code=$?
@@ -82,7 +82,7 @@ Two rules, slow regular expressions and check-then-use on files, leave out scrip
 starts with `#!` or exports nothing, and takes no requests. The scan reads the file's text to decide, so it can miss one
 that passes outside input along.
 
-Or install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
+Or install the `ringosec` command: `npm install -g --allow-git=all github:ringosec/scan`, then `ringosec scan [path]`.
 
 `ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It also lists, as a changed version, a package the branch moves to a version with a known advisory; a move to a version without one is not listed. It exits 1 when anything listed has an advisory, and prints nothing when there is nothing to list. The names and versions of added packages and changed versions go to OSV. The names of the listed packages go to registry.npmjs.org.
 

@@ -6,9 +6,11 @@ tests pass with them. It has opened one real PR on our own repo.
 In your repository (npm and github.com only, Node 20.19 or later):
 
 ```sh
-npm install -g github:ringosec/scan
+npm install -g --allow-git=all github:ringosec/scan
 ringosec init --fix
 ```
+
+npm 12 refuses to install from GitHub by default; `--allow-git=all` allows it for this one command.
 
 `init --fix` writes the workflow file and names the one setting to change. Commit the file to your default
 branch. It starts as a dry run: go to Actions > ringosec fix > Run workflow, then open that run. Its
@@ -77,7 +79,7 @@ Delete `.github/workflows/ringosec-fix.yml` and commit. [All the steps](docs/wee
 
 ## Command line
 
-Install the `ringosec` command: `npm install -g github:ringosec/scan`, then `ringosec scan [path]`.
+Install the `ringosec` command: `npm install -g --allow-git=all github:ringosec/scan`, then `ringosec scan [path]`.
 [Every command and option](docs/commands.md#command-line).
 
 **What leaves your machine:** your source code never does. The package names and versions in your

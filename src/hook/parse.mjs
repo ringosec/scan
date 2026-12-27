@@ -102,8 +102,12 @@ const VALUE_FLAGS = {
   bun: ['--registry', '--filter', '-F', '--backend', '--ca', '--cache-dir', '--cafile', '--concurrent-scripts', '--cpu', '--env-file', '--libc',
     '--linker', '--minimum-release-age', '--minimum-release-age-excludes', '--network-concurrency', '--omit', '--os'],
   bunx: [],
+  // From the parser in Deno's own repo. Its other flags read a value only after `=`.
+  deno: ['--config', '-c', '--import-map', '--cert', '--min-dep-age', '--lock', '--log-level', '-L', '--name', '-n', '--root', '--arch', '--os',
+    '--location', '--preload', '--require', '--seed', '--conditions', '--ext', '--inspect-publish-uid', '--cpu-prof-dir', '--cpu-prof-interval',
+    '--cpu-prof-name'],
 };
-const DIR_FLAGS = { npm: ['--prefix', '-C'], npx: ['--prefix'], pnpm: ['--prefix', '--dir', '-C'], yarn: ['--prefix', '--cwd'], bun: ['--prefix', '--cwd'], bunx: [] };
+const DIR_FLAGS = { npm: ['--prefix', '-C'], npx: ['--prefix'], pnpm: ['--prefix', '--dir', '-C'], yarn: ['--prefix', '--cwd'], bun: ['--prefix', '--cwd'], bunx: [], deno: [] };
 // `--color` may stand alone, so the next word is its value only when it is a colour setting.
 const COLORS = { npm: /^(always|true|false)$/, npx: /^(always|true|false)$/, pnpm: /^(always|auto|never)$/ };
 const takesValue = (tool, flag, next) => VALUE_FLAGS[tool].includes(flag) || (flag === '--color' && !!COLORS[tool]?.test(next));
@@ -341,6 +345,11 @@ function classify(tool, args) {
   const at = subcommand(args, tool);
   const sub = args[at];
   const rest = at < 0 ? args : [...args.slice(0, at), ...args.slice(at + 1)];
+  if (tool === 'deno') {
+    if (['add', 'install', 'i'].includes(sub)) return { kind: 'add', args: rest };
+    if (sub === 'x') return { kind: 'run', args: rest, local: true };
+    return sub === 'run' || sub?.startsWith('npm:') ? { kind: 'run', args: sub === 'run' ? rest : args } : null;
+  }
   if (tool === 'yarn') {
     if (at < 0) return { kind: 'lock', args: rest };
     // `yarn workspace <name> <command>` is that yarn command, run in one workspace.
@@ -356,11 +365,28 @@ function classify(tool, args) {
   if (sub === 'create' || (tool === 'npm' && (sub === 'init' || sub === 'innit'))) return { kind: 'create', args: rest };
   if (sub === 'add' || (tool === 'bun' && sub === 'a')) return { kind: 'add', args: rest };
   if ((sub === 'install' || sub === 'i' || (tool === 'npm' && NPM_INSTALL.includes(sub))) && tool !== 'yarn') return { kind: 'add', args: rest, bare: true };
+  // `npm pkg set dependencies.x=1` writes the package.json that the install after it reads.
+  if (tool === 'npm' && sub === 'pkg' && args[at + 1] === 'set') return { kind: 'set', args: [...args.slice(0, at), ...args.slice(at + 2)] };
   if (tool === 'npm' && NPM_CI.includes(sub)) return { kind: 'lock', args: rest };
   if (tool === 'npm' && (sub === 'exec' || sub === 'x')) return { kind: 'run', args: rest, local: true };
   if ((tool === 'pnpm' || tool === 'yarn') && sub === 'dlx') return { kind: 'run', args: rest };
   if (tool === 'bun' && sub === 'x') return { kind: 'run', args: rest, local: true };
   return null;
+}
+
+// The npm package a word of a deno command names, or null: a script, a URL and `jsr:` are not npm's. Its version may be
+// followed by a path, `npm:cowsay@1.5.0/cowthink`. `bare`: a name without `npm:` counts too.
+function denoSpec(word, bare) {
+  const [, alias = '', prefix, name, version = ''] = /^([^:]+@)?(npm:)?\/?((?:@[^/@]+\/)?[^/@:]+)(@[^/:]*)?(?:\/.*)?$/.exec(word) ?? [];
+  return name && (prefix || (bare && !alias && !/^\.|\.[cm]?[jt]sx?$/.test(name))) ? `${name}${version}` : null;
+}
+
+// The package that one `key=value` of `npm pkg set` adds, or null. npm splits the key at its dots, so a name with a dot
+// stands in brackets. With --json the value is in quotes.
+function pkgSetSpec(word) {
+  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
+  const name = dotted ?? bracketed;
+  return name ? `${name}@${value.replace(/^"(.*)"$/, '$1')}` : null;
 }
 
 // Returns { packages: [{ name, spec?, ranged?, guess? }], locks: [{ tool, dir }], other, unnamed? }, where `other` counts
@@ -425,7 +451,13 @@ export function parse(command, cwd = process.cwd()) {
       if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
       const action = classify(tool, args);
       if (!action) continue;
-      const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
+      let { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === 'run' || action.kind === 'create');
+      if (tool === 'deno') {
+        // `deno add x` and `deno x x` mean npm's x; `deno run x`, `install -g x` and `install -e x` a script.
+        const bare = (action.kind === 'add' && !global && !flags.has('-e') && !flags.has('--entrypoint') && !flags.has('--jsr')) || !!action.local;
+        [names, flagged] = [names, flagged].map((words) => words.map((word) => (VARIABLE.test(word) && (bare || word.includes('npm:')) ? word : denoSpec(word, bare))).filter(Boolean));
+        if (action.kind === 'add' && !names.length) continue; // deno.lock is not read
+      }
       const where = dir === undefined ? here : literalDir(here, dir);
 
       if (action.kind === 'create') {
@@ -442,6 +474,8 @@ export function parse(command, cwd = process.cwd()) {
         if ((many.length || !names.length) && !info) unnamed = true;
         const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
         for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
+      } else if (action.kind === 'set') {
+        for (const spec of names.map(pkgSetSpec)) if (spec) take(spec);
       } else if (action.kind === 'add' && names.length) names.forEach((word) => take(word));
       else if ((action.kind === 'lock' || action.bare) && !global && !info) {
         const lockTool = tool === 'npx' ? 'npm' : tool;

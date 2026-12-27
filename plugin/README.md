@@ -67,6 +67,8 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `pnpm add`, `install`, `i`, `dlx`, and `pnpx`
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
+- `deno add`, `install`, `i`, `x` and `run`, for npm packages: `npm:name`, and in `add`, `install` and `x` also a name without a prefix, which Deno takes from npm
+- `npm pkg set dependencies.<name>=<version>`, also for `devDependencies` and `optionalDependencies`
 - The same commands after `nvm exec`, `fnm exec`, `volta run`, `mise exec --` or `mise x --`, `asdf exec`, `direnv exec`, `doppler run`, `op run` or `dotenv`, and inside the string of `bash -c`, `sh -c` or `zsh -c` (also `-lc`), one level deep, when the string holds no `$` or backtick.
 - The command given to `claude mcp add` or `codex mcp add`, such as `claude mcp add docs -- npx -y some-server`
 - Updates that name packages: `npm update` (also `up`, `u`, `upgrade`, `udpate`), `pnpm update`, `up`, `upgrade`, `yarn up` (Yarn 4), `yarn upgrade` (Yarn 1), `yarn global upgrade`, `bun update`, `up`
@@ -83,14 +85,15 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 ## What it does not catch
 
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a script piped to a shell (`cat x | bash`); a `-c` string or a script fed with `<<` that holds `$` or a backtick, or one inside another; a package name held in a variable (warned, not checked).
-- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, `deno add npm:x`, and `npm audit fix`.
+- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, and `npm audit fix`.
+- Deno: `jsr:` and URL packages, imports inside a script, `deno create`, and a bare `deno install` (`deno.lock` is not read).
 - MCP servers added with `claude mcp add-json` or written into `.mcp.json` or Codex's `config.toml`.
 - `npm link`, and names written as `{a,b}`.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.
 - What an update changes besides the packages you named, including an update without names. `dedupe`, `yarn upgrade-interactive` without names, `yarn workspaces foreach`.
 - `yarn create` with a name that already starts with `create` (Yarn 1 and Yarn 4 run different packages), `bun c`, and the `bun create` names `react`, `next`, `elysia`, `elysia-buchta` and `stric`, which bun handles itself.
-- Names an agent writes into `package.json`, until a bare `npm install` runs: that checks the new names and ranges, the first 20 of them. With pnpm, Yarn and Bun they are not checked before the install.
+- Names an agent writes into `package.json` in an editor, or with `npm pkg set --json dependencies={…}`, until a bare `npm install` runs: that checks the new names and ranges, the first 20 of them. With pnpm, Yarn and Bun they are not checked before the install.
 - Installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.
 

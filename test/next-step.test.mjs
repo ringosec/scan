@@ -62,7 +62,7 @@ async function check(files, exit, step, options = {}) {
   assert.doesNotMatch(r.stdout, /ringosec fix/);
 }
 
-test('clean, npm lockfile', () => check({ 'a.js': OK, 'package-lock.json': lock('clean') }, 0, /keep it that way: run `ringosec init --fix`/));
+test('clean, npm lockfile', () => check({ 'a.js': OK, 'package.json': '{}', 'package-lock.json': lock('clean') }, 0, /keep it that way: run `ringosec init --fix`/));
 
 const PNPM = "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n";
 const TODAY = /keep it that way: run `ringosec init` to scan the code on every pull request\.$/;
@@ -75,7 +75,7 @@ test('clean, npm lockfile the weekly fix refuses', () => check({ 'a.js': OK, 'pa
 
 // `init --fix` sets up a project in a folder too.
 test('clean in a subfolder, no lockfile at the top of the repository', async () => {
-  const dir = folder({ 'web/a.js': OK, 'web/package-lock.json': lock('clean') });
+  const dir = folder({ 'web/a.js': OK, 'web/package.json': '{}', 'web/package-lock.json': lock('clean') });
   const r = await scan(join(dir, 'web'));
   assert.equal(r.code, 0, r.stdout);
   assert.match(r.stdout.trimEnd().split('\n').at(-1), /keep it that way: run `ringosec init --fix`/);
@@ -104,11 +104,11 @@ test('a folder name that needs quoting', () => below(
 test('a folder name that starts with a dash', () => below({ '-web/package-lock.json': lock('clean') },
   'Next: run `ringosec scan ./-web` to check the dependencies there.'));
 
-test('advisories with a fix', () => check({ 'a.js': BAD, 'package-lock.json': lock('fix', 'nofix') }, 1, /upgrade .* "fixed in".*`ringosec init --fix`/));
+test('advisories with a fix', () => check({ 'a.js': BAD, 'package.json': '{}', 'package-lock.json': lock('fix', 'nofix').replace('"":{}', '"":{"dependencies":{"fix":"1.0.0"}}') }, 1, /upgrade .* "fixed in".*`ringosec init --fix`/));
 
 test('code findings, no advisory with a fix', () => check({ 'a.js': BAD, 'package-lock.json': lock('nofix') }, 1, /lines listed under Code.*`ringosec init`/));
 
-test('advisories with no fix only', () => check({ 'a.js': OK, 'package-lock.json': lock('nofix') }, 1, /no fixed version .*`ringosec init --fix`/));
+test('advisories with no fix only', () => check({ 'package.json': '{}', 'a.js': OK, 'package-lock.json': lock('nofix') }, 1, /no fixed version .*`ringosec init --fix`/));
 
 test('an old pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': "lockfileVersion: '6.0'\n" }, 2, /not supported yet.*Code results above/));
 

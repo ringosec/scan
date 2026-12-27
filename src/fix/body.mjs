@@ -6,6 +6,7 @@ import { compare, line, NO_VERDICT, severityRank } from './select.mjs';
 const LIMIT = 60_000; // characters
 // The same text in every PR: a link with the repo or test output in it would leak them.
 const TELL_US = 'Wrong or stuck? [Tell us](https://ringosec.com/feedback). The link carries nothing about this repo.';
+const TRY_MAJOR = 'To try a major upgrade in a pull request of its own, see [Major upgrades](https://github.com/ringosec/scan/blob/main/docs/weekly-fix.md#major-upgrades).';
 const VERDICTS = ['reachable', 'unsure'];
 export const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -272,6 +273,8 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
     ...rest.slice(0, others).map((p) => skipped(p, run, plain, upgrades.length > 0)),
     ...(rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ''}`] : []),
   ].join('\n');
+  // Only in a weekly PR on GitHub: GitLab has no major upgrades, and the major PR is one.
+  const canTryMajor = upgrades.length && !run.projectUrl && !run.major && listed.some((p) => p.reason === 'major' && p.direct);
   // select.mjs reads the marker back from closed PRs, so it keeps the planned versions and stays last.
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   // What npm really installed, as planned=installed, for scripts/monthly-report.mjs.
@@ -284,6 +287,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
     testRun(run, upgrades),
     check(upgrades, run, advisories),
     notHere,
+    canTryMajor && TRY_MAJOR,
     TELL_US,
     installed.length && `<!-- ringosec-installed ${installed.join(' ')} -->`,
     marker.length && `<!-- ringosec ${marker.join(' ')} -->`,

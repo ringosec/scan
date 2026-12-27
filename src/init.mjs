@@ -26,6 +26,9 @@ on:
   pull_request:
   push:
     branches: [main, master]
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: \${{ github.event_name == 'pull_request' }} # a scan of a push finishes: it updates the Security tab
 permissions:
   contents: read
 jobs:

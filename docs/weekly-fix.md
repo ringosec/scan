@@ -121,7 +121,7 @@ Your file runs one exact commit of ours, so nothing changes until you change it.
 when there is a newer version. To check, install the command again and run it in your repository:
 
 ```sh
-npm install -g github:ringosec/scan
+npm install -g --allow-git=all github:ringosec/scan
 ringosec init --fix
 ```
 

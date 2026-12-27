@@ -265,6 +265,11 @@ const PASSES = 'The test script always passes, also when a test fails, so no pul
 const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"'&|;]+)*|jest(?:\s+[^\s"'&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
 const WATCH = 'The test script runs in watch mode, so it never ends and no pull request can be opened yet. Set test-command under `with:` in the file to one that ends.';
 
+// Tests for changed files only: on the base commit nothing changed, so it passes without running any. Only when that is the
+// whole script: one that also runs something else, or is in doubt, is a real one.
+const CHANGED = /^\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"'&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"'&|;#]+)?)(?!\s+false)|vitest(?=(?:\s+[^\s"'&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"'&|;#]+)*\s+--changed(?:=(?!false)[^\s"'&|;#]+)?)(?:\s+[^\s"'&|;#]+)*\s*$/;
+const CHANGES = 'The test script tests changed files only, so it can pass without running any test, and no pull request can be opened yet. Set test-command under `with:` in the file to one that runs them all.';
+
 // The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.
 // atTop: root is the top of the repository, where its workflows run.
 function noTest(root, atTop = false) {
@@ -272,12 +277,13 @@ function noTest(root, atTop = false) {
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
     if (scripts?.test && WATCHING.test(scripts.test)) why = WATCH;
+    else if (scripts?.test && CHANGED.test(scripts.test)) why = CHANGES;
     else if (scripts?.test && MASKED.test(scripts.test) && !NOTHING.test(scripts.test)) why = PASSES; // one that runs nothing has its own reason
     else if (scripts?.test && !scripts.test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(scripts.test))) return '';
   } catch {
     return `${NO_TEST}\n\n`;
   }
-  const usable = (name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]) && !WATCHING.test(scripts[name]) && !MASKED.test(scripts[name]);
+  const usable = (name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]) && !WATCHING.test(scripts[name]) && !MASKED.test(scripts[name]) && !CHANGED.test(scripts[name]);
   const ci = atTop && !usable('test:unit') && !usable('test:ci') && ciTest(root);
   if (ci) return `${why} For example:\n\n  test-command: ${ci}\n\n`;
   const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find(usable);
@@ -417,7 +423,7 @@ function ciNeeds(root) {
               const known = preparation(command);
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
-              const script = TESTS.test(command) || RUNNERS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
+              const script = TESTS.test(command) || (RUNNERS.test(command) && !CHANGED.test(command)) ? 'test' : command.match(NAMED_TESTS)?.[1];
               if (script) found.push({ script, bare, steps: [...before], setup: [...setup], services: job.services, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }
@@ -436,7 +442,7 @@ function ciTest(root) {
     const members = workspaceFiles(root, manifest).map((file) => {
       const { name, scripts } = parseJson(readFileSync(join(root, file), 'utf8'));
       const test = scripts?.test;
-      return { folder: dirname(file), name, tests: typeof test === 'string' && !test.includes('no test specified') && !NOTHING.test(test) && !WATCHING.test(test) && !MASKED.test(test) };
+      return { folder: dirname(file), name, tests: typeof test === 'string' && !test.includes('no test specified') && !NOTHING.test(test) && !WATCHING.test(test) && !MASKED.test(test) && !CHANGED.test(test) };
     });
     const ours = (bare) => {
       if (/^npx (?:vitest run|jest)$/.test(bare)) return bare;
@@ -474,7 +480,7 @@ function ciHints(root) {
   const has = (name) => typeof scripts?.[name] === 'string';
   // Another script only when CI runs that one and no other: with two, we cannot tell which one the weekly job needs.
   const [script, second] = new Set(found.map((f) => f.script));
-  const name = found.some((f) => f.script === 'test') || second || !has(script) || NOTHING.test(scripts[script]) || WATCHING.test(scripts[script]) || MASKED.test(scripts[script]) ? 'test' : script;
+  const name = found.some((f) => f.script === 'test') || second || !has(script) || NOTHING.test(scripts[script]) || WATCHING.test(scripts[script]) || MASKED.test(scripts[script]) || CHANGED.test(scripts[script]) ? 'test' : script;
   const runs = found.filter((f) => f.script === name);
   const first = [...new Set(runs.flatMap((f) => f.steps))].filter((s) => !s.startsWith('npm run ') || has(s.slice('npm run '.length)));
   let line = '';

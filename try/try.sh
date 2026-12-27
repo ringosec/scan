@@ -175,7 +175,7 @@ import(require("url").pathToFileURL(process.argv[1])).then((m) => {
 }
 
 # The default command needs a real test script. One of only echo, true, : or exit 0 tests nothing, and one that ends
-# in || true or ; exit 0 always passes (the same rules as in src/init.mjs); a custom one is taken as it is. One in watch mode would use up the whole time limit. With none, name a script
+# in || true or ; exit 0 always passes (the same rules as in src/init.mjs); a custom one is taken as it is. One in watch mode would use up the whole time limit; one for changed files only may run no test. With none, name a script
 # the repo has: one of five fixed names, its own tests first, never other text from package.json, which is untrusted.
 if [ "$TEST_COMMAND" = 'npm test' ]; then
   hint=$(node -e '
@@ -183,13 +183,15 @@ const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8
 const nothing = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
 const masked = /^(?![^]*\b(?:exit [^0]|set -))(?:[^"\x27\\#]|\\[^]|"(?:[^"\\]|\\[^])*"|\x27[^\x27]*\x27)*?(?:(?:\|\||;)\s*(?:true|:|exit 0)|\|\|\s*echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()#]+))*)\s*(?:;\s*)?$/;
 const watching = /(?:^|&&|;)\s*(?:\w+=[^\s"\x27&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"\x27&|;]+)*|jest(?:\s+[^\s"\x27&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
+const changed = /^\s*(?:\w+=[^\s"\x27&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"\x27&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"\x27&|;#]+)?)(?!\s+false)|vitest(?=(?:\s+[^\s"\x27&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"\x27&|;#]+)*\s+--changed(?:=(?!false)[^\s"\x27&|;#]+)?)(?:\s+[^\s"\x27&|;#]+)*\s*$/;
 const watch = scripts?.test && watching.test(scripts.test);
-const passes = !watch && scripts?.test && masked.test(scripts.test) && !nothing.test(scripts.test);
-if (!watch && !passes && scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
-const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string" && !nothing.test(scripts[name]) && !watching.test(scripts[name]) && !masked.test(scripts[name]));
+const only = !watch && scripts?.test && changed.test(scripts.test);
+const passes = !watch && !only && scripts?.test && masked.test(scripts.test) && !nothing.test(scripts.test);
+if (!watch && !only && !passes && scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
+const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string" && !nothing.test(scripts[name]) && !watching.test(scripts[name]) && !masked.test(scripts[name]) && !changed.test(scripts[name]));
 // A member may have set only its own test script.
 const member = process.argv[2] !== process.argv[3] && !watch && !other ? ". The plan covers the whole lockfile, so the tests run in its folder: set test-command to a command that tests from there" : "";
-console.log("no PR: " + (watch ? "the test script runs in watch mode and never ends" : passes ? "the test script always passes, also when a test fails" : "package.json has no test script") + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));
+console.log("no PR: " + (watch ? "the test script runs in watch mode and never ends" : only ? "the test script tests changed files only, so it can pass without running any test" : passes ? "the test script always passes, also when a test fails" : "package.json has no test script") + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));
 ' "$test_dir/package.json" "$test_dir" "$TARGET_PATH") || hint='no PR: package.json has no test script'
   [ -z "$hint" ] || finish none '' "$hint" '' ''
   # Read now, before any package runs. Used only if the tests fail on the base commit; "if", because the cause is unknown.

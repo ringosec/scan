@@ -371626,6 +371626,7 @@ import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync5,
 import { dirname as dirname2, join as join5, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/fix/select.mjs
+var line = (v) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
 var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
 var VERDICT = ["reachable", "unsure", "unreachable"];
 var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
@@ -371784,8 +371785,11 @@ function newPackages({ added = [], removed = 0 }, it2, max) {
 ${count(added.length).replace(" ", " new ")}: ${shown.join(", ")}${added.length > max ? ` and ${added.length - max} more` : ""}.` + (removed ? ` ${count(removed)} ${removed === 1 ? "is" : "are"} no longer installed.` : "");
 }
 function fixedToo(p) {
-  const now = p.now.length ? some(p.now, 5, (v) => code(v, 60), ", ") : "no longer installed";
-  return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ", ")} \u2192 ${now}: ${links([...p.advisories, ...p.open ?? []])}`;
+  const list = (versions) => some(versions, 5, (v) => code(v, 60), ", ");
+  const sameLine2 = p.now.filter((v) => p.from.some((old) => line(old) === line(v)));
+  const took = sameLine2.length ? sameLine2 : p.now.filter((v) => p.from.some((old) => compare(v, old) > 0));
+  const now = took.length ? `\u2192 ${list(took)}` : p.now.length ? `is no longer installed, only ${list(p.now)}` : "\u2192 no longer installed";
+  return `- ${code(p.name, 100)} ${some(p.from, 3, (v) => code(v, 60), ", ")} ${now}: ${links([...p.advisories, ...p.open ?? []])}`;
 }
 var worstOf = (items) => items.flatMap((p) => [p.severity, ...(p.open ?? []).map((a) => a.severity)]).filter(Boolean).sort((a, b) => severityRank(a) - severityRank(b))[0];
 var mostSerious = (items) => {
@@ -372275,7 +372279,6 @@ var json = (text, file) => {
 var isGitOrFile = (spec) => typeof spec === "string" && !/^(npm:|workspace:|https?:(?!.*\.git(#|$)))/.test(spec) && /[/:]/.test(spec);
 var specs = (manifest) => SECTIONS.flatMap((s) => Object.entries(manifest[s] ?? {}));
 var outsideRegistry = (packages) => Object.values(packages).some((e) => /^(git|github:|file:)/.test(e.resolved ?? "") || specs(e).some(([, spec]) => isGitOrFile(spec)));
-var line = (v) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
 var nameAt = (key, e) => e.name ?? key.split("node_modules/").at(-1);
 function holder(key, packages) {
   if (!packages[key].inBundle) return void 0;

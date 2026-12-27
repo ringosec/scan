@@ -37,7 +37,8 @@ test('the table shows the installed version, and the marker keeps the target so 
 
 test('a listed package that was fixed on the way says so, one that did not says nothing', () => {
   assert.match(line(body(0), '- `moved`'), /^- `moved` `0\.1\.0` → `0\.2\.5`: /);
-  assert.match(line(body(0), '- `leaf` `2.0.0`'), /→ `1\.0\.3`, `2\.0\.4`: /);
+  // 1.0.3 is the other copy: it came from 1.0.0, which the table shows.
+  assert.match(line(body(0), '- `leaf` `2.0.0`'), /`2\.0\.0` → `2\.0\.4`: /);
   assert.match(line(body(0), '- `gone`'), /→ no longer installed: /);
   assert.doesNotMatch(line(body(0), '- `still`'), /→ `0\.1\.0`|The upgrades above/);
 });

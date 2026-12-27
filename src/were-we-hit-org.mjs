@@ -49,7 +49,7 @@ export async function wereWeHitOrg(org, wanted, { each, progress }) {
         if (typeof name !== 'string' || !REPO.test(name)) throw new Error('not a repository name');
         const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 28 });
         git('clone', '--quiet', '--no-checkout', '--no-tags', '--filter=blob:none', `https://github.com/${org}/${name}.git`, dir);
-        // The search reads local branches, and a clone has one: make a local one of each.
+        // Make a local branch of each, so that the result says "side" and not "origin/side".
         git('-C', dir, 'fetch', '--quiet', '--no-tags', '--update-head-ok', 'origin', '+refs/heads/*:refs/heads/*');
         const empty = !git('-C', dir, 'for-each-ref', '--count=1', 'refs/heads');
         each({ name, result: empty ? undefined : await wereWeHit(dir, wanted) });

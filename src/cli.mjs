@@ -13,12 +13,12 @@ import { init, lockFolders } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
-import { parsePackage, wereWeHit } from './were-we-hit.mjs';
+import { PACKAGE, wereWeHit } from './were-we-hit.mjs';
 import { wereWeHitOrg } from './were-we-hit-org.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
-       ringosec were-we-hit [path | --org <name>] [--package <name@version>]
+       ringosec were-we-hit [path | --org <name>] [--package <name@version>]...
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
@@ -32,10 +32,11 @@ private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 advisories, and the packages it moves to a version with a known advisory. It prints nothing when
 there are none. It also asks registry.npmjs.org for the age of each one it lists.
 
-\`were-we-hit\` searches every version of those lockfiles in the git history of your local branches for
-known malware, also when it is gone by now. With --package it searches for that version only, and
-sends nothing. With --org it does this for every repo of a GitHub organization that your gh login can
-see, one temporary clone at a time.
+\`were-we-hit\` searches every version of those lockfiles in the git history of every branch on
+this machine, fetched ones included, for known malware, also when it is gone by now. With
+--package it searches for that exact version only, and sends nothing; repeat --package for more.
+With --org it does this for every repo of a GitHub organization that your gh login can see, one
+temporary clone at a time.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -301,9 +302,8 @@ function newReport(added) {
 function hitReport({ hits, checked, lockfiles, unread, unreadable, shallow }, wanted) {
   const out = [], where = `${plural(checked, 'package version')} from ${plural(lockfiles, 'lockfile version')}`;
   if (hits.length) out.push(`${wanted ? 'Found' : 'Known malware'} in the git history of ${plural(new Set(hits.map((h) => h.path)).size, 'lockfile')}:`);
-  else if (wanted) out.push(`${wanted.name}@${wanted.version} was in none of ${where} that could be read`);
-  else if (unread.length || unreadable.length || shallow) out.push(`No malware found in ${where}, but the search is not complete`);
-  else out.push(`No known malware in ${where}`);
+  else if (!wanted && (unread.length || unreadable.length || shallow)) out.push(`No malware found in ${where}, but the search is not complete`);
+  else if (!wanted) out.push(`No known malware in ${where}`);
   for (const h of hits) {
     const ids = h.advisories.map((a) => `  ${a.id}`).join('');
     out.push('', `${h.package}@${h.version}${ids}`, `  ${h.path}`);
@@ -312,6 +312,9 @@ function hitReport({ hits, checked, lockfiles, unread, unreadable, shallow }, wa
     if (h.on.length) out.push(`    still there on ${h.on.slice(0, 5).join(', ')}${h.on.length > 5 ? ` and ${h.on.length - 5} more` : ''}`);
     else if (!h.went) out.push('    not there now; the commit that removed it could not be found');
   }
+  const none = (wanted ?? []).filter((id) => !hits.some((h) => id === `${h.package}@${h.version}`));
+  if (hits.length && none.length) out.push('');
+  for (const id of none) out.push(`${id} was in none of ${where} that could be read`);
   return out.map(safe);
 }
 
@@ -320,7 +323,7 @@ const NO_TRACE = 'An install that bypassed the lockfile leaves no trace here.';
 /** Prints one repository's result, and returns its exit status. With `repo`, one of many: only what was found or not read, after its name. */
 function showHits(r, wanted, repo) {
   const lines = (list) => list.map((l) => (repo && l ? `${repo}: ${l}` : l)).join('\n');
-  if (repo ? r.hits.length : r.lockfiles) console.log(lines(hitReport(r, wanted)));
+  if (repo ? r.hits.length : r.lockfiles) console.log(lines(hitReport(r, wanted && repo ? [] : wanted)));
   const errors = [];
   if (r.shallow) errors.push('Not complete: this is a shallow clone, so older commits are missing. Run `git fetch --unshallow`, then this command again');
   // One line per lockfile and reason: an old format can span hundreds of commits.
@@ -338,19 +341,21 @@ async function orgHits(org, wanted) {
     progress: (name, n, of) => console.error(safe(`[${n}/${of}] ${name}`)),
     each: ({ name, result, error }) => {
       if (error !== undefined) console.error(safe(`Not searched: ${name}: ${error}`));
-      done.push({ name, hit: result?.hits.length, error, none: !result?.lockfiles, status: error !== undefined ? 2 : result ? showHits(result, wanted, name) : 0 });
+      done.push({ name, hits: result?.hits.map((h) => `${h.package}@${h.version}`) ?? [], error, none: !result?.lockfiles, status: error !== undefined ? 2 : result ? showHits(result, wanted, name) : 0 });
     },
   });
-  const searched = done.filter((d) => d.error === undefined), none = searched.filter((d) => d.none).length, hit = done.filter((d) => d.hit);
-  const what = wanted ? `${wanted.name}@${wanted.version}` : 'Known malware';
-  if (hit.length) console.log('');
-  console.log(safe(hit.length ? `${what} was in ${plural(hit.length, 'repo')}: ${hit.map((d) => d.name).join(', ')}` : `${what} was in no lockfile that could be read`));
+  const searched = done.filter((d) => d.error === undefined), none = searched.filter((d) => d.none).length;
+  if (done.some((d) => d.hits.length)) console.log('');
+  for (const id of wanted ?? ['Known malware']) {
+    const hit = done.filter((d) => (wanted ? d.hits.includes(id) : d.hits.length));
+    console.log(safe(hit.length ? `${id} was in ${plural(hit.length, 'repo')}: ${hit.map((d) => d.name).join(', ')}` : `${id} was in no lockfile that could be read`));
+  }
   console.log(`Searched ${searched.length} of ${plural(done.length, 'repo')} of ${org}${none ? `, ${none} without a lockfile` : ''}${forks ? `, ${plural(forks, 'fork')} skipped` : ''}. A repo that your gh login cannot see is not in this list.\n${NO_TRACE}`);
   return done.some((d) => d.status === 2) ? 2 : done.some((d) => d.status === 1) ? 1 : 0;
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
@@ -369,14 +374,15 @@ async function main() {
     return;
   }
   if (command === 'were-we-hit' && !rest.length) {
-    const wanted = values.package === undefined ? undefined : parsePackage(values.package);
-    if ((values.package !== undefined && !wanted) || values.base || values.json || values.sarif !== undefined || values.fix || (values.org !== undefined && positionals.length > 1)) throw wrong('expected: were-we-hit [path | --org <name>] [--package <name@version>]');
+    const wanted = values.package && [...new Set(values.package)];
+    if (wanted && !wanted.every((p) => PACKAGE.test(p))) throw wrong('--package takes one exact version, such as lodash@4.17.20; repeat --package for more');
+    if (values.base || values.json || values.sarif !== undefined || values.fix || (values.org !== undefined && positionals.length > 1)) throw wrong('expected: were-we-hit [path | --org <name>] [--package <name@version>]...');
     if (values.org !== undefined) { process.exitCode = await orgHits(values.org, wanted); return; }
     const r = await wereWeHit(resolve(path), wanted);
     process.exitCode = showHits(r, wanted);
-    if (r.lockfiles) console.log(`\n${NO_TRACE} Branches that are not on this machine were not searched.`);
+    if (r.lockfiles) console.log(`\n${NO_TRACE} Branches not fetched to this machine were not searched; \`git fetch --all\` gets them.`);
     else {
-      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the local branches');
+      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the branches on this machine');
       process.exitCode = 2;
     }
     return;

@@ -6,21 +6,20 @@ import { join, posix } from 'node:path';
 import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
 
 const NONE = /^0+$/; // git's id for "no file here"
-const lockName = (path) => LOCKS.find((f) => posix.basename(path) === f);
+const BUN = ['bun.lock', 'bun.lockb']; // named, not read
+const FILES = [...LOCKS, 'npm-shrinkwrap.json', ...BUN];
+const lockName = (path) => FILES.find((f) => posix.basename(path) === f);
 const isOurs = (path) => lockName(path) && !path.split('/').includes('node_modules');
 
-/** "name@version" as { name, version }; undefined when it is something else. */
-export function parsePackage(text) {
-  const [, name, version] = /^(@?[^@\s]+)@(\d\S*)$/.exec(text) ?? [];
-  return name && { name, version };
-}
+/** "name@version" with one exact version: no range, no list. */
+export const PACKAGE = /^@?[^@\s,]+@\d+\.\d+\.\d+(-[\w.-]+)?(\+[\w.-]+)?$/;
 
 // Commits that changed a lockfile, oldest first: { path, commit, day, time, root, before: [blob], after: blob }.
 // With -c, git shows a merge only for a file that differs from all its parents, so a merge that just carries a
 // package over is no arrival.
 function changes(git) {
-  const log = git('-c', 'log.showRoot=true', 'log', '--branches', 'HEAD', '--topo-order', '--reverse', '--full-history', '-c', '--raw',
-    '--no-abbrev', '--no-renames', '--no-color', '--no-show-signature', '--format=%x01%H|%P|%ct|%cs', '--', ...LOCKS.map((f) => `:(top,glob)**/${f}`));
+  const log = git('-c', 'log.showRoot=true', 'log', '--branches', '--remotes', 'HEAD', '--topo-order', '--reverse', '--full-history', '-c', '--raw',
+    '--no-abbrev', '--no-renames', '--no-color', '--no-show-signature', '--format=%x01%H|%P|%ct|%cs', '--', ...FILES.map((f) => `:(top,glob)**/${f}`));
   const out = [];
   let at;
   for (const line of log.split('\n')) {
@@ -60,6 +59,7 @@ function* contents(top, list) {
 function packagesOf(top, tmp, { path, commit }, text) {
   if (!text) throw new Error('git does not have its contents');
   const file = lockName(path);
+  if (BUN.includes(file)) throw new Error('Bun lockfiles are not read yet');
   let dir = tmp;
   if (file === 'yarn.lock') {
     dir = mkdtempSync(join(tmp, 'yarn-'));
@@ -72,8 +72,8 @@ function packagesOf(top, tmp, { path, commit }, text) {
 }
 
 /**
- * Searches all local branches of the repository that dir is in. With `wanted`, { name, version }, for that one and without
- * asking OSV; otherwise for every version OSV lists as malware.
+ * Searches all branches, local and remote-tracking, of the repository that dir is in. With `wanted`, a list of "name@version", for those and
+ * without asking OSV; otherwise for every version OSV lists as malware.
  * `hits`: { package, version, advisories, path, came, times, went, on }, where `on` names the branches that still have it.
  * `unreadable`: lockfile versions that could not be read; `unread`: advisories whose details could not be.
  * ponytail: yarn.lock still starts git once per version, for its package.json files; batch those too when that is too slow.
@@ -120,7 +120,7 @@ export async function wereWeHit(dir, wanted) {
 
   const unread = [];
   const found = new Map(); // name@version -> advisories
-  if (wanted) found.set(`${wanted.name}@${wanted.version}`, []);
+  if (wanted) for (const id of wanted) found.set(id, []);
   else {
     for (const a of await lookupAdvisories([...packages.values()], undefined, { unread })) {
       if (a.severity !== 'MALWARE') continue;
@@ -131,7 +131,12 @@ export async function wereWeHit(dir, wanted) {
 
   const tips = new Map(); // path -> [[branch, blob]]
   if ([...found.keys()].some((id) => packages.has(id))) {
-    const branches = git('for-each-ref', '--format=%(objectname) %(refname:short)', 'refs/heads').split('\n').filter(Boolean).map((l) => [l.slice(l.indexOf(' ') + 1), l.slice(0, l.indexOf(' '))]);
+    const refs = (format, where) => git('for-each-ref', `--format=${format}`, where).split('\n').filter(Boolean).map((l) => l.split(' '));
+    const branches = refs('%(refname:short) %(objectname)', 'refs/heads');
+    // A third field is the target of origin/HEAD, which is no branch of its own.
+    for (const [name, id, target] of refs('%(refname:short) %(objectname) %(symref)', 'refs/remotes')) {
+      if (!target && !branches.some(([b, at]) => at === id && b === name.slice(name.indexOf('/') + 1))) branches.push([name, id]);
+    }
     const head = git('rev-parse', 'HEAD').trim();
     if (!branches.some(([, id]) => id === head)) branches.push(['HEAD', head]);
     for (const [branch, id] of branches) {

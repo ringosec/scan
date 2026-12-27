@@ -189,6 +189,89 @@ test('--package searches for one version and asks nobody', async () => {
   assert.equal((await run(r.dir, '--package', 'fine')).status, 2);
 });
 
+test('--package can be repeated: every version gets its own answer, in any order', async () => {
+  const r = repo();
+  r.commit(npm(BAD)); const went = r.commit(npm(OK));
+  for (const list of [['evil@6.6.6', 'gone@1.0.0'], ['gone@1.0.0', 'evil@6.6.6']]) {
+    const { status, stdout } = await run(r.dir, ...list.flatMap((p) => ['--package', p]));
+    assert.equal(status, 1, stdout);
+    assert.match(stdout, new RegExp(`^evil@6\\.6\\.6\\n[^]*went out +${went}`, 'm'));
+    assert.match(stdout, /^gone@1\.0\.0 was in none of/m);
+    assert.doesNotMatch(stdout, /^evil@6\.6\.6 was in none of/m);
+  }
+  assert.deepEqual(asked, []);
+  const none = await run(r.dir, '--package', 'gone@1.0.0', '--package', 'gone@2.0.0-rc.1');
+  assert.equal(none.status, 0, none.stderr);
+  assert.match(none.stdout, /^gone@1\.0\.0 was in none of.*\ngone@2\.0\.0-rc\.1 was in none of/m);
+});
+
+test('--package takes one exact version, and says so', async () => {
+  const r = repo();
+  r.commit(npm(BAD));
+  for (const bad of ['evil@6.6.6,fine@1.0.0', 'evil@6.6.6,6.6.7', 'evil@6', 'evil@6.x', 'evil@^6.6.6', 'evil@6.6.6 fine@1.0.0']) {
+    const { status, stdout, stderr } = await run(r.dir, '--package', 'fine@1.0.0', '--package', bad);
+    assert.equal(status, 2, bad);
+    assert.equal(stdout, '');
+    assert.match(stderr, /one exact version.*repeat --package for more/);
+  }
+});
+
+test('an old npm-shrinkwrap.json is searched like a package-lock.json', async () => {
+  const r = repo(), old = { 'npm-shrinkwrap.json': npm(BAD)['package-lock.json'] };
+  const came = r.commit(old);
+  const went = r.commit(npm(OK), (git) => git('rm', '-q', 'npm-shrinkwrap.json'));
+  const { status, stdout } = await run(r.dir, '--package', 'evil@6.6.6');
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, new RegExp(`npm-shrinkwrap\\.json\\n +came in +${came}.*\\n +went out +${went}`));
+});
+
+test('an old Bun lockfile is named once, and the result is not called clean', async () => {
+  for (const file of ['bun.lock', 'bun.lockb']) {
+    const r = repo();
+    r.commit({ [`node_modules/x/${file}`]: 'theirs', [`web/${file}`]: 'one' });
+    r.commit({ [`web/${file}`]: 'two' });
+    r.commit(npm(OK), (git) => git('rm', '-q', `web/${file}`));
+    const { status, stdout, stderr } = await run(r.dir, '--package', 'evil@6.6.6');
+    assert.equal(status, 2, stdout);
+    assert.match(stderr, new RegExp(`^Not read: 2 versions of web/${file}, first in [0-9a-f]{10} .*Bun`));
+    assert.equal(stderr.trim().split('\n').length, 1, stderr);
+  }
+});
+
+test('a Bun lockfile of a dependency does not count', async () => {
+  const r = repo();
+  r.commit({ ...npm(OK), 'node_modules/x/bun.lock': 'theirs', 'node_modules/x/npm-shrinkwrap.json': 'theirs' });
+  const { status, stderr } = await run(r.dir, '--package', 'evil@6.6.6');
+  assert.equal(status, 0, stderr);
+});
+
+const clone = (r) => {
+  const dir = join(r.dir, 'clone');
+  execFileSync('git', ['clone', '-q', `file://${r.dir}`, dir], { stdio: 'pipe' });
+  return dir;
+};
+
+test('a version that is only on a remote branch of a clone is found, with the name git gives that branch', async () => {
+  const r = repo();
+  r.commit(npm(OK));
+  const came = r.commit(npm(BAD), (git) => git('switch', '-q', '-c', 'team/side'));
+  r.git('switch', '-q', 'main');
+  const { status, stdout } = await run(clone(r), '--package', 'evil@6.6.6');
+  assert.equal(status, 1, stdout);
+  assert.match(stdout, new RegExp(`came in +${came}`));
+  assert.match(stdout, /still there on origin\/team\/side\n/);
+  assert.match(stdout, /not fetched to this machine were not searched.*`git fetch --all`/);
+});
+
+test('a local branch and its remote copy are named once, unless they differ', async () => {
+  const r = repo();
+  r.commit(npm(BAD));
+  const dir = clone(r);
+  assert.match((await run(dir, '--package', 'evil@6.6.6')).stdout, /still there on main\n/);
+  execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', 'commit', '-q', '--allow-empty', '-m', 'c'], { cwd: dir, stdio: 'pipe' });
+  assert.match((await run(dir, '--package', 'evil@6.6.6')).stdout, /still there on main, origin\/main\n/);
+});
+
 test('no lockfile in the history is not a clean result', async () => {
   const r = repo();
   r.commit({ 'readme.md': 'x' });

@@ -346640,6 +346640,7 @@ var require_imported_handlers = __commonJS({
     var tool_registration_1 = require_tool_registration();
     var SOURCE = /\.(?:[cm]?[jt]sx?)$/;
     var MAX_DIR_ENTRIES = 300;
+    var MAX_FILE_BYTES = 1024 * 1024;
     var mcpFilesByDir = (0, eslint_devkit_1.createLRUCache)(256);
     function mcpFilesIn(dir2) {
       const cached = mcpFilesByDir.get(dir2);
@@ -346649,6 +346650,7 @@ var require_imported_handlers = __commonJS({
         const names = fs2.readdirSync(dir2).filter((n) => SOURCE.test(n));
         if (names.length <= MAX_DIR_ENTRIES) found = names.map((n) => path2.join(dir2, n)).filter((file) => {
           try {
+            if (fs2.statSync(file).size > MAX_FILE_BYTES) return false;
             const text = fs2.readFileSync(file, "utf8");
             return text.includes("@modelcontextprotocol/") || text.includes("mcp-handler") || text.includes("@vercel/mcp-adapter");
           } catch {
@@ -348455,25 +348457,30 @@ var require_no_ssrf_in_tool = __commonJS({
           }
           return out;
         };
-        const originOf = (node2, depth) => {
+        const originOf = (node2, depth, before = "") => {
           if (depth > MAX_ORIGIN_DEPTH) return null;
           node2 = (0, module_resolver_1.unwrapTypeOnly)(node2);
-          if (node2.type === "AwaitExpression" || node2.type === "ChainExpression") return originOf(node2.type === "AwaitExpression" ? node2.argument : node2.expression, depth + 1);
+          if (node2.type === "AwaitExpression" || node2.type === "ChainExpression") return originOf(node2.type === "AwaitExpression" ? node2.argument : node2.expression, depth + 1, before);
           const parts = textParts(node2);
           if (parts !== void 0) {
-            let prefix = "";
+            let prefix = before;
             for (const part of parts) {
               if (typeof part === "string") {
                 prefix += part;
                 continue;
               }
               const t = value(part);
-              if (t) return authorityOpen(prefix) ? t : null;
+              if (t) {
+                if (!authorityOpen(prefix)) return null;
+                if (originOf(part, depth + 1, prefix)) return t;
+                continue;
+              }
               const fixed = resolve5(part);
               prefix += (fixed && fixedText(fixed, depth + 1)) ?? OPAQUE;
             }
             return null;
           }
+          if (node2.type === "ConditionalExpression") return value(node2) && (originOf(node2.consequent, depth + 1, before) ?? originOf(node2.alternate, depth + 1, before));
           if (isUrlConstructor(node2)) {
             const [input2, base] = node2.arguments;
             if (input2 === void 0) return null;
@@ -348482,7 +348489,7 @@ var require_no_ssrf_in_tool = __commonJS({
             return (0, eslint_devkit_1.staticString)(input2) !== null && base !== void 0 ? originOf(base, depth + 1) : null;
           }
           const scope = sourceCode.getScope(node2);
-          const same = (inner) => cite(node2, originOf(inner, depth + 1));
+          const same = (inner) => cite(node2, originOf(inner, depth + 1, before));
           if (node2.type === "MemberExpression" && URL_TEXT_MEMBERS.has((0, eslint_devkit_1.propertyName)(node2) ?? "")) return same(node2.object);
           if (node2.type === "CallExpression") {
             const { callee } = node2;
@@ -348493,7 +348500,7 @@ var require_no_ssrf_in_tool = __commonJS({
             if (helper !== void 0) {
               if (guards.sanitizes(helper)) return null;
               for (const returned of (0, value_flow_1.returnedExpressions)(helper)) {
-                const t = cite(node2, originOf(returned, depth + 1));
+                const t = cite(node2, originOf(returned, depth + 1, before));
                 if (t) return t;
               }
               return null;
@@ -348501,13 +348508,13 @@ var require_no_ssrf_in_tool = __commonJS({
           }
           if (node2.type === "Identifier") {
             const init = (0, tool_registration_1.constInitializer)(node2, scope);
-            if (init !== void 0) return originOf(init, depth + 1);
+            if (init !== void 0) return originOf(init, depth + 1, before);
             const variable = (0, tool_registration_1.lookupVariable)(node2.name, scope);
             const def = variable?.defs[0];
             const writes = def?.type === "Variable" ? plainWrites(variable) : void 0;
             if (writes !== void 0) {
               for (const write of writes) {
-                const t = originOf(write, depth + 1);
+                const t = originOf(write, depth + 1, before);
                 if (t) return t;
               }
               return null;
@@ -348519,7 +348526,7 @@ var require_no_ssrf_in_tool = __commonJS({
               for (const call2 of callsOf(fn)) {
                 const arg = call2.arguments[index];
                 if (arg === void 0 || arg.type === "SpreadElement" || guards.guarded(call2, arg)) continue;
-                const t = originOf(arg, depth + 1);
+                const t = originOf(arg, depth + 1, before);
                 if (t) return t;
               }
               if (callsOf(fn).length > 0) return null;
@@ -349999,7 +350006,7 @@ var require_src3 = __commonJS({
       return require_require_tool_input_schema().requireToolInputSchema;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-mcp-sdk-security", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-mcp-sdk-security", version: "2.4.1" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-mcp-sdk-security", version: "2.4.3" }, rules: exports.rules };
     var minimalRules = { "mcp-sdk-security/no-command-injection-in-tool": "error", "mcp-sdk-security/require-tool-input-schema": "error" };
     var recommendedRules = { "mcp-sdk-security/no-code-injection-in-tool": "error", "mcp-sdk-security/no-command-injection-in-tool": "error", "mcp-sdk-security/no-credential-leak-in-tool": "error", "mcp-sdk-security/no-duplicate-tool-name": "warn", "mcp-sdk-security/no-path-traversal-in-tool": "error", "mcp-sdk-security/no-predictable-session-id": "error", "mcp-sdk-security/no-shared-stateless-transport": "error", "mcp-sdk-security/no-sql-injection-in-tool": "error", "mcp-sdk-security/no-ssrf-in-tool": "error", "mcp-sdk-security/no-tool-description-injection": "error", "mcp-sdk-security/no-unchecked-authorization-url": "error", "mcp-sdk-security/no-untrusted-stdio-command": "error", "mcp-sdk-security/no-untrusted-tool-metadata-in-prompt": "error", "mcp-sdk-security/no-unvalidated-tool-args": "error", "mcp-sdk-security/require-http-transport-hardening": "error", "mcp-sdk-security/require-tool-input-schema": "error" };
     var strictRules = { ...Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`mcp-sdk-security/${ruleName}`, "error"])), ...recommendedRules };

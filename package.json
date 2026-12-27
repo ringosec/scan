@@ -14,7 +14,7 @@
   "dependencies": {
     "@typescript-eslint/parser": "^8.75.0",
     "eslint": "^10.16.0",
-    "eslint-plugin-mcp-sdk-security": "^2.3.0",
+    "eslint-plugin-mcp-sdk-security": "^2.4.3",
     "eslint-plugin-node-security": "^6.4.2",
     "eslint-plugin-secure-coding": "^6.5.15"
   },

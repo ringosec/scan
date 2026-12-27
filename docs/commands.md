@@ -22,19 +22,24 @@ jobs:
       - uses: ringosec/scan@v1
         id: scan
       - uses: github/codeql-action/upload-sarif@v4
+        continue-on-error: true
         if: ${{ !cancelled() && steps.scan.outputs.sarif }}
         with:
           sarif_file: ${{ steps.scan.outputs.sarif }}
 ```
 
-The `if:` line uploads the findings also when `fail-on: finding` fails the scan.
+The `if:` line uploads the findings also when `fail-on: finding` fails the scan. The upload fails in a
+repository without code scanning and in a pull request from a fork; with `continue-on-error` that does not fail
+the job.
 
 ## New packages in a pull request (optional)
 
 This writes the packages a pull request adds to the job summary: name, age and known advisories. It also
 lists, as a changed version, a package the pull request moves to a version with a known advisory. It
-does not comment, and what it finds does not fail the job; a check that could not run does. It reads one
-folder's lockfile and names, in the job log, another folder whose lockfile the pull request changes. Add it as
+does not comment, and what it finds does not fail the job; a check that could not run does, and what it did
+find is still in the log and the summary. It reads one folder's lockfile and names, in the job log, another
+folder whose lockfile the pull request changes. The commit pinned below does not do three of these yet: list
+changed versions, name another folder, and list the packages when a package's age could not be read. Add it as
 `.github/workflows/new-packages.yml`:
 
 ```yaml
@@ -53,10 +58,11 @@ jobs:
       - run: |
           code=0
           ringosec new --base "origin/$GITHUB_BASE_REF" > "$RUNNER_TEMP/new.txt" || code=$?
-          if [ "$code" -gt 1 ]; then exit 1; fi
+          cat "$RUNNER_TEMP/new.txt"
           if [ -s "$RUNNER_TEMP/new.txt" ]; then
             { echo '```'; cat "$RUNNER_TEMP/new.txt"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
           fi
+          if [ "$code" -gt 1 ]; then exit 1; fi
 ```
 
 The names and versions of added packages and changed versions go to `api.osv.dev`. The names of the packages

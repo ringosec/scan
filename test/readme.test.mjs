@@ -42,6 +42,23 @@ test('the weekly fix section says GitHub can stop it in a quiet public repositor
   assert.match(section, /public repository[^.]*60 days[\s\S]*Actions tab[\s\S]*https:\/\/docs\.github\.com\//);
 });
 
+// 5b40b5d lacks these; when the pin moves, the sentences must go.
+const NOT_YET = /commit pinned above does not do that yet/;
+const pinNotes = (text) => {
+  const bullets = text.split(/^- /m).map((b) => b.replace(/\s+/g, ' '));
+  if (!text.includes('fix.yml@5b40b5de7db7d4a64437c12a99470bd6e461a5fa')) {
+    return bullets.filter((b) => NOT_YET.test(b)).map((b) => `the pin moved, but this still says "not yet": ${b}`);
+  }
+  return ['An upgrade that brings in a package', 'Every line of `test-command`', 'Your tests run on the Node version']
+    .filter((start) => !bullets.some((b) => b.startsWith(start) && NOT_YET.test(b)))
+    .map((start) => `no "not yet" on: ${start}`);
+};
+
+test('docs/weekly-fix.md says which checks the pinned commit does not do yet, and only while it is pinned', () => {
+  assert.deepEqual(pinNotes(weekly), []);
+  assert.ok(pinNotes(weekly.replace(/(fix\.yml@)[0-9a-f]{40}/g, `$1${'0'.repeat(40)}`)).length >= 3);
+});
+
 test('"Turn it off" names the file `init --fix` writes and the branch the PR comes from', () => {
   const section = weekly.split(/^##+ /m).find((s) => s.startsWith('Turn it off'));
   assert.ok(section, 'no "Turn it off" section in docs/weekly-fix.md');

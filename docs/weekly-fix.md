@@ -33,9 +33,9 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - You grant `contents: write`, `pull-requests: write` and `actions: read`. The job that opens the PR uses the
   first two. The job that reads earlier results is given all three. Neither runs your code or your packages'.
 - An upgrade whose tests failed is not tried again until the package or your code changes. Critical ones and
-  malware always are, and so is everything when you start the workflow by hand. Without `actions: read`, every
-  upgrade is tried each week. The commit pinned above does not do that yet:
-  [get a newer version](#get-a-newer-version) once it is out.
+  malware always are, and so is everything when you start the workflow by hand. The commit pinned
+  above does not do that yet: [get a newer version](#get-a-newer-version) once it is out. In a private
+  repository, every upgrade is tried each week if you do not grant `actions: read`.
 - Turn on "Allow GitHub Actions to create and approve pull requests" (Settings > Actions > General >
   Workflow permissions). Without it the PR cannot be opened. If a run already failed on it, turn it on, open
   that run and choose **Re-run failed jobs** within 7 days: your tests do not run again.

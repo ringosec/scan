@@ -174,25 +174,21 @@ import(require("url").pathToFileURL(process.argv[1])).then((m) => {
   exit 0
 }
 
-# The default command needs a real test script. One of only echo, true, : or exit 0 tests nothing, and one that ends
-# in || true or ; exit 0 always passes (the same rules as in src/init.mjs); a custom one is taken as it is. One in watch mode would use up the whole time limit; one for changed files only may run no test. With none, name a script
-# the repo has: one of five fixed names, its own tests first, never other text from package.json, which is untrusted.
+# The default command needs a script that proves something: the rules are in src/fix/test-script.mjs. A custom command is
+# taken as it is. The hint names only fixed script names, never text from package.json, which is untrusted.
 if [ "$TEST_COMMAND" = 'npm test' ]; then
   hint=$(node -e '
-const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, "")); // a byte order mark, as in parseJson
-const nothing = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
-const masked = /^(?![^]*\b(?:exit [^0]|set -))(?:[^"\x27\\#]|\\[^]|"(?:[^"\\]|\\[^])*"|\x27[^\x27]*\x27)*?(?:(?:\|\||;)\s*(?:true|:|exit 0)|\|\|\s*echo(?:[ \t]+(?:"[^"`$\\]*"|\x27[^\x27]*\x27|[^\s"\x27`$\\&|;<>()#]+))*)\s*(?:;\s*)?$/;
-const watching = /(?:^|&&|;)\s*(?:\w+=[^\s"\x27&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"\x27&|;]+)*|jest(?:\s+[^\s"\x27&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
-const changed = /^\s*(?:\w+=[^\s"\x27&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"\x27&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"\x27&|;#]+)?)(?!\s+false)|nx\s+affected(?!(?:\s+[^\s"\x27&|;#]+)*\s+--all(?![\w-]))|turbo(?:\s+[^\s"\x27&|;#]+)*\s+--affected(?:=true)?(?=\s|$)|lerna\s+run(?:\s+[^\s"\x27&|;#]+)*\s+--since(?:=[^\s"\x27&|;#]+)?(?=\s|$)|vitest(?=(?:\s+[^\s"\x27&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"\x27&|;#]+)*\s+--changed(?:=(?!false)[^\s"\x27&|;#]+)?)(?:\s+[^\s"\x27&|;#]+)*\s*$/;
-const watch = scripts?.test && watching.test(scripts.test);
-const only = !watch && scripts?.test && changed.test(scripts.test);
-const passes = !watch && !only && scripts?.test && masked.test(scripts.test) && !nothing.test(scripts.test);
-if (!watch && !only && !passes && scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
-const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string" && !nothing.test(scripts[name]) && !watching.test(scripts[name]) && !masked.test(scripts[name]) && !changed.test(scripts[name]));
-// A member may have set only its own test script.
-const member = process.argv[2] !== process.argv[3] && !watch && !other ? ". The plan covers the whole lockfile, so the tests run in its folder: set test-command to a command that tests from there" : "";
-console.log("no PR: " + (watch ? "the test script runs in watch mode and never ends" : only ? "the test script tests changed files only, so it can pass without running any test" : passes ? "the test script always passes, also when a test fails" : "package.json has no test script") + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));
-' "$test_dir/package.json" "$test_dir" "$TARGET_PATH") || hint='no PR: package.json has no test script'
+const [module, file, dir, target] = process.argv.slice(1);
+import(require("url").pathToFileURL(module)).then(({ testScript }) => {
+  const { scripts } = JSON.parse(require("fs").readFileSync(file, "utf8").replace(/^\uFEFF/, "")); // a byte order mark, as in parseJson
+  const { why, other } = testScript(scripts);
+  if (!why) return;
+  const says = { watch: "the test script runs in watch mode and never ends", changed: "the test script tests changed files only, so it can pass without running any test", passes: "the test script always passes, also when a test fails", none: "package.json has no test script" };
+  // A member may have set only its own test script.
+  const member = dir !== target && why !== "watch" ? ". The plan covers the whole lockfile, so the tests run in its folder: set test-command to a command that tests from there" : "";
+  console.log("no PR: " + says[why] + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));
+});
+' "$(dirname "$0")/../src/fix/test-script.mjs" "$test_dir/package.json" "$test_dir" "$TARGET_PATH") || hint='no PR: package.json has no test script'
   [ -z "$hint" ] || finish none '' "$hint" '' ''
   # Read now, before any package runs. Used only if the tests fail on the base commit; "if", because the cause is unknown.
   build_first=$(node -e '
@@ -265,9 +261,22 @@ once_more() {
   if [ "$flaky" = none ]; then flaky=$word; else flaky=both; fi
 }
 
+# npm 12 skips an install script that allowScripts does not cover and still exits 0. Only npm's own line counts, and no name from it is repeated.
+blocked() { grep -Eq '^npm warn install-scripts [0-9]+ packages? had install scripts blocked because' "$log"; }
+
+# A runner can find no test and still exit 0. True only if one says so and no line shows a test that ran; in doubt, tests ran.
+# The log is untrusted, so only fixed patterns count and nothing from it is repeated.
+no_tests() {
+  sed $'s/\x1b\\[[0-9;]*m//g' "$log" >"$work/plain"
+  grep -Eq '(^|[[:space:]])(ℹ|#) tests 0$|(^|[[:space:]])No (tests|test files) found, exiting with code 0' "$work/plain" &&
+    ! grep -Eq '(^|[^0-9.])[1-9][0-9]* ([Tt]ests?|[Ss]pecs?|pass|passed|passing)([^a-z]|$)|([Tt]ests?|[Ss]pecs?|pass|passed|passing):? +[1-9]|(^|[[:space:]])(ok [1-9]|✓|✔|√|PASS )' "$work/plain"
+}
+
 attempt base
 [ -n "$late" ] || once_more base base
 base=$rc
+unapproved=
+if blocked; then unapproved='. npm blocked install scripts. If the tests need them, run npm install-scripts ls, approve those and commit package.json'; fi
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
 # npm's own words for a package.json changed without npm install. Its reason comes before a page of usage help, so keep only those lines.
 if [ "$base" != 0 ] && [ ! -e "$work/installed" ] && grep -q '^npm [^ ]* `npm ci` can only install packages when your package.json and package-lock.json' "$log"; then
@@ -278,7 +287,8 @@ fi
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
-[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}" "$base" ''
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}$unapproved" "$base" ''
+! no_tests || finish none '' 'no PR: the test command says it ran no tests, so it cannot check an upgrade. Set test-command to the command that runs your tests' 0 ''
 rc= tried=0 broken=0 best=
 total=$(echo $sets | wc -w)
 total=$((total))
@@ -341,6 +351,10 @@ try_set() {
   fi
   tried=$((tried + 1))
   failed+="${failed:+,}$1"
+  # Not blocked on the base commit: an approval for the old version only, and npm install-scripts ls would list nothing.
+  if [ -z "$unapproved" ] && [ -e "$work/installed" ] && blocked; then
+    unapproved='. npm blocked install scripts of the new versions. If the tests need them, allow those versions in allowScripts in package.json'
+  fi
   [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$1"; }
   tries+="- $(sed -n "$(($1 + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
 }
@@ -364,5 +378,5 @@ for n in $rest; do
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
 if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi
-[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)" 0 "$rc"
-finish none '' 'no PR: the tests fail with every candidate set of upgrades' 0 "$rc"
+[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)$unapproved" 0 "$rc"
+finish none '' "no PR: the tests fail with every candidate set of upgrades$unapproved" 0 "$rc"

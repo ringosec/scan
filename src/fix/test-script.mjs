@@ -1,0 +1,33 @@
+// Does a package.json script prove anything? One copy of the rules, for init.mjs and try/try.sh. No imports:
+// try.sh loads this file as it is, before any package runs.
+
+// A script of only echo, true, : or exit 0 tests nothing. Anything else, a pipe or $(...) included, may be a real one.
+const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
+
+// A script that ends by throwing the result away passes with every test broken: `|| true` and its like, `; exit 0`,
+// `|| echo` with plain text. The part before has its quotes paired and no comment, so the end is outside both. In
+// doubt it is a real script, as with an earlier `exit 1` or `set -e`, which does end it when a test fails.
+const MASKED = /^(?![^]*\b(?:exit [^0]|set -))(?:[^"'\\#]|\\[^]|"(?:[^"\\]|\\[^])*"|'[^']*')*?(?:(?:\|\||;)\s*(?:true|:|exit 0)|\|\|\s*echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*)\s*(?:;\s*)?$/;
+
+// Watch mode never ends, also with CI set. Only a tool started directly, in the foreground, with the flag on: `node
+// build.js --watch` passes the flag to a script of its own, and a wrong match would stop a setup that works.
+const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"'&|;]+)*|jest(?:\s+[^\s"'&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
+
+// Tests for changed files only: on the base commit nothing changed, so it passes without running any. Only when that is the
+// whole script: one that also runs something else, or is in doubt, is a real one.
+export const CHANGED = /^\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"'&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"'&|;#]+)?)(?!\s+false)|nx\s+affected(?!(?:\s+[^\s"'&|;#]+)*\s+--all(?![\w-]))|turbo(?:\s+[^\s"'&|;#]+)*\s+--affected(?:=true)?(?=\s|$)|lerna\s+run(?:\s+[^\s"'&|;#]+)*\s+--since(?:=[^\s"'&|;#]+)?(?=\s|$)|vitest(?=(?:\s+[^\s"'&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"'&|;#]+)*\s+--changed(?:=(?!false)[^\s"'&|;#]+)?)(?:\s+[^\s"'&|;#]+)*\s*$/;
+
+export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(script) || MASKED.test(script) || CHANGED.test(script);
+export const usable = (script) => !!script && typeof script === 'string' && !provesNothing(script);
+
+// Why `npm test` proves nothing: watch, changed, passes or none; '' for a real one. And one of five fixed names to use
+// instead, its own tests first. Never text from package.json, which is untrusted. Throws on a test script that is no text.
+export function testScript(scripts) {
+  const test = scripts?.test;
+  let why = 'none';
+  if (test && WATCHING.test(test)) why = 'watch';
+  else if (test && CHANGED.test(test)) why = 'changed';
+  else if (test && MASKED.test(test) && !NOTHING.test(test)) why = 'passes'; // one that runs nothing has its own reason
+  else if (test && !test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(test))) why = '';
+  return { why, other: ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => usable(scripts?.[name])) };
+}

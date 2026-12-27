@@ -240,6 +240,7 @@ function nextStep(c, d, dir, others, ignored, untracked, via) {
   }
   if (!d.ran) {
     if (/OSV/.test(d.error)) return 'check that this machine can reach api.osv.dev, then run `ringosec scan` again.';
+    if (/^pnpm-lock\.yaml lockfileVersion [0-8]\./.test(d.error)) return 'this lockfile is from an older pnpm. With pnpm 9 or later, `pnpm install --lockfile-only` writes a new one. That can also change versions, so review it, then run `ringosec scan` again.';
     if (/is not supported; only/.test(d.error) && !d.error.startsWith('lockfileVersion')) return 'this lockfile is not supported yet, so dependencies were not checked. The Code results above still apply.';
     if (d.error.startsWith('malformed yarn.lock')) return 'run `yarn install` next to package.json, then `ringosec scan` again.';
     if (d.error.startsWith('malformed pnpm-lock.yaml')) return 'run `pnpm install --lockfile-only` next to package.json, then `ringosec scan` again.';

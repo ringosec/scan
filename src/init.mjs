@@ -354,6 +354,7 @@ function plainJobs(text) {
     const inStep = key === 'steps' && itemAt !== undefined && lead?.length === itemAt + 2;
     const run = inStep && name === 'run';
     if (inStep && name === 'env') step.env = true;
+    if (inStep && name === 'uses') step.uses = value;
     if (key === 'steps' && step && name === 'node-version' && lead.length > itemAt + 2) step.node = value;
     if (block) blockAt = { column: lead.length, read: run, folded: value[0] === '>', lines: [] };
     else if (run) step.run.push(unquoted(value));
@@ -397,7 +398,15 @@ function preparation(command) {
 }
 
 // Steps before the tests that the weekly job lacks and that hold names of the repo's own: said, never printed.
+// The options of `docker run` end at the image: a -d after it belongs to the program inside.
+const FLAG = '--(?:rm|init|interactive|tty|privileged|read-only|publish-all|no-healthcheck|oom-kill-disable|quiet)|-[itPq]+';
+const WORD = `(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
+const DETACHED = new RegExp(`^(?:sudo )?docker (?:container )?run(?: (?:(?:${FLAG})(?= )|(?!(?:${FLAG}) )-[\\w-]+(?:=${WORD}| (?!-)${WORD})))*? (?:--detach|-[itPq]*d[itPq]*p?)(?= |$)`);
+// Actions that start a database, each looked up in its own repository.
+const DATABASE = /^['"]?(?:supercharge\/(?:mongodb|redis)-github-action|harmon758\/postgresql-action|ankane\/setup-(?:postgres|mysql|mariadb|mongodb|elasticsearch)|ikalnytskyi\/action-setup-postgres|shogo82148\/actions-setup-(?:mysql|redis)|mirromutth\/mysql-action|getong\/(?:mariadb|redis)-action|elastic\/elastic-github-actions\/elasticsearch)@/i;
+const COPIES_ENV = /^cp(?: -[nfv]+)* (?:\.\/)?((?!-)[\w.-]+) (?:\.\/)?\.env$/;
 const SETUP = {
+  container: DETACHED,
   apt: /^(sudo )?apt(-get)?( -\S+)* install( |$)/,
   compose: /^(sudo )?docker[ -]compose( .*)? up( |$)/,
   legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
@@ -424,12 +433,14 @@ function ciNeeds(root) {
         if (/(?<!la)test|jest|mocha/i.test(text)) tests = true; // `latest` is not one
         for (const job of plainJobs(text)) {
           const before = [], setup = [], nodes = [];
-          for (const { run, env, node } of job.steps) {
+          for (const { run, env, node, uses } of job.steps) {
+            if (DATABASE.test(uses)) setup.push('database');
             if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
-            for (const whole of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+            for (const whole of run.join('\n').replace(/\\\n/g, ' ').split('\n').flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
               const bare = whole.replace(VARIABLES, '');
               const command = usual(bare);
-              const known = preparation(command);
+              const example = command.match(COPIES_ENV)?.[1];
+              const known = example && git(root, ['ls-files', '--error-unmatch', '--', example]).status === 0 ? `cp ${example} .env` : preparation(command);
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) || (RUNNERS.test(command) && !CHANGED.test(command)) ? 'test' : command.match(NAMED_TESTS)?.[1];
@@ -487,10 +498,13 @@ function ciTest(root) {
 }
 
 const PUSH_ONLY = 'Your CI does not run on pull requests, so it will not check the weekly fix PR. To change that, add a `pull_request`\ntrigger under `on:` in the workflow that runs the tests.\n\n';
-const SERVICES = 'Your CI runs the tests with `services:`. The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
+const NO_DATABASE = ' The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n';
+const SERVICES = `Your CI runs the tests with \`services:\`.${NO_DATABASE}`;
+const ACTION = `Your CI starts a database with an action before the tests.${NO_DATABASE}`;
 const ENV = 'Your CI sets environment variables for the tests. The weekly test job does not set them. If the tests need them, put\nthe ones that are not secret in `test-command:` under `with:`, for example `NAME=value npm test`.\n\n';
 const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
+const CONTAINER = 'Your CI starts a container with `docker run` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with the same command. The job runs the tests more than once and containers stay up in\nbetween, so remove the old one first with `docker rm -f`.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
 const FORCE = 'Your CI installs with `--force`. The weekly test job runs plain `npm ci`. If that fails with ERESOLVE, add\n`legacy-peer-deps=true` to .npmrc and commit it.\n\n';
 const nodeHint = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version, so the weekly test job uses the newest LTS.\nTo test on the same one, commit a .nvmrc file that contains ${major}.\n\n`;
@@ -532,7 +546,7 @@ function ciHints(root) {
   const oneMajor = typeof engines === 'string' && /^[v=^~]?\s*(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.test(engines.trim());
   const named = manifest?.volta?.node || oneMajor || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
   const [major, other] = new Set(runs.map((f) => f.node));
-  return `${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  return `${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

@@ -187,6 +187,58 @@ test('system packages, docker compose and --legacy-peer-deps before the tests: s
   assert.ok(COMPOSE.test(out) && out.includes(LINE), out);
 });
 
+test('a container started with `docker run` before the tests: said, and nothing of theirs is printed', () => {
+  const RUN = /Your CI starts a container with `docker run` before the tests\./;
+  for (const [steps, said] of [
+    [['- run: docker run -d -p 5432:5432 -e POSTGRES_PASSWORD=zebra postgres:17', '- run: npm test'], true],
+    [['- run: sudo docker run --name zebra --rm -dp 5432:5432 postgres:17', '- run: npm test'], true],
+    [['- run: docker run --health-cmd "zebra ready" --detach postgres:17', '- run: npm test'], true],
+    [['- run: |\n          docker run \\\n            --name zebra \\\n            -d postgres:17\n          npm test'], true],
+    [['- run: docker run postgres:17 zebra', '- run: npm test'], false],
+    [['- run: docker run --rm zebra -d', '- run: npm test'], false], // the -d is the program's own
+    [['- run: npm test', '- run: docker run -d zebra'], false],
+    [[`- run: docker run${' --name zebra'.repeat(40)} zebra`, '- run: npm test'], false], // read in one pass, not 2^40
+  ]) {
+    const { out, file } = fix(repo(ci({ steps })));
+    assert.equal(RUN.test(out), said, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra|postgres/);
+    assert.equal(file, plain().file);
+  }
+});
+
+test('a database started by a known action before the tests: said, any other action is not', () => {
+  const ACTION = /Your CI starts a database with an action before the tests\. The weekly test job has no database or secrets/;
+  for (const [steps, said] of [
+    [['- uses: supercharge/mongodb-github-action@1.12.0', '- run: npm test'], true],
+    [["- name: zebra\n        uses: 'Harmon758/postgresql-action@v1' # zebra", '- run: npm test'], true],
+    [['- uses: elastic/elastic-github-actions/elasticsearch@master', '- run: npm test'], true],
+    [['- uses: zebra/mongodb-github-action@v1', '- run: npm test'], false],
+    [['- uses: supercharge/mongodb-github-action-zebra@v1', '- run: npm test'], false],
+    [['- run: npm test', '- uses: ankane/setup-postgres@v1'], false],
+  ]) {
+    const { out } = fix(repo(ci({ steps })));
+    assert.equal(ACTION.test(out), said, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra|mongodb|Harmon758/);
+  }
+  const { out } = fix(repo(ci({ services: true, steps: ['- uses: ankane/setup-postgres@v1', '- run: npm test'] })));
+  assert.ok(SERVICES.test(out) && !ACTION.test(out), out); // once is enough
+});
+
+test('a tracked file copied to .env before the tests: the line does the same', () => {
+  const said = (command, name, tracked = true) => {
+    const dir = repo(ci({ steps: [`- run: ${command}`, '- run: npm test'] }), { ...PKG, [name]: 'A=1\n' });
+    if (tracked) execFileSync('git', ['add', '--', name], { cwd: dir });
+    return fix(dir).out;
+  };
+  for (const command of ['cp .env.example .env', 'cp -n ./.env.example ./.env']) assert.ok(said(command, '.env.example').includes('\n  test-command: cp .env.example .env && npm test\n'), command);
+  for (const [command, name, tracked] of [
+    ['cp .env.example .env', '.env.example', false],
+    ['cp a b', 'a'],
+    ['cp .env.example web/.env', '.env.example'],
+    ['cp "a;b" .env', 'a;b'],
+  ]) assert.doesNotMatch(said(command, name, tracked), /test-command: |Your CI runs/, command);
+});
+
 test('an install with --force before the tests: said, unless .npmrc already covers it', () => {
   const FORCE = /Your CI installs with `--force`\./, PEERS = /Your CI installs with `--legacy-peer-deps`\./;
   const npmrc = (text) => ({ ...PKG, '.npmrc': text });

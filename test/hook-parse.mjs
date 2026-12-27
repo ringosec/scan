@@ -125,7 +125,7 @@ test('pushd and popd move the lockfile folder like cd', () => {
 
 test('not installs', () => {
   for (const c of ['ls -la', 'npm run build', 'npm test', 'npm run update x', 'npm dedupe', 'npm init', 'npm init -y', 'yarn build', 'yarn --version', 'yarn -v',
-    'command -v yarn', 'npm i -g', 'pnpm why x', 'bun test', 'bun run x', 'eval "npm i bad"', 'bash -c "npm i bad"']) {
+    'command -v yarn', 'npm i -g', 'pnpm why x', 'bun test', 'bun run x', 'eval "npm i bad"']) {
     assert.deepEqual(parse(c, root), { packages: [], locks: [], other: 0 }, c);
   }
 });
@@ -255,4 +255,30 @@ test('an update that names packages names them, with the version it would fetch'
     assert.deepEqual(parse(c, dir), { packages: [], locks: [], other: 0, unnamed: true }, c);
   }
   assert.deepEqual(parse('npm update --help', dir), { packages: [], locks: [], other: 0 });
+});
+
+test('nvm exec, fnm exec and volta run are read through', () => {
+  for (const c of ['nvm exec 20 npm i bad', 'nvm exec --silent v20.1.0 npm i bad', 'nvm exec lts/iron npm i bad', 'nvm exec --lts npm i bad',
+    'nvm exec --lts=iron -- npm i bad', 'nvm exec my-alias npx bad', 'nvm exec npm i bad', 'nvm exec 20 -- npm i bad',
+    'fnm exec npm i bad', 'fnm exec --using=20 npm i bad', 'fnm exec --using 20 -- npm i bad', 'fnm --log-level quiet exec --arch arm64 npm i bad',
+    'fnm exec --fnm-dir /f --node-dist-mirror https://m.example --version-file-strategy local --resolve-engines false --corepack-enabled npm i bad',
+    'volta run npm i bad', 'volta run --node 20 npm i bad', 'volta run --npm 10 --pnpm 9 --yarn 4 --env A=1 --bundled-npm npm i bad',
+    'volta --verbose run --node=20 --no-pnpm --no-yarn -- npm i bad', 'sudo nvm exec 20 npm i bad']) is(c, ['bad']);
+  for (const c of ['nvm use 20', 'nvm install 20', 'fnm install 20', 'volta install node', 'nvm exec 20 echo npm i bad', 'volta run --node npm i bad']) is(c, []);
+});
+
+test('bash, sh and zsh -c with a literal string, one level deep', () => {
+  for (const c of ['bash -c "npm i bad"', "sh -lc 'npm i bad'", "zsh -ic 'true; npm i bad'", '/bin/bash --norc -e -c "npm i bad" name',
+    "bash -o pipefail -c 'npm i bad'", "bash -euo pipefail -c 'npm i bad'", "bash -c -- 'npm i bad'", 'sudo bash -c "npm i bad"', 'nvm exec 20 bash -c "npm i bad"']) is(c, ['bad']);
+  for (const c of ['bash -c "echo npm i bad"', 'bash -c "npm i bad $X"', 'sh -c "npm i bad `x`"', `bash -c "sh -c 'npm i bad'"`, "bash script.sh -c 'npm i bad'", 'bash -c']) is(c, []);
+  assert.deepEqual(locks("cd sub && bash -c 'npm ci'"), [`npm:${join(root, 'sub')}`]);
+  assert.deepEqual(locks("bash -c 'cd sub && true'; npm ci"), [`npm:${root}`]);
+});
+
+test('a package named through a variable is flagged, not looked up', () => {
+  for (const c of ['npm i $PKG', 'npm i ${A} $B', 'npx "$TOOL"', 'pnpm add bad@$V', 'npm update $PKG']) {
+    assert.equal(parse(c, root).variable, true, c);
+    assert.deepEqual(parse(c, root).packages, [], c);
+  }
+  for (const c of ['npm i x', 'npm i x > $LOG', 'npm i --registry $R x', 'echo $PKG', 'npm i $(cat x)']) assert.equal(parse(c, root).variable, undefined, c);
 });

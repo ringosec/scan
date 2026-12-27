@@ -353,3 +353,45 @@ test('close to those, but something else: nothing is said', () => {
   ];
   for (const steps of quiet) assert.equal(fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }))).out, plain().out, steps.join(' | '));
 });
+
+// No test script at the top: the line comes from what CI runs, in our own words.
+const members = (scripts = {}, core = { test: 'node --test' }) => ({
+  'package.json': JSON.stringify({ workspaces: ['packages/*'], scripts }),
+  'packages/core/package.json': JSON.stringify({ name: '@acme/core', scripts: core }),
+  'packages/docs/package.json': JSON.stringify({ name: 'docs' }),
+});
+const LOCK = { 'package-lock.json': PKG['package-lock.json'] };
+const example = (command) => ` For example:\n\n  test-command: ${command}\n\n`;
+
+test('without a test script, the one test command CI runs is suggested', () => {
+  for (const [run, want, files = members()] of [
+    ['npm test --workspaces --if-present', 'npm test --workspaces --if-present'],
+    ['npm run test -ws --silent', 'npm test --workspaces'],
+    ['npm test -w packages/core', 'npm test -w packages/core'],
+    ['npm test --workspace=@acme/core', 'npm test -w packages/core'],
+    ['npx vitest run', 'npx vitest run'],
+    ['npx jest', 'npx jest', { 'package.json': '{}' }],
+    ['npm run build && npx jest', 'npm run build && npx jest', members({ build: 'tsc' })],
+  ]) {
+    const { out, file } = fix(repo(ci({ steps: ['- run: npm ci', `- run: ${run}`] }), { ...LOCK, ...files }));
+    assert.ok(out.includes(example(want)), `${run}\n${out}`);
+    assert.ok(!file.includes(want), run);
+  }
+});
+
+test('a CI test command that cannot be told apart or rebuilt is not suggested', () => {
+  for (const [runs, files = members()] of [
+    [['npm test -w packages/core', 'npx jest']],
+    [['npx jest', 'npm run test:e2e']],
+    [['npm test -w packages/SECRET_TEXT']],
+    [['npm test -w packages/docs']],
+    [['npm test -w packages/core -w packages/docs']],
+    [['npx jest --config SECRET_TEXT']],
+    [['npm run coverage'], members({ coverage: 'c8 node --test' })],
+    [['npm test --workspaces --if-present'], members({}, { test: 'echo none' })],
+    [['npm test --workspaces'], { 'package.json': '{}' }],
+  ]) {
+    const { out } = fix(repo(ci({ steps: runs.map((r) => `- run: ${r}`) }), { ...LOCK, ...files }));
+    assert.ok(out.includes('has no test script') && !out.includes('For example:\n') && !out.includes('SECRET_TEXT'), `${runs}\n${out}`);
+  }
+});

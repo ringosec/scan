@@ -25,6 +25,10 @@ const text = fs.readFileSync(file);
 if (require("crypto").createHash("sha256").update(text).digest("hex") !== sha) die("the plan does not match its sha256");
 if (path.relative(".", target).split(path.sep)[0] === ".." || path.isAbsolute(target)) die("the path input is outside the repo");
 const { group, leaveOneOut } = JSON.parse(text);
+// A workspace member has the lockfile above it. The plan covers that whole lockfile, so the tests run in its folder.
+const lock = Object.keys(group).find((name) => path.basename(name) === "package-lock.json");
+const under = lock ? path.relative(path.dirname(lock), target) : "";
+fs.writeFileSync(path.join(path.dirname(out), "test-dir"), under && under.split(path.sep)[0] !== ".." ? path.dirname(lock) : target);
 [group, ...leaveOneOut.map((s) => s.files)].forEach((files, n) => {
   const entries = Object.entries(files);
   for (const [name, content] of entries) {
@@ -36,6 +40,7 @@ const { group, leaveOneOut } = JSON.parse(text);
   if (entries.length) console.log(`${n}`); // as text: Node colours a number when FORCE_COLOR is set
 });
 ' "$PLAN_FILE" "$PLAN_SHA256" "$TARGET_PATH" "$work/sets")
+test_dir=$(cat "$work/test-dir") # where npm ci and the tests run: TARGET_PATH, or the lockfile folder above it
 
 # One line per set with its upgrades, for the summary. Read before any package runs. The names are
 # untrusted: what is not a plain name or version character becomes `?`, so no line is markup or a command.
@@ -106,14 +111,16 @@ const watching = /(?:^|&&|;)\s*(?:\w+=[^\s"\x27&|;]*\s+)*(?:npx\s+)?(?:node(?:\s
 const watch = scripts?.test && watching.test(scripts.test);
 if (!watch && scripts?.test && !scripts.test.includes("no test specified") && (scripts.pretest || scripts.posttest || !nothing.test(scripts.test))) process.exit();
 const other = ["test:unit", "test:ci", "build", "typecheck", "check"].find((name) => scripts?.[name] && typeof scripts[name] === "string" && !nothing.test(scripts[name]) && !watching.test(scripts[name]));
-console.log("no PR: " + (watch ? "the test script runs in watch mode and never ends" : "package.json has no test script") + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : ""));
-' "$TARGET_PATH/package.json") || hint='no PR: package.json has no test script'
+// A member may have set only its own test script.
+const member = process.argv[2] !== process.argv[3] && !watch && !other ? ". The plan covers the whole lockfile, so the tests run in its folder: set test-command to a command that tests from there" : "";
+console.log("no PR: " + (watch ? "the test script runs in watch mode and never ends" : "package.json has no test script") + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));
+' "$test_dir/package.json" "$test_dir" "$TARGET_PATH") || hint='no PR: package.json has no test script'
   [ -z "$hint" ] || finish none '' "$hint" '' ''
   # Read now, before any package runs. Used only if the tests fail on the base commit; "if", because the cause is unknown.
   build_first=$(node -e '
 const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, ""));
 if (scripts.build && !/\bbuild\b/.test(`${scripts.pretest} ${scripts.test}`)) console.log(". If the tests need a build first, set test-command: npm run build && npm test.");
-' "$TARGET_PATH/package.json") || build_first=
+' "$test_dir/package.json") || build_first=
 fi
 
 out_of_time() { # what-happened base-exit exit
@@ -133,7 +140,7 @@ attempt() {
   echo "::stop-commands::$stop"
   set -m # its own process group, so nothing it starts outlives the attempt
   (
-    cd "$copy/$TARGET_PATH"
+    cd "$copy/$test_dir"
     command=$TEST_COMMAND
     export HOME=$home GITHUB_WORKSPACE=$copy
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \

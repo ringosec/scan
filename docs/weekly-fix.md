@@ -53,9 +53,12 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
   Without one, they run on the newest LTS.
 - The first scheduled run of a month adds last month's report to its summary (Actions > ringosec fix >
   the run): each weekly fix PR opened, merged or closed that month, or still open, and what became of it. The commit pinned above does not do that yet.
-- Each `path` value gets its own queue, branch and PR, so a repo with several projects can call this
-  once per project folder. The commit pinned above does not do that yet: until the pin moves, use one
-  job per repo.
+- Each `path` value gets its own queue, and each lockfile its own branch and PR, so a repo with several
+  projects can call this once per project folder that has a lockfile. The commit pinned above does not do
+  that yet: until the pin moves, use one job per repo.
+- Use one job per lockfile. A member of an npm workspace shares the root's lockfile, and the plan covers
+  all of it, so `npm ci` and `test-command` run in the root, not in `path`. Jobs for two members would
+  share one branch. The commit pinned above does not do that yet: it tests in `path`.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.

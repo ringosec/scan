@@ -43,7 +43,7 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
-- npm with a `package-lock.json` v2 or v3. At most 5 packages, no major upgrades, only versions at
+- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. At most 5 packages, no major upgrades, only versions at
   least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - An upgrade that brings in a package with an advisory you did not have before is left out.
 - Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).

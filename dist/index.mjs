@@ -372854,16 +372854,18 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
 var LOCK2 = "package-lock.json";
 var MINUTES = 12;
 var ROUNDS = 5;
-function lockDir(repo, path2) {
+function lockDir(repo, path2, { anyLock = false } = {}) {
   const top = realpathSync2(repo);
   const inside = (p) => p === top || p.startsWith(top + sep2);
   const dir2 = inside(resolve2(top, path2)) ? lockFolder(top, path2) : null;
   const lock = dir2 && join4(dir2, LOCK2);
   if (!dir2 || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync4(join4(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
-  const { read, instead } = chooseLocks(dir2);
+  const { read, ignored, named: named2, instead } = chooseLocks(dir2);
   const other2 = instead ?? (!read.includes("package-lock.json") && read[0]);
   if (other2) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other2}`);
+  const all = [...read, ...ignored];
+  if (!anyLock && !named2 && all.length > 1) throw new Error(`"${path2}" has ${all.join(" and ")}, and nothing says which one you install from: delete the old one, or set "packageManager" in package.json`);
   return dir2;
 }
 function weeklyFixReads(dir2, path2 = ".") {

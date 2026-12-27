@@ -280,8 +280,10 @@ ${other.startsWith('test:') ? '' : 'It only proves that this command still passe
 
 // The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` block. Anything
 // else is not read. No YAML parser: what cannot be told from the lines says nothing.
+// A job that runs in another folder tests something else, so it is left out.
 function plainJobs(text) {
   const jobs = [];
+  let topEnv = false;
   let inJobs = false, jobAt, job, keyAt, key, itemAt, step, blockAt;
   for (const line of text.split(/\r?\n/)) {
     const at = line.search(/\S/);
@@ -290,6 +292,11 @@ function plainJobs(text) {
       blockAt = undefined;
     }
     if (at < 0 || line[at] === '#') continue;
+    if (line.includes('working-directory')) {
+      if (!inJobs || !job || at <= jobAt) return [];
+      job.elsewhere = true;
+    }
+    if (at === 0 && /^env:/.test(line)) topEnv = true;
     if (at === 0) { inJobs = /^jobs:\s*(#.*)?$/.test(line); job = jobAt = undefined; continue; }
     if (!inJobs) continue;
     jobAt ??= at;
@@ -315,7 +322,9 @@ function plainJobs(text) {
     if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
     else if (run) step.run.push(value);
   }
-  return jobs;
+  // An alias can bring one job's folder into another.
+  if (jobs.some((j) => j.elsewhere) && /(?::|-)\s+\*[\w-]+\s*(#.*)?$/m.test(text)) return [];
+  return jobs.filter((j) => !j.elsewhere).map((j) => (topEnv ? { ...j, env: true } : j));
 }
 
 // Only these exact commands count, so nothing from the workflow is ever printed.
@@ -327,6 +336,9 @@ const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| w
 // The same two rules as try/try.sh.
 const RUNS_PLAYWRIGHT = /(?<![\w./-])playwright\s+test(?![\w:-])/;
 const GETS_BROWSERS = /(?<![\w./-])playwright\s+install(?![\w-])/;
+
+// NAME=value words before a command. A value that runs a command is not read.
+const VARIABLES = /^(?:[A-Za-z_]\w*=(?:"[^"`(]*"|'[^']*'|[^\s"'`()]*)\s+)+/;
 
 /** The same step in our own words, or undefined for one we do not know. */
 function preparation(command) {
@@ -360,18 +372,17 @@ function ciNeeds(root) {
         if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; continue; }
         const text = readFileSync(file, 'utf8');
         if (text.includes('pull_request')) pushOnly = false;
-        // A job that runs in another folder tests something else.
-        if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
           const before = [], setup = [], nodes = [];
           for (const { run, env, node } of job.steps) {
             if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
-            for (const command of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+            for (const whole of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+              const command = whole.replace(VARIABLES, '');
               const known = preparation(command);
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env, node: nodes.length === 1 ? nodes[0] : undefined });
+              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env || command !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }
         }

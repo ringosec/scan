@@ -268,3 +268,54 @@ test('engines that allow more than one major, and devEngines, do not name a vers
     assert.equal(fix(dir).out.includes('Your CI tests on Node 18.'), hint, label);
   }
 });
+
+test('a workflow that also runs ringosec/scan is read like any other', () => {
+  const { out } = fix(repo(ci({ services: true, steps: [...BUILD, '- uses: ringosec/scan@v1'] })));
+  assert.ok(out.includes(LINE), out);
+  assert.match(out, SERVICES);
+});
+
+test('variables written before a command: the command is read, and they are never printed', () => {
+  const env = /Your CI sets environment variables for the tests/;
+  for (const run of ['TZ=SECRET_TEXT npm test', 'A_NAME=1 B="SECRET_TEXT x" C=\'y z\' npm test', 'E2E=$SECRET_TEXT npm test']) {
+    const { out } = fix(repo(ci({ steps: ['- run: npm ci', '- run: npm run build', `- run: ${run}`] })));
+    assert.ok(out.includes(LINE), out);
+    assert.match(out, env);
+    assert.doesNotMatch(out, /SECRET_TEXT|A_NAME|TZ|E2E/);
+  }
+  // Not a test run, or a variable for something the weekly job does not need.
+  assert.equal(fix(repo(ci({ steps: ['- run: A=$(x npm test )'] }))).out, plain().out);
+  assert.doesNotMatch(fix(repo(ci({ steps: ['- run: X=1 npm ci', '- run: npm test'] }))).out, env);
+});
+
+test('`env:` at the top of the workflow counts for its tests, wherever it stands', () => {
+  const env = /Your CI sets environment variables for the tests/;
+  const block = 'env:\n  A_NAME: SECRET_TEXT\n';
+  for (const text of [ci().replace('jobs:', `${block}jobs:`), ci() + block]) {
+    const { out } = fix(repo(text));
+    assert.match(out, env);
+    assert.doesNotMatch(out, /SECRET_TEXT|A_NAME/);
+  }
+  assert.doesNotMatch(fix(repo(ci())).out, env);
+});
+
+test('working-directory drops only the job that has it, or all of them from the top `defaults`', () => {
+  const both = ci({ steps: BUILD });
+  const web = (job) => `${both}  web:\n    runs-on: ubuntu-latest\n${job}`;
+  const inStep = web('    services:\n      db:\n        image: x\n    steps:\n      - run: npm test\n        working-directory: web\n');
+  const inDefaults = web('    services:\n      db:\n        image: x\n    defaults:\n      run:\n        working-directory: web\n    steps:\n      - run: npm test\n');
+  const said = web('    steps:\n      - run: |\n          echo working-directory\n');
+  for (const text of [inStep, inDefaults, said, both.replace('jobs:', 'defaults:\n  run:\n    shell: bash\njobs:')]) {
+    const { out } = fix(repo(text));
+    assert.ok(out.includes(LINE), out);
+    assert.doesNotMatch(out, SERVICES);
+  }
+  const top = 'defaults:\n  run:\n    working-directory: web\n';
+  for (const text of [
+    both.replace('jobs:', `${top}jobs:`),
+    both + top,
+    `${both}defaults: { run: { working-directory: web } }\n`,
+    // An alias can bring the folder in from anywhere, so nothing is said.
+    both.replace('    steps:', '    defaults: *web\n    steps:').replace('jobs:', 'x-web: &web\n  run:\n    working-directory: web\njobs:'),
+  ]) assert.equal(fix(repo(text)).out, plain().out, text);
+});

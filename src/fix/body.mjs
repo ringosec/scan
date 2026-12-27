@@ -21,7 +21,7 @@ const REASONS = {
 };
 
 // No terminal colours, control, bidi or invisible characters, and no text that could open a comment.
-const clean = (value) => String(value ?? '')
+export const clean = (value) => String(value ?? '')
   .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '')
   .replace(/[\p{Cc}\p{Cf}\u2028\u2029]/gu, ' ')
   .replaceAll('<!--', '<!\u200b--');
@@ -294,4 +294,23 @@ export function prBody(selection, run = {}) {
   }
   // `chore` for development tools only: semantic-release publishes a version for every `fix`.
   return { title: `${selection.devOnly ? 'chore(deps-dev)' : 'fix(deps)'}: upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories`, body };
+}
+
+// What is not upgraded, escaped as in a PR body: its "Not in this PR" section, renamed, as no PR may come.
+export const notes = (listed, warnings) => (listed.length || warnings.length
+  ? `\n${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, '## Not tested this week\n')}`
+  : '');
+
+// Malware that gets no PR, one sentence for each kind. Holds package text: escape or clean it before printing.
+export function malwareLines(warnings) {
+  return [
+    [warnings.filter((p) => !p.to), 'and has no fixed version', 'Remove it'],
+    [warnings.filter((p) => p.to), 'and only a major version (or 0.x minor) change fixes it', 'Upgrade it by hand or remove it'],
+  ].flatMap(([malware, why, action]) => {
+    const found = malware.flatMap((p) => p.from.map((v) => `${p.name}@${v}${p.to ? ` (fixed in ${p.to})` : ''}`));
+    if (!found.length) return [];
+    const more = found.length > 10 ? ` and ${found.length - 10} more` : '';
+    return [`Known malware is installed ${why}: ${found.slice(0, 10).join(', ')}${more}. `
+      + `${action}, then change every password, token and key that the computers it was installed on could read.`];
+  });
 }

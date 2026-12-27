@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import { appendFileSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { readLockfile } from '../advisories.mjs';
-import { cell, prBody } from './body.mjs';
+import { cell, malwareLines, notes, prBody } from './body.mjs';
 import { askGitHub, BRANCH, branchFor, folderId, folderOf, isBot, openFixPr, openPulls, RULE, SETTING, stopsPr } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { monthlyReport } from './report.mjs';
@@ -22,23 +22,9 @@ function need(env, name) {
 
 const summary = (env, text) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}\n`);
 
-// What is not upgraded, escaped as in a PR body: its "Not in this PR" section, renamed, as no PR may come.
-const notes = (listed, warnings) => (listed.length || warnings.length
-  ? `\n${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, '## Not tested this week\n')}`
-  : '');
-
 // Malware that gets no PR: one warning on the run page for each kind, or nobody is told.
 function warnMalware(warnings) {
-  warn(warnings.filter((p) => !p.to), 'and has no fixed version', 'Remove it');
-  warn(warnings.filter((p) => p.to), 'and only a major version (or 0.x minor) change fixes it', 'Upgrade it by hand or remove it');
-}
-
-function warn(malware, why, action) {
-  const found = malware.flatMap((p) => p.from.map((v) => `${p.name}@${v}${p.to ? ` (fixed in ${p.to})` : ''}`));
-  if (!found.length) return;
-  const more = found.length > 10 ? ` and ${found.length - 10} more` : '';
-  console.log(`::warning title=ringosec::${esc(`Known malware is installed ${why}: ${found.slice(0, 10).join(', ')}${more}. `
-    + `${action}, then change every password, token and key that the computers it was installed on could read.`)}`);
+  for (const line of malwareLines(warnings)) console.log(`::warning title=ringosec::${esc(line)}`);
 }
 
 async function get(env, path) {

@@ -267,6 +267,14 @@ test('nvm exec, fnm exec and volta run are read through', () => {
   for (const c of ['nvm use 20', 'nvm install 20', 'fnm install 20', 'volta install node', 'nvm exec 20 echo npm i bad', 'volta run --node npm i bad']) is(c, []);
 });
 
+test('the command given to claude mcp add and codex mcp add is read', () => {
+  for (const c of ['claude mcp add x -- npx -y bad', 'claude mcp add x npx bad', 'claude mcp add -s user -t stdio x -- bunx bad', 'claude mcp add x -e A=1 -- npx -y bad',
+    'claude mcp add x -e A=1 B=2 -- npx -y bad', 'claude mcp add -e A=1 -- x npx bad', 'claude mcp add x --scope=user -- env A=1 npx -y bad', 'claude mcp add x npx bad -- --flag',
+    'codex mcp add x -- npx -y bad', 'codex mcp add x --env A=1 --env B=2 -- npx -y bad', 'codex -c a=b mcp add x -- pnpm dlx bad']) is(c, ['bad']);
+  for (const c of ['claude mcp list', 'claude mcp remove npx bad', 'claude mcp get x', 'claude mcp add', 'claude mcp add x', 'claude mcp add x -- node server.js',
+    'claude mcp add --transport http x https://example.com/mcp --header "A: npx bad"', 'codex mcp add x --url https://example.com/mcp', 'claude npx bad', 'codex exec "npx bad"']) is(c, []);
+});
+
 test('mise, asdf, direnv, doppler, op and dotenv are read through', () => {
   for (const c of ['mise exec -- npm i bad', 'mise x node@22 -- npm i bad', 'mise x node@22 python@3 -- npm i bad', 'asdf exec npm i bad',
     'direnv exec . npm i bad', 'doppler run -- npm i bad', 'op run -- npm i bad', 'dotenv -- npm i bad', 'sudo mise x -- npm i bad',

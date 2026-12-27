@@ -57,7 +57,8 @@ const denied = { deny: PLANTED };
 const cases = [
   ...['npm i', 'npx', 'pnpm add', 'yarn add', 'yarn workspace web add', 'pnpx', 'bun add', 'cd x && npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
   ...['nvm exec 20 npm i', 'fnm exec npm i', 'volta run npm i', 'mise x node@22 -- npm i', 'asdf exec npm i', 'direnv exec . npm i', 'doppler run -- npm i',
-    'op run -- npm i', 'dotenv -- npm i', 'corepack yarn@4 add', 'npm.cmd i', 'stdbuf -oL npm i', 'setsid npm i', 'caffeinate npm i', 'watch npm i'].map((c) => [c, `${c} ${PLANTED}`, denied]),
+    'op run -- npm i', 'dotenv -- npm i', 'corepack yarn@4 add', 'npm.cmd i', 'stdbuf -oL npm i', 'setsid npm i', 'caffeinate npm i', 'watch npm i',
+    'claude mcp add x -- npx -y', 'claude mcp add --transport stdio x -- bunx', 'codex mcp add x -- npx -y'].map((c) => [c, `${c} ${PLANTED}`, denied]),
   ...['bash -c', 'sh -lc'].map((c) => [c, `${c} 'npm i ${PLANTED}'`, denied]),
   ['bash -c echo', `bash -c 'echo npm i ${PLANTED}'`, null],
   ['variables', 'npm i $PKG ${OTHER}', { warn: /^Ringo Security: not checked: a package named through a variable$/ }],

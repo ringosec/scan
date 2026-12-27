@@ -694,6 +694,10 @@ var WRAPPERS = {
   op: { run: ["run"], values: ["--env-file", "--environment", "--account", "--config", "--encoding", "--format", "--session"] },
   dotenv: { run: ["run"], optional: true, values: ["-e", "--export", "-v", "-c", "-f", "--file", "--quote"] }
 };
+var MCP_ADD = {
+  claude: { values: ["-s", "--scope", "-t", "--transport", "--callback-port", "--client-id"], lists: ["-e", "--env", "-H", "--header"] },
+  codex: { values: ["--env", "--url", "--bearer-token-env-var", "--oauth-client-id", "--oauth-client-secret", "--oauth-resource", "-c", "--config"], lists: [] }
+};
 var SHELLS = ["bash", "sh", "zsh"];
 var VARIABLE = /\$[\w{@*]/;
 function wrapped(words, from, { run, values, before, optional }) {
@@ -718,6 +722,21 @@ function wrapped(words, from, { run, values, before, optional }) {
     if (words[i] === "--") i++;
   }
   return i;
+}
+function mcpServerCommand(words, from, { values, lists }) {
+  let i = words.indexOf("mcp", from + 1) + 1;
+  if (!i || words[i] !== "add") return null;
+  let named = false, flags = true;
+  for (i++; i < words.length; i++) {
+    const word = words[i];
+    if (flags && word === "--") flags = false;
+    else if (flags && word.startsWith("-")) {
+      if (values.includes(word)) i++;
+      else if (lists.includes(word)) while (words[i + 1] !== void 0 && !words[i + 1].startsWith("-")) i++;
+    } else if (named) return i;
+    else named = true;
+  }
+  return null;
 }
 function shellString(args, stdin) {
   let command = false, fed = false;
@@ -894,7 +913,7 @@ function parse(command, cwd = process.cwd()) {
           continue;
         }
         const wrapper = basename(word);
-        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : null;
+        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : Object.hasOwn(MCP_ADD, wrapper) ? mcpServerCommand(words, i, MCP_ADD[wrapper]) : null;
         if (at !== null) {
           i = at - 1;
           prefix = null;

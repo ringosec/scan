@@ -68,6 +68,7 @@ Only malware blocks. The hook never approves a command for you: your usual permi
 - `yarn add`, `install`, `dlx`, `global add`, and plain `yarn`; the same after `yarn workspace <name>`, and as `yarnpkg`
 - `bun add`, `a`, `install`, `i`, `x`
 - The same commands after `nvm exec`, `fnm exec`, `volta run`, `mise exec --` or `mise x --`, `asdf exec`, `direnv exec`, `doppler run`, `op run` or `dotenv`, and inside the string of `bash -c`, `sh -c` or `zsh -c` (also `-lc`), one level deep, when the string holds no `$` or backtick.
+- The command given to `claude mcp add` or `codex mcp add`, such as `claude mcp add docs -- npx -y some-server`
 - Updates that name packages: `npm update` (also `up`, `u`, `upgrade`, `udpate`), `pnpm update`, `up`, `upgrade`, `yarn up` (Yarn 4), `yarn upgrade` (Yarn 1), `yarn global upgrade`, `bun update`, `up`
 - `npm create`, `npm init <x>`, `npm innit`, `pnpm create`, `yarn create`, `bun create`: the `create-*` package they download and run
 
@@ -83,6 +84,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a script piped to a shell (`cat x | bash`); a `-c` string or a script fed with `<<` that holds `$` or a backtick, or one inside another; a package name held in a variable (warned, not checked).
 - Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, `deno add npm:x`, and `npm audit fix`.
+- MCP servers added with `claude mcp add-json` or written into `.mcp.json` or Codex's `config.toml`.
 - `npm link`, and names written as `{a,b}`.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.

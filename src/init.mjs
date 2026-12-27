@@ -377,6 +377,7 @@ const SETUP = {
   apt: /^(sudo )?apt(-get)?( -\S+)* install( |$)/,
   compose: /^(sudo )?docker[ -]compose( .*)? up( |$)/,
   legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
+  force: /^npm (ci|i|install)( (?!-- )\S+)* (--force|-f)( |$)/,
 };
 
 // One plain version. A matrix, an expression, lts/*, node and latest say nothing.
@@ -423,6 +424,7 @@ const ENV = 'Your CI sets environment variables for the tests. The weekly test j
 const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
+const FORCE = 'Your CI installs with `--force`. The weekly test job runs plain `npm ci`. If that fails with ERESOLVE, add\n`legacy-peer-deps=true` to .npmrc and commit it.\n\n';
 const nodeHint = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version, so the weekly test job uses the newest LTS.\nTo test on the same one, commit a .nvmrc file that contains ${major}.\n\n`;
 const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
@@ -454,13 +456,15 @@ function ciHints(root) {
   }
   const setup = (kind) => runs.some((f) => f.setup.includes(kind));
   const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return ''; } };
-  const peers = setup('legacy') && !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(read('.npmrc'));
+  const npmrc = read('.npmrc');
+  const peers = !/^\s*legacy-peer-deps\s*=\s*true\s*$/m.test(npmrc) && (setup('legacy') ? PEERS
+    : setup('force') && !/^\s*force\s*=\s*true\s*$/m.test(npmrc) ? FORCE : '');
   // The places node/version.mjs looks in. Any mention counts, except in engines: only one major is used there, by the same pattern.
   const engines = manifest?.engines?.node;
   const oneMajor = typeof engines === 'string' && /^[v=^~]?\s*(\d+)(?:\.(?:\d+|x|\*)){0,2}$/i.test(engines.trim());
   const named = manifest?.volta?.node || oneMajor || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
   const [major, other] = new Set(runs.map((f) => f.node));
-  return `${peers ? PEERS : ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  return `${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${runs.some((f) => f.services) ? SERVICES : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

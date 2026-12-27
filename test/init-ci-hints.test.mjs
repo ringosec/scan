@@ -187,6 +187,31 @@ test('system packages, docker compose and --legacy-peer-deps before the tests: s
   assert.ok(COMPOSE.test(out) && out.includes(LINE), out);
 });
 
+test('an install with --force before the tests: said, unless .npmrc already covers it', () => {
+  const FORCE = /Your CI installs with `--force`\./, PEERS = /Your CI installs with `--legacy-peer-deps`\./;
+  const npmrc = (text) => ({ ...PKG, '.npmrc': text });
+  for (const [steps, said, files] of [
+    [['npm ci --force', 'npm test'], FORCE],
+    [['npm ci -f', 'npm test'], FORCE],
+    [['npm install --force', 'npm test'], FORCE],
+    [['npm i --no-audit -f && npm test'], FORCE],
+    [['npm ci --force', 'npm test'], FORCE, npmrc('force=false\n')],
+    [['npm ci --force --legacy-peer-deps', 'npm test'], PEERS],
+    [['npm ci --force', 'npm ci --legacy-peer-deps', 'npm test'], PEERS],
+    [['npm ci --force', 'npm test'], null, npmrc('legacy-peer-deps=true\n')],
+    [['npm ci --force', 'npm test'], null, npmrc('force = true\n')],
+    [['npm test', 'npm ci --force'], null],
+    [['npm ci -- --force', 'npm test'], null],
+    [['npm ci', 'npm test'], null],
+    [['npm ci --foreground-scripts', 'npm cache clean --force', 'npm test'], null],
+  ]) {
+    const { out } = fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }), files));
+    for (const hint of [FORCE, PEERS]) assert.equal(hint.test(out), hint === said, `${steps}\n${out}`);
+    if (said === FORCE) assert.match(out, /If that fails with ERESOLVE, add\n`legacy-peer-deps=true` to \.npmrc/);
+    assert.doesNotMatch(out, /force=true/);
+  }
+});
+
 test('CI on one plain Node version and none named in the repo: said, with only the major', () => {
   const HINT = (major) => `Your CI tests on Node ${major}. Nothing in the repository names a version`;
   const setup = (version, key = 'node-version') => `- uses: actions/setup-node@v4\n        with:\n          ${key}: ${version}`;

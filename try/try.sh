@@ -4,7 +4,7 @@
 # This does not stop a hostile package from faking a pass; `open` only ever commits the hashed plan.
 #
 # cwd: the checkout. Env: PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND GITHUB_OUTPUT
-# GITHUB_STEP_SUMMARY RUNNER_TEMP RINGOSEC_TRY_SECONDS (optional)
+# GITHUB_STEP_SUMMARY RUNNER_TEMP RINGOSEC_TRY_SECONDS RINGOSEC_GITLAB (optional)
 set -euo pipefail
 
 # Stop before the job limit (60 minutes in fix.yml, setup steps included), so we can still say why.
@@ -180,7 +180,9 @@ attempt base
 base=$rc
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
-[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} .nvmrc or .node-version sets the Node version${missing:+. $missing}" "$base" ''
+node_from='.nvmrc or .node-version sets the Node version'
+[ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}" "$base" ''
 rc= tried=0 broken=0
 total=$(echo $sets | wc -w)
 total=$((total))

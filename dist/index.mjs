@@ -107511,10 +107511,10 @@ var require_typescript = __commonJS({
             logMessage(1, s);
           }
           _log.error = error2;
-          function warn2(s) {
+          function warn(s) {
             logMessage(2, s);
           }
-          _log.warn = warn2;
+          _log.warn = warn;
           function log2(s) {
             logMessage(3, s);
           }
@@ -302294,8 +302294,8 @@ ${options.prefix}` : "\n" : options.prefix
         const warnAfter = typeof options.warnAfter === "string" ? new Version(options.warnAfter) : options.warnAfter;
         const since = typeof options.since === "string" ? new Version(options.since) : options.since ?? warnAfter;
         const error2 = options.error || errorAfter && version2.compareTo(errorAfter) >= 0;
-        const warn2 = !warnAfter || version2.compareTo(warnAfter) >= 0;
-        return error2 ? createErrorDeprecation(name, errorAfter, since, options.message) : warn2 ? createWarningDeprecation(name, errorAfter, since, options.message) : noop;
+        const warn = !warnAfter || version2.compareTo(warnAfter) >= 0;
+        return error2 ? createErrorDeprecation(name, errorAfter, since, options.message) : warn ? createWarningDeprecation(name, errorAfter, since, options.message) : noop;
       }
       function wrapFunction(deprecation, func) {
         return function() {
@@ -371893,6 +371893,19 @@ function prBody(selection, run2 = {}) {
   }
   return { title: `${selection.devOnly ? "chore(deps-dev)" : "fix(deps)"}: upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories`, body };
 }
+var notes = (listed, warnings) => listed.length || warnings.length ? `
+${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, "## Not tested this week\n")}` : "";
+function malwareLines(warnings) {
+  return [
+    [warnings.filter((p) => !p.to), "and has no fixed version", "Remove it"],
+    [warnings.filter((p) => p.to), "and only a major version (or 0.x minor) change fixes it", "Upgrade it by hand or remove it"]
+  ].flatMap(([malware, why, action]) => {
+    const found = malware.flatMap((p) => p.from.map((v) => `${p.name}@${v}${p.to ? ` (fixed in ${p.to})` : ""}`));
+    if (!found.length) return [];
+    const more = found.length > 10 ? ` and ${found.length - 10} more` : "";
+    return [`Known malware is installed ${why}: ${found.slice(0, 10).join(", ")}${more}. ${action}, then change every password, token and key that the computers it was installed on could read.`];
+  });
+}
 
 // src/fix/open.mjs
 import { createHash } from "node:crypto";
@@ -373163,17 +373176,8 @@ function need(env, name) {
 }
 var summary = (env, text) => env.GITHUB_STEP_SUMMARY && appendFileSync(env.GITHUB_STEP_SUMMARY, `${text}
 `);
-var notes = (listed, warnings) => listed.length || warnings.length ? `
-${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, "## Not tested this week\n")}` : "";
 function warnMalware(warnings) {
-  warn(warnings.filter((p) => !p.to), "and has no fixed version", "Remove it");
-  warn(warnings.filter((p) => p.to), "and only a major version (or 0.x minor) change fixes it", "Upgrade it by hand or remove it");
-}
-function warn(malware, why, action) {
-  const found = malware.flatMap((p) => p.from.map((v) => `${p.name}@${v}${p.to ? ` (fixed in ${p.to})` : ""}`));
-  if (!found.length) return;
-  const more = found.length > 10 ? ` and ${found.length - 10} more` : "";
-  console.log(`::warning title=ringosec::${esc(`Known malware is installed ${why}: ${found.slice(0, 10).join(", ")}${more}. ${action}, then change every password, token and key that the computers it was installed on could read.`)}`);
+  for (const line2 of malwareLines(warnings)) console.log(`::warning title=ringosec::${esc(line2)}`);
 }
 async function get(env, path2) {
   const { response, text } = await askGitHub(fetch, `${API2}/repos/${need(env, "GITHUB_REPOSITORY")}${path2}`, {

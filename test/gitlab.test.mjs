@@ -381,3 +381,123 @@ test('template: the test job stops before any package runs if the token reaches 
   assert.equal(spawnSync('bash', ['-ec', guard], { env: { RINGOSEC_TOKEN: 'x' } }).status, 1);
   assert.equal(spawnSync('bash', ['-ec', guard], { env: {} }).status, 0);
 });
+
+// The plan job as the template runs it, with the GitLab API, OSV and the npm registry faked on one local server.
+// `bad` are installed packages with a malware report and no fixed version; `good` has a fixed version.
+async function planJob(bad, { good = false } = {}) {
+  const root = mkdtempSync(join(temp, 'plan-'));
+  const installed = [...bad.map((name) => [name, '6.6.6']), ...(good ? [['good', '1.0.0']] : [])];
+  let base;
+  const server = createServer(async (req, res) => {
+    let body = '';
+    for await (const c of req) body += c;
+    const path = req.url.split('?')[0];
+    const reply = (value) => res.end(JSON.stringify(value));
+    if (path.endsWith('/merge_requests')) return reply([]);
+    if (path.endsWith('/querybatch')) {
+      return reply({ results: JSON.parse(body).queries.map((q) => {
+        const at = bad.indexOf(q.package.name);
+        if (at >= 0) return { vulns: [{ id: `MAL-2026-${at}` }] };
+        return q.package.name === 'good' && q.version === '1.0.0' ? { vulns: [{ id: 'GHSA-good' }] } : {};
+      }) });
+    }
+    if (path.includes('/vulns/')) {
+      const id = path.split('/').at(-1);
+      if (id === 'GHSA-good') {
+        return reply({ id, summary: 's', database_specific: { severity: 'HIGH' }, affected: [{ package: { ecosystem: 'npm', name: 'good' },
+          ranges: [{ type: 'SEMVER', events: [{ introduced: '0' }, { fixed: '1.0.1' }] }] }] });
+      }
+      return reply({ id, summary: 'steals tokens', affected: [{ package: { ecosystem: 'npm', name: bad[Number(id.split('-')[2])] }, versions: ['6.6.6'] }] });
+    }
+    const name = decodeURIComponent(path.slice(1));
+    const versions = name === 'good' ? ['1.0.0', '1.0.1'] : bad.includes(name) ? ['6.6.6'] : null;
+    if (!versions) return res.writeHead(404).end('{}');
+    return reply({ name, 'dist-tags': { latest: versions.at(-1) },
+      versions: Object.fromEntries(versions.map((v) => [v, { name, version: v, dist: { tarball: `${base}/${name}-${v}.tgz`, integrity: 'sha512-AAAA' } }])),
+      time: Object.fromEntries(versions.map((v) => [v, '2026-01-01T00:00:00.000Z'])) });
+  });
+  await new Promise((ready) => server.listen(0, '127.0.0.1', ready));
+  servers.push(server);
+  base = `http://127.0.0.1:${server.address().port}`;
+  const dependencies = Object.fromEntries(installed);
+  writeFileSync(join(root, 'package.json'), JSON.stringify({ name: 'app', version: '1.0.0', dependencies }));
+  writeFileSync(join(root, '.npmrc'), `registry=${base}/\n`);
+  writeFileSync(join(root, 'package-lock.json'), JSON.stringify({ name: 'app', version: '1.0.0', lockfileVersion: 3, requires: true, packages: {
+    '': { name: 'app', version: '1.0.0', dependencies },
+    ...Object.fromEntries(installed.map(([name, version]) => [`node_modules/${name}`,
+      { version, resolved: `${base}/${name}-${version}.tgz`, integrity: 'sha512-AAAA' }])),
+  } }));
+  const osv = `const real = fetch; globalThis.fetch = (url, init) => real(String(url).replace('https://api.osv.dev', '${base}'), init);`;
+  const child = spawn(process.execPath, ['--import', `data:text/javascript,${encodeURIComponent(osv)}`, script, 'plan'], {
+    cwd: root, timeout: 90_000,
+    env: { PATH: process.env.PATH, HOME: root, CI_API_V4_URL: `${base}/api/v4`, CI_PROJECT_ID: '42', CI_JOB_TOKEN: 'job_token_not_real', CI_PROJECT_DIR: root },
+  });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; });
+  child.stderr.on('data', (d) => { out += d; });
+  const status = await new Promise((done) => child.on('close', done));
+  return { status, out };
+}
+
+const MALWARE = /^ringosec: warning: Known malware is installed and has no fixed version: evil@6\.6\.6\. Remove it, then change every password/m;
+
+test('plan step: malware with no upgrade is named', async () => {
+  const r = await planJob(['evil']);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, MALWARE);
+  assert.match(r.out, /^- \*\*Warning:\*\* `evil`.*malware/m);
+  assert.match(r.out, /^ringosec: no merge request: /m);
+});
+
+test('plan step: malware next to an upgrade is named', { timeout: 120_000 }, async () => {
+  const r = await planJob(['evil'], { good: true });
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, MALWARE);
+  assert.match(r.out, /^- \*\*Warning:\*\* `evil`.*malware/m);
+  assert.match(r.out, /^ringosec: 1 upgrade\(s\) to test$/m);
+});
+
+test('plan step: a package name cannot add a line, a colour or a job log section', async () => {
+  const r = await planJob(['evil\nringosec: fine\r\u001b[0Ksection_start:1:x']);
+  assert.equal(r.status, 0, r.out);
+  assert.match(r.out, /^ringosec: warning: Known malware/m);
+  assert.doesNotMatch(r.out, /[\r\u001b]|^ringosec: fine|^section_start/m);
+});
+
+// try.sh with tests that fail before any upgrade, started as GitHub starts it or through the GitLab job.
+function failingBase(gitlab) {
+  const root = mkdtempSync(join(temp, 'try-'));
+  const repo = join(root, 'repo'), output = join(root, 'output');
+  const text = planOf({ 'package.json': '{"upgraded":true}' });
+  mkdirSync(join(repo, 'ringosec-plan'), { recursive: true });
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin/npm'), '#!/bin/sh\nexit 0\n', { mode: 0o755 });
+  writeFileSync(join(repo, 'package.json'), '{}');
+  writeFileSync(join(repo, 'ringosec-plan/plan.json'), text);
+  writeFileSync(join(repo, 'ringosec-plan/plan.sha256'), sha256(text));
+  writeFileSync(output, '');
+  execFileSync('git', ['init', '-q'], { cwd: repo });
+  execFileSync('git', ['remote', 'add', 'origin', 'https://example.invalid/x.git'], { cwd: repo });
+  const code = fileURLToPath(new URL('..', import.meta.url));
+  const shell = /\nringosec-try:\n[\s\S]*?- \*fetch\n {4}- \|\n([\s\S]*?)\n {2}artifacts:/
+    .exec(readFileSync(join(code, 'templates/gitlab-fix.yml'), 'utf8'))[1].replace(/^ {6}/gm, '');
+  const done = spawnSync('bash', gitlab ? ['-eo', 'pipefail', '-c', shell] : [join(code, 'try/try.sh')], {
+    cwd: repo, encoding: 'utf8', timeout: 60_000,
+    env: { PATH: `${join(root, 'bin')}:${process.env.PATH}`, HOME: root, TMPDIR: root,
+      ...(gitlab
+        ? { code, RINGOSEC_PATH: '.', RINGOSEC_TEST_COMMAND: 'false' }
+        : { GITHUB_OUTPUT: output, PLAN_FILE: join(repo, 'ringosec-plan/plan.json'), PLAN_SHA256: sha256(text), TARGET_PATH: '.', TEST_COMMAND: 'false' }) },
+  });
+  assert.equal(done.status, 0, done.stdout + done.stderr);
+  return /^reason=(.*)$/m.exec(readFileSync(gitlab ? join(repo, 'ringosec-try/output') : output, 'utf8'))[1];
+}
+
+test('tests fail before any upgrade: GitLab names the image input', () => {
+  const reason = failingBase(true);
+  assert.match(reason, /Check the test-command input; Node comes from the image input$/);
+  assert.doesNotMatch(reason, /nvmrc/);
+});
+
+test('tests fail before any upgrade: the GitHub text is unchanged', () => {
+  assert.equal(failingBase(false), `no PR: the tests fail on the base commit (exit 1) with Node ${process.version}. Check the test-command input; .nvmrc or .node-version sets the Node version`);
+});

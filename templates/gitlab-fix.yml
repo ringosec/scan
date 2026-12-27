@@ -133,7 +133,7 @@ ringosec-try:
       git remote remove origin
       out=$(mktemp)
       # A short environment for your tests: no CI variables. Not a wall against a hostile package.
-      env -i PATH="$PATH" HOME="$HOME" CI=true GITHUB_OUTPUT="$out" \
+      env -i PATH="$PATH" HOME="$HOME" CI=true GITHUB_OUTPUT="$out" RINGOSEC_GITLAB=1 \
         PLAN_FILE="$plan/plan.json" PLAN_SHA256="$sha" TARGET_PATH="$RINGOSEC_PATH" TEST_COMMAND="$RINGOSEC_TEST_COMMAND" \
         bash "$code/try/try.sh"
       cp "$out" ringosec-try/output

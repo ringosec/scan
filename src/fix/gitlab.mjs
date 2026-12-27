@@ -11,7 +11,7 @@ import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSy
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { prBody } from './body.mjs';
+import { clean, malwareLines, notes, prBody } from './body.mjs';
 import { branchFor, choose, folderOf, headlineFor } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 
@@ -237,6 +237,11 @@ async function plan(env) {
   });
   mkdirSync(DIR, { recursive: true });
   writeFileSync(join(DIR, 'plan.sha256'), out.sha256 ?? '');
+  // Said every week, with or without an upgrade: the tests may fail and leave no merge request to read.
+  const { listed, warnings } = out.nothing ? out : out.plan;
+  for (const line of malwareLines(warnings)) console.log(`ringosec: warning: ${clean(line)}`);
+  const left = notes(listed.filter((p) => !p.fixed), warnings);
+  if (left) console.log(left);
   if (out.nothing) return console.log(`ringosec: no merge request: ${out.nothing}`);
   writeFileSync(join(DIR, 'plan.json'), out.text, 'utf8');
   if (out.late) console.log(`ringosec: ${out.late}`);

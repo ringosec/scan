@@ -48,6 +48,7 @@ export function weeklyFixReads(dir, path = '.') {
  * @param {(string | {number: number, body: string})[]} [input.closed] earlier closed, unmerged PRs, or only their bodies
  * @param {{name: string, from: string[], to: string}[]} [input.failed] upgrades that failed on this same code before
  * @param {number} [input.cap] most packages in one PR; no limit by default, only the planning time
+ * @param {boolean} [input.major] one major upgrade of a direct dependency, and nothing else
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {Date} [input.now] for the release age cutoff
  * @param {number} [input.minutes] most time for the plan; also RINGOSEC_PLAN_MINUTES
@@ -55,7 +56,7 @@ export function weeklyFixReads(dir, path = '.') {
  *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
  */
 export async function planFix({
-  repo, path = '.', closed, failed = [], cap, registry, cache, osv, now = new Date(),
+  repo, path = '.', closed, failed = [], cap, major = false, registry, cache, osv, now = new Date(),
   lookup = lookupAdvisories, resolveSets = resolveUpgrades, minutes = Number(process.env.RINGOSEC_PLAN_MINUTES),
 }) {
   const started = Date.now();
@@ -80,7 +81,7 @@ export async function planFix({
   const tried = new Set();
   const pick = () => {
     for (;;) {
-      const picked = select({ advisories, verdicts: [], closed: bodies, cap, stuck });
+      const picked = select({ advisories, verdicts: [], closed: bodies, cap: major ? 1 : cap, stuck, major });
       const held = [];
       for (const u of picked.upgrades) {
         if (u.severity === 'MALWARE' || u.severity === 'CRITICAL') continue;
@@ -106,7 +107,7 @@ export async function planFix({
   const resolveAll = async () => {
     const from = Date.now();
     const found = await resolveSets({
-      repo, path, registry, cache, osv, now, deadline, memo, skip: new Set([...blocked(bodies), ...tried]),
+      repo, path, registry, cache, osv, now, deadline, memo, major, skip: new Set([...blocked(bodies), ...tried]),
       upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
         fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
     }).catch((e) => { if (e.message !== LATE) throw e; });
@@ -169,7 +170,7 @@ export async function planFix({
   // The names in the lockfile now: the job that writes the PR compares the tested lockfile with them.
   const had = [...namesIn(parseJson(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
-  const plan = { group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had, covered };
+  const plan = { ...(major && { major }), group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex'), ...(cut && { late: cut }) };
 }

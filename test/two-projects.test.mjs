@@ -213,7 +213,7 @@ test('a folder run reads closed and finished PRs of its own branch and of ringos
 
 test('fix.yml keeps two folders apart', () => {
   const workflow = readFileSync(new URL('../.github/workflows/fix.yml', import.meta.url), 'utf8');
-  assert.match(workflow, /^ {2}group: ringosec-fix-\$\{\{ inputs\.path \}\}$/m);
+  assert.match(workflow, /^ {2}group: ringosec-fix-\$\{\{ inputs\.path \}\}\$\{\{ inputs\.major && '-major' \|\| '' \}\}$/m);
   assert.doesNotMatch(workflow, /name: ringosec-plan$/m);
   assert.equal(workflow.match(/name: \$\{\{ (steps\.plan|needs\.plan)\.outputs\.artifact \|\| 'ringosec-plan' \}\}/g).length, 3);
 });

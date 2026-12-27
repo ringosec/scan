@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { posix } from 'node:path';
 
 export const BRANCH = 'ringosec/fix';
+const MAJOR_BRANCH = 'ringosec/major';
 const HEADLINES = ['fix(deps): ringosec weekly upgrade', 'chore(deps-dev): ringosec weekly upgrade'];
 // The commit gets the title's type: a squash merge can use either as its message.
 export const headlineFor = (title) => HEADLINES[title.startsWith('chore(deps-dev): ') ? 1 : 0];
@@ -39,8 +40,8 @@ export function folderId(folder) {
   return name && `${slug || 'x'}-${hash(name)}`;
 }
 // Not ringosec/fix/…: git cannot hold that next to ringosec/fix.
-export const branchFor = (folder) => (folderId(folder) ? `${BRANCH}-dir-${folderId(folder)}` : BRANCH);
-export const isFixBranch = (ref) => ref === BRANCH || /^ringosec\/fix-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
+export const branchFor = (folder, major) => `${major === true ? MAJOR_BRANCH : BRANCH}${folderId(folder) && `-dir-${folderId(folder)}`}`;
+export const isFixBranch = (ref) => [BRANCH, MAJOR_BRANCH].includes(ref) || /^ringosec\/(fix|major)-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
 
 // The folders whose lockfile these paths hold. A PR or a plan for one project has exactly one.
 const lockFolders = (paths) => paths.filter((p) => posix.basename(p) === 'package-lock.json').map((p) => folderName(posix.dirname(p)));
@@ -177,11 +178,11 @@ async function sharedBranchPr(get, repo, folder) {
 
 // What the PRs and the branch on GitHub allow, by GET calls only: `stop` when nothing is to be written, else the
 // open PR and the branch's commit, if any. Throws Refused when someone else's work is in the way.
-async function standing({ rest }, files, { repo, base, baseSha, now }) {
+async function standing({ rest }, files, { repo, base, baseSha, now, major }) {
   const get = (path) => rest('GET', path);
   const folder = folderOf(files.map(([path]) => path));
-  const branch = branchFor(folder);
-  const shared = folder && await sharedBranchPr(get, repo, folder);
+  const branch = branchFor(folder, major);
+  const shared = !major && folder && await sharedBranchPr(get, repo, folder);
   if (shared) {
     const reason = `#${shared.number} on ${BRANCH} already holds this folder; merge or close it first`;
     return { stop: { result: 'unchanged', reason, number: shared.number, url: shared.html_url } };
@@ -227,8 +228,8 @@ async function standing({ rest }, files, { repo, base, baseSha, now }) {
   return { branch, pr, head };
 }
 
-async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now }) {
-  const { stop, branch, pr, head } = await standing({ rest }, files, { repo, base, baseSha, now });
+async function open({ rest, graphql }, files, { repo, base, baseSha, title, body, now, major }) {
+  const { stop, branch, pr, head } = await standing({ rest }, files, { repo, base, baseSha, now, major });
   if (stop) return stop;
   const fullRef = `refs/heads/${branch}`;
 
@@ -303,6 +304,7 @@ async function open({ rest, graphql }, files, { repo, base, baseSha, title, body
  * @param {string} input.title
  * @param {string} input.body
  * @param {string} input.token
+ * @param {boolean} [input.major] the plan's `major`: its PR has a branch of its own
  * @returns {Promise<{result: 'opened'|'updated'|'unchanged'|'refused', reason: string, number?: number, url?: string}>}
  * @throws when GitHub fails or answers something unexpected
  */

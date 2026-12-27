@@ -46,14 +46,16 @@ async function defaultBranch(env) {
 }
 
 const lockPath = (repo, dir) => relative(realpathSync(repo), join(dir, 'package-lock.json')).split(sep).join('/');
+// "Try one major upgrade": a job of its own, with its own branch, PR and artifacts.
+const isMajorRun = (env) => env.RINGOSEC_MAJOR === 'true';
 // The folder's own branch, and ringosec/fix, where its PRs went before.
-const branchesOf = (folder) => [...new Set([branchFor(folder), BRANCH])];
+const branchesOf = (env, folder) => (isMajorRun(env) ? [branchFor(folder, true)] : [...new Set([branchFor(folder), BRANCH])]);
 
 // Our PRs that were closed without merging: their upgrades are not proposed again.
 async function closedPrs(env, folder) {
   const repo = need(env, 'GITHUB_REPOSITORY');
   const closed = [];
-  for (const branch of branchesOf(folder)) {
+  for (const branch of branchesOf(env, folder)) {
     const head = encodeURIComponent(`${repo.split('/')[0]}:${branch}`);
     for (let page = 1; ; page++) {
       const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
@@ -77,7 +79,7 @@ async function closedPrs(env, folder) {
 // Our open PR when every upgrade in it is already in the lockfile, else undefined.
 async function donePr(env, repo, path, folder) {
   const base = need(env, 'GITHUB_REF_NAME');
-  for (const branch of branchesOf(folder)) {
+  for (const branch of branchesOf(env, folder)) {
     const [pr] = (await openPulls((url) => get(env, url), need(env, 'GITHUB_REPOSITORY'), branch))
       .filter((p) => isBot(p.user) && p.base?.ref === base);
     const done = pr && await isDone(env, repo, path, pr);
@@ -103,7 +105,7 @@ async function isDone(env, repo, path, pr) {
 // A repository rule can refuse our branch after an hour of tests. Only a warning: the token may be allowed to
 // pass the rule. A rules call that fails says nothing.
 async function warnRules(env, folder) {
-  const branch = branchFor(folder);
+  const branch = branchFor(folder, isMajorRun(env));
   try {
     for (const name of [branch, `${branch}-staging-0`]) {
       const rules = await get(env, `/rules/branches/${name}?per_page=100`);
@@ -122,7 +124,7 @@ async function stopped(env, files, left) {
   let stop;
   try {
     stop = await stopsPr({
-      files, repo: need(env, 'GITHUB_REPOSITORY'), base: need(env, 'GITHUB_REF_NAME'), baseSha: need(env, 'GITHUB_SHA'), token: need(env, 'GITHUB_TOKEN'),
+      files, major: isMajorRun(env), repo: need(env, 'GITHUB_REPOSITORY'), base: need(env, 'GITHUB_REF_NAME'), baseSha: need(env, 'GITHUB_SHA'), token: need(env, 'GITHUB_TOKEN'),
     });
   } catch (error) {
     console.log(`ringosec: the open PR was not checked: ${esc(error.message)}`);
@@ -137,13 +139,15 @@ async function stopped(env, files, left) {
 
 const askedFolder = (repo, path) => folderId(relative(resolve(repo), resolve(repo, path)).split(sep).join('/'));
 
+const artifactFor = (env, asked) => `ringosec-${isMajorRun(env) ? 'major' : 'plan'}${asked && `-${asked}`}`;
+
 // Reads the results saved by earlier runs, for the plan. Whatever goes wrong here, the week's PR goes on without them.
 async function past(env) {
   try {
     const asked = askedFolder(env.GITHUB_WORKSPACE || process.cwd(), env.INPUT_PATH?.trim() || '.');
     const failed = await pastFailures({
       api: API, repo: need(env, 'GITHUB_REPOSITORY'), token: need(env, 'GITHUB_TOKEN'), branch: need(env, 'GITHUB_REF_NAME'), sha: need(env, 'GITHUB_SHA'),
-      name: `results-ringosec-plan${asked && `-${asked}`}`, testCommand: env.RINGOSEC_TEST_COMMAND,
+      name: `results-${artifactFor(env, asked)}`, testCommand: env.RINGOSEC_TEST_COMMAND,
     });
     appendFileSync(need(env, 'GITHUB_OUTPUT'), `failed=${JSON.stringify(failed)}\n`);
     console.log(`ringosec: ${failed.length} upgrade(s) failed before on this same code`);
@@ -168,7 +172,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path = env.INPUT_PATH?.trim() || '.';
   const folder = folderOf([lockPath(repo, lockDir(repo, path))]);
-  const out = await planFix({ repo, path, closed: await closedPrs(env, folder), failed: readFailed(env.RINGOSEC_PAST) });
+  const out = await planFix({ repo, path, major: isMajorRun(env), closed: await closedPrs(env, folder), failed: readFailed(env.RINGOSEC_PAST) });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
@@ -195,7 +199,7 @@ async function plan(env) {
   writeFileSync(file, out.text, 'utf8');
   // Two calls of the workflow in one run need two artifact names. By the folder asked for: workspaces share a lockfile.
   const asked = askedFolder(repo, path);
-  appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked && `artifact=ringosec-plan-${asked}\n`}`);
+  appendFileSync(need(env, 'GITHUB_OUTPUT'), `plan-sha256=${out.sha256}\n${asked || isMajorRun(env) ? `artifact=${artifactFor(env, asked)}\n` : ''}`);
   // There may be no PR after the tests, so what was left out is said here too.
   if (left) summary(env, left);
   await warnRules(env, folder);
@@ -205,6 +209,7 @@ async function plan(env) {
 // Last month's report, on the first scheduled run of a month: the weekly one falls on day 1 to 7. It never stops the plan.
 async function report(env) {
   const now = new Date();
+  if (isMajorRun(env)) return; // the weekly job makes it
   if (env.GITHUB_EVENT_NAME !== 'schedule' || now.getUTCDate() > 7) return;
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1)).toISOString().slice(0, 7);
   const limit = AbortSignal.timeout((Number(env.RINGOSEC_REPORT_SECONDS) || 60) * 1000);
@@ -240,7 +245,8 @@ async function open(env) {
   const baseSha = need(env, 'GITHUB_SHA');
   const files = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
   const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL, env.RINGOSEC_FAILED), {
-    branch: branchFor(folderOf(Object.keys(files))),
+    major: chosen.major,
+    branch: branchFor(folderOf(Object.keys(files)), chosen.major),
     folder: folderOf(Object.keys(files)),
     files: Object.keys(files),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || 'npm test'}`,
@@ -267,7 +273,7 @@ async function open(env) {
     return;
   }
   const out = await openFixPr({
-    planText: text, planSha256: sha256, index, repo, base: need(env, 'GITHUB_REF_NAME'), baseSha, title, body,
+    planText: text, planSha256: sha256, index, repo, base: need(env, 'GITHUB_REF_NAME'), baseSha, title, body, major: chosen.major,
     token: need(env, 'GITHUB_TOKEN'),
   });
   const line = `ringosec: ${out.result}: ${out.reason}${out.url ? ` ${out.url}` : ''}`;

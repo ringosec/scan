@@ -371642,7 +371642,7 @@ var headline = (taken) => ({
   why: taken[0].why,
   severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))]
 });
-function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* @__PURE__ */ new Map() }) {
+function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* @__PURE__ */ new Map(), major = false }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = /* @__PURE__ */ new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order2(JSON.stringify(b), JSON.stringify(a));
@@ -371653,8 +371653,8 @@ function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* 
     if (verdict === "unreachable") continue;
     const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
     const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
-    const [[major, minor]] = parseVersion(a.version);
-    const group = key(a.package, major, major === 0 ? minor : null);
+    const [[first, minor]] = parseVersion(a.version);
+    const group = key(a.package, first, first === 0 ? minor : null);
     const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
     entry.direct ||= a.relation === "direct";
     entry.advisories.push(taken);
@@ -371662,7 +371662,7 @@ function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* 
   }
   const packages = [...byLine.values()].map(({ name, direct, advisories: all }) => {
     all.sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || order2(a.id, b.id) || compare(a.version, b.version));
-    const fixable = (a) => a.fixed && !isMajor(a.version, a.fixed);
+    const fixable = (a) => a.fixed && (major || !isMajor(a.version, a.fixed));
     const partly = all.some(fixable) && !all.some((a) => !fixable(a) && a.severity === "MALWARE");
     const taken = partly ? all.filter(fixable) : all;
     const open3 = partly ? all.filter((a) => !fixable(a)) : [];
@@ -371672,16 +371672,17 @@ function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* 
     return { name, from, to, verdict, severity, direct, why, advisories: taken, ...open3.length && { open: open3 } };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
   const skip = blocked(closed);
+  const crosses = (p) => p.from.some((v) => isMajor(v, p.to));
   const out = { upgrades: [], listed: [], warnings: [] };
   for (const p of packages) {
     const list = (reason) => out.listed.push({ ...p, reason });
     if (!p.to) {
       if (p.advisories.some((a) => !a.fixed && a.severity === "MALWARE")) out.warnings.push({ ...p, reason: "malware-no-fix" });
       else list("no-fix");
-    } else if (p.from.some((v) => isMajor(v, p.to))) {
-      if (p.severity === "MALWARE") out.warnings.push({ ...p, reason: "malware-major" });
-      else list("major");
-    } else if (skip.has(`${p.name}@${p.to}`)) list("closed");
+    } else if (p.severity === "MALWARE" && crosses(p)) out.warnings.push({ ...p, reason: "malware-major" });
+    else if (crosses(p) && !(major && p.direct)) list("major");
+    else if (major && !crosses(p)) list("weekly");
+    else if (skip.has(`${p.name}@${p.to}`)) list("closed");
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     else if (out.upgrades.some((u) => u.name === p.name)) list("other-major");
     else if (out.upgrades.length >= cap) out.listed.push({ ...p, reason: "cap", cap });
@@ -371696,9 +371697,11 @@ var TELL_US = "Wrong or stuck? [Tell us](https://ringosec.com/feedback). The lin
 var VERDICTS = ["reachable", "unsure"];
 var NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+var MAJOR_NOTE = "**This is a major upgrade (or a 0.x minor one): it may break code that your tests do not cover. Read the package's changelog before you merge.**\n\n";
 var REASONS = {
   "no-fix": "no fixed version is published.",
   major: "a major version (or 0.x minor) change.",
+  weekly: "the weekly pull request handles it.",
   closed: "an earlier pull request with this upgrade was closed without merging.",
   failed: "its tests failed on an earlier run, and neither the package nor the code has changed since. To try it again, start the workflow by hand.",
   "other-major": "another major version of this package is also installed, and this pull request targets that one.",
@@ -371907,10 +371910,10 @@ function prBody(selection, run2 = {}) {
   const n = selection.upgrades.length;
   let body;
   for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
-    body = render(selection, run2, advisories, others);
+    body = (run2.major ? MAJOR_NOTE : "") + render(selection, run2, advisories, others);
     if (body.length <= LIMIT) break;
   }
-  return { title: `${selection.devOnly ? "chore(deps-dev)" : "fix(deps)"}: upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories`, body };
+  return { title: `${selection.devOnly ? "chore(deps-dev)" : "fix(deps)"}: upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories${run2.major ? " to a new major version" : ""}`, body };
 }
 var notes = (listed, warnings) => listed.length || warnings.length ? `
 ${prBody({ upgrades: [], listed, warnings }).body.replace(/^[\s\S]*?## Not in this PR\n/, "## Not tested this week\n")}` : "";
@@ -371930,6 +371933,7 @@ function malwareLines(warnings) {
 import { createHash } from "node:crypto";
 import { posix } from "node:path";
 var BRANCH = "ringosec/fix";
+var MAJOR_BRANCH = "ringosec/major";
 var HEADLINES = ["fix(deps): ringosec weekly upgrade", "chore(deps-dev): ringosec weekly upgrade"];
 var headlineFor = (title) => HEADLINES[title.startsWith("chore(deps-dev): ") ? 1 : 0];
 var BOT = { login: "github-actions[bot]", id: 41898282 };
@@ -371954,8 +371958,8 @@ function folderId(folder) {
   const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").slice(0, 40).replace(/^-|-$/g, "");
   return name && `${slug || "x"}-${hash(name)}`;
 }
-var branchFor = (folder) => folderId(folder) ? `${BRANCH}-dir-${folderId(folder)}` : BRANCH;
-var isFixBranch = (ref) => ref === BRANCH || /^ringosec\/fix-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
+var branchFor = (folder, major) => `${major === true ? MAJOR_BRANCH : BRANCH}${folderId(folder) && `-dir-${folderId(folder)}`}`;
+var isFixBranch = (ref) => [BRANCH, MAJOR_BRANCH].includes(ref) || /^ringosec\/(fix|major)-dir-[a-z0-9-]+-[0-9a-f]{12}$/.test(ref);
 var lockFolders = (paths) => paths.filter((p) => posix.basename(p) === "package-lock.json").map((p) => folderName(posix.dirname(p)));
 var folderOf = (paths) => lockFolders(paths)[0] ?? folderName(posix.dirname(paths[0] ?? "."));
 function choose({ planText, planSha256, index, repo, baseSha }) {
@@ -372065,11 +372069,11 @@ async function sharedBranchPr(get2, repo, folder) {
     if (folders2.includes(folder)) return pr;
   }
 }
-async function standing({ rest }, files2, { repo, base, baseSha, now }) {
+async function standing({ rest }, files2, { repo, base, baseSha, now, major }) {
   const get2 = (path2) => rest("GET", path2);
   const folder = folderOf(files2.map(([path2]) => path2));
-  const branch = branchFor(folder);
-  const shared = folder && await sharedBranchPr(get2, repo, folder);
+  const branch = branchFor(folder, major);
+  const shared = !major && folder && await sharedBranchPr(get2, repo, folder);
   if (shared) {
     const reason = `#${shared.number} on ${BRANCH} already holds this folder; merge or close it first`;
     return { stop: { result: "unchanged", reason, number: shared.number, url: shared.html_url } };
@@ -372106,8 +372110,8 @@ async function standing({ rest }, files2, { repo, base, baseSha, now }) {
   }
   return { branch, pr, head };
 }
-async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now }) {
-  const { stop, branch, pr, head } = await standing({ rest }, files2, { repo, base, baseSha, now });
+async function open({ rest, graphql }, files2, { repo, base, baseSha, title, body, now, major }) {
+  const { stop, branch, pr, head } = await standing({ rest }, files2, { repo, base, baseSha, now, major });
   if (stop) return stop;
   const fullRef = `refs/heads/${branch}`;
   const { node_id: repositoryId } = await rest("GET", "");
@@ -372414,7 +372418,7 @@ function readProject(repo, path2) {
   const npmrc = existsSync3(join4(dir2, ".npmrc")) ? read(".npmrc").split("\n").filter((l) => NPMRC.test(l)) : [];
   return { dir: dir2, prefix, manifests: manifests2, files: files2, npmrc };
 }
-async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity, memo }) {
+async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, cache, osv, now = /* @__PURE__ */ new Date(), skip = /* @__PURE__ */ new Set(), deadline = Infinity, memo, major = false }) {
   const began = Date.now();
   const project = readProject(repo, path2);
   const { manifests: manifests2 } = project;
@@ -372686,7 +372690,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const spec = specs(manifest).find(([n]) => n === name)?.[1];
         if (spec === void 0) continue;
         const now2 = installed2(file, packages);
-        if (!now2 || line(now2) === line(target)) declared.push({ file, spec, manifest, now: now2 });
+        if (!now2 || line(now2) === line(target) || major && compare(now2, target) < 0) declared.push({ file, spec, manifest, now: now2 });
       }
       const alias = (spec) => String(spec).startsWith("npm:");
       if (declared.some((d) => alias(d.spec)) || !declared.length && manifests2.some((f) => specs(manifestOf(f)).some(([, spec]) => String(spec).startsWith(`npm:${name}@`)))) {
@@ -372707,13 +372711,14 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       }
       const restore = {};
       for (const { file, spec, manifest } of declared) {
-        const style = STYLE.exec(spec)?.[1];
+        const moves = major && !STYLE.test(spec) && RANGE.test(spec) && !await allows2(name, spec, target);
+        const style = moves ? "^" : STYLE.exec(spec)?.[1];
         const text = readFileSync3(join4(work, file), "utf8");
         const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== void 0);
         if (sections.length > 1 || sections[0] === "peerDependencies") {
-          for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = restyled(manifest[s][name], target);
+          for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = moves ? `^${target}` : restyled(manifest[s][name], target);
           restore[file] = formatted(manifest, text);
-        } else if (!STYLE.test(spec)) restore[file] = text;
+        } else if (!moves && !STYLE.test(spec)) restore[file] = text;
         const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
         await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
       }
@@ -372971,6 +372976,7 @@ async function planFix({
   closed,
   failed = [],
   cap,
+  major = false,
   registry,
   cache,
   osv,
@@ -372999,7 +373005,7 @@ async function planFix({
   const tried = /* @__PURE__ */ new Set();
   const pick = () => {
     for (; ; ) {
-      const picked = select({ advisories, verdicts: [], closed: bodies, cap, stuck });
+      const picked = select({ advisories, verdicts: [], closed: bodies, cap: major ? 1 : cap, stuck, major });
       const held2 = [];
       for (const u of picked.upgrades) {
         if (u.severity === "MALWARE" || u.severity === "CRITICAL") continue;
@@ -373030,6 +373036,7 @@ async function planFix({
       now,
       deadline,
       memo,
+      major,
       skip: /* @__PURE__ */ new Set([...blocked(bodies), ...tried]),
       upgrades: upgrades.map(({ name, to, direct, open: open3, advisories: all }) => ({
         name,
@@ -373092,7 +373099,7 @@ async function planFix({
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
   const had = [...namesIn(parseJson(readFileSync4(join5(dir2, LOCK2), "utf8")).packages).keys()];
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
-  const plan2 = { group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
+  const plan2 = { ...major && { major }, group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash3("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
 }
@@ -373388,11 +373395,12 @@ async function defaultBranch(env) {
   return eventOf(env).repository?.default_branch ?? (await get(env, "")).default_branch;
 }
 var lockPath = (repo, dir2) => relative2(realpathSync3(repo), join6(dir2, "package-lock.json")).split(sep3).join("/");
-var branchesOf = (folder) => [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
+var isMajorRun = (env) => env.RINGOSEC_MAJOR === "true";
+var branchesOf = (env, folder) => isMajorRun(env) ? [branchFor(folder, true)] : [.../* @__PURE__ */ new Set([branchFor(folder), BRANCH])];
 async function closedPrs(env, folder) {
   const repo = need(env, "GITHUB_REPOSITORY");
   const closed = [];
-  for (const branch of branchesOf(folder)) {
+  for (const branch of branchesOf(env, folder)) {
     const head = encodeURIComponent(`${repo.split("/")[0]}:${branch}`);
     for (let page = 1; ; page++) {
       const pulls = await get(env, `/pulls?state=closed&head=${head}&per_page=100&page=${page}`);
@@ -373412,7 +373420,7 @@ async function closedPrs(env, folder) {
 }
 async function donePr(env, repo, path2, folder) {
   const base = need(env, "GITHUB_REF_NAME");
-  for (const branch of branchesOf(folder)) {
+  for (const branch of branchesOf(env, folder)) {
     const [pr] = (await openPulls((url) => get(env, url), need(env, "GITHUB_REPOSITORY"), branch)).filter((p) => isBot(p.user) && p.base?.ref === base);
     const done = pr && await isDone(env, repo, path2, pr);
     if (done) return { number: pr.number, base };
@@ -373430,7 +373438,7 @@ async function isDone(env, repo, path2, pr) {
   return files2.some((f) => f.filename === lock);
 }
 async function warnRules(env, folder) {
-  const branch = branchFor(folder);
+  const branch = branchFor(folder, isMajorRun(env));
   try {
     for (const name of [branch, `${branch}-staging-0`]) {
       const rules = await get(env, `/rules/branches/${name}?per_page=100`);
@@ -373449,6 +373457,7 @@ async function stopped(env, files2, left) {
   try {
     stop = await stopsPr({
       files: files2,
+      major: isMajorRun(env),
       repo: need(env, "GITHUB_REPOSITORY"),
       base: need(env, "GITHUB_REF_NAME"),
       baseSha: need(env, "GITHUB_SHA"),
@@ -373465,6 +373474,7 @@ async function stopped(env, files2, left) {
   return true;
 }
 var askedFolder = (repo, path2) => folderId(relative2(resolve3(repo), resolve3(repo, path2)).split(sep3).join("/"));
+var artifactFor = (env, asked) => `ringosec-${isMajorRun(env) ? "major" : "plan"}${asked && `-${asked}`}`;
 async function past(env) {
   try {
     const asked = askedFolder(env.GITHUB_WORKSPACE || process.cwd(), env.INPUT_PATH?.trim() || ".");
@@ -373474,7 +373484,7 @@ async function past(env) {
       token: need(env, "GITHUB_TOKEN"),
       branch: need(env, "GITHUB_REF_NAME"),
       sha: need(env, "GITHUB_SHA"),
-      name: `results-ringosec-plan${asked && `-${asked}`}`,
+      name: `results-${artifactFor(env, asked)}`,
       testCommand: env.RINGOSEC_TEST_COMMAND
     });
     appendFileSync(need(env, "GITHUB_OUTPUT"), `failed=${JSON.stringify(failed)}
@@ -373497,7 +373507,7 @@ async function plan(env) {
   const repo = env.GITHUB_WORKSPACE || process.cwd();
   const path2 = env.INPUT_PATH?.trim() || ".";
   const folder = folderOf([lockPath(repo, lockDir(repo, path2))]);
-  const out = await planFix({ repo, path: path2, closed: await closedPrs(env, folder), failed: readFailed(env.RINGOSEC_PAST) });
+  const out = await planFix({ repo, path: path2, major: isMajorRun(env), closed: await closedPrs(env, folder), failed: readFailed(env.RINGOSEC_PAST) });
   warnMalware(out.nothing ? out.warnings : out.plan.warnings);
   if (out.nothing) {
     nothing(out.nothing, notes(out.listed, out.warnings));
@@ -373525,14 +373535,15 @@ ringosec: ${out.late}.
   writeFileSync3(file, out.text, "utf8");
   const asked = askedFolder(repo, path2);
   appendFileSync(need(env, "GITHUB_OUTPUT"), `plan-sha256=${out.sha256}
-${asked && `artifact=ringosec-plan-${asked}
-`}`);
+${asked || isMajorRun(env) ? `artifact=${artifactFor(env, asked)}
+` : ""}`);
   if (left) summary(env, left);
   await warnRules(env, folder);
   console.log(`ringosec: ${out.plan.upgrades.length} upgrade(s) to test`);
 }
 async function report(env) {
   const now = /* @__PURE__ */ new Date();
+  if (isMajorRun(env)) return;
   if (env.GITHUB_EVENT_NAME !== "schedule" || now.getUTCDate() > 7) return;
   const month = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() - 1)).toISOString().slice(0, 7);
   const limit = AbortSignal.timeout((Number(env.RINGOSEC_REPORT_SECONDS) || 60) * 1e3);
@@ -373566,7 +373577,8 @@ async function open2(env) {
   const baseSha = need(env, "GITHUB_SHA");
   const files2 = Number(index) ? chosen.leaveOneOut[Number(index) - 1].files : chosen.group;
   const { title, body } = prBody(selectionFor(chosen, index, env.RINGOSEC_NO_INSTALL, env.RINGOSEC_FAILED), {
-    branch: branchFor(folderOf(Object.keys(files2))),
+    major: chosen.major,
+    branch: branchFor(folderOf(Object.keys(files2)), chosen.major),
     folder: folderOf(Object.keys(files2)),
     files: Object.keys(files2),
     command: `npm ci && ${env.RINGOSEC_TEST_COMMAND || "npm test"}`,
@@ -373609,6 +373621,7 @@ ${printed}`);
     baseSha,
     title,
     body,
+    major: chosen.major,
     token: need(env, "GITHUB_TOKEN")
   });
   const line2 = `ringosec: ${out.result}: ${out.reason}${out.url ? ` ${out.url}` : ""}`;

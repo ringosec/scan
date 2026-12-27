@@ -8,8 +8,19 @@ import { LOCKS, chooseLocks, lookupAdvisories, readLockfiles } from './advisorie
 const gitIn = (dir) => (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
 
 function branchStart(dir, base) {
-  try { return gitIn(dir)('merge-base', '--end-of-options', base, 'HEAD').trim(); }
-  catch { throw new Error(`git found no common commit for "${base}" and HEAD. In GitHub Actions, set \`fetch-depth: 0\` on actions/checkout`); }
+  const git = gitIn(dir);
+  const has = (name) => {
+    try { git('rev-parse', '--verify', '-q', '--end-of-options', `${name}^{commit}`); return true; }
+    catch (e) {
+      if (e.status === 1) return false;
+      throw new Error(`git could not read this folder: ${(e.stderr || e.message).trim().split('\n')[0]}`);
+    }
+  };
+  const inCi = 'In GitHub Actions, set `fetch-depth: 0` on actions/checkout';
+  if (!has('HEAD')) throw new Error('there is no commit yet, so there is no branch to compare');
+  if (!has(base)) throw new Error(`git does not know "${base}"; check the name, or run \`git fetch\`${process.env.GITHUB_ACTIONS ? `. ${inCi}` : ''}`);
+  try { return git('merge-base', '--end-of-options', base, 'HEAD').trim(); }
+  catch { throw new Error(`git found no common commit for "${base}" and HEAD${git('rev-parse', '--is-shallow-repository').trim() === 'true' ? `. ${inCi}` : ''}`); }
 }
 
 /** Folders below dir whose lockfile is not the one the branch started from. A deleted lockfile does not count. */

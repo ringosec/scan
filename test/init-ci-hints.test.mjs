@@ -148,7 +148,6 @@ test('a plain repo, or nothing to read simply, keeps the output byte for byte', 
     repo(ci({ steps: ['- run: npm test', '- run: npm run build'] })),
     repo(ci({ services: true, steps: ['- run: npm run lint'] })),
     repo('jobs: { test: { services: { db: {} }, steps: [ { run: npm test } ] } }\n'),
-    repo(ci({ steps: ['- run: >', '    npm run build', '    && npm test'] })),
     repo(`${ci({ services: true, steps: BUILD })}        working-directory: web\n`),
     linked,
     unreadable,
@@ -266,5 +265,133 @@ test('engines that allow more than one major, and devEngines, do not name a vers
     const label = JSON.stringify([more, files]);
     assert.equal(weekly(dir) === 'version=lts/*\n', hint, label);
     assert.equal(fix(dir).out.includes('Your CI tests on Node 18.'), hint, label);
+  }
+});
+
+test('a workflow that also runs ringosec/scan is read like any other', () => {
+  const { out } = fix(repo(ci({ services: true, steps: [...BUILD, '- uses: ringosec/scan@v1'] })));
+  assert.ok(out.includes(LINE), out);
+  assert.match(out, SERVICES);
+});
+
+test('variables written before a command: the command is read, and they are never printed', () => {
+  const env = /Your CI sets environment variables for the tests/;
+  for (const run of ['TZ=SECRET_TEXT npm test', 'A_NAME=1 B="SECRET_TEXT x" C=\'y z\' npm test', 'E2E=$SECRET_TEXT npm test']) {
+    const { out } = fix(repo(ci({ steps: ['- run: npm ci', '- run: npm run build', `- run: ${run}`] })));
+    assert.ok(out.includes(LINE), out);
+    assert.match(out, env);
+    assert.doesNotMatch(out, /SECRET_TEXT|A_NAME|TZ|E2E/);
+  }
+  // Not a test run, or a variable for something the weekly job does not need.
+  assert.equal(fix(repo(ci({ steps: ['- run: A=$(x npm test )'] }))).out, plain().out);
+  assert.doesNotMatch(fix(repo(ci({ steps: ['- run: X=1 npm ci', '- run: npm test'] }))).out, env);
+});
+
+test('`env:` at the top of the workflow counts for its tests, wherever it stands', () => {
+  const env = /Your CI sets environment variables for the tests/;
+  const block = 'env:\n  A_NAME: SECRET_TEXT\n';
+  for (const text of [ci().replace('jobs:', `${block}jobs:`), ci() + block]) {
+    const { out } = fix(repo(text));
+    assert.match(out, env);
+    assert.doesNotMatch(out, /SECRET_TEXT|A_NAME/);
+  }
+  assert.doesNotMatch(fix(repo(ci())).out, env);
+});
+
+test('working-directory drops only the job that has it, or all of them from the top `defaults`', () => {
+  const both = ci({ steps: BUILD });
+  const web = (job) => `${both}  web:\n    runs-on: ubuntu-latest\n${job}`;
+  const inStep = web('    services:\n      db:\n        image: x\n    steps:\n      - run: npm test\n        working-directory: web\n');
+  const inDefaults = web('    services:\n      db:\n        image: x\n    defaults:\n      run:\n        working-directory: web\n    steps:\n      - run: npm test\n');
+  const said = web('    steps:\n      - run: |\n          echo working-directory\n');
+  for (const text of [inStep, inDefaults, said, both.replace('jobs:', 'defaults:\n  run:\n    shell: bash\njobs:')]) {
+    const { out } = fix(repo(text));
+    assert.ok(out.includes(LINE), out);
+    assert.doesNotMatch(out, SERVICES);
+  }
+  const top = 'defaults:\n  run:\n    working-directory: web\n';
+  for (const text of [
+    both.replace('jobs:', `${top}jobs:`),
+    both + top,
+    `${both}defaults: { run: { working-directory: web } }\n`,
+    // An alias can bring the folder in from anywhere, so nothing is said.
+    both.replace('    steps:', '    defaults: *web\n    steps:').replace('jobs:', 'x-web: &web\n  run:\n    working-directory: web\njobs:'),
+  ]) assert.equal(fix(repo(text)).out, plain().out, text);
+});
+
+test('a build written another common way gives the same line', () => {
+  const same = [
+    '- run: npm run build --if-present', '- run: npm -s run build', '- run: npm run --silent build', '- run: npm run-script build',
+    "- run: 'npm run build'", '- run: "npm run build"  # SECRET_TEXT', '- run: >-\n          npm run\n          build',
+  ];
+  for (const build of same) {
+    const { out } = fix(repo(ci({ steps: ['- run: npm ci', build, '- run: npm test'] })));
+    assert.ok(out.includes(LINE), `${build}\n${out}`);
+    assert.doesNotMatch(out, /SECRET_TEXT|if-present|silent/);
+  }
+  for (const steps of [['- run: "npm ci && npm run build && npm test"'], ['- run: >', '    npm run build', '    && npm test']]) {
+    const { out } = fix(repo(ci({ steps })));
+    assert.ok(out.includes(LINE), out);
+  }
+});
+
+test('a test run written another common way counts as one', () => {
+  for (const run of ['npx vitest run', 'npx vitest run --coverage SECRET_TEXT', 'npx jest', 'npx jest --ci', 'xvfb-run -a npm test', 'npm -s test', "'npm test'", '>\n          npm test\n          --silent']) {
+    const { out } = fix(repo(ci({ steps: ['- run: npm run build', `- run: ${run}`] })));
+    assert.ok(out.includes(LINE), `${run}\n${out}`);
+    assert.doesNotMatch(out, /SECRET_TEXT|vitest|jest|xvfb/);
+  }
+});
+
+test('close to those, but something else: nothing is said', () => {
+  const quiet = [
+    ['npm run build --workspace=a', 'npm test'], ['npm --prefix SECRET_TEXT run build', 'npm test'], ['npm run build -- --if-present', 'npm test'],
+    ['npm run build', 'npx vitest'], ['npm run build', 'npx jest --clearCache'], ['npm run build', 'npx jest-SECRET_TEXT'],
+    // One folded command, not two; and a line further in, which YAML keeps apart.
+    ['>-\n          npm run build\n          npm test', 'echo done'], ['>-\n          npm run\n            build', 'npm test'],
+    ['"npm run build\\n"', 'npm test'],
+  ];
+  for (const steps of quiet) assert.equal(fix(repo(ci({ steps: steps.map((s) => `- run: ${s}`) }))).out, plain().out, steps.join(' | '));
+});
+
+// No test script at the top: the line comes from what CI runs, in our own words.
+const members = (scripts = {}, core = { test: 'node --test' }) => ({
+  'package.json': JSON.stringify({ workspaces: ['packages/*'], scripts }),
+  'packages/core/package.json': JSON.stringify({ name: '@acme/core', scripts: core }),
+  'packages/docs/package.json': JSON.stringify({ name: 'docs' }),
+});
+const LOCK = { 'package-lock.json': PKG['package-lock.json'] };
+const example = (command) => ` For example:\n\n  test-command: ${command}\n\n`;
+
+test('without a test script, the one test command CI runs is suggested', () => {
+  for (const [run, want, files = members()] of [
+    ['npm test --workspaces --if-present', 'npm test --workspaces --if-present'],
+    ['npm run test -ws --silent', 'npm test --workspaces'],
+    ['npm test -w packages/core', 'npm test -w packages/core'],
+    ['npm test --workspace=@acme/core', 'npm test -w packages/core'],
+    ['npx vitest run', 'npx vitest run'],
+    ['npx jest', 'npx jest', { 'package.json': '{}' }],
+    ['npm run build && npx jest', 'npm run build && npx jest', members({ build: 'tsc' })],
+  ]) {
+    const { out, file } = fix(repo(ci({ steps: ['- run: npm ci', `- run: ${run}`] }), { ...LOCK, ...files }));
+    assert.ok(out.includes(example(want)), `${run}\n${out}`);
+    assert.ok(!file.includes(want), run);
+  }
+});
+
+test('a CI test command that cannot be told apart or rebuilt is not suggested', () => {
+  for (const [runs, files = members()] of [
+    [['npm test -w packages/core', 'npx jest']],
+    [['npx jest', 'npm run test:e2e']],
+    [['npm test -w packages/SECRET_TEXT']],
+    [['npm test -w packages/docs']],
+    [['npm test -w packages/core -w packages/docs']],
+    [['npx jest --config SECRET_TEXT']],
+    [['npm run coverage'], members({ coverage: 'c8 node --test' })],
+    [['npm test --workspaces --if-present'], members({}, { test: 'echo none' })],
+    [['npm test --workspaces'], { 'package.json': '{}' }],
+  ]) {
+    const { out } = fix(repo(ci({ steps: runs.map((r) => `- run: ${r}`) }), { ...LOCK, ...files }));
+    assert.ok(out.includes('has no test script') && !out.includes('For example:\n') && !out.includes('SECRET_TEXT'), `${runs}\n${out}`);
   }
 });

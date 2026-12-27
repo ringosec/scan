@@ -205,7 +205,7 @@ function step(dir, at, part) {
 }
 
 // The package.json of each workspace that `root`, the package.json in dir, names.
-function workspaceFiles(dir, root) {
+export function workspaceFiles(dir, root) {
   const globs = Array.isArray(root.workspaces) ? root.workspaces : root.workspaces?.packages ?? [];
   const find = (list) => list.flatMap((g) => spread(g.replace(/^!?(\.\/)?/, '').replace(/\/+$/, '')))
     .flatMap((g) => g.split('/').reduce((found, part) => [...new Set(found.flatMap((at) => step(dir, at, part)))], ['']))

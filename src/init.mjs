@@ -3,7 +3,7 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { appendFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, posix, relative, sep } from 'node:path';
-import { LOCKS, parseJson, readLockfile, readLockfiles, RELOCK } from './advisories.mjs';
+import { LOCKS, parseJson, readLockfile, readLockfiles, RELOCK, workspaceFiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
 import { notCheckedOut } from './checkout.mjs';
@@ -260,7 +260,8 @@ const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[
 const WATCH = 'The test script runs in watch mode, so it never ends and no pull request can be opened yet. Set test-command under `with:` in the file to one that ends.';
 
 // The same rules as try/try.sh. Only these fixed names are ever printed: package.json is untrusted text.
-function noTest(root) {
+// atTop: root is the top of the repository, where its workflows run.
+function noTest(root, atTop = false) {
   let scripts, why = NO_TEST;
   try {
     scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts;
@@ -269,7 +270,10 @@ function noTest(root) {
   } catch {
     return `${NO_TEST}\n\n`;
   }
-  const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]) && !WATCHING.test(scripts[name]));
+  const usable = (name) => scripts?.[name] && typeof scripts[name] === 'string' && !NOTHING.test(scripts[name]) && !WATCHING.test(scripts[name]);
+  const ci = atTop && !usable('test:unit') && !usable('test:ci') && ciTest(root);
+  if (ci) return `${why} For example:\n\n  test-command: ${ci}\n\n`;
+  const other = ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find(usable);
   if (!other) return `${why}\n\n`;
   return `${why} For example:
 
@@ -278,18 +282,37 @@ function noTest(root) {
 ${other.startsWith('test:') ? '' : 'It only proves that this command still passes, not that the project works.\n\n'}`;
 }
 
-// The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` block. Anything
+// A one-line `run:` value without its quotes. Escapes are not read.
+const unquoted = (value) => value.match(/^'([^']*)'\s*(?:#.*)?$/)?.[1] ?? value.match(/^"([^"\\]*)"\s*(?:#.*)?$/)?.[1] ?? value;
+
+// The jobs of a workflow in the plain layout: block style, `run:` on one line or in a `|` or `>` block. Anything
 // else is not read. No YAML parser: what cannot be told from the lines says nothing.
+// A job that runs in another folder tests something else, so it is left out.
 function plainJobs(text) {
   const jobs = [];
+  let topEnv = false;
   let inJobs = false, jobAt, job, keyAt, key, itemAt, step, blockAt;
+  // A folded block is one command. With an empty line or one further in it is several: not read.
+  const endBlock = () => {
+    const { read, folded, lines } = blockAt;
+    blockAt = undefined;
+    if (!read) return;
+    while (lines.length && !lines.at(-1).trim()) lines.pop();
+    if (!folded) step.run.push(...lines);
+    else if (new Set(lines.map((l) => l.search(/\S/))).size === 1) step.run.push(lines.map((l) => l.trim()).join(' '));
+  };
   for (const line of text.split(/\r?\n/)) {
     const at = line.search(/\S/);
     if (blockAt !== undefined) {
-      if (at < 0 || at > blockAt.column) { if (blockAt.read && at >= 0) step.run.push(line); continue; }
-      blockAt = undefined;
+      if (at < 0 || at > blockAt.column) { if (blockAt.read) blockAt.lines.push(line); continue; }
+      endBlock();
     }
     if (at < 0 || line[at] === '#') continue;
+    if (line.includes('working-directory')) {
+      if (!inJobs || !job || at <= jobAt) return [];
+      job.elsewhere = true;
+    }
+    if (at === 0 && /^env:/.test(line)) topEnv = true;
     if (at === 0) { inJobs = /^jobs:\s*(#.*)?$/.test(line); job = jobAt = undefined; continue; }
     if (!inJobs) continue;
     jobAt ??= at;
@@ -312,14 +335,18 @@ function plainJobs(text) {
     const run = inStep && name === 'run';
     if (inStep && name === 'env') step.env = true;
     if (key === 'steps' && step && name === 'node-version' && lead.length > itemAt + 2) step.node = value;
-    if (block) blockAt = { column: lead.length, read: run && value[0] === '|' };
-    else if (run) step.run.push(value);
+    if (block) blockAt = { column: lead.length, read: run, folded: value[0] === '>', lines: [] };
+    else if (run) step.run.push(unquoted(value));
   }
-  return jobs;
+  if (blockAt) endBlock();
+  // An alias can bring one job's folder into another.
+  if (jobs.some((j) => j.elsewhere) && /(?::|-)\s+\*[\w-]+\s*(#.*)?$/m.test(text)) return [];
+  return jobs.filter((j) => !j.elsewhere).map((j) => (topEnv ? { ...j, env: true } : j));
 }
 
 // Only these exact commands count, so nothing from the workflow is ever printed.
 const TESTS = /^(npm (run )?test|npm t|(pnpm|yarn)( run)? test)( |$)/;
+const RUNNERS = /^npx (?:vitest run|jest(?!.* --(?:clearCache|listTests|showConfig|init|version|help)))(?: |$)/;
 const NAMED_TESTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (test[:-][\w:-]+)(?: |$)/;
 const SCRIPTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (build|codegen|generate)$/;
 const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| webkit| chrome| msedge)*$/;
@@ -327,6 +354,19 @@ const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| w
 // The same two rules as try/try.sh.
 const RUNS_PLAYWRIGHT = /(?<![\w./-])playwright\s+test(?![\w:-])/;
 const GETS_BROWSERS = /(?<![\w./-])playwright\s+install(?![\w-])/;
+
+// NAME=value words before a command. A value that runs a command is not read.
+const VARIABLES = /^(?:[A-Za-z_]\w*=(?:"[^"`(]*"|'[^']*'|[^\s"'`()]*)\s+)+/;
+
+// Flags that change what npm prints, not what it runs. Every other flag stays, so the command is not known.
+const HARMLESS = /^(?:-s|--silent|-q|--quiet|--if-present)$/;
+/** The command in its usual spelling. What follows ` -- ` goes to the script and stays. */
+function usual(command) {
+  const words = command.replace(/^xvfb-run -a\s+/, '').split(/\s+/);
+  if (!/^(?:npm|pnpm|yarn)$/.test(words[0])) return words.join(' ');
+  const end = words.includes('--') ? words.indexOf('--') : words.length;
+  return words.filter((w, i) => i >= end || !HARMLESS.test(w)).join(' ').replace(/^npm run-script /, 'npm run ');
+}
 
 /** The same step in our own words, or undefined for one we do not know. */
 function preparation(command) {
@@ -360,18 +400,18 @@ function ciNeeds(root) {
         if (realpathSync(file) !== file || !stat.isFile() || stat.size > 262144) { pushOnly = false; continue; }
         const text = readFileSync(file, 'utf8');
         if (text.includes('pull_request')) pushOnly = false;
-        // A job that runs in another folder tests something else.
-        if (text.includes('ringosec/scan') || text.includes('working-directory')) continue;
         for (const job of plainJobs(text)) {
           const before = [], setup = [], nodes = [];
           for (const { run, env, node } of job.steps) {
             if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
-            for (const command of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+            for (const whole of run.flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
+              const bare = whole.replace(VARIABLES, '');
+              const command = usual(bare);
               const known = preparation(command);
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
-              const script = TESTS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (script) found.push({ script, steps: [...before], setup: [...setup], services: job.services, env: job.env || env, node: nodes.length === 1 ? nodes[0] : undefined });
+              const script = TESTS.test(command) || RUNNERS.test(command) ? 'test' : command.match(NAMED_TESTS)?.[1];
+              if (script) found.push({ script, bare, steps: [...before], setup: [...setup], services: job.services, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }
         }
@@ -379,6 +419,34 @@ function ciNeeds(root) {
     }
   } catch {} // no workflows folder
   return { found, pushOnly: pushOnly && found.length > 0 };
+}
+
+/** The one test command the repository's CI runs, with the steps before it, for a project without a test script. Built from
+ * known parts: from the workflow only the name of a real workspace folder is printed. Undefined when CI runs two, or one we do not know. */
+function ciTest(root) {
+  try {
+    const manifest = parseJson(readFileSync(join(root, 'package.json'), 'utf8'));
+    const members = workspaceFiles(root, manifest).map((file) => {
+      const { name, scripts } = parseJson(readFileSync(join(root, file), 'utf8'));
+      const test = scripts?.test;
+      return { folder: dirname(file), name, tests: typeof test === 'string' && !test.includes('no test specified') && !NOTHING.test(test) && !WATCHING.test(test) };
+    });
+    const ours = (bare) => {
+      if (/^npx (?:vitest run|jest)$/.test(bare)) return bare;
+      const flags = bare.match(/^npm (?:t|test|run(?:-script)? test) (.+)$/)?.[1].split(/\s+/);
+      const rest = flags?.filter((f) => !HARMLESS.test(f)).join(' ');
+      if (/^(?:--workspaces|-ws)$/.test(rest)) return members.some((m) => m.tests) ? `npm test --workspaces${flags.includes('--if-present') ? ' --if-present' : ''}` : undefined;
+      const named = rest?.match(/^(?:-w|--workspace)[ =](\S+)$/)?.[1].replace(/^(['"])(.*)\1$/, '$2').replace(/^\.\//, '').replace(/\/$/, '');
+      const member = named && members.find((m) => m.tests && (m.folder === named || m.name === named));
+      return member && /^\w[\w./-]*$/.test(member.folder) ? `npm test -w ${member.folder}` : undefined;
+    };
+    const { found } = ciNeeds(root);
+    const commands = new Set(found.map((f) => ours(f.bare)));
+    const [command] = commands;
+    if (!command || commands.size > 1) return;
+    const steps = found.flatMap((f) => f.steps).filter((s) => !s.startsWith('npm run ') || typeof manifest.scripts?.[s.slice('npm run '.length)] === 'string');
+    return [...new Set(steps), command].join(' && ');
+  } catch {} // a workspace pattern or package.json we cannot read
 }
 
 const PUSH_ONLY = 'Your CI does not run on pull requests, so it will not check the weekly fix PR. To change that, add a `pull_request`\ntrigger under `on:` in the workflow that runs the tests.\n\n';
@@ -717,7 +785,8 @@ export function init(dir, { fix = false, dry = false } = {}) {
   }
   // The repository's workflows are about the folder at its top.
   const missing = fix ? notCheckedOut(root, true) : '';
-  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project) + (project === root || realpathSync(project) === realpathSync(root) ? ciHints(root) : '') + otherBots(root) + (missing && `${missing}.\n\n`) : '');
+  const atTop = project === root || realpathSync(project) === realpathSync(root);
+  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project, atTop) + (atTop ? ciHints(root) : '') + otherBots(root) + (missing && `${missing}.\n\n`) : '');
   const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
   return { out: `${did}\n${warn}${next}`, code: 0 };
 }

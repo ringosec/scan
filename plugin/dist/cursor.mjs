@@ -652,6 +652,44 @@ var PREFIXES = {
   exec: ["-a"],
   ...Object.fromEntries(["command", "nohup", "corepack", "if", "elif", "while", "until", "then", "do", "else", "{", "!"].map((w) => [w, []]))
 };
+var WRAPPERS = {
+  nvm: { run: "exec", values: [] },
+  fnm: { run: "exec", values: ["--using", "--node-dist-mirror", "--fnm-dir", "--log-level", "--arch", "--version-file-strategy", "--resolve-engines"] },
+  volta: { run: "run", values: ["--node", "--npm", "--pnpm", "--yarn", "--env"] }
+};
+var SHELLS = ["bash", "sh", "zsh"];
+var VARIABLE = /\$[\w{@*]/;
+function wrapped(words, from, { run, values }) {
+  let i = from + 1;
+  const flags = () => {
+    while (words[i]?.startsWith("-") && words[i] !== "--") i += values.includes(words[i]) ? 2 : 1;
+  };
+  flags();
+  if (words[i++] !== run) return null;
+  flags();
+  if (words[i] === "--") i++;
+  if (run === "exec" && values.length === 0) {
+    const word = words[i] ?? "";
+    const name = basename(word);
+    if (!Object.hasOwn(VALUE_FLAGS, name) && !Object.hasOwn(PREFIXES, name) && !SHELLS.includes(name) && !["pnpx", "yarnpkg"].includes(name)) i++;
+    if (words[i] === "--") i++;
+  }
+  return i;
+}
+function shellString(args) {
+  let command = false;
+  for (let i = 0; i < args.length; i++) {
+    const word = args[i];
+    if (word !== "--" && /^[-+]./.test(word)) {
+      if (/^-[a-zA-Z]*c[a-zA-Z]*$/.test(word)) command = true;
+      if (/^[-+][a-zA-Z]*[oO]$/.test(word) || word === "--rcfile" || word === "--init-file") i++;
+      continue;
+    }
+    const text = word === "--" ? args[i + 1] : word;
+    return command && text !== void 0 && !/[$`]/.test(text) ? text : null;
+  }
+  return null;
+}
 var NAME = /^(@[a-z0-9~-][a-z0-9._~-]*\/)?[a-z0-9~_-][a-z0-9._~-]*$/i;
 var isPackageName = (name) => typeof name === "string" && name.length <= 214 && NAME.test(name);
 function readSpec(word) {
@@ -781,90 +819,107 @@ function classify(tool, args) {
 }
 function parse(command, cwd = process.cwd()) {
   const packages = /* @__PURE__ */ new Map(), locks = /* @__PURE__ */ new Map();
-  let other = 0, unnamed = false, here = cwd, pushed = [];
-  const subshells = [];
+  let other = 0, unnamed = false, variable = false;
   const take = (word, found = readSpec(word)) => {
     if (found === "other") other++;
     else if (found) packages.set(`${found.name}@${found.spec ?? ""}`, found);
+    else if (VARIABLE.test(word)) variable = true;
   };
-  for (const words of split(String(command ?? ""))) {
-    if (words === "(") {
-      subshells.push([here, [...pushed]]);
-      continue;
-    }
-    if (words === ")") {
-      if (subshells.length) [here, pushed] = subshells.pop();
-      continue;
-    }
-    let i = 0, lookupOnly = false, prefix = null, duration = false;
-    for (; i < words.length; i++) {
-      const word = words[i];
-      if (/^[A-Za-z_]\w*=/.test(word)) continue;
-      if (Object.hasOwn(PREFIXES, word)) {
-        prefix = word;
-        duration = word === "timeout";
+  function read(command2, here, inner) {
+    let pushed = [];
+    const subshells = [];
+    for (const words of split(command2)) {
+      if (words === "(") {
+        subshells.push([here, [...pushed]]);
         continue;
       }
-      if (prefix && word.startsWith("-")) {
-        if (PREFIXES[prefix].includes(word)) i++;
-        else if (prefix === "command" && (word === "-v" || word === "-V")) lookupOnly = true;
+      if (words === ")") {
+        if (subshells.length) [here, pushed] = subshells.pop();
         continue;
       }
-      if (duration) {
-        duration = false;
+      let i = 0, lookupOnly = false, prefix = null, duration = false;
+      for (; i < words.length; i++) {
+        const word = words[i];
+        if (/^[A-Za-z_]\w*=/.test(word)) continue;
+        const wrapper = basename(word);
+        const at = Object.hasOwn(WRAPPERS, wrapper) ? wrapped(words, i, WRAPPERS[wrapper]) : null;
+        if (at !== null) {
+          i = at - 1;
+          prefix = null;
+          continue;
+        }
+        if (Object.hasOwn(PREFIXES, word)) {
+          prefix = word;
+          duration = word === "timeout";
+          continue;
+        }
+        if (prefix && word.startsWith("-")) {
+          if (PREFIXES[prefix].includes(word)) i++;
+          else if (prefix === "command" && (word === "-v" || word === "-V")) lookupOnly = true;
+          continue;
+        }
+        if (duration) {
+          duration = false;
+          continue;
+        }
+        break;
+      }
+      let [program, ...args] = words.slice(i);
+      if (!program || lookupOnly) continue;
+      if (program === "cd") {
+        here = literalDir(here, args.find((a) => a === "-" || !a.startsWith("-")));
         continue;
       }
-      break;
-    }
-    let [program, ...args] = words.slice(i);
-    if (!program || lookupOnly) continue;
-    if (program === "cd") {
-      here = literalDir(here, args.find((a) => a === "-" || !a.startsWith("-")));
-      continue;
-    }
-    if (program === "pushd" || program === "popd") {
-      const rest = args[0] === "--" ? args.slice(1) : args;
-      if (program === "pushd" ? !rest.length || /^[+-]/.test(rest[0]) : rest.length) {
-        here = null;
-        pushed = [];
-      } else if (program === "popd") here = pushed.pop() ?? null;
-      else {
-        pushed.push(here);
-        here = literalDir(here, rest[0]);
+      if (program === "pushd" || program === "popd") {
+        const rest = args[0] === "--" ? args.slice(1) : args;
+        if (program === "pushd" ? !rest.length || /^[+-]/.test(rest[0]) : rest.length) {
+          here = null;
+          pushed = [];
+        } else if (program === "popd") here = pushed.pop() ?? null;
+        else {
+          pushed.push(here);
+          here = literalDir(here, rest[0]);
+        }
+        continue;
       }
-      continue;
-    }
-    let tool = basename(program);
-    if (tool === "yarnpkg") tool = "yarn";
-    if (tool === "pnpx") {
-      tool = "pnpm";
-      args = ["dlx", ...args];
-    }
-    if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
-    const action = classify(tool, args);
-    if (!action) continue;
-    const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === "run" || action.kind === "create");
-    const where = dir === void 0 ? here : literalDir(here, dir);
-    if (action.kind === "create") {
-      const spec = names.length ? createSpec(names[0], tool, where) : null;
-      if (spec && readSpec(spec) !== "other") take(spec);
-    } else if (action.kind === "run") {
-      if (flagged.length) flagged.forEach((word) => take(word));
-      else for (const word of names) {
-        if (!(action.local && isPackageName(word) && !word.includes("/") && word.indexOf("@") < 0 && isLocalBin(word, where))) take(word);
+      let tool = basename(program);
+      if (SHELLS.includes(tool)) {
+        const text = inner ? null : shellString(args);
+        if (text !== null) read(text, here, true);
+        continue;
       }
-    } else if (action.kind === "update") {
-      const many = names.filter((word) => word.startsWith("!") || word.includes("*"));
-      if ((many.length || !names.length) && !info) unnamed = true;
-      const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
-      for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
-    } else if (action.kind === "add" && names.length) names.forEach((word) => take(word));
-    else if ((action.kind === "lock" || action.bare) && !global && !info) {
-      const lockTool = tool === "npx" ? "npm" : tool;
-      locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+      if (tool === "yarnpkg") tool = "yarn";
+      if (tool === "pnpx") {
+        tool = "pnpm";
+        args = ["dlx", ...args];
+      }
+      if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
+      const action = classify(tool, args);
+      if (!action) continue;
+      const { names, packages: flagged, flags, dir, global, info } = readArgs(action.args, tool, action.kind === "run" || action.kind === "create");
+      const where = dir === void 0 ? here : literalDir(here, dir);
+      if (action.kind === "create") {
+        const spec = names.length ? createSpec(names[0], tool, where) : null;
+        if (spec && !VARIABLE.test(spec) && readSpec(spec) !== "other") take(spec);
+      } else if (action.kind === "run") {
+        if (flagged.length) flagged.forEach((word) => take(word));
+        else for (const word of names) {
+          if (!(action.local && isPackageName(word) && !word.includes("/") && word.indexOf("@") < 0 && isLocalBin(word, where))) take(word);
+        }
+      } else if (action.kind === "update") {
+        const many = names.filter((word) => word.startsWith("!") || word.includes("*"));
+        if ((many.length || !names.length) && !info) unnamed = true;
+        const how = { tool, verb: action.verb, flags, global: global || action.global, elsewhere: action.elsewhere, dir: where };
+        for (const word of names) if (!many.includes(word)) take(word, updateSpec(word, how));
+      } else if (action.kind === "add" && names.length) names.forEach((word) => take(word));
+      else if ((action.kind === "lock" || action.bare) && !global && !info) {
+        const lockTool = tool === "npx" ? "npm" : tool;
+        locks.set(`${lockTool}:${where}`, { tool: lockTool, dir: where });
+      }
     }
   }
-  return { packages: [...packages.values()], locks: [...locks.values()], other, ...unnamed && { unnamed } };
+  read(String(command ?? ""), cwd, false);
+  return { packages: [...packages.values()], locks: [...locks.values()], other, ...unnamed && { unnamed }, ...variable && { variable } };
 }
 
 // src/hook/registry.mjs
@@ -1067,6 +1122,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
     for (const [label, found] of bad) block.push([label, malwareLine(label, found)]);
   }
   if (parsed.unnamed) warn.push(["", "not checked: an update without package names changes many packages at once"]);
+  if (parsed.variable) warn.push(["", "not checked: a package named through a variable"]);
   if (parsed.other) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);
   await Promise.all([...parsed.packages.map(checkPackage), ...parsed.locks.map(checkLock)]);
   const order2 = (a, b) => a < b ? -1 : a > b ? 1 : 0;
@@ -1091,7 +1147,7 @@ async function main() {
   const { command, cwd, workspace_roots: roots } = JSON.parse(input);
   if (typeof command !== "string") throw new TypeError("no command");
   const parsed = parse(command, cwd || roots?.[0]);
-  if (!parsed.packages.length && !parsed.locks.length && !parsed.other && !parsed.unnamed) process.exit(0);
+  if (!parsed.packages.length && !parsed.locks.length && !parsed.other && !parsed.unnamed && !parsed.variable) process.exit(0);
   const out = await decide(parsed, { lookup: (packages, options) => lookupAdvisories(packages, void 0, options) });
   if (!out) process.exit(0);
   const reason = out.hookSpecificOutput.permissionDecisionReason;

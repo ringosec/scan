@@ -54,6 +54,46 @@ test('npm ci fails on the base commit: private packages and no secrets', () => {
   assert.doesNotMatch(said, /test-command/);
 });
 
+// What npm 10.9 and 11.19 print, word for word, when package.json changed without npm install.
+const outOfDate = `cat >&2 <<'END'
+npm error code EUSAGE
+npm error
+npm error \`npm ci\` can only install packages when your package.json and package-lock.json or npm-shrinkwrap.json are in sync. Please update your lock file with \`npm install\` before continuing.
+npm error
+npm error Invalid: lock file's lodash@4.17.15 does not satisfy lodash@4.17.21
+npm error Missing: ms@2.1.3 from lock file
+npm error
+npm error Clean install a project
+npm error
+npm error Usage:
+npm error npm ci
+${'npm error [--some-flag]\n'.repeat(25)}END
+exit 1`;
+
+test('package-lock.json is out of date on the base commit: says so and shows what is missing', () => {
+  const said = reason(outOfDate, 'true');
+  assert.match(said, /no PR: package-lock\.json does not match package\.json on the base commit.*Run npm install and commit package-lock\.json/);
+  assert.doesNotMatch(said, /private|token|--some-flag/);
+  // Once each, although npm ci ran twice.
+  assert.equal(said.match(/Missing: ms@2\.1\.3 from lock file/g)?.length, 1);
+  assert.equal(said.match(/Invalid: lock file's lodash@4\.17\.15 does not satisfy lodash@4\.17\.21/g)?.length, 1);
+});
+
+for (const code of ['E401', 'E404']) {
+  test(`the registry answers ${code}: still the token reason`, () => {
+    const said = reason(`echo 'npm error code ${code}' >&2; echo 'npm error Missing: a token' >&2; exit 1`, 'true');
+    assert.match(said, /npm ci fails on the base commit \(exit 1\).*private packages are not reachable/);
+    assert.doesNotMatch(said, /npm install/);
+  });
+}
+
+test('a hostile Missing line stays text and reaches no command or output', () => {
+  const said = reason(outOfDate.replace('Missing: ms@2.1.3', 'Missing: </details>::error::owned `````'), 'true');
+  assert.match(said, /does not match package\.json/);
+  assert.doesNotMatch(said, /^(?:<\/details>)?::/m);
+  assert.ok(said.endsWith('\n\n</details>\n'), said);
+});
+
 test('the tests fail on the base commit: names test-command', () => {
   const said = reason('exit 0', 'exit 3');
   assert.match(said, /tests fail on the base commit \(exit 3\)/);

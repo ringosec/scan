@@ -74851,7 +74851,7 @@ var require_posix = __commonJS({
     function isPosixPathSeparator(code2) {
       return code2 === CHAR_FORWARD_SLASH;
     }
-    function basename2(path2, suffix = "") {
+    function basename3(path2, suffix = "") {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -75518,7 +75518,7 @@ var require_posix = __commonJS({
     exports.DELIMITER = DELIMITER;
     exports.SEPARATOR = SEPARATOR;
     exports.SEPARATOR_PATTERN = SEPARATOR_PATTERN;
-    exports.basename = basename2;
+    exports.basename = basename3;
     exports.common = common;
     exports.dirname = dirname4;
     exports.extname = extname;
@@ -75630,7 +75630,7 @@ var require_windows = __commonJS({
       }
       return path2;
     }
-    function basename2(path2, suffix = "") {
+    function basename3(path2, suffix = "") {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -76592,7 +76592,7 @@ var require_windows = __commonJS({
     exports.DELIMITER = DELIMITER;
     exports.SEPARATOR = SEPARATOR;
     exports.SEPARATOR_PATTERN = SEPARATOR_PATTERN;
-    exports.basename = basename2;
+    exports.basename = basename3;
     exports.common = common;
     exports.dirname = dirname4;
     exports.extname = extname;
@@ -240844,9 +240844,9 @@ ${lanes.join("\n")}
             /*ignoreCase*/
             false
           )) {
-            const basename2 = getBaseFileName(a.fileName);
-            if (basename2 === "lib.d.ts" || basename2 === "lib.es6.d.ts") return 0;
-            const name = removeSuffix(removePrefix(basename2, "lib."), ".d.ts");
+            const basename3 = getBaseFileName(a.fileName);
+            if (basename3 === "lib.d.ts" || basename3 === "lib.es6.d.ts") return 0;
+            const name = removeSuffix(removePrefix(basename3, "lib."), ".d.ts");
             const index = libs.indexOf(name);
             if (index !== -1) return index + 1;
           }
@@ -304792,8 +304792,8 @@ ${options.prefix}` : "\n" : options.prefix
             }
           };
           for (const file of files2) {
-            const basename2 = getBaseFileName(file);
-            if (basename2 === "package.json" || basename2 === "bower.json") {
+            const basename3 = getBaseFileName(file);
+            if (basename3 === "package.json" || basename3 === "bower.json") {
               createProjectWatcher(
                 file,
                 "FileWatcher"
@@ -308477,8 +308477,8 @@ All files are: ${JSON.stringify(names)}`,
               var _a;
               const fileOrDirectoryPath = removeIgnoredPath(this.toPath(fileOrDirectory));
               if (!fileOrDirectoryPath) return;
-              const basename2 = getBaseFileName(fileOrDirectoryPath);
-              if (((_a = result2.affectedModuleSpecifierCacheProjects) == null ? void 0 : _a.size) && (basename2 === "package.json" || basename2 === "node_modules")) {
+              const basename3 = getBaseFileName(fileOrDirectoryPath);
+              if (((_a = result2.affectedModuleSpecifierCacheProjects) == null ? void 0 : _a.size) && (basename3 === "package.json" || basename3 === "node_modules")) {
                 result2.affectedModuleSpecifierCacheProjects.forEach((project) => {
                   var _a2;
                   (_a2 = project.getModuleSpecifierCache()) == null ? void 0 : _a2.clear();
@@ -339218,8 +339218,8 @@ var require_path = __commonJS({
       });
     }
     function isBarrelExport(file, barrelExports) {
-      const basename2 = path2.basename(file);
-      return barrelExports.includes(basename2);
+      const basename3 = path2.basename(file);
+      return barrelExports.includes(basename3);
     }
     function formatCycleDisplay(cycle, workspaceRoot) {
       const formatted = cycle.map((file) => {
@@ -339234,8 +339234,8 @@ var require_path = __commonJS({
     function getModuleNames(cycle, workspaceRoot) {
       return cycle.map((file) => {
         const relative5 = path2.relative(workspaceRoot, file);
-        const basename2 = path2.basename(relative5, path2.extname(relative5));
-        return basename2 === "index" ? path2.basename(path2.dirname(relative5)) : basename2;
+        const basename3 = path2.basename(relative5, path2.extname(relative5));
+        return basename3 === "index" ? path2.basename(path2.dirname(relative5)) : basename3;
       });
     }
     function getRelativeImportPath(fromFile, toFile) {
@@ -348239,7 +348239,7 @@ var require_no_shared_stateless_transport = __commonJS({
     var tool_registration_1 = require_tool_registration();
     var STREAMABLE_TRANSPORTS = /* @__PURE__ */ new Set(["StreamableHTTPServerTransport", "NodeStreamableHTTPServerTransport", "WebStandardStreamableHTTPServerTransport"]);
     var SERVER_CLASSES = /* @__PURE__ */ new Set(["McpServer", "Server"]);
-    var ADVISORY = "https://nvd.nist.gov/vuln/detail/CVE-2026-25536";
+    var ADVISORY2 = "https://nvd.nist.gov/vuln/detail/CVE-2026-25536";
     function ownerOf(node2) {
       for (let current = node2.parent; current; current = current.parent) {
         if ((0, tool_registration_1.isFunctionNode)(current) || current.type === "PropertyDefinition") return current;
@@ -348252,7 +348252,7 @@ var require_no_shared_stateless_transport = __commonJS({
       }
       return false;
     }
-    exports.noSharedStatelessTransport = (0, eslint_devkit_1.createRule)({ name: "no-shared-stateless-transport", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-shared-stateless-transport.md", description: "Disallow sharing one stateless Streamable HTTP transport or one MCP server across requests", cwe: "CWE-488", cvss: 7.5 }, messages: { statelessTransportAtModuleLevel: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Stateless MCP Transport Shared Across Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "This stateless `{{transport}}` is created once at module level, so every request goes through one transport with no session to key responses by; JSON-RPC IDs from different clients collide and one client receives another's responses (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Create the server and the transport inside the request handler, per request, and close both when the response closes, or switch to stateful mode with `sessionIdGenerator: () => randomUUID()` and a transport per session.", documentationLink: ADVISORY }), sharedServerAcrossRequests: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Server Shared Across Stateless Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "A per-request stateless transport is connected to an `{{server}}` built outside this handler, so one server instance serves every request and responses can be delivered to the wrong client (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Build the server per request as well: call a `getServer()` factory (or `new McpServer(...)`) inside the handler, connect it to the new transport, and close both when the response closes.", documentationLink: ADVISORY }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+    exports.noSharedStatelessTransport = (0, eslint_devkit_1.createRule)({ name: "no-shared-stateless-transport", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mcp-sdk-security/docs/rules/no-shared-stateless-transport.md", description: "Disallow sharing one stateless Streamable HTTP transport or one MCP server across requests", cwe: "CWE-488", cvss: 7.5 }, messages: { statelessTransportAtModuleLevel: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Stateless MCP Transport Shared Across Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "This stateless `{{transport}}` is created once at module level, so every request goes through one transport with no session to key responses by; JSON-RPC IDs from different clients collide and one client receives another's responses (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Create the server and the transport inside the request handler, per request, and close both when the response closes, or switch to stateful mode with `sessionIdGenerator: () => randomUUID()` and a transport per session.", documentationLink: ADVISORY2 }), sharedServerAcrossRequests: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "MCP Server Shared Across Stateless Requests", cwe: "CWE-488", owasp: "A04:2021", cvss: 7.5, description: "A per-request stateless transport is connected to an `{{server}}` built outside this handler, so one server instance serves every request and responses can be delivered to the wrong client (CVE-2026-25536)", severity: "HIGH", compliance: ["SOC2", "GDPR"], fix: "Build the server per request as well: call a `getServer()` factory (or `new McpServer(...)`) inside the handler, connect it to the new transport, and close both when the response closes.", documentationLink: ADVISORY2 }) }, schema: [] }, defaultOptions: [], createOnce(context) {
       let sourceCode;
       let builtBy;
       let perRequest;
@@ -353777,12 +353777,12 @@ var require_no_dynamic_command_string = __commonJS({
       if (commandFlags.has(flag)) return true;
       return commandFlags === POSIX_COMMAND_FLAGS && POSIX_COMMAND_CLUSTER.test(flag);
     }
-    function basename2(command) {
+    function basename3(command) {
       const segments = command.split(/[\\/]/);
       return segments[segments.length - 1];
     }
     function shellDialect(command) {
-      const shell2 = basename2(command);
+      const shell2 = basename3(command);
       const flags = SHELL_COMMAND_FLAGS[shell2.toLowerCase()];
       return flags ? { shell: shell2, flags } : null;
     }
@@ -371312,17 +371312,25 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = 
 }
 var LOCK_OF = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" };
 function chooseLocks(dir2) {
-  const there = LOCKS.filter((f) => fs.existsSync(join(dir2, f)));
-  let named2;
+  const has = (f) => fs.existsSync(join(dir2, f));
+  const there = LOCKS.filter(has), bun = ["bun.lock", "bun.lockb"].filter(has), shrinkwrap = ["npm-shrinkwrap.json"].filter(has);
+  let tool;
   try {
-    named2 = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(readJson(join(dir2, "package.json")).packageManager)?.[1]];
+    tool = /^(npm|pnpm|yarn|bun)@/.exec(readJson(join(dir2, "package.json")).packageManager)?.[1];
   } catch {
   }
-  const read = there.includes(named2) ? [named2] : there;
-  return { read, ignored: there.filter((f) => !read.includes(f)) };
+  const named2 = there.includes(LOCK_OF[tool]);
+  const read = named2 ? [LOCK_OF[tool]] : there;
+  const instead = tool === "bun" ? bun[0] : tool === "npm" || read.includes("package-lock.json") ? shrinkwrap[0] : void 0;
+  if (instead) return { read: [], ignored: [], named: named2, instead };
+  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...named2 || !there.length ? [] : [...bun, ...shrinkwrap]], named: named2 };
 }
 function readLockfiles(dir2, files2 = chooseLocks(dir2).read, via) {
-  if (!files2.length) return readLockfile(dir2, { pnpm: true });
+  if (!files2.length) {
+    const { instead } = chooseLocks(dir2);
+    if (instead) throw new Error(`${instead} is not supported; ${EITHER}`);
+    return readLockfile(dir2, { pnpm: true });
+  }
   const found = /* @__PURE__ */ new Map(), skipped3 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   for (const file of files2) {
     const one = readLockfile(dir2, { pnpm: true, file, via });
@@ -371472,8 +371480,8 @@ var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
 var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
 import { execFileSync as execFileSync2, spawnSync as spawnSync2 } from "node:child_process";
-import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
-import { join as join2 } from "node:path";
+import { closeSync, existsSync as existsSync2, lstatSync, openSync, readFileSync as readFileSync2, readSync } from "node:fs";
+import { basename, join as join2 } from "node:path";
 
 // src/message.mjs
 var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
@@ -371481,13 +371489,24 @@ var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, f
 
 // src/checkout.mjs
 import { execFileSync, spawnSync } from "node:child_process";
-var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1));
+var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd: dir2, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 }).split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1));
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
+var NOEXT = "**/!(*.*)";
+var RUNS_JS = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(?:\S*\/)?(?:node|nodejs|bun|deno|tsx)(?=\s|$)/;
+var isProgram = (path2) => {
+  if (!lstatSync(path2, { throwIfNoEntry: false })?.isFile()) return false;
+  const fd = openSync(path2, "r"), head = Buffer.alloc(256);
+  try {
+    return RUNS_JS.test(head.toString("utf8", 0, readSync(fd, head)).split("\n")[0]);
+  } finally {
+    closeSync(fd);
+  }
+};
 var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 var configWithoutMcp = [
-  { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ["**/*.{js,mjs,cjs,jsx}", NOEXT], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
   { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
   { linterOptions: { reportUnusedDisableDirectives: "off" } },
@@ -371508,10 +371527,12 @@ var leftOut = (dir2, f) => {
 };
 var OTHER2 = /\.(vue|svelte|astro)$/;
 var listFiles = (dir2, which = []) => {
-  const git = (...args) => execFileSync2("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
+  const git = (...args) => execFileSync2("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 }).split("\0");
   const submodules2 = new Set(which.length ? [] : submodulesOf(dir2));
   const tracked = git(...which).filter((f) => !submodules2.has(f));
-  const all = tracked.filter((f) => CODE.test(f)), other2 = {};
+  const executable = new Set(git("-s").filter((e) => e.startsWith("100755 ")).map((e) => e.slice(e.indexOf("	") + 1)));
+  const isCode = (f) => CODE.test(f) || !basename(f).includes(".") && (executable.has(f) || /(^|\/)bin\//.test(f)) && isProgram(join2(dir2, f));
+  const all = tracked.filter(isCode), other2 = {};
   for (const f of tracked) {
     const type = OTHER2.exec(f)?.[0];
     if (type && leftOut(dir2, f) === null) other2[type] = (other2[type] ?? 0) + 1;
@@ -371524,8 +371545,8 @@ var listFiles = (dir2, which = []) => {
   }
   return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort(), other: other2, submodules: [...submodules2] };
 };
-var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
-var typed = { files: ["**/*.{js,jsx}"], languageOptions: { parser: import_parser.default } };
+var commonjs = { files: ["**/*.{js,jsx}", NOEXT], languageOptions: { sourceType: "commonjs" } };
+var typed = { files: ["**/*.{js,jsx}", NOEXT], languageOptions: { parser: import_parser.default } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
 var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
 var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
@@ -371591,7 +371612,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const rules = mcpRules ? config : configWithoutMcp;
   const first = await lint(dir2, rules, files2);
   const path2 = (r2) => r2.filePath.slice(dir2.length + 1);
-  const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
+  const isRetry = (r2) => (/\.jsx?$/.test(r2.filePath) || !basename(r2.filePath).includes(".")) && unparsed(r2);
   const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map(path2));
   const last = await lint(dir2, [...rules, typed], again.results.filter(unparsed).map(path2));
   const read = new Map(last.results.filter((r2) => !unparsed(r2)).map((r2) => [r2.filePath, r2]));
@@ -372295,7 +372316,7 @@ import { execFile } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, mkdirSync, mkdtempSync as mkdtempSync2, readFileSync as readFileSync3, realpathSync, rmSync as rmSync2, statSync, writeFileSync as writeFileSync2 } from "node:fs";
 import { tmpdir as tmpdir2 } from "node:os";
-import { basename, dirname, join as join4, relative, resolve, sep } from "node:path";
+import { basename as basename2, dirname, join as join4, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var MIN_AGE_DAYS = 7;
@@ -372308,7 +372329,7 @@ var NAME2 = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION2 = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 var KEEP_STYLE = "cannot keep the version range style";
 var BRINGS_IN = "brings in";
-var STYLE = /^(\^|~|>=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+var STYLE = /^(\^|~|>=|=)?\s*v?\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
 var NPMRC = /^\s*(registry|@[\w.~-]+:registry|\/\/[^=]+|legacy-peer-deps|strict-peer-deps|force|install-strategy|replace-registry-host|engine-strict|min-release-age)\s*=/;
 var REASONS2 = {
   ERESOLVE: "peer dependency conflict (ERESOLVE)",
@@ -372420,7 +372441,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync2(join4(tmpdir2(), "ringosec-fix-"));
   try {
-    const work = join4(temp, basename(project.dir));
+    const work = join4(temp, basename2(project.dir));
     const put = (files2) => {
       for (const [file, content] of Object.entries(files2)) {
         mkdirSync(dirname(join4(work, file)), { recursive: true });
@@ -372457,7 +372478,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       timeLeft();
       if (!memo) return ask();
       const read = () => Object.fromEntries(files2.map((f) => [f, readFileSync3(join4(work, f), "utf8")]));
-      const key = createHash2("sha256").update(JSON.stringify([args, registry, cache, env, basename(work), project.npmrc, read()])).digest("hex");
+      const key = createHash2("sha256").update(JSON.stringify([args, registry, cache, env, basename2(work), project.npmrc, read()])).digest("hex");
       const had = memo.get(key);
       if (had) {
         put(had.left);
@@ -372944,16 +372965,18 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
 var LOCK2 = "package-lock.json";
 var MINUTES = 12;
 var ROUNDS = 5;
-function lockDir(repo, path2) {
+function lockDir(repo, path2, { anyLock = false } = {}) {
   const top = realpathSync2(repo);
   const inside = (p) => p === top || p.startsWith(top + sep2);
   const dir2 = inside(resolve2(top, path2)) ? lockFolder(top, path2) : null;
   const lock = dir2 && join5(dir2, LOCK2);
   if (!dir2 || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync4(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
-  const { read } = chooseLocks(dir2);
-  const other2 = !read.includes("package-lock.json") && read[0];
+  const { read, ignored, named: named2, instead } = chooseLocks(dir2);
+  const other2 = instead ?? (!read.includes("package-lock.json") && read[0]);
   if (other2) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other2}`);
+  const all = [...read, ...ignored];
+  if (!anyLock && !named2 && all.length > 1) throw new Error(`"${path2}" has ${all.join(" and ")}, and nothing says which one you install from: delete the old one, or set "packageManager" in package.json`);
   return dir2;
 }
 function weeklyFixReads(dir2, path2 = ".") {
@@ -373302,10 +373325,22 @@ function packagesOf(body) {
   const installed2 = new Map(pairs.map((pair) => pair.split("=")));
   return [...blocked([body])].map((planned) => installed2.get(planned) ? cell(`${planned.slice(0, planned.lastIndexOf("@"))}@${installed2.get(planned)}`) : `${cell(planned)} (lowest fixed version)`);
 }
-function advisoriesOf(body) {
+var ADVISORY = String.raw`GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10}`;
+var ON_THE_WAY = new RegExp(String.raw`^- (${"`"}{1,20}) ?(.{1,220}?) ?\1 .{0,1000}?: ((?:\[(${ADVISORY})\]\(https://osv\.dev/vulnerability/\4\) ?)+)(?:\+(\d{1,4}) more)?\r?$`, "gm");
+function alsoFixedIn(body) {
+  const text = body.split("\n## Test run")[0].split("\n## Also fixed by these upgrades")[1]?.split("\n## ")[0] ?? "";
+  const found = [...text.matchAll(ON_THE_WAY)];
+  return {
+    names: found.map((m) => cell(m[2])),
+    more: Number(/^- and (\d{1,4}) more packages\r?$/m.exec(text)?.[1] ?? 0),
+    ids: found.flatMap((m) => [...m[3].matchAll(/\[([^\]]+)\]/g)].map((x) => x[1])),
+    moreIds: found.reduce((sum, m) => sum + Number(m[5] ?? 0), 0)
+  };
+}
+function advisoriesOf(body, also) {
   const text = body.split("\n## Test run")[0];
-  const ids = [...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]);
-  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), 0);
+  const ids = [...[...text.matchAll(/^- \[(GHSA(?:-[2-9cfghjmpqrvwx]{4}){3}|MAL-\d{4}-\d{1,10})\]\(https:\/\/osv\.dev\/vulnerability\/\1\), /gm)].map((m) => m[1]), ...also.ids];
+  const more = [...text.matchAll(/^- and (\d{1,4}) more advisories\r?$/gm)].reduce((sum, m) => sum + Number(m[1]), also.moreIds);
   return [...[...new Set(ids)].map((id) => `[${cell(id)}](https://${id.startsWith("MAL-") ? "osv.dev/vulnerability" : "github.com/advisories"}/${id})`), ...more ? [`+${more} more`] : []];
 }
 var DAY = 864e5;
@@ -373327,13 +373362,15 @@ async function monthlyReport(repo, month, http) {
   const until = new Date(since).setUTCMonth(new Date(since).getUTCMonth() + 1);
   const prs = [];
   for (const pr of await reportedPrs(repo, { since, until, ...http })) {
+    const also = alsoFixedIn(pr.body ?? "");
     if (!Number.isInteger(pr.number)) throw new Error(`GitHub pulls of ${repo}: no number`);
     prs.push({
       number: pr.number,
       earlier: created(repo, pr) < since && pr.created_at.slice(0, 10),
       outcome: await outcomeOf(repo, pr, http),
       packages: packagesOf(pr.body ?? ""),
-      advisories: advisoriesOf(pr.body ?? ""),
+      also,
+      advisories: advisoriesOf(pr.body ?? "", also),
       took: Date.parse(pr.merged_at) - Date.parse(pr.created_at)
     });
   }
@@ -373354,6 +373391,10 @@ async function monthlyReport(repo, month, http) {
   if (!merged.length) return lines.join("\n");
   log(`
 Packages upgraded, as listed in the merged pull requests: ${names([...new Set(merged.flatMap((p) => p.packages))])}`);
+  const onTheWay = [...new Set(merged.flatMap((p) => p.also.names))];
+  const uncounted = merged.reduce((sum, p) => sum + p.also.more, 0);
+  if (onTheWay.length) log(`
+Fixed on the way by those upgrades, not upgraded directly: ${onTheWay.join(", ")}${uncounted ? `, +${uncounted} more` : ""}`);
   log("\n### Merged pull requests\n\n| Pull request | Opened to merged | Advisories fixed, as listed in it |\n|---|---|---|");
   for (const p of merged) {
     log(`| [#${p.number}](https://github.com/${repo}/pull/${p.number})${p.outcome === "edited" ? " (merged after edits)" : ""} | ${duration(p.took)} | ${p.advisories.join(" ") || "not recorded"} |`);
@@ -373667,6 +373708,9 @@ on:
   pull_request:
   push:
     branches: [main, master]
+concurrency:
+  group: \${{ github.workflow }}-\${{ github.ref }}
+  cancel-in-progress: \${{ github.event_name == 'pull_request' }} # a scan of a push finishes: it updates the Security tab
 permissions:
   contents: read
 jobs:

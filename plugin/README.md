@@ -88,6 +88,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 - Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, and `npm audit fix`.
 - Deno: `jsr:` and URL packages, imports inside a script, `deno create`, and a bare `deno install` (`deno.lock` is not read).
 - MCP servers added with `claude mcp add-json` or written into `.mcp.json` or Codex's `config.toml`.
+- Packages added by a project tool's own command, such as `astro add` or `storybook add`. Only `expo install`, `nx add` and `ng add` are read. What their install scripts and generators add on top is not.
 - `npm link`, and names written as `{a,b}`.
 - git, URL, tarball, folder and `workspace:` packages (you get one warning).
 - Dependencies of a newly added package. Only the named package is checked.

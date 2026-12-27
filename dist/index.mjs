@@ -372098,7 +372098,7 @@ async function standing({ rest }, files2, { repo, base, baseSha, now }) {
       if (same) return { stop: { result: "unchanged", reason: "the open PR already has the same files", number: pr.number, url: pr.html_url } };
       const age = now - Date.parse(pr.created_at);
       if (Number.isNaN(age)) throw new Error("GitHub pulls: no creation date");
-      if (age < MIN_DAYS * 864e5) {
+      if (age < MIN_DAYS * 864e5 && (await get2(`/pulls/${pr.number}`)).mergeable !== false) {
         return { stop: { result: "unchanged", reason: `the open PR is under ${MIN_DAYS} days old`, number: pr.number, url: pr.html_url } };
       }
     }

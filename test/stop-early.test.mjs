@@ -29,7 +29,7 @@ const OLD = { 'package.json': 'old\n', 'package-lock.json': 'old lock\n' };
 // What GitHub holds. `head`: the branch exists. `days`: the age of an open PR from it.
 const state = (over) => ({ head: true, days: 20, into: 'main', commits: [ours], files: OLD, ...over });
 
-function github({ head, days, into, commits, files, merged, branch = 'ringosec/fix', down }, calls) {
+function github({ head, days, into, commits, files, merged, branch = 'ringosec/fix', down, mergeable = true }, calls) {
   return (url, { method = 'GET', body } = {}) => {
     const { pathname, searchParams } = new URL(url);
     const path = pathname.replace('/repos/o/r', '') || '/';
@@ -46,6 +46,7 @@ function github({ head, days, into, commits, files, merged, branch = 'ringosec/f
       if (searchParams.get('state') === 'closed') return Response.json(merged ? [{ ...pr, merged_at: daysAgo(3), closed_at: daysAgo(3) }] : []);
       return Response.json(days === undefined ? [] : [{ ...pr, created_at: daysAgo(days) }]);
     }
+    if (path === '/pulls/7') return Response.json({ number: 7, mergeable });
     if (path === '/pulls/7/files') return Response.json(listed(files));
     if (path === `/git/ref/heads/${branch}` && head) return Response.json({ object: { sha: HEAD } });
     if (path === `/compare/${BASE}...${HEAD}`) return Response.json({ total_commits: commits.length, commits, files: listed(files) });
@@ -174,8 +175,8 @@ test('a folder whose upgrades sit on the shared branch: stopped too', async (t) 
   assert.equal(r.log, `::notice title=ringosec::the tests did not run: #7 on ringosec/fix already holds this folder; merge or close it first: ${PR}`);
 });
 
-test('an older PR with other files, or a branch left by a merged PR: the tests run and open() writes', async (t) => {
-  for (const on of [state(), state({ days: undefined, merged: true, commits: [theirs] })]) {
+test('an older PR with other files, a young one with a conflict, or a branch left by a merged PR: the tests run and open() writes', async (t) => {
+  for (const on of [state(), state({ days: 2, mergeable: false }), state({ days: undefined, merged: true, commits: [theirs] })]) {
     const r = await plan(t, on);
     assert.equal(r.tested, true, r.log);
     assert.equal(r.log, 'ringosec: 1 upgrade(s) to test');

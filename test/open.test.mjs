@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { test } from 'node:test';
-import { openFixPr } from '../src/fix/open.mjs';
+import { openFixPr, stopsPr } from '../src/fix/open.mjs';
 
 const BASE = 'b'.repeat(40), HEAD = 'a'.repeat(40), NEW = 'c'.repeat(40), ZERO = '0'.repeat(40);
 const TOKEN = 'ghs_test_value_not_real';
@@ -29,7 +29,7 @@ const openPr = (over = {}) => ({
 });
 
 // A fake GitHub. `state.branch` is the head of ringosec/fix; `fail` maps "METHOD path" to [status, message].
-function fake({ branch = null, pulls = [], commits = [ours()], files = [], fail = {} } = {}) {
+function fake({ branch = null, pulls = [], commits = [ours()], files = [], fail = {}, mergeable = true } = {}) {
   const state = { branch, staging: null, calls: [], commit: null, prs: [] };
   const fetch = async (url, { method = 'GET', headers, body }) => {
     const { pathname, searchParams } = new URL(url);
@@ -44,6 +44,7 @@ function fake({ branch = null, pulls = [], commits = [ours()], files = [], fail 
     if (failed) return reply(failed[0], { message: failed[1] });
     if (key === 'GET /') return reply(200, { node_id: 'R_1' });
     if (key === 'GET /pulls') return reply(200, pulls);
+    if (key === 'GET /pulls/7') return reply(200, { ...pulls[0], mergeable });
     if (key === 'GET /git/ref/heads/ringosec/fix') {
       return state.branch ? reply(200, { object: { sha: state.branch } }) : reply(404, { message: 'Not Found' });
     }
@@ -169,6 +170,32 @@ test('the same files do nothing', async () => {
   assert.equal(out.result, 'unchanged');
   assert.match(out.reason, /same/);
   assert.equal(writes(server.state).length, 0);
+});
+
+test('a young PR that no longer merges is updated in place, and only then', async () => {
+  const young = (over) => fake({ branch: HEAD, pulls: [openPr({ created_at: daysAgo(2) })], ...over });
+  const early = (server) => stopsPr({ files: GROUP, repo: 'o/r', base: 'main', baseSha: BASE, token: TOKEN, api: 'http://127.0.0.1:1', fetch: server.fetch, now: NOW });
+
+  const conflict = young({ mergeable: false });
+  assert.equal(await early(conflict), undefined);
+  assert.equal(writes(conflict.state).length, 0);
+  const out = await run(conflict);
+  assert.equal(out.result, 'updated');
+  assert.equal(out.number, 7);
+  assert.equal(conflict.state.branch, NEW);
+
+  for (const mergeable of [true, null]) {
+    const server = young({ mergeable });
+    assert.equal((await early(server)).result, 'unchanged');
+    assert.equal((await run(server)).result, 'unchanged');
+    assert.equal(writes(server.state).length, 0);
+  }
+
+  const person = ours({ author: { login: 'someone', id: 1 }, committer: { login: 'someone' } });
+  const theirs = young({ mergeable: false, commits: [person] });
+  assert.equal((await early(theirs)).result, 'refused');
+  assert.equal((await run(theirs)).result, 'refused');
+  assert.equal(writes(theirs.state).length, 0);
 });
 
 test('a PR opened under 6 days ago is left alone; 6 days is old enough', async () => {

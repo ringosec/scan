@@ -1,8 +1,8 @@
 // `ringosec init --fix` says up front when a repo cannot get a fix PR. Real git repos in tmp. No network.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -18,7 +18,11 @@ function initFix(files) {
   const dir = mkdtempSync(join(tmpdir(), 'init-check-'));
   made.push(dir);
   execFileSync('git', ['init', '-q'], { cwd: dir });
-  for (const [name, body] of Object.entries(files)) writeFileSync(join(dir, name), body);
+  for (const [name, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), body);
+    if (name.includes('/')) execFileSync('git', ['add', '--', name], { cwd: dir });
+  }
   return { dir, ...spawnSync('node', [CLI, 'init', '--fix', dir], { encoding: 'utf8' }) };
 }
 
@@ -38,6 +42,43 @@ for (const [name, files, why] of [
     assert.ok(!existsSync(join(r.dir, '.github')));
   });
 }
+
+const RELOCKS = /To go on, run `npm install --package-lock-only` next to package\.json, commit package-lock\.json, then `ringosec init --fix` again\./;
+
+test('init --fix with no lockfile names the next step', () => {
+  for (const pkg of [PKG, JSON.stringify({ packageManager: 'npm@11.6.2' })]) {
+    const r = initFix({ 'package.json': pkg });
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stdout, RELOCKS);
+  }
+});
+
+for (const [name, files] of [
+  ['a pnpm lockfile', { 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }],
+  ['a Yarn lockfile', { 'yarn.lock': '' }],
+  ['a Bun lockfile', { 'bun.lock': '{}' }],
+  ['a binary Bun lockfile', { 'bun.lockb': '' }],
+  ['an npm-shrinkwrap.json', { 'npm-shrinkwrap.json': LOCK }],
+  ['another package manager named', { 'package.json': JSON.stringify({ packageManager: 'pnpm@10.0.0' }) }],
+  ['a lockfile git ignores', { '.gitignore': 'package-lock.json\n' }],
+  ['a lockfile in a subfolder', { 'web/package.json': PKG, 'web/package-lock.json': LOCK }],
+  ['a pnpm lockfile in a subfolder', { 'web/package.json': PKG, 'web/pnpm-lock.yaml': "lockfileVersion: '9.0'\n" }],
+]) {
+  test(`init --fix with ${name}: no advice to make a package-lock.json`, () => {
+    const r = initFix({ 'package.json': PKG, ...files });
+    assert.equal(r.status, 2, r.stdout);
+    assert.doesNotMatch(r.stdout, /--package-lock-only/);
+    assert.ok(!existsSync(join(r.dir, '.github')));
+  });
+}
+
+test('init --fix in a workspace folder: no advice to make a second lockfile', () => {
+  const { dir } = initFix({ 'package.json': '{"workspaces":["packages/*"]}', 'package-lock.json': LOCK, 'packages/a/package.json': PKG });
+  const r = spawnSync(process.execPath, [CLI, 'init', '--fix', join(dir, 'packages/a')], { encoding: 'utf8' });
+  assert.equal(r.status, 2, r.stdout);
+  assert.match(r.stdout, /No file was written/);
+  assert.doesNotMatch(r.stdout, /--package-lock-only/);
+});
 
 test('init --fix with no test script: writes the file and says test-command must be set', () => {
   for (const pkg of ['{}', JSON.stringify({ scripts: { test: 'echo "Error: no test specified" && exit 1' } })]) {

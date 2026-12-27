@@ -94,7 +94,7 @@ async function dependencies(dir, fixes, via) {
 
 const advisoryCount = (n) => (n === 1 ? '1 advisory' : `${n} advisories`);
 
-function report(c, d, fixes, via, none, { read, ignored }, untracked) {
+function report(c, d, fixes, via, none, { read, ignored, named }, untracked) {
   const out = [];
   if (!c.ran) out.push(`Code: the code check did not run: ${c.error}`);
   else {
@@ -140,7 +140,7 @@ function report(c, d, fixes, via, none, { read, ignored }, untracked) {
     const kinds = [workspace && plural(workspace, 'workspace link'), git && `${git} git`, file && `${file} file`, noVersion && `${noVersion} without a version`].filter(Boolean);
     if (kinds.length) out.push(`  skipped: ${kinds.join(', ')}`);
   }
-  if (ignored.length) out.push(`  lockfile read: ${read[0]}, which packageManager names; not read: ${ignored.join(', ')}`);
+  if (ignored.length) out.push(`  lockfile read: ${read.join(' and ')}${named ? ', which packageManager names' : ''}; not read: ${ignored.join(', ')}`);
   else if (read.length > 1) out.push(`  lockfiles read: ${read.join(', ')}`);
   return out.map(safe).join('\n');
 }

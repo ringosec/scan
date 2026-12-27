@@ -23,8 +23,8 @@ export function lockDir(repo, path) {
   if (!dir || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
   // An old package-lock.json does not count when package.json names another package manager.
-  const { read } = chooseLocks(dir);
-  const other = !read.includes('package-lock.json') && read[0];
+  const { read, instead } = chooseLocks(dir);
+  const other = instead ?? (!read.includes('package-lock.json') && read[0]);
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
   return dir;
 }

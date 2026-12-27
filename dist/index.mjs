@@ -371312,17 +371312,25 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = 
 }
 var LOCK_OF = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" };
 function chooseLocks(dir2) {
-  const there = LOCKS.filter((f) => fs.existsSync(join(dir2, f)));
-  let named2;
+  const has = (f) => fs.existsSync(join(dir2, f));
+  const there = LOCKS.filter(has), bun = ["bun.lock", "bun.lockb"].filter(has), shrinkwrap = ["npm-shrinkwrap.json"].filter(has);
+  let tool;
   try {
-    named2 = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(readJson(join(dir2, "package.json")).packageManager)?.[1]];
+    tool = /^(npm|pnpm|yarn|bun)@/.exec(readJson(join(dir2, "package.json")).packageManager)?.[1];
   } catch {
   }
-  const read = there.includes(named2) ? [named2] : there;
-  return { read, ignored: there.filter((f) => !read.includes(f)) };
+  const named2 = there.includes(LOCK_OF[tool]);
+  const read = named2 ? [LOCK_OF[tool]] : there;
+  const instead = tool === "bun" ? bun[0] : tool === "npm" || read.includes("package-lock.json") ? shrinkwrap[0] : void 0;
+  if (instead) return { read: [], ignored: [], named: named2, instead };
+  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...named2 || !there.length ? [] : [...bun, ...shrinkwrap]], named: named2 };
 }
 function readLockfiles(dir2, files2 = chooseLocks(dir2).read, via) {
-  if (!files2.length) return readLockfile(dir2, { pnpm: true });
+  if (!files2.length) {
+    const { instead } = chooseLocks(dir2);
+    if (instead) throw new Error(`${instead} is not supported; ${EITHER}`);
+    return readLockfile(dir2, { pnpm: true });
+  }
   const found = /* @__PURE__ */ new Map(), skipped3 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   for (const file of files2) {
     const one = readLockfile(dir2, { pnpm: true, file, via });
@@ -372853,8 +372861,8 @@ function lockDir(repo, path2) {
   const lock = dir2 && join4(dir2, LOCK2);
   if (!dir2 || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
   if (existsSync4(join4(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
-  const { read } = chooseLocks(dir2);
-  const other2 = !read.includes("package-lock.json") && read[0];
+  const { read, instead } = chooseLocks(dir2);
+  const other2 = instead ?? (!read.includes("package-lock.json") && read[0]);
   if (other2) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other2}`);
   return dir2;
 }

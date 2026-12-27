@@ -362,19 +362,31 @@ export function readLockfile(dir, { pnpm = false, file = 'package-lock.json', vi
 
 const LOCK_OF = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.lock' };
 
-/** Which of dir's lockfiles to read: the one package.json's "packageManager" names, else all of them. */
+/**
+ * Which of dir's lockfiles to read: the one package.json's "packageManager" names, else all of them.
+ * `instead` is the lockfile the project installs from when we cannot read it: then nothing else stands in for it.
+ */
 export function chooseLocks(dir) {
-  const there = LOCKS.filter((f) => fs.existsSync(join(dir, f)));
-  let named;
-  try { named = LOCK_OF[/^(npm|pnpm|yarn)@/.exec(readJson(join(dir, 'package.json')).packageManager)?.[1]]; }
+  const has = (f) => fs.existsSync(join(dir, f));
+  const there = LOCKS.filter(has), bun = ['bun.lock', 'bun.lockb'].filter(has), shrinkwrap = ['npm-shrinkwrap.json'].filter(has);
+  let tool;
+  try { tool = /^(npm|pnpm|yarn|bun)@/.exec(readJson(join(dir, 'package.json')).packageManager)?.[1]; }
   catch { /* no readable package.json names nothing */ }
-  const read = there.includes(named) ? [named] : there;
-  return { read, ignored: there.filter((f) => !read.includes(f)) };
+  const named = there.includes(LOCK_OF[tool]);
+  const read = named ? [LOCK_OF[tool]] : there;
+  // As in npm, a shrinkwrap wins over package-lock.json.
+  const instead = tool === 'bun' ? bun[0] : tool === 'npm' || read.includes('package-lock.json') ? shrinkwrap[0] : undefined;
+  if (instead) return { read: [], ignored: [], named, instead };
+  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...(named || !there.length ? [] : [...bun, ...shrinkwrap])], named };
 }
 
 /** The packages in all of `files`, dir's lockfiles, as one list. */
 export function readLockfiles(dir, files = chooseLocks(dir).read, via) {
-  if (!files.length) return readLockfile(dir, { pnpm: true }); // throws, and says what is missing
+  if (!files.length) {
+    const { instead } = chooseLocks(dir);
+    if (instead) throw new Error(`${instead} is not supported; ${EITHER}`);
+    return readLockfile(dir, { pnpm: true }); // throws, and says what is missing
+  }
   const found = new Map(), skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   for (const file of files) {
     const one = readLockfile(dir, { pnpm: true, file, via });

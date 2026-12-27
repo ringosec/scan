@@ -832,7 +832,8 @@ export function init(dir, { fix = false, dry = false } = {}) {
       project = lockDir(root, folder || '.');
       readLockfile(project);
     } catch (e) {
-      const old = e.message.startsWith('lockfileVersion');
+      // The file is there and npm can write it again.
+      const old = e.message.startsWith('lockfileVersion') || (e.message.startsWith('package-lock.json is not valid JSON') && has(project, 'package.json'));
       const step = old || noLock(e, root, project) ? ` To go on, ${RELOCK},${old ? '' : ' commit package-lock.json,'} then \`ringosec init --fix\` again.` : '';
       return { out: `${e.message.replace(/\s+/g, ' ')}. No file was written.${step}${folder ? '' : elsewhere(root, dir)}`, code: 2 };
     }

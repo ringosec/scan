@@ -116,7 +116,9 @@ test('no commit yet, and no shared commit with or without a shallow clone', asyn
   execFileSync('git', ['clone', '-q', '--depth', '1', '--no-single-branch', pathToFileURL(at).href, shallow], { stdio: 'pipe' });
   assert.match((await runIn(shallow, '--base', 'origin/side')).stderr, /^ringosec: git found no common commit for "origin\/side" and HEAD\..*fetch-depth: 0.*\n$/);
 
-  g('switch', '-q', '--orphan', 'alone'); g('commit', '-qm', 'alone', '--allow-empty');
+  g('switch', '-q', '--orphan', 'alone'); // removes the lockfile, and a missing one is reported first
+  writeFileSync(join(at, 'package-lock.json'), lock({}));
+  g('add', '.'); g('commit', '-qm', 'alone');
   assert.equal((await runIn(at, '--base', 'main')).stderr, 'ringosec: git found no common commit for "main" and HEAD\n');
 });
 

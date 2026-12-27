@@ -114,6 +114,9 @@ With several projects, run it once for each (`ringosec init --fix api`, then `ri
 one file gets a job per folder, each with `dry-run: true`; the lines already there are not changed. If a job
 cannot be added safely, nothing is written and the job to paste is printed.
 
+A file without an extension is scanned when it sits in a `bin` folder or git marks it executable, and its first line
+is a `#!` naming `node`, `bun`, `deno` or `tsx`.
+
 It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it

@@ -1,7 +1,7 @@
 // Lint a local git repo, TS included, with the family's published security plugins.
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { ESLint } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
 import mcp from 'eslint-plugin-mcp-sdk-security';
@@ -11,11 +11,21 @@ import { plainFinding } from './message.mjs';
 import { submodulesOf } from './checkout.mjs';
 
 const CODE = /\.(c|m)?(j|t)sx?$/;
+// A program such as bin/www or a command line tool has no extension: its first line says what runs it.
+const NOEXT = '**/!(*.*)';
+const RUNS_JS = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(?:\S*\/)?(?:node|nodejs|bun|deno|tsx)(?=\s|$)/;
+// Reads the first line only. A link is not followed.
+const isProgram = (path) => {
+  if (!lstatSync(path, { throwIfNoEntry: false })?.isFile()) return false;
+  const fd = openSync(path, 'r'), head = Buffer.alloc(256);
+  try { return RUNS_JS.test(head.toString('utf8', 0, readSync(fd, head)).split('\n')[0]); }
+  finally { closeSync(fd); }
+};
 // ponytail: fixtures and build output are not the repo's own runtime code; counted as skipped, not linted.
 const SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 
 const configWithoutMcp = [
-  { files: ['**/*.{js,mjs,cjs,jsx}'], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ['**/*.{js,mjs,cjs,jsx}', NOEXT], languageOptions: { ecmaVersion: 'latest', sourceType: 'module', parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
   { files: ['**/*.{ts,mts,cts,tsx}'], languageOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' } },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
@@ -48,7 +58,9 @@ export const listFiles = (dir, which = []) => {
   // A submodule's files are another repo's: it is named, not read, whatever its name ends in.
   const submodules = new Set(which.length ? [] : submodulesOf(dir));
   const tracked = git(...which).filter((f) => !submodules.has(f));
-  const all = tracked.filter((f) => CODE.test(f)), other = {};
+  const executable = new Set(git('-s').filter((e) => e.startsWith('100755 ')).map((e) => e.slice(e.indexOf('\t') + 1)));
+  const isCode = (f) => CODE.test(f) || (!basename(f).includes('.') && (executable.has(f) || /(^|\/)bin\//.test(f)) && isProgram(join(dir, f)));
+  const all = tracked.filter(isCode), other = {};
   for (const f of tracked) {
     const type = OTHER.exec(f)?.[0];
     if (type && leftOut(dir, f) === null) other[type] = (other[type] ?? 0) + 1;
@@ -63,9 +75,9 @@ export const listFiles = (dir, which = []) => {
 };
 
 // A `.js` file does not say which it is, so one that is not a valid ES module is tried again as CommonJS.
-const commonjs = { files: ['**/*.{js,jsx}'], languageOptions: { sourceType: 'commonjs' } };
+const commonjs = { files: ['**/*.{js,jsx}', NOEXT], languageOptions: { sourceType: 'commonjs' } };
 // Still not valid: the TypeScript parser also reads decorators and most Flow types in a `.js` file.
-const typed = { files: ['**/*.{js,jsx}'], languageOptions: { parser: tsParser } };
+const typed = { files: ['**/*.{js,jsx}', NOEXT], languageOptions: { parser: tsParser } };
 const unparsed = (r) => r.messages.some((m) => m.fatal);
 
 // A slow regex and a check-then-use need an attacker. A program its owner runs by hand has none: it starts with
@@ -138,7 +150,7 @@ export async function scan(dir, files = listFiles(dir).files) {
   const rules = mcpRules ? config : configWithoutMcp;
   const first = await lint(dir, rules, files);
   const path = (r) => r.filePath.slice(dir.length + 1);
-  const isRetry = (r) => /\.jsx?$/.test(r.filePath) && unparsed(r);
+  const isRetry = (r) => (/\.jsx?$/.test(r.filePath) || !basename(r.filePath).includes('.')) && unparsed(r);
   const again = await lint(dir, [...rules, commonjs], first.results.filter(isRetry).map(path));
   const last = await lint(dir, [...rules, typed], again.results.filter(unparsed).map(path));
   const read = new Map(last.results.filter((r) => !unparsed(r)).map((r) => [r.filePath, r]));

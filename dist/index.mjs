@@ -74851,7 +74851,7 @@ var require_posix = __commonJS({
     function isPosixPathSeparator(code2) {
       return code2 === CHAR_FORWARD_SLASH;
     }
-    function basename2(path2, suffix = "") {
+    function basename3(path2, suffix = "") {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -75518,7 +75518,7 @@ var require_posix = __commonJS({
     exports.DELIMITER = DELIMITER;
     exports.SEPARATOR = SEPARATOR;
     exports.SEPARATOR_PATTERN = SEPARATOR_PATTERN;
-    exports.basename = basename2;
+    exports.basename = basename3;
     exports.common = common;
     exports.dirname = dirname4;
     exports.extname = extname;
@@ -75630,7 +75630,7 @@ var require_windows = __commonJS({
       }
       return path2;
     }
-    function basename2(path2, suffix = "") {
+    function basename3(path2, suffix = "") {
       if (path2 instanceof URL) {
         path2 = fromFileUrl(path2);
       }
@@ -76592,7 +76592,7 @@ var require_windows = __commonJS({
     exports.DELIMITER = DELIMITER;
     exports.SEPARATOR = SEPARATOR;
     exports.SEPARATOR_PATTERN = SEPARATOR_PATTERN;
-    exports.basename = basename2;
+    exports.basename = basename3;
     exports.common = common;
     exports.dirname = dirname4;
     exports.extname = extname;
@@ -240844,9 +240844,9 @@ ${lanes.join("\n")}
             /*ignoreCase*/
             false
           )) {
-            const basename2 = getBaseFileName(a.fileName);
-            if (basename2 === "lib.d.ts" || basename2 === "lib.es6.d.ts") return 0;
-            const name = removeSuffix(removePrefix(basename2, "lib."), ".d.ts");
+            const basename3 = getBaseFileName(a.fileName);
+            if (basename3 === "lib.d.ts" || basename3 === "lib.es6.d.ts") return 0;
+            const name = removeSuffix(removePrefix(basename3, "lib."), ".d.ts");
             const index = libs.indexOf(name);
             if (index !== -1) return index + 1;
           }
@@ -304792,8 +304792,8 @@ ${options.prefix}` : "\n" : options.prefix
             }
           };
           for (const file of files2) {
-            const basename2 = getBaseFileName(file);
-            if (basename2 === "package.json" || basename2 === "bower.json") {
+            const basename3 = getBaseFileName(file);
+            if (basename3 === "package.json" || basename3 === "bower.json") {
               createProjectWatcher(
                 file,
                 "FileWatcher"
@@ -308477,8 +308477,8 @@ All files are: ${JSON.stringify(names)}`,
               var _a;
               const fileOrDirectoryPath = removeIgnoredPath(this.toPath(fileOrDirectory));
               if (!fileOrDirectoryPath) return;
-              const basename2 = getBaseFileName(fileOrDirectoryPath);
-              if (((_a = result2.affectedModuleSpecifierCacheProjects) == null ? void 0 : _a.size) && (basename2 === "package.json" || basename2 === "node_modules")) {
+              const basename3 = getBaseFileName(fileOrDirectoryPath);
+              if (((_a = result2.affectedModuleSpecifierCacheProjects) == null ? void 0 : _a.size) && (basename3 === "package.json" || basename3 === "node_modules")) {
                 result2.affectedModuleSpecifierCacheProjects.forEach((project) => {
                   var _a2;
                   (_a2 = project.getModuleSpecifierCache()) == null ? void 0 : _a2.clear();
@@ -339218,8 +339218,8 @@ var require_path = __commonJS({
       });
     }
     function isBarrelExport(file, barrelExports) {
-      const basename2 = path2.basename(file);
-      return barrelExports.includes(basename2);
+      const basename3 = path2.basename(file);
+      return barrelExports.includes(basename3);
     }
     function formatCycleDisplay(cycle, workspaceRoot) {
       const formatted = cycle.map((file) => {
@@ -339234,8 +339234,8 @@ var require_path = __commonJS({
     function getModuleNames(cycle, workspaceRoot) {
       return cycle.map((file) => {
         const relative5 = path2.relative(workspaceRoot, file);
-        const basename2 = path2.basename(relative5, path2.extname(relative5));
-        return basename2 === "index" ? path2.basename(path2.dirname(relative5)) : basename2;
+        const basename3 = path2.basename(relative5, path2.extname(relative5));
+        return basename3 === "index" ? path2.basename(path2.dirname(relative5)) : basename3;
       });
     }
     function getRelativeImportPath(fromFile, toFile) {
@@ -353777,12 +353777,12 @@ var require_no_dynamic_command_string = __commonJS({
       if (commandFlags.has(flag)) return true;
       return commandFlags === POSIX_COMMAND_FLAGS && POSIX_COMMAND_CLUSTER.test(flag);
     }
-    function basename2(command) {
+    function basename3(command) {
       const segments = command.split(/[\\/]/);
       return segments[segments.length - 1];
     }
     function shellDialect(command) {
-      const shell2 = basename2(command);
+      const shell2 = basename3(command);
       const flags = SHELL_COMMAND_FLAGS[shell2.toLowerCase()];
       return flags ? { shell: shell2, flags } : null;
     }
@@ -371472,8 +371472,8 @@ var import_eslint_plugin_mcp_sdk_security = __toESM(require_src3(), 1);
 var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
 import { execFileSync as execFileSync2, spawnSync as spawnSync2 } from "node:child_process";
-import { existsSync as existsSync2, readFileSync as readFileSync2 } from "node:fs";
-import { join as join2 } from "node:path";
+import { closeSync, existsSync as existsSync2, lstatSync, openSync, readFileSync as readFileSync2, readSync } from "node:fs";
+import { basename, join as join2 } from "node:path";
 
 // src/message.mjs
 var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
@@ -371485,9 +371485,20 @@ var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd
 
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
+var NOEXT = "**/!(*.*)";
+var RUNS_JS = /^#!\s*(?:\S*\/env\s+(?:(?:-\S+|\w+=\S*)\s+)*)?(?:\S*\/)?(?:node|nodejs|bun|deno|tsx)(?=\s|$)/;
+var isProgram = (path2) => {
+  if (!lstatSync(path2, { throwIfNoEntry: false })?.isFile()) return false;
+  const fd = openSync(path2, "r"), head = Buffer.alloc(256);
+  try {
+    return RUNS_JS.test(head.toString("utf8", 0, readSync(fd, head)).split("\n")[0]);
+  } finally {
+    closeSync(fd);
+  }
+};
 var SKIP = /(^|\/)(node_modules|dist|fixtures?|__fixtures__|[a-z-]*corpus|benchmarks\/suites|\.next|\.yarn\/(?:releases|plugins|sdks))\/|(?:^|\/)\.pnp\.(?:cjs|loader\.mjs)$|\.d\.(c|m)?ts$|\.min\.[cm]?js$/;
 var configWithoutMcp = [
-  { files: ["**/*.{js,mjs,cjs,jsx}"], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
+  { files: ["**/*.{js,mjs,cjs,jsx}", NOEXT], languageOptions: { ecmaVersion: "latest", sourceType: "module", parserOptions: { ecmaFeatures: { jsx: true } } } },
   { files: ["**/*.cjs"], languageOptions: { sourceType: "commonjs" } },
   { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
   { linterOptions: { reportUnusedDisableDirectives: "off" } },
@@ -371511,7 +371522,9 @@ var listFiles = (dir2, which = []) => {
   const git = (...args) => execFileSync2("git", ["ls-files", "-z", ...args], { cwd: dir2, encoding: "utf8", maxBuffer: 1 << 28 }).split("\0");
   const submodules2 = new Set(which.length ? [] : submodulesOf(dir2));
   const tracked = git(...which).filter((f) => !submodules2.has(f));
-  const all = tracked.filter((f) => CODE.test(f)), other2 = {};
+  const executable = new Set(git("-s").filter((e) => e.startsWith("100755 ")).map((e) => e.slice(e.indexOf("	") + 1)));
+  const isCode = (f) => CODE.test(f) || !basename(f).includes(".") && (executable.has(f) || /(^|\/)bin\//.test(f)) && isProgram(join2(dir2, f));
+  const all = tracked.filter(isCode), other2 = {};
   for (const f of tracked) {
     const type = OTHER2.exec(f)?.[0];
     if (type && leftOut(dir2, f) === null) other2[type] = (other2[type] ?? 0) + 1;
@@ -371524,8 +371537,8 @@ var listFiles = (dir2, which = []) => {
   }
   return { files: files2, skipped: all.length - files2.length, folders: [...folders2].sort(), other: other2, submodules: [...submodules2] };
 };
-var commonjs = { files: ["**/*.{js,jsx}"], languageOptions: { sourceType: "commonjs" } };
-var typed = { files: ["**/*.{js,jsx}"], languageOptions: { parser: import_parser.default } };
+var commonjs = { files: ["**/*.{js,jsx}", NOEXT], languageOptions: { sourceType: "commonjs" } };
+var typed = { files: ["**/*.{js,jsx}", NOEXT], languageOptions: { parser: import_parser.default } };
 var unparsed = (r2) => r2.messages.some((m) => m.fatal);
 var NEEDS_ATTACKER = /* @__PURE__ */ new Set(["secure-coding/no-redos-vulnerable-regex", "node-security/no-toctou-vulnerability"]);
 var EXPORTS = /^\s*export\b|\bmodule\.exports\b|^\s*exports\./m;
@@ -371591,7 +371604,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const rules = mcpRules ? config : configWithoutMcp;
   const first = await lint(dir2, rules, files2);
   const path2 = (r2) => r2.filePath.slice(dir2.length + 1);
-  const isRetry = (r2) => /\.jsx?$/.test(r2.filePath) && unparsed(r2);
+  const isRetry = (r2) => (/\.jsx?$/.test(r2.filePath) || !basename(r2.filePath).includes(".")) && unparsed(r2);
   const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map(path2));
   const last = await lint(dir2, [...rules, typed], again.results.filter(unparsed).map(path2));
   const read = new Map(last.results.filter((r2) => !unparsed(r2)).map((r2) => [r2.filePath, r2]));
@@ -372218,7 +372231,7 @@ import { execFile } from "node:child_process";
 import { createHash as createHash2 } from "node:crypto";
 import { existsSync as existsSync3, mkdirSync, mkdtempSync, readFileSync as readFileSync3, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, dirname, join as join3, relative, resolve, sep } from "node:path";
+import { basename as basename2, dirname, join as join3, relative, resolve, sep } from "node:path";
 import { promisify } from "node:util";
 var run = promisify(execFile);
 var MIN_AGE_DAYS = 7;
@@ -372341,7 +372354,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync(join3(tmpdir(), "ringosec-fix-"));
   try {
-    const work = join3(temp, basename(project.dir));
+    const work = join3(temp, basename2(project.dir));
     const put = (files2) => {
       for (const [file, content] of Object.entries(files2)) {
         mkdirSync(dirname(join3(work, file)), { recursive: true });
@@ -372378,7 +372391,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       timeLeft();
       if (!memo) return ask();
       const read = () => Object.fromEntries(files2.map((f) => [f, readFileSync3(join3(work, f), "utf8")]));
-      const key = createHash2("sha256").update(JSON.stringify([args, registry, cache, env, basename(work), project.npmrc, read()])).digest("hex");
+      const key = createHash2("sha256").update(JSON.stringify([args, registry, cache, env, basename2(work), project.npmrc, read()])).digest("hex");
       const had = memo.get(key);
       if (had) {
         put(had.left);

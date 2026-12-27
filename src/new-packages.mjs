@@ -75,9 +75,10 @@ async function age({ name, version }, registry, waits = [1000, 3000]) {
  */
 export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org') {
   const { read } = chooseLocks(dir);
+  const now = readLockfiles(dir, read).packages; // first: it says which lockfile cannot be read
   const before = lockedAt(dir, base, read);
   const names = new Set(before.map((p) => p.name)), versions = new Set(before.map((p) => `${p.name}@${p.version}`));
-  const moved = readLockfiles(dir, read).packages.filter((p) => !versions.has(`${p.name}@${p.version}`));
+  const moved = now.filter((p) => !versions.has(`${p.name}@${p.version}`));
   const unread = [];
   const advisories = await lookupAdvisories(moved, undefined, { unread });
   for (const p of moved) {

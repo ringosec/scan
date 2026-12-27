@@ -71,7 +71,7 @@ test('clean, pnpm lockfile', () => check({ 'a.js': OK, 'pnpm-lock.yaml': PNPM },
 
 test('clean, Yarn lockfile', () => check({ 'a.js': OK, 'package.json': '{}', 'yarn.lock': '# yarn lockfile v1\n' }, 0, TODAY));
 
-test('clean, npm lockfile the weekly fix refuses', () => check({ 'a.js': OK, 'package-lock.json': lock('clean'), 'npm-shrinkwrap.json': lock('clean') }, 0, TODAY));
+test('npm-shrinkwrap.json, which npm installs from and we cannot read', () => check({ 'a.js': OK, 'package-lock.json': lock('clean'), 'npm-shrinkwrap.json': lock('clean') }, 2, /this lockfile is not supported yet, so dependencies were not checked/));
 
 // `init --fix` sets up a project in a folder too.
 test('clean in a subfolder, no lockfile at the top of the repository', async () => {

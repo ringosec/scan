@@ -254,6 +254,8 @@ const NO_TEST = 'This repository has no test script, so no pull request can be o
 
 const PASSES = 'The test script always passes, also when a test fails, so no pull request can be opened yet. Set test-command under `with:` in the file.';
 
+const HIDDEN = 'The test script can pass when a test fails: a pipe or `;` after the tests hides their result. No pull request can be opened yet. Set test-command under `with:` in the file.';
+
 const WATCH = 'The test script runs in watch mode, so it never ends and no pull request can be opened yet. Set test-command under `with:` in the file to one that ends.';
 
 const CHANGES = 'The test script tests changed files only, so it can pass without running any test, and no pull request can be opened yet. Set test-command under `with:` in the file to one that runs them all.';
@@ -269,7 +271,7 @@ function noTest(root, atTop = false) {
     return `${NO_TEST}\n\n`;
   }
   if (!found.why) return '';
-  const why = { watch: WATCH, changed: CHANGES, passes: PASSES, none: NO_TEST }[found.why];
+  const why = { watch: WATCH, changed: CHANGES, passes: PASSES, hidden: HIDDEN, none: NO_TEST }[found.why];
   const other = found.other;
   const ci = atTop && !usable(scripts?.['test:unit']) && !usable(scripts?.['test:ci']) && ciTest(root);
   if (ci) return `${why} For example:\n\n  test-command: ${ci}\n\n`;

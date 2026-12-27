@@ -184,7 +184,7 @@ import(require("url").pathToFileURL(module)).then(({ lintOnly, testScript }) => 
   const { scripts } = JSON.parse(require("fs").readFileSync(file, "utf8").replace(/^\uFEFF/, "")); // a byte order mark, as in parseJson
   const { why, other } = testScript(scripts);
   if (!why) return lintOnly(scripts) && console.log("lint");
-  const says = { watch: "the test script runs in watch mode and never ends", changed: "the test script tests changed files only, so it can pass without running any test", passes: "the test script always passes, also when a test fails", none: "package.json has no test script" };
+  const says = { watch: "the test script runs in watch mode and never ends", changed: "the test script tests changed files only, so it can pass without running any test", passes: "the test script always passes, also when a test fails", hidden: "the test script can pass when a test fails", none: "package.json has no test script" };
   // A member may have set only its own test script.
   const member = dir !== target && why !== "watch" ? ". The plan covers the whole lockfile, so the tests run in its folder: set test-command to a command that tests from there" : "";
   console.log("no PR: " + says[why] + (other ? `. To check upgrades with your ${other} script, set test-command: npm run ${other}` : member));

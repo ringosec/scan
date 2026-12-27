@@ -373720,6 +373720,12 @@ var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 // src/init.mjs
 import { execFileSync as execFileSync5, spawnSync as spawnSync3 } from "node:child_process";
 import { dirname as dirname3, join as join7, posix as posix2, relative as relative3, sep as sep4 } from "node:path";
+
+// src/fix/test-script.mjs
+var WORDS = String.raw`(?:[ \t]+(?:"[^"\`$\\]*"|'[^']*'|\d?>&\d|[^\s"'\`$\\&|;<>()#]+))*`;
+var HIDING = new RegExp(String.raw`^(?![^]*(?:\$|\bset -))(?:[^"'\`\\#|;()]*?&&)?\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:node(?:[ \t]+-[^\s"'&|;]+)*[ \t]+--test|(?:jest|vitest|mocha|ava|tap)(?=[\s|;]))${WORDS}\s*(?:\|\s*(?:tee|cat|grep|sed|head|tail|sort|pino-pretty)|;\s*(?:echo|cat|cp|mv|rm|rimraf|eslint|prettier|standard|tsc|docker|docker-compose|pkill))(?=\s|$)${WORDS}\s*;?\s*$`);
+
+// src/init.mjs
 var RINGO = "5b40b5de7db7d4a64437c12a99470bd6e461a5fa";
 var allow = (list) => `If your organization limits which actions may run, an organization owner has to allow these first
 (organization Settings > Actions > General > Policies):

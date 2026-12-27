@@ -128,3 +128,40 @@ test('FORCE_COLOR changes no output', () => {
   assert.match(plain, /^index=0$/m);
   assert.equal(tryIt({ test: 'node --test' }, { env: { FORCE_COLOR: '1' } }), plain);
 });
+
+// Tests for changed files only: on the base nothing changed, so it passes without running any.
+const CHANGED = [
+  'jest -o', 'jest --onlyChanged', 'jest --onlyChanged=true', 'jest --changedSince=main', 'jest --changedSince main', 'npx jest --ci -o --coverage',
+  'nx affected -t test', 'npx nx affected --target=test --base=main', 'turbo run test --affected', 'turbo test --affected --continue',
+  'lerna run test --since main', 'lerna run test --since=main', 'lerna run test --since',
+  'CI=1 jest -o', ' jest -o\n', 'vitest run --changed', 'vitest --run --changed', 'vitest --changed --run', 'npx vitest run --changed=main --coverage',
+];
+const ALL = [
+  'jest --coverage', 'node run.js --changed', 'node run.js -o', 'vitest run', 'vitest run --changed=false', 'jest --onlyChanged=false', 'jest --onlyChanged false',
+  'nx run-many -t test', 'nx affected -t test --all', 'nx test affected', 'turbo run test', 'turbo run test --affected=false', 'lerna run test',
+  'turbo run test --affected && node --test', 'node run.js --affected', 'node run.js --since main',
+  'jest -t "a -o"', 'jest -o && jest', 'jest -o; node --test', 'node --test && jest -o', 'jest # -o', 'eslint -o out && jest', 'jest --outputFile x', 'vitest run changed',
+];
+
+test('a test script for changed files only: no PR, the reason says so and repeats none of it', () => {
+  for (const script of CHANGED) {
+    const out = tryIt({ test: script, build: 'x' });
+    assert.match(out, /^result=none$/m, script);
+    assert.match(out, /^reason=no PR: the test script tests changed files only, so it can pass without running any test\. To check upgrades with your build script, set test-command: npm run build$/m, script);
+    const said = init({ test: script, build: 'x' });
+    assert.match(said, /The test script tests changed files only/, script);
+    assert.match(said, /test-command: npm run build/, script);
+    assert.ok(!said.includes(script.trim()), script);
+  }
+  const scripts = { test: 'jest -o', 'test:unit': 'vitest run --changed', 'test:ci': 'jest --ci' };
+  assert.match(tryIt(scripts), /set test-command: npm run test:ci$/m);
+  assert.match(init(scripts), /test-command: npm run test:ci/);
+});
+
+test('a script that also runs the other tests, or in doubt: a real test script; a custom test-command is taken as it is', () => {
+  for (const script of ALL) {
+    assert.match(tryIt({ test: script }), /^result=green$/m, script);
+    assert.doesNotMatch(init({ test: script }), /changed files only|has no test script/, script);
+  }
+  assert.match(tryIt({ test: 'jest -o' }, { command: 'echo checked' }), /^result=green$/m);
+});

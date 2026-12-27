@@ -117,6 +117,18 @@ test('of two entries only the one that holds the package is named', { timeout: 1
     named('"two-parent" > "two-leaf": "6.3.0"'));
 });
 
+// Removing the entry does not help here, because the parent asks for an old version too. Changing it does.
+for (const [what, p, overrides, entry] of [
+  ['a top-level entry', 'pintop', { 'pintop-leaf': '6.3.0' }, '"pintop-leaf": "6.3.0"'],
+  ['a nested entry', 'pinnest', { 'pinnest-parent': { 'pinnest-leaf': '6.3.0' } }, '"pinnest-parent" > "pinnest-leaf": "6.3.0"'],
+  ['one of two entries', 'pintwo', { 'pintwo-parent': { 'pintwo-leaf': '6.3.0' }, 'pintwo-other': { 'pintwo-leaf': '6.3.0' } }, '"pintwo-parent" > "pintwo-leaf": "6.3.0"'],
+]) {
+  test(`${what} is named when the parent's own range is too old as well`, { timeout: 180_000 }, async () => {
+    publish(`${p}-other`, '1.0.0');
+    assert.deepEqual(await blocked(p, overrides, '6.2.0'), named(entry));
+  });
+}
+
 test('the parent is the cause: its reason stays, also next to an override that is not', { timeout: 180_000 }, async () => {
   assert.deepEqual(await blocked('plain', undefined, '6.3.0'), [`${PARENT}: plain-parent 1.0.0 (in your package.json) asks for plain-leaf 6.3.0`]);
   publish('far-other', '1.0.0');

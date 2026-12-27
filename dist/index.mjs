@@ -372632,16 +372632,20 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (now2.filter((c) => compare(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
       const entries = overridesOf(manifest.overrides, name);
-      const reachedWithout = (gone) => {
+      const reachedWith = (changed2, value) => {
         const copy = structuredClone(manifest);
-        for (const { path: path3 } of gone) delete path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)];
+        for (const { path: path3 } of changed2) path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)] = value;
         put({ "package.json": JSON.stringify(copy), [LOCK]: lock });
-        return reached();
+        return reached().catch((e) => {
+          if (value && /EOVERRIDE/.test(e.stderr)) return false;
+          throw e;
+        });
       };
-      if (entries.length && await reachedWithout(entries)) {
+      for (const value of [void 0, target]) {
+        if (!entries.length || !await reachedWith(entries, value)) continue;
         const holding = [];
-        for (const e of entries) if (entries.length === 1 || !await reachedWithout(entries.filter((x) => x !== e))) holding.push(e);
-        const named2 = holding.map(({ path: path3, value }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value)}`).join(", ");
+        for (const e of entries) if (entries.length === 1 || !await reachedWith(entries.filter((x) => x !== e), value)) holding.push(e);
+        const named2 = holding.map(({ path: path3, value: value2 }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value2)}`).join(", ");
         if (named2) return `the override ${named2} in package.json holds it below the fixed version; it would need to allow ${target}`;
       }
       return PARENT;

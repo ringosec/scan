@@ -497,18 +497,21 @@ function ciHints(root) {
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';
 
-// A login in .npmrc for a host, and a locked package from that host. Nothing from either file is printed.
+// A locked package from a host that needs a login: one with a login in .npmrc, or GitHub Packages, which asks for
+// one even for public npm packages. Nothing from either file is printed.
 // npmjs.org is left out: a lockfile does not show whether a package there is private.
 function needsLogin(project) {
+  let npmrc = '';
+  try { npmrc = readFileSync(join(project, '.npmrc'), 'utf8'); } catch { /* none: the lockfile can still say it */ }
   try {
-    const hosts = readFileSync(join(project, '.npmrc'), 'utf8').split('\n')
+    const hosts = npmrc.split('\n')
       .map((l) => l.match(/^\s*\/\/([^/\s]+)\/\S*:(_authToken|_auth|_password)\s*=/)?.[1].toLowerCase())
       .filter((host) => host && host !== 'registry.npmjs.org');
     const { packages } = parseJson(readFileSync(join(project, 'package-lock.json'), 'utf8'));
     const from = Object.values(packages).map((p) => String(p.resolved).match(/^https?:\/\/([^/]+)\//)?.[1].toLowerCase());
-    return from.some((host) => hosts.includes(host)) ? PRIVATE : '';
+    return from.some((host) => host === 'npm.pkg.github.com' || hosts.includes(host)) ? PRIVATE : '';
   } catch {
-    return ''; // no .npmrc
+    return ''; // no lockfile that can be read
   }
 }
 

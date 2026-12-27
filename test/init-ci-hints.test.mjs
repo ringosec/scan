@@ -569,3 +569,36 @@ test('a local composite action before the tests: its steps count as steps of the
   symlinkSync(outside, join(dir, 'linked'));
   assert.ok(!fix(dir).out.includes(LINE));
 });
+
+test('a server started before the tests: said, and nothing of theirs is printed', () => {
+  const SERVER = /Your CI starts a server before the tests\. The weekly test job does not\./, ALONE = /The line below is not enough on its own\./;
+  const scripts = (test) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test, build: 'tsc', start: 'node zebra.js' } }) });
+  const WAIT = '- run: npx wait-on http://localhost:3000/zebra', TEST = '- run: npm test';
+  for (const [steps, said, files] of [
+    [['- run: npm start &', WAIT, TEST], true],
+    [['- run: |\n          npm start &\n          npx wait-on http://localhost:3000/zebra\n          npm test'], true],
+    [['- run: npm start > zebra.log 2>&1 &', TEST], true],
+    [['- run: npm run zebra:dev &', TEST], true],
+    [['- run: PORT=3000 node ./zebra/server.js &', TEST], true],
+    [['- run: npm start & npx wait-on http://localhost:3000/zebra', TEST], true],
+    [['- run: npm run build && npm test'], false],
+    [['- run: npm start && echo zebra', TEST], false],
+    [['- run: npm run build &', TEST], false],
+    [['- run: echo "zebra uses wait-on now"', TEST], false],
+    [[TEST, '- run: npm start &', WAIT], false],
+    [['- run: npm start &', WAIT, TEST], false, scripts('start-server-and-test start http://localhost:3000 zebra')],
+    [['- run: npm start &', TEST], true, { ...scripts('playwright test'), 'playwright.config.ts': 'export default {}' }],
+    [['- run: npm start &', TEST], false, { ...scripts('playwright test'), 'playwright.config.ts': "export default { webServer: { command: 'zebra' } }" }],
+  ]) {
+    const { out, file } = fix(repo(ci({ steps }), files));
+    assert.equal(SERVER.test(out), said, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra|3000/);
+    assert.equal(file, plain().file);
+  }
+  const build = fix(repo(ci({ steps: ['- run: npm run build', '- run: npm start &', TEST] }))).out;
+  assert.ok(SERVER.test(build) && ALONE.test(build) && build.includes(LINE), build);
+  assert.doesNotMatch(fix(repo(ci({ steps: ['- run: npm start &', TEST] }))).out, ALONE);
+  // A server in another job is not there for the tests. Waiting for a container is not a server of the project's own.
+  assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm start &\n      ${WAIT}\n`)).out, SERVER);
+  assert.doesNotMatch(fix(repo(ci({ steps: ['- run: docker compose up -d', WAIT, TEST] }))).out, SERVER);
+});

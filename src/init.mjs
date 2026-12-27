@@ -415,7 +415,11 @@ const SETUP = {
   compose: /^(sudo )?docker[ -]compose( .*)? up( |$)/,
   legacy: /^npm (ci|i|install)( .*)? --legacy-peer-deps( |$)/,
   force: /^npm (ci|i|install)( (?!-- )\S+)* (--force|-f)( |$)/,
+  server: /^(?:nohup )?(?:(?:npm|pnpm|yarn) (?:start|run (?!build|test|lint|codegen|generate)[\w:.-]+)|node (?!-)[\w./-]+)(?:\s[^;|]*)?&$/,
+  waits: /^(?:[^;|]*& *)?(?:(?:npx|pnpx|yarn|pnpm exec|pnpm dlx)(?: -y| --yes)? )?wait-on /,
 };
+// Test scripts that start and stop their own server: start-server-and-test, with its two other names.
+const OWN_SERVER = /(?<![\w./-])(?:start-server-and-test|server-test|start-test)(?![\w-])/;
 
 // One plain version. A matrix, an expression, lts/*, node and latest say nothing.
 const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
@@ -524,6 +528,7 @@ const ENV = 'Your CI sets environment variables for the tests. The weekly test j
 const APT = 'Your CI installs system packages before the tests. The weekly test job does not. If the tests need them, start\n`test-command:` under `with:` with the same `sudo apt-get install` command.\n\n';
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const CONTAINER = 'Your CI starts a container with `docker run` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with the same command. The job runs the tests more than once and containers stay up in\nbetween, so remove the old one first with `docker rm -f`.\n\n';
+const SERVER = 'Your CI starts a server before the tests. The weekly test job does not. If the tests need it, `test-command:` under\n`with:` has to start it, wait until it answers and stop it after the tests: the job runs them more than once.';
 const ELSEWHERE = 'Your CI runs the tests on Windows or macOS only. The weekly test job runs on ubuntu-latest: tests that need the other\nsystem will stop every fix PR.\n\n';
 const INSIDE = 'Your CI runs the tests inside a `container:`. The weekly test job runs without it: tests that need something from\nthat image will stop every fix PR.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
@@ -568,7 +573,11 @@ function ciHints(root) {
   const named = manifest?.volta?.node || oneMajor || read('.nvmrc') || read('.node-version') || /node/.test(read('.tool-versions') + read('mise.toml'));
   const [major, other] = new Set(runs.map((f) => f.node));
   const every = (key) => !unread && runs.length > 0 && runs.every((f) => f[key]);
-  return `${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  // The project's own server. After docker, wait-on waits for the container, which has a hint already.
+  const playwright = runs.some((f) => RUNS_PLAYWRIGHT.test(f.bare)) || RUNS_PLAYWRIGHT.test(scripts?.[name]);
+  const starts = OWN_SERVER.test(scripts?.[name]) || (playwright && ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].some((e) => read(`playwright.config.${e}`).includes('webServer')));
+  const server = !starts && (setup('server') || (setup('waits') && !setup('compose') && !setup('container')));
+  return `${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${server ? `${SERVER}${line ? ' The line below is not enough on its own.' : ''}\n\n` : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

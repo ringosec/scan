@@ -8,7 +8,8 @@ import { runFix } from './fix/action.mjs';
 import { weeklyFixReads } from './fix/plan.mjs';
 import { cell } from './fix/body.mjs';
 import { plain, toSarif, toUri } from './sarif.mjs';
-import { dependencyNote, hasWeeklyFix, heldBack, scanSummary, skippedText, uncheckedNote } from './summary.mjs';
+import { lockFolders, shell } from './init.mjs';
+import { dependencyNote, folderNote, hasWeeklyFix, heldBack, scanSummary, skippedText, uncheckedNote } from './summary.mjs';
 
 // The weekly fix workflow's two modes. Without RINGOSEC_MODE this is the scan.
 if (process.env.RINGOSEC_MODE) {
@@ -23,6 +24,8 @@ const dir = resolve(root, input('path', '.'));
 const failOn = input('fail-on', 'none');
 if (!['none', 'finding'].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 
+// Lockfiles `ringosec scan` cannot read: their dependencies are not checked either.
+const UNREAD = ['bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
 // Workflow-command escaping, per GitHub's runner (toCommandValue / toCommandProperties).
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');
@@ -52,10 +55,29 @@ const findings = r.findings
 const sarifPath = join(root, 'ringosec.sarif');
 writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
-const note = LOCKS.some((f) => existsSync(join(dir, f))) ? dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root)) : '';
 // Folder and submodule names come from the scanned repo: no control characters in the log, a code span in the summary.
 const safe = (f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
 const named = folders.map(safe);
+// The dependency note, once for the log and once for the summary.
+let note = '', summaryNote = '';
+if (LOCKS.some((f) => existsSync(join(dir, f)))) {
+  note = summaryNote = dependencyNote(weeklyFixReads(dir) && !hasWeeklyFix(root));
+} else {
+  const unread = UNREAD.filter((f) => existsSync(join(dir, f)));
+  const locked = lockFolders(dir, [...LOCKS, ...UNREAD]);
+  if (unread.length || locked.length) {
+    const offer = !hasWeeklyFix(root);
+    const under = locked.map((o) => ({ ...o, path: relative(root, join(dir, o.folder)).split('\\').join('/') }));
+    const parts = {
+      unread,
+      folders: under.map((o) => ({ folder: safe(o.path), readable: o.readable })),
+      fixes: under.filter((o) => offer && o.readable && weeklyFixReads(dir, o.path))
+        .map((o) => `ringosec init --fix ${shell(safe(o.path.startsWith('-') ? `./${o.path}` : o.path))}`),
+    };
+    note = folderNote(parts, (f) => f, (c) => `\`${c}\``);
+    summaryNote = folderNote(parts, (f) => cell(f), (c) => cell(c, 200));
+  }
+}
 const held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));
 // An unparsed or crashed file's path, from the repo root like a finding's.
 const fromRoot = (file) => relative(root, join(dir, file)).split('\\').join('/');
@@ -65,7 +87,7 @@ const unchecked = [
 ].filter(Boolean);
 if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || held.length || unchecked.length)) {
   const notes = [...unchecked, ...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...heldBack(r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
-  appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, note, notes));
+  appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, summaryNote, notes));
 }
 
 // What was not checked comes first: GitHub shows only the first 10 warnings of a step.

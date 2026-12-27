@@ -29,11 +29,11 @@ export function lockDir(repo, path) {
   return dir;
 }
 
-// The weekly fix is npm only and reads the top of the repository: the same check `init --fix` makes.
-export function weeklyFixReads(dir) {
+// The weekly fix is npm only: the same check `init --fix` makes, for the folder `path` of dir's repository.
+export function weeklyFixReads(dir, path = '.') {
   try {
     const top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: dir, encoding: 'utf8' }).replace(/\n$/, '');
-    readLockfile(lockDir(top, '.'));
+    readLockfile(lockDir(top, path));
     return true;
   } catch {
     return false;

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { clean, malwareLines, notes, prBody } from './body.mjs';
 import { branchFor, choose, folderOf, headlineFor } from './open.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
+import { touchedFrom } from './touched.mjs';
 
 const MIN_DAYS = 6;
 const TRY_JOB = 'ringosec-try';
@@ -305,6 +306,7 @@ async function open(env) {
     exit: integer(tried.exit),
     runUrl: env.CI_JOB_URL,
     flaky: tried.flaky,
+    touched: touchedFrom(tried.touched, chosen.upgrades),
     log: tried.log,
   });
   // GitLab runs a line that starts with `/merge` as a command. New versions skip code blocks; do not rely on it.

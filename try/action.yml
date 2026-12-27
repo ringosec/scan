@@ -37,6 +37,9 @@ outputs:
   flaky:
     description: 'Which tests failed once and passed when run again: none, base, upgrades or both.'
     value: ${{ steps.try.outputs.flaky }}
+  touched:
+    description: 'One letter per upgrade in the plan: r (the tests loaded it), n (they did not) or u (unknown), or none.'
+    value: ${{ steps.try.outputs.touched }}
   node:
     value: ${{ steps.try.outputs.node }}
   log:

@@ -11,6 +11,7 @@ import { pastFailures, readFailed } from './past.mjs';
 import { lockDir, planFix, selectionFor } from './plan.mjs';
 import { monthlyReport } from './report.mjs';
 import { blocked, compare, isMajor } from './select.mjs';
+import { touchedFrom } from './touched.mjs';
 
 const API = 'https://api.github.com';
 
@@ -251,6 +252,7 @@ async function open(env) {
     exit: integer(env.RINGOSEC_EXIT),
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
+    touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
     log: env.RINGOSEC_LOG,
   });
 

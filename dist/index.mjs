@@ -371844,7 +371844,20 @@ var AGAIN = /* @__PURE__ */ new Map([
   ["upgrades", "With these upgrades"],
   ["both", "On the base commit and with these upgrades"]
 ]);
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, log, projectUrl }) {
+function loadedLine(touched = {}, upgrades) {
+  const names = (answer) => upgrades.map((u) => u.name).filter((name) => (touched[name] ?? "unknown") === answer);
+  const list = (all) => some(all, 10, (name) => code(name), ", ");
+  const [ran, idle, unknown] = ["ran", "not seen", "unknown"].map(names);
+  if (!ran.length && !idle.length) return "";
+  if (ran.length === upgrades.length) return "Your tests loaded every upgraded package.";
+  return [
+    ran.length && `Your tests loaded ${list(ran)}.`,
+    idle.length && `${ran.length ? "They" : "Your tests"} did not load ${list(idle)}, so they say little about ${idle.length === 1 ? "it" : "them"}.`,
+    unknown.length && `Not known for ${list(unknown)}.`
+  ].filter(Boolean).join(" ");
+}
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, log, projectUrl }, upgrades) {
+  const loaded = loadedLine(touched, upgrades);
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
   const url = ours ? ` [Job log](${runUrl})` : "";
@@ -371854,6 +371867,7 @@ Ran` : code(shown);
   return [
     "## Test run",
     `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ""}${url}`,
+    ...loaded ? [loaded] : [],
     lastLines(log) || "No test output was captured.",
     `This ran in your runner, next to the new packages' code. ${projectUrl ? "Your own CI is a second check:" : "If your CI runs on pull requests, it is a second check:"}`,
     projectUrl ? "see this merge request's pipelines." : "click **Approve workflows to run**."
@@ -371915,7 +371929,7 @@ function render({ upgrades, listed, warnings, added, removed }, run2, advisories
     ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
     alsoFixed,
     newPackages({ added, removed }, it2, Math.min(20, others)),
-    testRun(run2),
+    testRun(run2, upgrades),
     check(upgrades, run2, advisories),
     notHere,
     TELL_US,
@@ -373404,6 +373418,12 @@ Median time from opened to merged: ${duration(median(merged.map((p) => p.took)))
   return lines.join("\n");
 }
 
+// src/fix/touched.mjs
+function touchedFrom(letters, upgrades) {
+  if (!/^[rnu]+$/.test(letters ?? "") || letters.length !== upgrades.length || letters.endsWith("\n")) return void 0;
+  return Object.fromEntries(upgrades.map(({ name }, i) => [name, { r: "ran", n: "not seen", u: "unknown" }[letters[i]]]));
+}
+
 // src/fix/action.mjs
 var API2 = "https://api.github.com";
 var esc = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
@@ -373618,6 +373638,7 @@ async function open2(env) {
     exit: integer(env.RINGOSEC_EXIT),
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
+    touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
     log: env.RINGOSEC_LOG
   });
   if (env.RINGOSEC_DRY_RUN !== "false") {

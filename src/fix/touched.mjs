@@ -1,6 +1,7 @@
 // Did the test run load a package? Reads the files Node writes when NODE_V8_COVERAGE is set.
 // The packages under test could have written them too, so nothing in them is trusted or printed.
 import { lstatSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { join } from 'node:path';
 
 export const LIMITS = { files: 5000, file: 64e6, total: 1e9 };
@@ -10,6 +11,12 @@ const pathOf = (url) => slashes(url.startsWith('file:') ? decodeURIComponent(new
 
 function rootOf(root) {
   try { return `${slashes(realpathSync(root))}/`; } catch { return `${slashes(root)}/`; }
+}
+
+// Node lists the scripts it loaded, not JSON or native files. Finding the entry file runs nothing.
+// ponytail: looks at the entry file only; a script package used just for a .json file inside it still says `not seen`.
+function onlyData(base, name) {
+  try { return /\.(json|node)$/.test(createRequire(`${base}package.json`).resolve(name)); } catch { return false; }
 }
 
 /**
@@ -53,5 +60,11 @@ export function touched({ root, coverage, names, limits = LIMITS }) {
     } catch { complete = false; }
   }
   return Object.fromEntries(names.map((name) =>
-    [name, loaded.has(name) ? 'ran' : complete && tested ? 'not seen' : 'unknown']));
+    [name, loaded.has(name) ? 'ran' : complete && tested && !onlyData(base, name) ? 'not seen' : 'unknown']));
+}
+
+/** What try.sh's letters say, per package name. They come from the job that ran the packages: anything odd is no answer. */
+export function touchedFrom(letters, upgrades) {
+  if (!/^[rnu]+$/.test(letters ?? '') || letters.length !== upgrades.length || letters.endsWith('\n')) return undefined;
+  return Object.fromEntries(upgrades.map(({ name }, i) => [name, { r: 'ran', n: 'not seen', u: 'unknown' }[letters[i]]]));
 }

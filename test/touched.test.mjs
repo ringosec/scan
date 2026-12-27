@@ -39,6 +39,19 @@ test('a real test run: the package it loads ran, the other was not seen', (t) =>
   });
 });
 
+test('Node does not list JSON files, so a package that is only data stays unknown', (t) => {
+  const root = folder(t, {
+    'package.json': '{"name":"planted"}',
+    'node_modules/data/index.json': '[]',
+    'node_modules/list/package.json': '{"main":"all.json"}', 'node_modules/list/all.json': '[]',
+    'node_modules/idle/index.js': 'module.exports = 4;',
+    'a.test.js': "require('node:test')('a', () => { require('data'); require('list'); });",
+  });
+  const { NODE_TEST_CONTEXT, ...env } = process.env;
+  execFileSync(process.execPath, ['--test'], { cwd: root, env: { ...env, NODE_V8_COVERAGE: join(root, 'cov') }, timeout: 120_000 });
+  assert.deepEqual(ask(root, 'data', 'list', 'idle'), { data: 'unknown', list: 'unknown', idle: 'not seen' });
+});
+
 test("npm's own packages are not the project's", (t) => {
   const root = folder(t);
   writeFileSync(join(root, 'cov/coverage-1.json'), saved('file:///usr/lib/node_modules/npm/node_modules/semver/index.js'));

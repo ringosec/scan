@@ -91,6 +91,8 @@ version=$(node --version)
 echo "ringosec: Node $version"
 codes=
 tries= # what each failed set of upgrades ended with, as a list for the summary
+touched=none # one letter per planned upgrade, see look()
+record= # where Node writes the files the tests loaded, set only by look()
 flaky=none # which tests failed once and then passed: none, base, upgrades or both
 longest=0 # seconds the longest attempt took
 failed= # the sets that failed, for the pull request text
@@ -142,8 +144,8 @@ finish() { # result index reason base-exit exit
   local end
   end="ringosec_$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
   {
-    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nfailed=%s\nflaky=%s\nnode=%s\n' \
-      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "${failed:-none}" "$flaky" "$version"
+    printf 'result=%s\nindex=%s\nreason=%s\nbase-exit=%s\nexit=%s\nexit-codes={%s}\nno-install=%s\nfailed=%s\nflaky=%s\ntouched=%s\nnode=%s\n' \
+      "$1" "$2" "$3" "$4" "$5" "${codes%,}" "${no_install:-none}" "${failed:-none}" "$flaky" "$touched" "$version"
     printf 'log<<%s\n' "$end"
     tail -n 20 "$log" | cut -c 1-500
     printf '\n%s\n' "$end"
@@ -223,7 +225,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND RESULTS_FILE
-    { npm ci || npm ci; } && : >"$work/installed" && bash -eo pipefail -c "$command"
+    { npm ci || npm ci; } && : >"$work/installed" && ${record:+env "NODE_V8_COVERAGE=$record"} bash -eo pipefail -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
@@ -283,7 +285,39 @@ spent() { # exit
   out_of_time "$tried of $total sets of upgrades tried" 0 "$1"
 }
 
+# Which upgraded packages did the tests load? One more run of the set that passed, with Node listing the files, so that
+# listing them cannot change a verdict. Sets $touched: r (loaded), n (not loaded) or u (unknown) per planned upgrade.
+# ponytail: only for `node --test`, the one runner src/fix/touched.mjs can answer for; add a runner there first.
+look() {
+  local before=$codes seen
+  [ $((limit - SECONDS)) -gt "$longest" ] || return 0
+  node -e '
+const [command, file] = process.argv.slice(1);
+const script = /\bnpm (t|test|run test)\b/.test(command) ? JSON.parse(require("fs").readFileSync(file)).scripts.test : "";
+process.exit(/\bnode\s([^&|;\n]*\s)?--test(\s|$)/m.test(`${command}\n${script}`) ? 0 : 1);
+' "$TEST_COMMAND" "$test_dir/package.json" 2>/dev/null || return 0
+  record=$work/record
+  mkdir "$record"
+  echo 'ringosec: the tests passed, running them once more to see which upgraded packages they load'
+  attempt loaded "$best"
+  if [ "$rc" = 0 ] && [ -z "$late" ]; then
+    seen=$(node -e '
+const [module, root, coverage, planned] = process.argv.slice(1);
+import(require("url").pathToFileURL(module)).then((m) => {
+  const names = JSON.parse(planned).upgrades.map((u) => u.name);
+  const found = m.touched({ root, coverage, names });
+  process.stdout.write(names.map((name) => ({ ran: "r", "not seen": "n" })[found[name]] ?? "u").join(""));
+});
+' "$(dirname "$0")/../src/fix/touched.mjs" "$work/repo/$test_dir" "$record" "$planned") || seen=
+    touched=${seen:-none}
+  fi
+  rm -rf "$record"
+  # This run is not one of the attempts: it leaves nothing for the results.
+  record= late= rc=0 codes=$before
+}
+
 pass() {
+  look
   cp "$work/best.log" "$log"
   finish green "$best" "tests pass with file set $best" 0 0
 }

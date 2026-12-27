@@ -16,7 +16,8 @@ const ROUNDS = 5; // most times the places of packages that do not resolve are f
 
 // The folder with the lockfile for `path`, as resolve.mjs picks it.
 // Checked before the lockfile is read, so nothing from outside the repo is sent to OSV.
-export function lockDir(repo, path) {
+// `anyLock`: only the folder is wanted, so it may have a second lockfile.
+export function lockDir(repo, path, { anyLock = false } = {}) {
   const top = realpathSync(repo);
   const inside = (p) => p === top || p.startsWith(top + sep);
   const dir = inside(resolve(top, path)) ? lockFolder(top, path) : null;
@@ -24,9 +25,12 @@ export function lockDir(repo, path) {
   if (!dir || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
   if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
   // An old package-lock.json does not count when package.json names another package manager.
-  const { read, instead } = chooseLocks(dir);
+  const { read, ignored, named, instead } = chooseLocks(dir);
   const other = instead ?? (!read.includes('package-lock.json') && read[0]);
   if (other) throw new Error(`the weekly fix is npm only for now, and "${path}" has a ${other}`);
+  // A PR that changes only one of two lockfiles would call fixed what the other still installs.
+  const all = [...read, ...ignored];
+  if (!anyLock && !named && all.length > 1) throw new Error(`"${path}" has ${all.join(' and ')}, and nothing says which one you install from: delete the old one, or set "packageManager" in package.json`);
   return dir;
 }
 

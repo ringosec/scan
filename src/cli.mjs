@@ -161,7 +161,7 @@ function rootAbove(dir) {
     for (let n = 1; n <= parts.length; n++) {
       if (coversWorkspace(resolve(dir, '../'.repeat(n)), parts.slice(-n).join('/'))) return '../'.repeat(n);
     }
-    const root = lockDir(top, prefix);
+    const root = lockDir(top, prefix, { anyLock: true });
     readLockfile(root);
     const member = parseJson(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
     return member ? up : null;

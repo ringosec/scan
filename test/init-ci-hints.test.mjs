@@ -2,7 +2,7 @@
 import { execFileSync, spawnSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import { after, test } from 'node:test';
 import assert from 'node:assert/strict';
 
@@ -258,6 +258,9 @@ test('tests that never run on plain Linux: said, and no system, image or label i
     [[job('a', 'windows-zebra')]],
     [[job('a', 'windows-latest'), job('b', '${{ matrix.zebra }}')]],
     [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'make zebra-test')]], // it may test there
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'npx mocha')]],
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest', '', 'npm test\n        working-directory: zebra')]],
+    [[job('a', 'windows-latest'), job('b', 'ubuntu-latest').replace('run: npm test', 'uses: ./zebra')]],
   ]) {
     const { out, file: written } = fix(repo(file(...jobs)));
     for (const hint of [SYSTEM, IMAGE]) assert.equal(hint.test(out), hint === said, `${file(...jobs)}\n${out}`);
@@ -531,4 +534,38 @@ test('no test script at the top, but in a workspace: the command for all workspa
     assert.doesNotMatch(r.out, /--workspaces/);
   }
   assert.match(says(['node --test'], { scripts: { 'test:unit': 'node --test' } }).out, /test-command: npm run test:unit\n/);
+});
+
+test('a local composite action before the tests: its steps count as steps of the job', () => {
+  const USES = './.github/actions/setup', FILE = '.github/actions/setup/action.yml';
+  const action = (steps, using = 'composite') => `name: zebra\ninputs:\n  zebra:\n    default: '1'\nruns:\n  using: ${using}\n  steps:\n${steps.map((s) => `    - run: ${s}\n      shell: bash\n`).join('')}`;
+  const BUILD = action(['npm ci', 'npm run build']);
+  const run = (files, uses = USES) => fix(repo(ci({ steps: [`- uses: ${uses}`, '- run: npm test'] }), { ...PKG, ...files }));
+  const none = plain().file;
+  for (const [files, uses] of [
+    [{ [FILE]: BUILD }],
+    [{ [FILE]: BUILD }, `'${USES}/' # zebra`],
+    [{ '.github/actions/setup/action.yaml': action(['npm ci', 'npm run build'], '"composite" # zebra') }],
+  ]) {
+    const { out, file } = run(files, uses);
+    assert.ok(out.includes(LINE), out);
+    assert.equal(file, none); // a hint, never written into the file
+    assert.doesNotMatch(out + file, /zebra/);
+  }
+  assert.match(run({ [FILE]: action(['npm ci --legacy-peer-deps']) }).out, /Add `legacy-peer-deps=true` to\n\.npmrc/);
+  // The tests themselves can be in the action, after its other steps.
+  assert.ok(fix(repo(ci({ steps: [`- uses: ${USES}`] }), { ...PKG, [FILE]: action(['npm run build', 'npm test']) })).out.includes(LINE));
+  for (const [files, uses] of [
+    [{ [FILE]: action(['npm run build'], 'node24') }],
+    [{ [FILE]: BUILD }, 'acme/zebra/.github/actions/setup@v1'],
+    [{ [FILE]: BUILD }, './.github/actions/zebra'],
+    [{ [FILE]: `runs:\n  using: composite\n  steps:\n    - uses: ./.github/actions/inner\n`, '.github/actions/inner/action.yml': BUILD }], // one level only
+  ]) assert.ok(!run(files, uses).out.includes(LINE));
+
+  // Outside the repository, by path or through a link.
+  const outside = tmp();
+  writeFileSync(join(outside, 'action.yml'), BUILD);
+  const dir = repo(ci({ steps: [`- uses: ./../${basename(outside)}`, '- uses: ./linked', '- run: npm test'] }));
+  symlinkSync(outside, join(dir, 'linked'));
+  assert.ok(!fix(dir).out.includes(LINE));
 });

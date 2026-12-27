@@ -420,12 +420,24 @@ const SETUP = {
 // One plain version. A matrix, an expression, lts/*, node and latest say nothing.
 const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
 
+const LOCAL = /^(['"]?)(\.\/[^\s'"#]*)\1\s*(?:#.*)?$/;
+/** The steps of a composite action in this repository, or undefined for any other. Symlinks are not followed. */
+function actionSteps(root, uses) {
+  const path = uses?.match(LOCAL)?.[2];
+  const file = path && ['action.yml', 'action.yaml'].map((name) => join(root, path, name)).find((f) => existsSync(f));
+  if (!file?.startsWith(root + sep) || realpathSync(file) !== file || !statSync(file).isFile() || statSync(file).size > 262144) return;
+  const text = readFileSync(file, 'utf8');
+  if (!/^ +using:\s*(['"]?)composite\1\s*(?:#.*)?$/m.test(text)) return;
+  return plainJobs(text.replace(/^runs:.*$/m, 'jobs:\n x:'))[0]?.steps; // the layout of a job
+}
+
 /** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env, node: its one plain Node major }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
   const found = [];
   let pushOnly = true, tests = false, unread = false;
   try {
-    const dir = join(realpathSync(root), '.github', 'workflows');
+    const top = realpathSync(root);
+    const dir = join(top, '.github', 'workflows');
     for (const name of readdirSync(dir)) {
       if (!/\.ya?ml$/.test(name) || name.startsWith('ringosec')) continue;
       const file = join(dir, name);
@@ -435,9 +447,11 @@ function ciNeeds(root) {
         const text = readFileSync(file, 'utf8');
         if (text.includes('pull_request')) pushOnly = false;
         if (/(?<!la)test|jest|mocha/i.test(text)) tests = true; // `latest` is not one
+        if (text.includes('working-directory')) unread = true; // plainJobs leaves those jobs out
         for (const job of plainJobs(text)) {
           const before = [], setup = [], nodes = [];
-          for (const { run, env, node, uses } of job.steps) {
+          for (const { run, env, node, uses } of job.steps.flatMap((s) => actionSteps(top, s.uses) ?? [s])) {
+            if (/^['"]?\.\//.test(uses)) unread = true; // an action not read here: it may test
             if (DATABASE.test(uses)) setup.push('database');
             if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
             for (const whole of run.join('\n').replace(/\\\n/g, ' ').split('\n').flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
@@ -448,7 +462,7 @@ function ciNeeds(root) {
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) || (RUNNERS.test(command) && !CHANGED.test(command)) ? 'test' : command.match(NAMED_TESTS)?.[1];
-              if (!script && /(?<!la)test/i.test(command)) unread = true;
+              if (!script && /(?<!la)test|jest|mocha/i.test(command)) unread = true;
               if (script) found.push({ script, bare, steps: [...before], setup: [...setup], services: job.services, system: job.system, container: job.container, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
           }

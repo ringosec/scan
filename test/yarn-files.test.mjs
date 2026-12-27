@@ -27,7 +27,7 @@ for (const file of ['.yarn/releases/yarn-4.9.2.cjs', '.yarn/plugins/@yarnpkg/plu
   test(`${file}: skipped and counted`, () => {
     const out = scan(file);
     assert.match(out, /\b0 findings in 1 file\b/, out);
-    assert.match(out, /1 build output or fixture file skipped/, out);
+    assert.match(out, /1 build output, copied code or fixture file skipped/, out);
   });
 }
 for (const file of ['src/yarn-4.9.2.cjs', 'src/yarn/releases/yarn.cjs', 'src/pnp.cjs', 'src/admin.cjs']) {

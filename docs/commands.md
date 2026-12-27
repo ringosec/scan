@@ -137,7 +137,9 @@ counted. It never runs your code or install scripts.
 Some code is left out: `node_modules`, `dist`, `.next`, fixtures, `*corpus` folders, `benchmarks/suites`, Yarn's
 own files (`.yarn/releases`, `.yarn/plugins`, `.yarn/sdks`, `.pnp.cjs`, `.pnp.loader.mjs`), `.d.ts` and minified
 (`.min.js`, `.min.cjs`, `.min.mjs`) files, and `build`, `coverage` and `out` when they sit next to a `package.json` (elsewhere they are
-scanned). The scan says how many files it skipped and in which folders. `.vue`, `.svelte` and `.astro` files are
+scanned). Copied code (`vendor`, `vendored`) is left out at the root of the repository or next to a `package.json`; elsewhere,
+such as `src/vendor/`, it is scanned as your own. `test-files` folders are left out too. Findings in test files (`*.test.*`, `*.spec.*`,
+`__tests__`) are not reported, hardcoded keys included. The scan says how many files it skipped and in which folders. `.vue`, `.svelte` and `.astro` files are
 counted but not read, and the scan says how many there are. Findings that an inline ESLint
 comment turns off are counted and not listed: the comment is your choice. Git submodules are not checked, and the
 scan names them. While there are any of these, or when

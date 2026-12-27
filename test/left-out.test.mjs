@@ -53,7 +53,7 @@ test('build, coverage and out are scanned unless they sit next to a package.json
 test('skipped files are counted with their folders: root dist/ and coverage/, and a package below', () => inRepo({ 'a.js': OK, 'dist/a.js': BAD, 'coverage/b.js': BAD, 'web/package.json': '{}', 'web/out/c.js': BAD }, (dir) => {
   const r = cli(dir);
   assert.equal(r.status, 0, r.stdout + r.stderr);
-  const said = /3 build output or fixture files skipped\b.*coverage\/.*dist\/.*web\/out\//;
+  const said = /3 build output, copied code or fixture files skipped\b.*coverage\/.*dist\/.*web\/out\//;
   assert.match(r.stdout, said);
   assert.match(r.stdout, /^clean: /m);
   const { log, summary } = action(dir);

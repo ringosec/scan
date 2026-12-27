@@ -320,6 +320,10 @@ const NAMED_TESTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (test[:-][\w:-]+)(?: |$
 const SCRIPTS = /^(?:npm run|(?:pnpm|yarn)(?: run)?) (build|codegen|generate)$/;
 const PLAYWRIGHT = /^npx playwright install(?: --with-deps| chromium| firefox| webkit| chrome| msedge)*$/;
 
+// The same two rules as try/try.sh.
+const RUNS_PLAYWRIGHT = /(?<![\w./-])playwright\s+test(?![\w:-])/;
+const GETS_BROWSERS = /(?<![\w./-])playwright\s+install(?![\w-])/;
+
 /** The same step in our own words, or undefined for one we do not know. */
 function preparation(command) {
   const script = command.match(SCRIPTS)?.[1];
@@ -396,8 +400,17 @@ function ciHints(root) {
   const first = [...new Set(runs.flatMap((f) => f.steps))].filter((s) => !s.startsWith('npm run ') || has(s.slice('npm run '.length)));
   let line = '';
   if (has('test') && !noTest(root)) {
+    // The test job starts with no browsers. --with-deps needs root: the job runs on ubuntu-latest, which has sudo.
+    const browsers = !first.some((s) => GETS_BROWSERS.test(s)) && RUNS_PLAYWRIGHT.test(scripts[name])
+      && !['postinstall', 'prepare', `pre${name}`, name].some((s) => GETS_BROWSERS.test(scripts[s]));
+    const install = 'npx playwright install --with-deps';
     if (name !== 'test') line = `Your CI runs ${quoted([...first, `npm run ${name}`])}, not \`npm test\`. ${addLine([...first, `npm run ${name}`])}`;
     else if (first.length) line = `Your CI runs ${quoted(first)} before the tests. ${addLine([...first, 'npm test'])}`;
+    if (browsers) {
+      const run = name === 'test' ? 'npm test' : `npm run ${name}`;
+      const ci = first.length || name !== 'test' ? `Your CI runs ${quoted(name === 'test' ? first : [...first, run])}. ` : '';
+      line = `${ci}The tests run \`playwright test\`, and the weekly test job has no browsers. ${addLine([...first, install, run])}`;
+    }
   }
   const setup = (kind) => runs.some((f) => f.setup.includes(kind));
   const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return ''; } };

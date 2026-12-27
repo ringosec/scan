@@ -102,3 +102,26 @@ for (const [name, ci, command, scripts] of [
     assert.doesNotMatch(said, buildFirst);
   });
 }
+
+const browsersFirst = /If the tests need Playwright browsers first, set test-command: npx playwright install --with-deps && npm test\./;
+
+test('the default tests fail on the base commit and run `playwright test`: names the browser install', () => {
+  const said = reason(onlyTestsFail, 'npm test', 0, { scripts: { test: 'playwright test PLANTED' } });
+  assert.match(said, /tests fail on the base commit \(exit 1\)/);
+  assert.match(said, browsersFirst);
+  assert.doesNotMatch(said, /PLANTED/);
+  const both = reason(onlyTestsFail, 'npm test', 0, { scripts: { build: 'tsc', test: 'playwright test' } });
+  assert.match(both, /If the tests need a build and Playwright browsers first, set test-command: npm run build && npx playwright install --with-deps && npm test\./);
+});
+
+for (const [name, command, manifest] of [
+  ['a custom test-command', 'exit 3', { scripts: { test: 'playwright test' } }],
+  ['the test script installs them', 'npm test', { scripts: { test: 'playwright install && playwright test' } }],
+  ['Playwright is only a dependency', 'npm test', { scripts: { test: 'node --test' }, devDependencies: { '@playwright/test': '1' } }],
+]) {
+  test(`no browser hint: ${name}`, () => {
+    const said = reason(command === 'npm test' ? onlyTestsFail : 'exit 0', command, 0, manifest);
+    assert.match(said, /tests fail on the base commit/);
+    assert.doesNotMatch(said, /Playwright browsers/);
+  });
+}

@@ -214,3 +214,32 @@ test('CI on one plain Node version and none named in the repo: said, with only t
   const both = run([setup('18'), '- run: npm run build', '- run: npm test']);
   assert.ok(both.includes(HINT(18)) && both.includes(LINE), both);
 });
+
+const PW = '\n  test-command: npx playwright install --with-deps && npm test\n';
+const pw = (scripts) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test: 'playwright test', ...scripts }, devDependencies: { '@playwright/test': '1' } }) });
+
+test('the test script runs `playwright test` and no CI step installs browsers: the line adds them', () => {
+  for (const ciText of [undefined, ci()]) {
+    for (const script of ['playwright test', 'CI=1 npx playwright test --project=chromium']) {
+      const { out } = fix(repo(ciText, pw({ test: script })));
+      assert.ok(out.includes(PW), out);
+    }
+  }
+  const { out } = fix(repo(ci({ steps: BUILD }), pw({ build: 'tsc' })));
+  assert.ok(out.includes('\n  test-command: npm run build && npx playwright install --with-deps && npm test\n'), out);
+  assert.equal(out.match(/test-command: np/g).length, 1, out);
+  const other = fix(repo(ci({ steps: ['- run: npm run test:e2e'] }), pw({ test: 'node --test', 'test:e2e': 'playwright test' }))).out;
+  assert.ok(other.includes('\n  test-command: npx playwright install --with-deps && npm run test:e2e\n'), other);
+});
+
+test('no Playwright line: the browsers are installed already, or Playwright is only a dependency', () => {
+  for (const scripts of [
+    { test: 'playwright install && playwright test' },
+    { pretest: 'npx playwright install --with-deps chromium' },
+    { postinstall: 'playwright install' },
+    { test: 'node --test' },
+    { test: 'node --test', 'test:e2e': 'playwright test' },
+  ]) assert.doesNotMatch(fix(repo(undefined, pw(scripts))).out, /playwright install --with-deps && /, JSON.stringify(scripts));
+  const { out } = fix(repo(ci({ steps: ['- run: npx playwright install chromium', '- run: npm test'] }), pw()));
+  assert.ok(out.includes('\n  test-command: npx playwright install && npm test\n'), out);
+});

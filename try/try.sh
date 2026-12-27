@@ -119,7 +119,12 @@ console.log("no PR: " + (watch ? "the test script runs in watch mode and never e
   # Read now, before any package runs. Used only if the tests fail on the base commit; "if", because the cause is unknown.
   build_first=$(node -e '
 const { scripts } = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8").replace(/^\uFEFF/, ""));
-if (scripts.build && !/\bbuild\b/.test(`${scripts.pretest} ${scripts.test}`)) console.log(". If the tests need a build first, set test-command: npm run build && npm test.");
+const build = scripts.build && !/\bbuild\b/.test(`${scripts.pretest} ${scripts.test}`);
+// The same two rules as src/init.mjs.
+const browsers = /(?<![\w./-])playwright\s+test(?![\w:-])/.test(scripts.test) && !/(?<![\w./-])playwright\s+install(?![\w-])/.test(`${scripts.postinstall} ${scripts.prepare} ${scripts.pretest} ${scripts.test}`);
+const need = [build && "a build", browsers && "Playwright browsers"].filter(Boolean).join(" and ");
+const command = [build && "npm run build", browsers && "npx playwright install --with-deps", "npm test"].filter(Boolean).join(" && ");
+if (need) console.log(`. If the tests need ${need} first, set test-command: ${command}.`);
 ' "$test_dir/package.json") || build_first=
 fi
 

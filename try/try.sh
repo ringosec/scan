@@ -265,9 +265,14 @@ once_more() {
   if [ "$flaky" = none ]; then flaky=$word; else flaky=both; fi
 }
 
+# npm 12 skips an install script that allowScripts does not cover and still exits 0. Only npm's own line counts, and no name from it is repeated.
+blocked() { grep -Eq '^npm warn install-scripts [0-9]+ packages? had install scripts blocked because' "$log"; }
+
 attempt base
 [ -n "$late" ] || once_more base base
 base=$rc
+unapproved=
+if blocked; then unapproved='. npm blocked install scripts. If the tests need them, run npm install-scripts ls, approve those and commit package.json'; fi
 [ -z "$late" ] || out_of_time 'the run on the base commit did not finish' '' ''
 # npm's own words for a package.json changed without npm install. Its reason comes before a page of usage help, so keep only those lines.
 if [ "$base" != 0 ] && [ ! -e "$work/installed" ] && grep -q '^npm [^ ]* `npm ci` can only install packages when your package.json and package-lock.json' "$log"; then
@@ -278,7 +283,7 @@ fi
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
-[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}" "$base" ''
+[ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}$unapproved" "$base" ''
 rc= tried=0 broken=0 best=
 total=$(echo $sets | wc -w)
 total=$((total))
@@ -341,6 +346,10 @@ try_set() {
   fi
   tried=$((tried + 1))
   failed+="${failed:+,}$1"
+  # Not blocked on the base commit: an approval for the old version only, and npm install-scripts ls would list nothing.
+  if [ -z "$unapproved" ] && [ -e "$work/installed" ] && blocked; then
+    unapproved='. npm blocked install scripts of the new versions. If the tests need them, allow those versions in allowScripts in package.json'
+  fi
   [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$1"; }
   tries+="- $(sed -n "$(($1 + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
 }
@@ -364,5 +373,5 @@ for n in $rest; do
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
 if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi
-[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)" 0 "$rc"
-finish none '' 'no PR: the tests fail with every candidate set of upgrades' 0 "$rc"
+[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)$unapproved" 0 "$rc"
+finish none '' "no PR: the tests fail with every candidate set of upgrades$unapproved" 0 "$rc"

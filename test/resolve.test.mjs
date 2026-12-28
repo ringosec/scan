@@ -228,6 +228,42 @@ test('peer conflict: added one at a time, the conflicting one is dropped', async
   assert.equal(version(legacy.group, 'node_modules/host'), '1.1.0');
 });
 
+// npm 11.6.2 does this to @emnapi/runtime. The npm here is the real one, and then loses `runtime` the same way.
+test('an optional package npm drops from the lockfile is put back', { timeout: 180_000 }, async () => {
+  publish('runtime', '1.0.0');
+  publish('wasm', '1.0.0', { dependencies: { runtime: '^1.0.0' }, cpu: ['wasm32'] });
+  publish('image', '1.0.0', { optionalDependencies: { wasm: '1.0.0' } });
+  publish('socket', '1.0.0');
+  const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: { image: '^1.0.0', socket: '^1.0.0' } } });
+  const locked = JSON.parse(readFileSync(join(dir, 'package-lock.json'), 'utf8')).packages;
+  assert.equal(locked['node_modules/runtime'].optional, true);
+  publish('socket', '1.0.1');
+
+  const bin = mkdtempSync(join(tmp, 'bin-'));
+  const PATH = process.env.PATH;
+  writeFileSync(join(bin, 'npm'), `#!/bin/sh
+PATH='${PATH}' npm "$@" || exit $?
+[ "$1" = install ] || exit 0
+exec '${process.execPath}' -e '
+const fs = require("fs");
+const lock = JSON.parse(fs.readFileSync("package-lock.json", "utf8"));
+delete lock.packages["node_modules/runtime"];
+fs.writeFileSync("package-lock.json", JSON.stringify(lock, null, 2) + "\\n");
+'
+`, { mode: 0o755 });
+  process.env.PATH = `${bin}:${PATH}`;
+  try {
+    const out = await resolve(dir, [direct('socket', '1.0.1')]);
+    assert.deepEqual(out.dropped, []);
+    assert.equal(version(out.group, 'node_modules/socket'), '1.0.1');
+    const { packages } = JSON.parse(out.group['package-lock.json']);
+    assert.deepEqual(packages['node_modules/runtime'], locked['node_modules/runtime']);
+    assert.deepEqual(Object.keys(packages), Object.keys(locked));
+  } finally {
+    process.env.PATH = PATH;
+  }
+});
+
 test('workspaces: one root lockfile, the declaring manifest is changed', async () => {
   publish('ws-dep', '1.0.0');
   publish('ws-leaf', '1.0.0');

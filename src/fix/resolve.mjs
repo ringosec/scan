@@ -670,13 +670,28 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         .map((target) => ({ ...u, target, ...(u.open && { open: idsAt(target) }) }));
     }
 
+    // Some npm versions (11.6.2, in Node 24.13.0) drop an optional package from the lockfile while another entry still
+    // needs it, and a newer `npm ci` rejects that. Puts those back as they were; false when there are none.
+    function putBack(lockBefore) {
+      const text = current()[LOCK];
+      const lock = json(text, LOCK);
+      const needed = new Set(Object.values(lock.packages).flatMap((e) => Object.keys(e.dependencies ?? {})));
+      const lost = Object.entries(json(lockBefore, LOCK).packages)
+        .filter(([key, e]) => e.optional && !Object.hasOwn(lock.packages, key) && needed.has(key.split('node_modules/').at(-1)));
+      if (!lost.length) return false;
+      lock.packages = Object.fromEntries([...Object.entries(lock.packages), ...lost].sort(([a], [b]) => a.localeCompare(b, 'en')));
+      put({ [LOCK]: formatted(lock, text) });
+      return true;
+    }
+
     // Undefined or null when the upgrade is in place, else why not.
     async function attempt(how, u, before) {
       try {
         const reason = await how(u);
         if (reason) return reason;
         if (outsideRegistry(packagesNow())) return REASONS.EALLOWGIT;
-        if ((await problems()).some((p) => !known.has(p))) return REASONS.ERESOLVE;
+        const broken = async () => (await problems()).some((p) => !known.has(p));
+        if (await broken() && !(putBack(before[LOCK]) && !await broken())) return REASONS.ERESOLVE;
         return await broughtIn(u, before[LOCK]);
       } catch (e) {
         // Older npm has no --allow-git: it fails trying to spawn the git that is not there.

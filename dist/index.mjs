@@ -371556,7 +371556,9 @@ import { basename, join as join2 } from "node:path";
 
 // src/message.mjs
 var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
-var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, fix, link) => `${wrong}${fix} | ${cwe2} | ${link}`);
+var EVAL_RULE = "node-security/detect-eval-with-expression";
+var EVAL_ADVICE = "This call runs a string as code: whoever controls the string controls this program\n   Fix: Remove it. Read data with JSON.parse(), and a property with obj[key]";
+var plainFinding = (message, rule) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, fix, link) => `${rule === EVAL_RULE && cwe2 === "CWE-95" ? EVAL_ADVICE : wrong + fix} | ${cwe2} | ${link}`);
 
 // src/checkout.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -371708,7 +371710,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const inTests = (r2) => TEST_FILE.test(path2(r2).split("\\").join("/"));
   const reachable = (r2) => (m) => !inTests(r2) && (!NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? ""));
   const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
-  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
+  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message, m.ruleId) });
   const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));
   const everyRule = results.flatMap((r2) => reported(r2, r2.messages).map(toFinding(r2)));
   const suppressed = results.reduce((n, r2) => n + mergeSame(reported(r2, r2.suppressedMessages)).length, 0);

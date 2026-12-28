@@ -371926,19 +371926,21 @@ function check(upgrades, run2, max) {
 ${fence(commands, "sh")}
 Open each ${linked ? "file:line link above; open each " : ""}advisory link for the fixed version.`;
 }
-function render({ upgrades, listed, warnings, added, removed, unapproved }, run2, advisories, others) {
+function render({ upgrades, listed, warnings, added, removed, unapproved }, run2, advisories, others, rows = upgrades.length) {
   const plain2 = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it2 = run2.projectUrl ? "merge request" : "PR";
   const table = upgrades.length && [
     "## Upgrades",
     `| Package | From \u2192 to | ${plain2 ? "Severity" : "Verdict"} | Advisory |`,
     "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain2 ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...upgrades.slice(0, rows).map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain2 ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
     ...plain2 ? [
       "",
       "Every upgrade is unsure: Ringo does not check yet whether your code reaches an advisory.",
       `If you close this ${it2} without merging it, the same versions are not offered again.`
-    ] : []
+    ] : [],
+    ...rows < upgrades.length ? ["", `- and ${upgrades.length - rows} more upgrades`] : [],
+    ...advisories ? [] : ["", `The details of each package are left out, because this ${it2} has too many upgrades to show them.`]
   ].join("\n");
   const also = listed.filter((p) => p.fixed);
   const alsoFixed = also.length && [
@@ -371947,18 +371949,19 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run2
     ...also.length > others ? [`- and ${also.length - others} more packages`] : []
   ].join("\n");
   const rest = [...mostSerious(warnings), ...mostSerious(listed.filter((p) => !p.fixed))];
-  const hidden = worstOf(rest.slice(others));
+  const shown = advisories ? others : Math.max(others, Math.min(warnings.length, 50));
+  const hidden = worstOf(rest.slice(shown));
   const notHere = rest.length && [
     `## Not in this ${it2}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
-    ...rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ""}`] : []
+    ...rest.slice(0, shown).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
+    ...rest.length > shown ? [`- and ${rest.length - shown} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ""}`] : []
   ].join("\n");
   const canTryMajor = upgrades.length && !run2.projectUrl && !run2.major && listed.some((p) => p.reason === "major" && p.direct);
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   const installed2 = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? "")).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
-    ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
+    ...advisories ? upgrades.map((p) => evidence(p, run2, advisories, plain2)) : [],
     alsoFixed,
     newPackages({ added, removed }, it2, Math.min(20, others)),
     notApproved(unapproved),
@@ -371975,9 +371978,12 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run2
 function prBody(selection, run2 = {}) {
   const n = selection.upgrades.length;
   let body;
-  for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
-    body = (run2.major ? MAJOR_NOTE : "") + render(selection, run2, advisories, others);
-    if (body.length <= LIMIT) break;
+  const fits = (...size) => {
+    body = (run2.major ? MAJOR_NOTE : "") + render(selection, run2, ...size);
+    return body.length <= LIMIT;
+  };
+  if (![[10, 30], [5, 20], [2, 10], [1, 5]].some((size) => fits(...size))) {
+    for (let rows = n; !fits(0, 5, rows) && rows > 0; ) rows = Math.floor(rows * 0.9);
   }
   return { title: `${selection.devOnly ? "chore(deps-dev)" : "fix(deps)"}: upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories${run2.major ? " to a new major version" : ""}`, body };
 }

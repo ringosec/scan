@@ -48,7 +48,7 @@ for (const f of files) {
 }
 const read = performance.now() - t;
 
-const r = await scan(dir, files);
+const r = await scan(dir, files, 1); // one thread: workers would load their own ESLint, without the stats
 const total = performance.now() - t0 - read;
 
 const ruleList = Object.entries(rules).sort((a, b) => b[1] - a[1]);

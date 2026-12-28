@@ -100263,7 +100263,7 @@ var require_eslint_helpers = __commonJS({
     "use strict";
     var path2 = __require("node:path");
     var fs2 = __require("node:fs");
-    var { isMainThread, threadId } = __require("node:worker_threads");
+    var { isMainThread: isMainThread2, threadId } = __require("node:worker_threads");
     var fsp = fs2.promises;
     var isGlob = require_is_glob();
     var hash2 = require_hash();
@@ -100282,7 +100282,7 @@ var require_eslint_helpers = __commonJS({
     var hrtimeBigint = process.hrtime.bigint;
     createDebug.formatters.t = (timeDiff) => `${(timeDiff + 500000n) / 1000000n} ms`;
     var debug2 = createDebug(
-      `eslint:eslint-helpers${isMainThread ? "" : `:thread-${threadId}`}`
+      `eslint:eslint-helpers${isMainThread2 ? "" : `:thread-${threadId}`}`
     );
     var NoFilesFoundError = class extends Error {
       /**
@@ -100893,12 +100893,12 @@ var require_eslint_helpers = __commonJS({
       allowInlineConfig,
       ruleFilter,
       stats,
-      linter
+      linter: linter2
     }) {
       const startTime = hrtimeBigint();
       const filePath = providedFilePath || "<text>";
       const filePathToVerify = filePath === "<text>" ? getPlaceholderPath(cwd) : filePath;
-      const { fixed, messages: messages2, output } = linter.verifyAndFix(text, configs, {
+      const { fixed, messages: messages2, output } = linter2.verifyAndFix(text, configs, {
         allowInlineConfig,
         filename: filePathToVerify,
         fix,
@@ -100916,7 +100916,7 @@ var require_eslint_helpers = __commonJS({
       const result2 = {
         filePath: filePath === "<text>" ? filePath : path2.resolve(filePath),
         messages: messages2,
-        suppressedMessages: linter.getSuppressedMessages(),
+        suppressedMessages: linter2.getSuppressedMessages(),
         ...calculateStatsPerFile(messages2)
       };
       if (fixed) {
@@ -100927,15 +100927,15 @@ var require_eslint_helpers = __commonJS({
       }
       if (stats) {
         result2.stats = {
-          times: linter.getTimes(),
-          fixPasses: linter.getFixPassCount()
+          times: linter2.getTimes(),
+          fixPasses: linter2.getFixPassCount()
         };
       }
       const endTime = hrtimeBigint();
       debug2('File "%s" linted in %t', filePath, endTime - startTime);
       return result2;
     }
-    async function lintFile(filePath, configs, eslintOptions, linter, lintResultCache, suppressions, readFileCounter, retrier, controller) {
+    async function lintFile(filePath, configs, eslintOptions, linter2, lintResultCache, suppressions, readFileCounter, retrier, controller) {
       const config2 = configs.getConfig(filePath);
       const {
         allowInlineConfig,
@@ -101002,7 +101002,7 @@ var require_eslint_helpers = __commonJS({
           allowInlineConfig,
           ruleFilter,
           stats,
-          linter
+          linter: linter2
         });
       }
       const readAndVerifyFilePromise = retrier ? retrier.retry(readAndVerifyFile, { signal: controller?.signal }) : readAndVerifyFile();
@@ -101044,7 +101044,7 @@ var require_eslint_helpers = __commonJS({
       configFile,
       ignore: ignoreEnabled,
       ignorePatterns
-    }, defaultConfigs, linter, warningService) {
+    }, defaultConfigs, linter2, warningService) {
       const configLoaderOptions = {
         cwd,
         baseConfig,
@@ -101053,7 +101053,7 @@ var require_eslint_helpers = __commonJS({
         ignoreEnabled,
         ignorePatterns,
         defaultConfigs,
-        hasUnstableNativeNodeJsTSConfigFlag: linter.hasFlag(
+        hasUnstableNativeNodeJsTSConfigFlag: linter2.hasFlag(
           "unstable_native_nodejs_ts_config"
         ),
         warningService
@@ -101431,7 +101431,7 @@ var require_eslint = __commonJS({
     var os = __require("node:os");
     var path2 = __require("node:path");
     var { pathToFileURL } = __require("node:url");
-    var { SHARE_ENV, Worker } = __require("node:worker_threads");
+    var { SHARE_ENV, Worker: Worker2 } = __require("node:worker_threads");
     var { version } = require_package();
     var { defaultConfig } = require_default_config();
     var timing = require_timing();
@@ -101636,13 +101636,13 @@ var require_eslint = __commonJS({
       );
       return lowWorkerCount;
     }
-    function calculateWorkerCount(eslint, filePaths, { availableParallelism } = os) {
+    function calculateWorkerCount(eslint, filePaths, { availableParallelism: availableParallelism2 } = os) {
       const { concurrency } = privateMembers.get(eslint).options;
       switch (concurrency) {
         case "off":
           return 0;
         case "auto": {
-          const maxWorkers = availableParallelism() >> 1;
+          const maxWorkers = availableParallelism2() >> 1;
           return calculateAutoWorkerCount(eslint, filePaths, maxWorkers);
         }
         default: {
@@ -101679,7 +101679,7 @@ var require_eslint = __commonJS({
       let worstNetLintingRatio = 1;
       function workerExecutor(resolve_, reject) {
         const workerStartTime = hrtimeBigint();
-        const worker = new Worker(workerURL, workerOptions);
+        const worker = new Worker2(workerURL, workerOptions);
         worker.once(
           "message",
           (indexedResults) => {
@@ -101755,7 +101755,7 @@ var require_eslint = __commonJS({
     async function lintFilesWithoutMultithreading(eslint, filePaths, suppressions) {
       const {
         configLoader,
-        linter,
+        linter: linter2,
         lintResultCache,
         options: eslintOptions
       } = privateMembers.get(eslint);
@@ -101771,7 +101771,7 @@ var require_eslint = __commonJS({
             filePath,
             configs,
             eslintOptions,
-            linter,
+            linter2,
             lintResultCache,
             suppressions,
             null,
@@ -101847,7 +101847,7 @@ var require_eslint = __commonJS({
           this.#optionsOrURL = options;
         }
         const warningService = new WarningService();
-        const linter = createLinter(processedOptions, warningService);
+        const linter2 = createLinter(processedOptions, warningService);
         const cacheFilePath = getCacheFile(
           processedOptions.cacheLocation,
           processedOptions.cwd
@@ -101872,12 +101872,12 @@ var require_eslint = __commonJS({
         this.#configLoader = createConfigLoader(
           processedOptions,
           defaultConfigs,
-          linter,
+          linter2,
           warningService
         );
         privateMembers.set(this, {
           options: processedOptions,
-          linter,
+          linter: linter2,
           cacheFilePath,
           lintResultCache,
           defaultConfigs,
@@ -102165,7 +102165,7 @@ var require_eslint = __commonJS({
           );
         }
         const {
-          linter,
+          linter: linter2,
           options: eslintOptions,
           suppressionsService
         } = privateMembers.get(this);
@@ -102215,7 +102215,7 @@ var require_eslint = __commonJS({
               allowInlineConfig,
               ruleFilter,
               stats,
-              linter
+              linter: linter2
             })
           );
         }
@@ -102996,7 +102996,7 @@ var require_rule_tester = __commonJS({
        * @returns {void}
        */
       run(ruleName, rule, test) {
-        const testerConfig = this.testerConfig, linter = this.linter, ruleId = `rule-to-test/${ruleName}`;
+        const testerConfig = this.testerConfig, linter2 = this.linter, ruleId = `rule-to-test/${ruleName}`;
         assertRule(rule, ruleName);
         assertTest(test, ruleName);
         const estimateTestLocation = buildLazyTestLocationEstimator(this.run);
@@ -103157,7 +103157,7 @@ var require_rule_tester = __commonJS({
                 SourceCode.prototype
               );
             });
-            messages2 = linter.verify(code2, configs, filename);
+            messages2 = linter2.verify(code2, configs, filename);
           } finally {
             SourceCode.prototype.applyInlineConfig = applyInlineConfig;
             SourceCode.prototype.applyLanguageOptions = applyLanguageOptions;
@@ -103170,7 +103170,7 @@ var require_rule_tester = __commonJS({
           );
           if (messages2.some((m) => m.fix)) {
             output = SourceCodeFixer.applyFixes(code2, messages2).output;
-            const errorMessageInFix = linter.verify(output, configs, filename).find((m) => m.fatal);
+            const errorMessageInFix = linter2.verify(output, configs, filename).find((m) => m.fatal);
             assert(
               !errorMessageInFix,
               [
@@ -103525,7 +103525,7 @@ var require_rule_tester = __commonJS({
                               item.code,
                               [actualSuggestion]
                             ).output;
-                            const errorMessageInSuggestion = linter.verify(
+                            const errorMessageInSuggestion = linter2.verify(
                               codeWithAppliedSuggestion,
                               result2.configs,
                               result2.filename
@@ -375883,7 +375883,9 @@ var import_eslint_plugin_node_security = __toESM(require_src4(), 1);
 var import_eslint_plugin_secure_coding = __toESM(require_src5(), 1);
 import { execFileSync as execFileSync2, spawnSync as spawnSync2 } from "node:child_process";
 import { closeSync, existsSync as existsSync2, lstatSync, openSync, readFileSync as readFileSync2, readSync } from "node:fs";
+import { availableParallelism, freemem } from "node:os";
 import { basename, join as join2 } from "node:path";
+import { isMainThread, parentPort, Worker, workerData } from "node:worker_threads";
 
 // src/message.mjs
 var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
@@ -376017,11 +376019,27 @@ function mergeSame(messages2) {
   const repeated = (m, i) => m.ruleId === PER_PIECE && messages2.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
   return messages2.filter((m, i) => !repeated(m, i) && !inShell(m) && !messages2.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
-async function lint(cwd, overrideConfig, files2) {
-  const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
-  const results = [], crashes = [];
-  for (let i = 0; i < files2.length; i += 200) {
-    const batch = files2.slice(i, i + 200);
+var testFiles = {
+  files: ["**/__tests__/**", "**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts,mjsx,mtsx,cjsx,ctsx}"],
+  rules: Object.fromEntries(config.flatMap((c) => Object.keys(c.rules ?? {})).map((id) => [id, "off"]))
+};
+var CONFIG_COMMENT = /\/\*\s*eslint\s/;
+var EXTRA = { commonjs, typed };
+function linter(cwd, { mcp: withMcp, extra, ownRules }) {
+  const commented = /* @__PURE__ */ new Set();
+  const look = { create(c) {
+    if (CONFIG_COMMENT.test(c.sourceCode.text)) commented.add(c.filename);
+    return {};
+  } };
+  const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, errorOnUnmatchedPattern: false, overrideConfig: [
+    ...withMcp ? config : configWithoutMcp,
+    ...extra ? [EXTRA[extra]] : [],
+    { plugins: { ringosec: { rules: { look } } }, rules: { "ringosec/look": "error" } },
+    testFiles,
+    ...ownRules ? [{ linterOptions: { noInlineConfig: true } }] : []
+  ] });
+  return async (batch) => {
+    const results = [], crashes = [];
     try {
       results.push(...await eslint.lintFiles(batch));
     } catch {
@@ -376033,16 +376051,44 @@ async function lint(cwd, overrideConfig, files2) {
         }
       }
     }
-  }
-  return { results, crashes };
+    return { results: results.map((r2) => ({ ...r2, commented: commented.has(r2.filePath) })), crashes };
+  };
 }
-var CONFIG_COMMENT = /\/\*\s*eslint\s/;
+var BATCH = 50;
+var workersFor = (files2, cores = availableParallelism(), memory = Math.min(process.availableMemory(), freemem())) => Math.max(1, Math.min(cores, 8, Math.floor(files2 / BATCH), Math.floor(memory / 2 ** 30 / 1.5)));
+async function lint(cwd, how, files2, workers) {
+  const batches = Array.from({ length: Math.ceil(files2.length / BATCH) }, (_, i) => files2.slice(i * BATCH, (i + 1) * BATCH));
+  const done = [];
+  if (workers < 2 || batches.length < 2) {
+    const run2 = linter(cwd, how);
+    for (const batch of batches) done.push(await run2(batch));
+  } else {
+    let next = 0;
+    await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, () => new Promise((resolve5, reject) => {
+      const worker = new Worker(new URL(import.meta.url), { workerData: { ringosecLint: { cwd, how } } });
+      let at;
+      const give = () => {
+        if (next === batches.length) return resolve5(worker.terminate());
+        at = next++;
+        worker.postMessage(batches[at]);
+      };
+      worker.on("message", (result2) => {
+        done[at] = result2;
+        give();
+      });
+      worker.on("error", reject);
+      worker.on("exit", (code2) => reject(new Error(`a scan worker stopped with code ${code2}`)));
+      give();
+    })));
+  }
+  return { results: done.flatMap((d) => d.results), crashes: done.flatMap((d) => d.crashes) };
+}
 var place = (m) => `${m.ruleId} ${m.line}:${m.column}`;
-async function withOwnRules(dir2, rules, results) {
+async function withOwnRules(dir2, how, results, workers) {
   const path2 = (r2) => r2.filePath.slice(dir2.length + 1);
-  const commented = results.filter((r2) => !unparsed(r2) && CONFIG_COMMENT.test(readFileSync2(r2.filePath, "utf8")));
+  const commented = results.filter((r2) => !unparsed(r2) && r2.commented);
   if (!commented.length) return { results, crashes: [] };
-  const own = await lint(dir2, [...rules, { linterOptions: { noInlineConfig: true } }], commented.map(path2));
+  const own = await lint(dir2, { ...how, ownRules: true }, commented.map(path2), workers);
   const byPath = new Map(own.results.map((r2) => [r2.filePath, r2]));
   return {
     crashes: own.crashes,
@@ -376054,24 +376100,24 @@ async function withOwnRules(dir2, rules, results) {
     })
   };
 }
-async function scan(dir2, files2 = listFiles(dir2).files) {
+async function scan(dir2, files2 = listFiles(dir2).files, workers = workersFor(files2.length)) {
   const t0 = performance.now();
   const mcpRules = mentionsMcp(dir2);
-  const rules = mcpRules ? config : configWithoutMcp;
-  const first = await lint(dir2, rules, files2);
+  const how = { mcp: mcpRules }, script = { ...how, extra: "commonjs" }, ts = { ...how, extra: "typed" };
+  const first = await lint(dir2, how, files2, workers);
   const path2 = (r2) => r2.filePath.slice(dir2.length + 1);
   const isRetry = (r2) => (/\.jsx?$/.test(r2.filePath) || !basename(r2.filePath).includes(".")) && unparsed(r2);
-  const again = await lint(dir2, [...rules, commonjs], first.results.filter(isRetry).map(path2));
-  const last = await lint(dir2, [...rules, typed], again.results.filter(unparsed).map(path2));
+  const again = await lint(dir2, script, first.results.filter(isRetry).map(path2), workers);
+  const last = await lint(dir2, ts, again.results.filter(unparsed).map(path2), workers);
   const read = new Map(last.results.filter((r2) => !unparsed(r2)).map((r2) => [r2.filePath, r2]));
   const stop = (r2) => r2.messages.find((m) => m.fatal);
   const further = (r2) => {
     const before = first.results.find((f) => f.filePath === r2.filePath), a = stop(before), b = stop(r2);
     return b && (a.line - b.line || a.column - b.column) > 0 ? before : r2;
   };
-  const modules = await withOwnRules(dir2, rules, first.results.filter((r2) => !isRetry(r2)));
-  const scripts = await withOwnRules(dir2, [...rules, commonjs], again.results.filter((r2) => !read.has(r2.filePath)).map(further));
-  const typedFiles = await withOwnRules(dir2, [...rules, typed], [...read.values()]);
+  const modules = await withOwnRules(dir2, how, first.results.filter((r2) => !isRetry(r2)), workers);
+  const scripts = await withOwnRules(dir2, script, again.results.filter((r2) => !read.has(r2.filePath)).map(further), workers);
+  const typedFiles = await withOwnRules(dir2, ts, [...read.values()], workers);
   const results = [...modules.results, ...scripts.results, ...typedFiles.results];
   const crashes = [first, again, modules, scripts, typedFiles].flatMap((x) => x.crashes);
   const own = (m) => !/^Definition for rule /.test(m.message);
@@ -376088,6 +376134,13 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
   return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, rules: Object.fromEntries(Object.keys(byRule).map((id) => [id, aboutRule(id)])), mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
+}
+if (!isMainThread && workerData?.ringosecLint) {
+  const { cwd, how } = workerData.ringosecLint;
+  const run2 = linter(cwd, how);
+  parentPort.on("message", async (batch) => parentPort.postMessage(await run2(batch)));
+  await new Promise(() => {
+  });
 }
 
 // src/fix/action.mjs

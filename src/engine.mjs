@@ -1,7 +1,9 @@
 // Lint a local git repo, TS included, with the family's published security plugins.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { closeSync, existsSync, lstatSync, openSync, readFileSync, readSync } from 'node:fs';
+import { availableParallelism, freemem } from 'node:os';
 import { basename, join } from 'node:path';
+import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { ESLint } from 'eslint';
 import tsParser from '@typescript-eslint/parser';
 import mcp from 'eslint-plugin-mcp-sdk-security';
@@ -130,32 +132,81 @@ export function mergeSame(messages) {
   return messages.filter((m, i) => !repeated(m, i) && !inShell(m) && !messages.some((k) => rank(k) >= 0 && rank(k) < rank(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
 
-async function lint(cwd, overrideConfig, files) {
-  const eslint = new ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
-  const results = [], crashes = [];
-  // ponytail: batches of 200, per-file retry only when a batch throws (a rule crash aborts the batch).
-  for (let i = 0; i < files.length; i += 200) {
-    const batch = files.slice(i, i + 200);
+// Findings in test files are dropped, so no rule runs there. The files are still parsed and counted.
+const testFiles = {
+  files: ['**/__tests__/**', '**/*.{test,spec}.{js,jsx,ts,tsx,mjs,mts,cjs,cts,mjsx,mtsx,cjsx,ctsx}'],
+  rules: Object.fromEntries(config.flatMap((c) => Object.keys(c.rules ?? {})).map((id) => [id, 'off'])),
+};
+const CONFIG_COMMENT = /\/\*\s*eslint\s/;
+const EXTRA = { commonjs, typed };
+
+// Lints batches of files. `how` is plain data, so that a worker can be told it: { mcp, extra, ownRules }.
+function linter(cwd, { mcp: withMcp, extra, ownRules }) {
+  const commented = new Set();
+  // Sees each file's text while ESLint has it, so that no file is read again to look for such a comment.
+  const look = { create(c) { if (CONFIG_COMMENT.test(c.sourceCode.text)) commented.add(c.filename); return {}; } };
+  const eslint = new ESLint({ cwd, overrideConfigFile: true, errorOnUnmatchedPattern: false, overrideConfig: [
+    ...(withMcp ? config : configWithoutMcp),
+    ...(extra ? [EXTRA[extra]] : []),
+    { plugins: { ringosec: { rules: { look } } }, rules: { 'ringosec/look': 'error' } },
+    testFiles,
+    ...(ownRules ? [{ linterOptions: { noInlineConfig: true } }] : []),
+  ] });
+  return async (batch) => {
+    const results = [], crashes = [];
     try { results.push(...(await eslint.lintFiles(batch))); }
     catch {
+      // A rule crash aborts the batch: only then file by file.
       for (const f of batch) {
         try { results.push(...(await eslint.lintFiles([f]))); }
         catch (e) { crashes.push({ file: f, error: String(e.message).split('\n')[0] }); }
       }
     }
+    return { results: results.map((r) => ({ ...r, commented: commented.has(r.filePath) })), crashes };
+  };
+}
+
+const BATCH = 50;
+// A worker loads ESLint again (about a second and 1 GB at most), so it has to have enough files to be worth it.
+// Free memory counts, not all of it: a runner that runs out kills the scan. In a container the first
+// number is what its own limit leaves, the second what the machine has left.
+export const workersFor = (files, cores = availableParallelism(), memory = Math.min(process.availableMemory(), freemem())) =>
+  Math.max(1, Math.min(cores, 8, Math.floor(files / BATCH), Math.floor(memory / 2 ** 30 / 1.5)));
+
+async function lint(cwd, how, files, workers) {
+  const batches = Array.from({ length: Math.ceil(files.length / BATCH) }, (_, i) => files.slice(i * BATCH, (i + 1) * BATCH));
+  const done = [];
+  if (workers < 2 || batches.length < 2) {
+    const run = linter(cwd, how);
+    for (const batch of batches) done.push(await run(batch));
+  } else {
+    let next = 0;
+    // This file is the worker too, also inside the bundle: see the end.
+    await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, () => new Promise((resolve, reject) => {
+      const worker = new Worker(new URL(import.meta.url), { workerData: { ringosecLint: { cwd, how } } });
+      let at;
+      const give = () => {
+        if (next === batches.length) return resolve(worker.terminate()); // before the exit below, which this causes
+        at = next++;
+        worker.postMessage(batches[at]);
+      };
+      worker.on('message', (result) => { done[at] = result; give(); });
+      worker.on('error', reject);
+      worker.on('exit', (code) => reject(new Error(`a scan worker stopped with code ${code}`)));
+      give();
+    })));
   }
-  return { results, crashes };
+  return { results: done.flatMap((d) => d.results), crashes: done.flatMap((d) => d.crashes) };
 }
 
 // A `/* eslint rule: ... */` comment in the scanned repo changes which rules run. Files that hold one are linted once more
 // without inline comments: only what our own rules say there can be a finding, and what a comment hid is counted.
-const CONFIG_COMMENT = /\/\*\s*eslint\s/;
 const place = (m) => `${m.ruleId} ${m.line}:${m.column}`;
-async function withOwnRules(dir, rules, results) {
+async function withOwnRules(dir, how, results, workers) {
   const path = (r) => r.filePath.slice(dir.length + 1);
-  const commented = results.filter((r) => !unparsed(r) && CONFIG_COMMENT.test(readFileSync(r.filePath, 'utf8')));
+  const commented = results.filter((r) => !unparsed(r) && r.commented);
   if (!commented.length) return { results, crashes: [] };
-  const own = await lint(dir, [...rules, { linterOptions: { noInlineConfig: true } }], commented.map(path));
+  const own = await lint(dir, { ...how, ownRules: true }, commented.map(path), workers);
   const byPath = new Map(own.results.map((r) => [r.filePath, r]));
   return {
     crashes: own.crashes,
@@ -168,15 +219,15 @@ async function withOwnRules(dir, rules, results) {
   };
 }
 
-export async function scan(dir, files = listFiles(dir).files) {
+export async function scan(dir, files = listFiles(dir).files, workers = workersFor(files.length)) {
   const t0 = performance.now();
   const mcpRules = mentionsMcp(dir);
-  const rules = mcpRules ? config : configWithoutMcp;
-  const first = await lint(dir, rules, files);
+  const how = { mcp: mcpRules }, script = { ...how, extra: 'commonjs' }, ts = { ...how, extra: 'typed' };
+  const first = await lint(dir, how, files, workers);
   const path = (r) => r.filePath.slice(dir.length + 1);
   const isRetry = (r) => (/\.jsx?$/.test(r.filePath) || !basename(r.filePath).includes('.')) && unparsed(r);
-  const again = await lint(dir, [...rules, commonjs], first.results.filter(isRetry).map(path));
-  const last = await lint(dir, [...rules, typed], again.results.filter(unparsed).map(path));
+  const again = await lint(dir, script, first.results.filter(isRetry).map(path), workers);
+  const last = await lint(dir, ts, again.results.filter(unparsed).map(path), workers);
   const read = new Map(last.results.filter((r) => !unparsed(r)).map((r) => [r.filePath, r]));
   // No way parsed: keep the error of the JavaScript try that got further, the other stopped at a valid import or return.
   const stop = (r) => r.messages.find((m) => m.fatal);
@@ -184,9 +235,9 @@ export async function scan(dir, files = listFiles(dir).files) {
     const before = first.results.find((f) => f.filePath === r.filePath), a = stop(before), b = stop(r);
     return b && (a.line - b.line || a.column - b.column) > 0 ? before : r;
   };
-  const modules = await withOwnRules(dir, rules, first.results.filter((r) => !isRetry(r)));
-  const scripts = await withOwnRules(dir, [...rules, commonjs], again.results.filter((r) => !read.has(r.filePath)).map(further));
-  const typedFiles = await withOwnRules(dir, [...rules, typed], [...read.values()]);
+  const modules = await withOwnRules(dir, how, first.results.filter((r) => !isRetry(r)), workers);
+  const scripts = await withOwnRules(dir, script, again.results.filter((r) => !read.has(r.filePath)).map(further), workers);
+  const typedFiles = await withOwnRules(dir, ts, [...read.values()], workers);
   const results = [...modules.results, ...scripts.results, ...typedFiles.results];
   // A crash in the last try is left out: that file stays listed as not parsed.
   const crashes = [first, again, modules, scripts, typedFiles].flatMap((x) => x.crashes);
@@ -209,4 +260,12 @@ export async function scan(dir, files = listFiles(dir).files) {
   // Guard: a scan that linted nothing is broken, not clean.
   if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
   return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, everyRule, byRule, rules: Object.fromEntries(Object.keys(byRule).map((id) => [id, aboutRule(id)])), mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
+}
+
+// As a worker: lint what the main thread sends until it ends this thread. Never go on to the program that imports this file.
+if (!isMainThread && workerData?.ringosecLint) {
+  const { cwd, how } = workerData.ringosecLint;
+  const run = linter(cwd, how);
+  parentPort.on('message', async (batch) => parentPort.postMessage(await run(batch)));
+  await new Promise(() => {});
 }

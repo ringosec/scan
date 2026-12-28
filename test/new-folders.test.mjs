@@ -66,3 +66,29 @@ test('a folder whose lockfile the branch deletes is not named', async () => {
   git('rm', '-q', 'app/package-lock.json'); git('commit', '-qm', 'gone');
   assert.equal((await run()).stderr, '');
 });
+
+test('no lockfile in this folder: names the changed folder below, counts the rest, and still exits 2', async () => {
+  git('rm', '-q', 'package-lock.json'); git('commit', '-qm', 'no root'); git('branch', '-f', 'main');
+  const plain = await run();
+  assert.equal(plain.status, 2);
+  assert.match(plain.stderr, /^ringosec: no package-lock\.json in [^`]*\n$/, 'nothing changed below: the text stays as it was');
+  write("it's here", '2.0.0');
+  const one = await run();
+  assert.deepEqual([one.status, one.stdout], [2, '']);
+  assert.equal(one.stderr, `${plain.stderr.trimEnd()}. This branch changes the lockfile in it's here. Run \`ringosec new 'it'\\''s here' --base main\`\n`);
+  write('app', '2.0.0');
+  assert.match((await run()).stderr, /in app and 1 more folder\. Run `ringosec new app --base main`\n$/);
+  assert.equal((await run('.', 'no-such-ref')).stderr, plain.stderr, 'a base git does not know keeps the plain error');
+});
+
+test('a workspace member with no lockfile names the root whose lockfile covers it', async () => {
+  const lock = { lockfileVersion: 3, packages: { '': { workspaces: ['packages/*'] }, 'packages/web': { name: 'web' }, 'node_modules/web': { resolved: 'packages/web', link: true } } };
+  writeFileSync(join(dir, 'package-lock.json'), JSON.stringify(lock));
+  writeFileSync(join(dir, 'package.json'), JSON.stringify({ workspaces: ['packages/*'] }));
+  for (const folder of ['packages/web', 'packages/other']) { mkdirSync(join(dir, folder), { recursive: true }); writeFileSync(join(dir, folder, 'package.json'), '{}'); }
+  git('add', '.'); git('commit', '-qm', 'workspace');
+  const member = await run('packages/web');
+  assert.equal(member.status, 2);
+  assert.match(member.stderr, /\. Run `ringosec new \. --base main`: the lockfile there covers this workspace\n$/);
+  assert.doesNotMatch((await run('packages/other')).stderr, /Run `/, 'a folder the root does not cover gets no command');
+});

@@ -188,6 +188,25 @@ function rootAbove(dir) {
 
 const folderWord = (dir, folder) => shellWord(relative(process.cwd(), join(dir, folder)) || '.');
 const scanCommand = (dir, folder) => `ringosec scan ${folderWord(dir, folder)}`;
+const newCommand = (dir, folder, base) => `ringosec new ${folderWord(dir, folder)} --base ${shellWord(base)}`;
+
+/** The folders below dir whose lockfile the branch changes. */
+function changedBelow(dir, base) {
+  const changed = changedLockFolders(dir, base);
+  return lockFolders(dir).filter((o) => changed.has(o.folder));
+}
+
+/** For `new` in a folder with no lockfile: the same error, with the folder to run it on when there is one. */
+function withFolder(e, dir, base) {
+  if (!e.message.startsWith('no package-lock.json')) return e;
+  try {
+    const [first, ...more] = changedBelow(dir, base);
+    if (first) return new Error(`${e.message}. This branch changes the lockfile in ${first.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(dir, first.folder, base)}\``);
+    const root = rootAbove(dir);
+    if (root) return new Error(`${e.message}. Run \`${newCommand(dir, root, base)}\`: the lockfile there covers this workspace`);
+  } catch { /* no git here, or a base it does not know: the missing lockfile is still the first thing to say */ }
+  return e;
+}
 
 function othersReport(others, dir) {
   if (!others.length) return '';
@@ -375,11 +394,10 @@ async function main() {
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
     if (!values.base || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] --base <ref>');
-    const added = await newPackages(resolve(path), values.base);
+    const added = await newPackages(resolve(path), values.base).catch((e) => { throw withFolder(e, resolve(path), values.base); });
     if (added.length) console.log(newReport(added));
-    const changed = changedLockFolders(resolve(path), values.base);
-    const [other, ...more] = lockFolders(resolve(path)).filter((o) => changed.has(o.folder));
-    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`ringosec new ${folderWord(resolve(path), other.folder)} --base ${shellWord(values.base)}\``));
+    const [other, ...more] = changedBelow(resolve(path), values.base);
+    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, values.base)}\``));
     const noAge = added.filter((p) => p.ageError);
     if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})${/^status /.test(noAge[0].ageError) ? '' : proxyHint()}`));
     const unread = added.flatMap((p) => p.unread ?? []);

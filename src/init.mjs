@@ -779,6 +779,27 @@ function readJobs(text) {
   return { lines, start, end, jobs, safe };
 }
 
+// A plain `dry-run: true` in a job, and nothing else: an expression is only known on GitHub.
+const drills = (job) => {
+  const found = job.body.match(/^[ \t]+['"]?dry-run['"]?[ \t]*:.*$/gm) ?? [];
+  return found.length === 1 && /^ {6}dry-run:[ \t]+true[ \t]*(#.*)?$/i.test(found[0]);
+};
+const openIt = (file) => `change \`dry-run\` to false in ${file}`;
+
+/** The step that gets a set-up weekly fix to open pull requests, or null when it is no dry run for this folder. */
+export function leaveDryRun(root, folder) {
+  const dir = '.github/workflows';
+  let names;
+  try {
+    names = readdirSync(join(root, dir), { withFileTypes: true }).filter((f) => f.isFile() && /\.ya?ml$/.test(f.name)).map((f) => f.name).sort();
+  } catch {
+    return null;
+  }
+  const jobs = names.flatMap((name) => readJobs(readFileSync(join(root, dir, name), 'utf8')).jobs
+    .filter((j) => j.path === folder).map((j) => ({ file: `${dir}/${name}`, dry: drills(j) })));
+  return jobs.length && jobs.every((j) => j.dry) ? openIt(jobs[0].file) : null;
+}
+
 // The weekly fix file is there: compare the job for this folder, or add one. Text is only ever added at
 // the end, so what the owner wrote stays byte for byte.
 function addJob(root, file, yours, ours, folder) {
@@ -789,7 +810,9 @@ function addJob(root, file, yours, ours, folder) {
   if (mine) {
     // With other jobs beside it, only this one is compared, under the name init gives it.
     const view = jobs.length > 1 ? [...lines.slice(0, start + 1), '  fix:\n', ...lines.slice(mine.from + 1, mine.to), ...lines.slice(end)].join('') : yours;
-    return existing(file, yours, ours, view);
+    const result = existing(file, yours, ours, view);
+    if (result.code === 0 && drills(mine)) result.out += `\n\nIt is still a dry run, so it opens no pull request. To have it open one, ${openIt(file)}.`;
+    return result;
   }
 
   const taken = new Set(jobs.map((j) => j.name.toLowerCase()));

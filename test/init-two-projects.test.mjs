@@ -121,3 +121,33 @@ test('the suggested commands name every folder found', () => {
   assert.equal(r.status, 2, r.stdout);
   assert.match(r.stdout, /^  ringosec init --fix api\n  ringosec init --fix web$/m);
 });
+
+test('still in dry run: init --fix run again says how to get the pull request', () => {
+  const dir = setUp('web');
+  const again = fix(dir, 'web');
+  assert.equal(again.status, 0, again.stdout);
+  assert.match(again.stdout, /already set up[^]*still a dry run[^]*change `dry-run` to false in \.github\/workflows\/ringosec-fix\.yml/);
+  assert.equal(fix(dir, 'web').stdout, again.stdout, 'and it changed nothing');
+  // Also when only the owner's settings differ.
+  write(dir, `# ours\n${read(dir)}`);
+  assert.match(fix(dir, 'web').stdout, /up to date[^]*still a dry run/);
+});
+
+test('not a dry run, or not known to be one: init --fix says what it did before', () => {
+  const dir = setUp('web');
+  const text = read(dir);
+  for (const value of ['dry-run: false', 'dry-run: ${{ vars.DRY }}', '# no such setting']) {
+    write(dir, text.replace(/^( +)dry-run: true/m, (_, i) => i + value));
+    const { stdout, status } = fix(dir, 'web');
+    assert.equal(status, 0, stdout);
+    assert.doesNotMatch(stdout, /still a dry run/, value);
+  }
+});
+
+test('two jobs: only the one of this folder counts', () => {
+  const dir = setUp('api', 'web');
+  fix(dir, 'web');
+  write(dir, read(dir).replace(/^( +)dry-run: true/m, '$1dry-run: false')); // the first job, api
+  assert.doesNotMatch(fix(dir, 'api').stdout, /still a dry run/);
+  assert.match(fix(dir, 'web').stdout, /still a dry run/);
+});

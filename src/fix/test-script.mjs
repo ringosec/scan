@@ -50,3 +50,13 @@ export function lintOnly(scripts) {
   if (step) name = step[1];
   return typeof scripts[name] === 'string' && !extra(name) && scripts[name].split('&&').every((part) => LINTER.test(part));
 }
+
+// A runner started directly with a flag that rewrites its snapshots: a changed snapshot then passes, other failing tests still
+// fail. Measured with Vitest 4 and Node 24, CI set; `false` rewrites them too. No quotes, pipes or comments before the flag: in doubt it is a normal script.
+const START = String.raw`^(?:[^"'\`\\#|()]*?(?:&&|;))?\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?`;
+const REWRITES = new RegExp(String.raw`${START}(?:vitest(?:\s+[^\s"'&|;#]+)*\s+(?:-u(?!\s+(?:none|new)(?![\w-]))|--update(?:=true|=false|=all)?(?!\s+(?:none|new)(?![\w-])))|node(?=(?:\s+-[^\s"'&|;]+)*\s+--test(?:\s|$))(?:\s+-[^\s"'&|;]+)*\s+--test-update-snapshots)(?=\s|$|;|&&)`);
+const MARKED = new RegExp(String.raw`${START}node(?=(?:\s+-[^\s"'&|;]+)*\s+--test(?:\s|$))(?:\s+-[^\s"'&|;]+)*\s+--test-only(?=\s|$|;|&&)`);
+
+const runs = (rule, scripts) => typeof scripts?.test === 'string' && !testScript(scripts).why && rule.test(scripts.test);
+export const rewritesSnapshots = (scripts) => runs(REWRITES, scripts);
+export const onlyMarked = (scripts) => runs(MARKED, scripts);

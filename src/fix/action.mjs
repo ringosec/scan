@@ -254,6 +254,7 @@ async function open(env) {
     flaky: env.RINGOSEC_FLAKY,
     touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
     lintOnly: env.RINGOSEC_LINT_ONLY === 'true',
+    snapshots: env.RINGOSEC_SNAPSHOTS === 'true',
     log: env.RINGOSEC_LOG,
   });
 

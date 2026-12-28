@@ -200,7 +200,7 @@ function loadedLine(touched = {}, upgrades) {
   ].filter(Boolean).join(' ');
 }
 
-function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, flaky, touched, lintOnly, log, projectUrl }, upgrades) {
+function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit, runUrl, flaky, touched, lintOnly, snapshots, log, projectUrl }, upgrades) {
   const loaded = loadedLine(touched, upgrades);
   const status = (n) => (Number.isInteger(n) ? `exit ${n}` : 'exit not recorded');
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl)
@@ -212,6 +212,7 @@ function testRun({ command = 'npm ci && npm test', node, baseSha, baseExit, exit
     '## Test run',
     `${ran}${node ? ` on Node ${code(node, 30)}` : ''}. Base${baseSha ? ` ${code(baseSha, 64)}` : ''}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ''}${url}`,
     ...(lintOnly ? ['The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works.'] : []),
+    ...(snapshots ? ['The test script rewrites its snapshots, so a changed snapshot does not fail.'] : []),
     ...(loaded ? [loaded] : []),
     lastLines(log) || 'No test output was captured.',
     `This ran in your runner, next to the new packages' code. ${projectUrl ? 'Your own CI is a second check:' : 'If your CI runs on pull requests, it is a second check:'}`,
@@ -306,6 +307,7 @@ function render({ upgrades, listed, warnings, added, removed }, run, advisories,
  * @param {string} [run.flaky] the run that failed once and then passed: "base", "upgrades" or "both"
  * @param {Record<string, string>} [run.touched] per package: "ran", "not seen" or "unknown", from touchedFrom()
  * @param {boolean} [run.lintOnly] `npm test` only runs linters or type checks
+ * @param {boolean} [run.snapshots] `npm test` rewrites its snapshots
  * @param {string} [run.log] test output of the upgraded run; the last 20 lines are shown
  * @returns {{title: string, body: string}}
  */

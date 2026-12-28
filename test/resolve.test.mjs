@@ -190,6 +190,21 @@ test('transitive: a copy on another major, with its own dependencies, stays wher
   assert.deepEqual(now, before);
 });
 
+test('transitive: another major is not moved onto a closed version, also when a parent pins an old copy', { timeout: 180_000 }, async () => {
+  for (const v of ['1.0.0', '2.0.0']) publish('cm', v);
+  publish('cm-one', '1.0.0', { dependencies: { cm: '^1.0.0' } });
+  publish('cm-pin', '1.0.0', { dependencies: { cm: '1.0.0' } });
+  const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: { cm: '^2.0.0', 'cm-one': '^1.0.0', 'cm-pin': '^1.0.0' } } });
+  for (const v of ['1.0.1', '2.0.1']) publish('cm', v);
+
+  const out = await resolve(dir, [transitive('cm', '1.0.1')], { skip: new Set(['cm@2.0.1']) });
+  assert.deepEqual(out.dropped, []);
+  const { packages } = JSON.parse(out.group['package-lock.json']);
+  const versions = Object.entries(packages).filter(([key]) => key.endsWith('node_modules/cm')).map(([, e]) => e.version).sort();
+  assert.deepEqual(versions, ['1.0.0', '1.0.1', '2.0.0']);
+  assert.deepEqual(out.upgraded[0].remaining, ['1.0.0']);
+});
+
 test('a target with its own advisory moves to the next fixed version on the same major, unless closed', async () => {
   const names = ['chain', 'jump', 'loop', 'shut'];
   for (const name of names) publish(name, '1.0.0');

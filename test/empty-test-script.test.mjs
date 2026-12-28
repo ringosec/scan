@@ -200,3 +200,21 @@ test('a pipe or ; after a test runner hides a failing test', () => {
   assert.match(out, /The test script can pass when a test fails/);
   assert.doesNotMatch(out, /zqx/);
 });
+
+test('a test script that is only one npm run is judged by the script it names', () => {
+  const why = (unit, more) => testScript({ test: 'npm run unit', unit, ...more }).why;
+  assert.deepEqual(['echo none', 'node --test --watch', 'node --test || true', 'jest -o', 'mocha | tee log'].map((unit) => why(unit)), ['none', 'watch', 'passes', 'changed', 'hidden']);
+  assert.equal(why('jest || true', { test: 'npm run -s unit' }), 'passes');
+  // One step, and in doubt a real script.
+  assert.equal(why('node --test'), '');
+  assert.equal(why('npm run deep', { deep: 'jest || true' }), '');
+  assert.equal(testScript({ test: 'npm run unit' }).why, '');
+  for (const script of ['npm run lint && npm run unit', 'npm run unit -- --ci']) assert.equal(why('jest || true', { test: script }), '', script);
+  for (const name of ['pretest', 'posttest', 'preunit', 'postunit']) assert.equal(why('jest || true', { [name]: 'node --test' }), '', name);
+
+  const scripts = { test: 'npm run zqx', zqx: 'node --test || true', build: 'x' };
+  const out = tryIt(scripts), said = init(scripts);
+  assert.match(out, new RegExp(`^result=none$[^]*^reason=no PR: ${PASSES}\\. To check upgrades with your build script, set test-command: npm run build$`, 'm'));
+  assert.match(said, /The test script always passes/);
+  assert.doesNotMatch(out + said, /zqx/);
+});

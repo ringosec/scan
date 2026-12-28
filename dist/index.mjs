@@ -370980,7 +370980,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
-var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
+var EITHER = "only package-lock.json or npm-shrinkwrap.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var parseVersion = (v) => {
@@ -371011,11 +371011,11 @@ function readLock(dir2, file, only) {
   try {
     lock = readJson(path2);
   } catch (e) {
-    throw new Error(`package-lock.json is not valid JSON: ${e.message}`);
+    throw new Error(`${file} is not valid JSON: ${e.message}`);
   }
-  if (!isObject(lock)) throw new Error("malformed package-lock.json: not an object");
+  if (!isObject(lock)) throw new Error(`malformed ${file}: not an object`);
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
-  if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
+  if (!isObject(lock.packages)) throw new Error(`malformed ${file}: "packages" is missing or not an object`);
   return lock.packages;
 }
 function resolveKey(packages, from, name) {
@@ -371289,16 +371289,18 @@ function readYarn(dir2, via, other2) {
   }
   return { packages: sorted(found), skipped: skipped3 };
 }
-var LOCKS = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
+var LOCKS = ["package-lock.json", "npm-shrinkwrap.json", "pnpm-lock.yaml", "yarn.lock"];
+var inUse = (files2) => files2.includes("npm-shrinkwrap.json") ? files2.filter((f) => f !== "package-lock.json") : files2;
 function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via, other: other2 } = {}) {
   if (file === "pnpm-lock.yaml") return readPnpm(dir2, via, other2);
   if (file === "yarn.lock") return readYarn(dir2, via, other2);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2, via, other2);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2, via, other2);
+  const instead = pnpm && file === "package-lock.json" && !fs.existsSync(join(dir2, file));
+  if (instead && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2, via, other2);
+  if (instead && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2, via, other2);
   const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
-      throw new Error(`malformed package-lock.json: bad entry "${key}"`);
+      throw new Error(`malformed ${file}: bad entry "${key}"`);
     }
   }
   const starts = directKeys(packages);
@@ -371351,17 +371353,17 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via, oth
 var LOCK_OF = { npm: "package-lock.json", pnpm: "pnpm-lock.yaml", yarn: "yarn.lock" };
 function chooseLocks(dir2) {
   const has = (f) => fs.existsSync(join(dir2, f));
-  const there = LOCKS.filter(has), bun = ["bun.lock", "bun.lockb"].filter(has), shrinkwrap = ["npm-shrinkwrap.json"].filter(has);
+  const there = inUse(LOCKS.filter(has)), bun = ["bun.lock", "bun.lockb"].filter(has);
   let tool;
   try {
     tool = /^(npm|pnpm|yarn|bun)@/.exec(readJson(join(dir2, "package.json")).packageManager)?.[1];
   } catch {
   }
-  const named2 = there.includes(LOCK_OF[tool]);
-  const read = named2 ? [LOCK_OF[tool]] : there;
-  const instead = tool === "bun" ? bun[0] : tool === "npm" || read.includes("package-lock.json") ? shrinkwrap[0] : void 0;
-  if (instead) return { read: [], ignored: [], named: named2, instead };
-  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...named2 || !there.length ? [] : [...bun, ...shrinkwrap]], named: named2 };
+  const own = tool === "npm" && there.includes("npm-shrinkwrap.json") ? "npm-shrinkwrap.json" : LOCK_OF[tool];
+  const named2 = there.includes(own);
+  const read = named2 ? [own] : there;
+  if (tool === "bun" && bun.length) return { read: [], ignored: [], named: named2, instead: bun[0] };
+  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...named2 || !there.length ? [] : bun], named: named2 };
 }
 function readLockfiles(dir2, files2 = chooseLocks(dir2).read, via, other2) {
   if (!files2.length) {
@@ -374021,7 +374023,7 @@ function lockFolders2(dir2, names = LOCKS) {
     }
   });
 }
-var PROJECT = ["package.json", "npm-shrinkwrap.json", ...LOCKS];
+var PROJECT = ["package.json", ...LOCKS];
 var shell = (s) => /^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 
 // src/summary.mjs
@@ -374107,7 +374109,7 @@ var root = process.env.GITHUB_WORKSPACE || process.cwd();
 var dir = resolve4(root, input("path", "."));
 var failOn = input("fail-on", "none");
 if (!["none", "finding"].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
-var UNREAD = ["bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
+var UNREAD = ["bun.lock", "bun.lockb"];
 var esc2 = (s) => String(s).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
 var escProp = (s) => esc2(s).replace(/:/g, "%3A").replace(/,/g, "%2C");
 var outside = relative4(root, dir).split(sep5)[0] === "..";

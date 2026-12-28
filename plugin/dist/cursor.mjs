@@ -3,7 +3,7 @@ import * as fs from "node:fs";
 import { join } from "node:path";
 var OTHER = ["yarn.lock", "pnpm-lock.yaml", "bun.lock", "bun.lockb", "npm-shrinkwrap.json"];
 var ONLY = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read";
-var EITHER = "only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
+var EITHER = "only package-lock.json or npm-shrinkwrap.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read";
 var isObject = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
 var order = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 var parseVersion = (v) => {
@@ -34,11 +34,11 @@ function readLock(dir, file, only) {
   try {
     lock = readJson(path);
   } catch (e) {
-    throw new Error(`package-lock.json is not valid JSON: ${e.message}`);
+    throw new Error(`${file} is not valid JSON: ${e.message}`);
   }
-  if (!isObject(lock)) throw new Error("malformed package-lock.json: not an object");
+  if (!isObject(lock)) throw new Error(`malformed ${file}: not an object`);
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
-  if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
+  if (!isObject(lock.packages)) throw new Error(`malformed ${file}: "packages" is missing or not an object`);
   return lock.packages;
 }
 function resolveKey(packages, from, name) {
@@ -324,12 +324,13 @@ function readYarn(dir, via, other) {
 function readLockfile(dir, { pnpm = false, file = "package-lock.json", via, other } = {}) {
   if (file === "pnpm-lock.yaml") return readPnpm(dir, via, other);
   if (file === "yarn.lock") return readYarn(dir, via, other);
-  if (pnpm && !fs.existsSync(join(dir, "package-lock.json")) && fs.existsSync(join(dir, "pnpm-lock.yaml"))) return readPnpm(dir, via, other);
-  if (pnpm && !fs.existsSync(join(dir, "package-lock.json")) && fs.existsSync(join(dir, "yarn.lock"))) return readYarn(dir, via, other);
+  const instead = pnpm && file === "package-lock.json" && !fs.existsSync(join(dir, file));
+  if (instead && fs.existsSync(join(dir, "pnpm-lock.yaml"))) return readPnpm(dir, via, other);
+  if (instead && fs.existsSync(join(dir, "yarn.lock"))) return readYarn(dir, via, other);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
-      throw new Error(`malformed package-lock.json: bad entry "${key}"`);
+      throw new Error(`malformed ${file}: bad entry "${key}"`);
     }
   }
   const starts = directKeys(packages);

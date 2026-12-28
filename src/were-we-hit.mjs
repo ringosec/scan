@@ -7,7 +7,7 @@ import { LOCKS, lookupAdvisories, readLockfile } from './advisories.mjs';
 
 const NONE = /^0+$/; // git's id for "no file here"
 const BUN = ['bun.lock', 'bun.lockb']; // named, not read
-const FILES = [...LOCKS, 'npm-shrinkwrap.json', ...BUN];
+const FILES = [...LOCKS, ...BUN];
 const lockName = (path) => FILES.find((f) => posix.basename(path) === f);
 const isOurs = (path) => lockName(path) && !path.split('/').includes('node_modules');
 

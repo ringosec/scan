@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
-import { LOCKS, chooseLocks, lookupAdvisories, readLockfiles } from './advisories.mjs';
+import { LOCKS, chooseLocks, inUse, lookupAdvisories, readLockfiles } from './advisories.mjs';
 
 const gitIn = (dir) => (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
 
@@ -59,11 +59,11 @@ function upgraded(lock) {
   return { lockfileVersion: 3, packages };
 }
 
-// The text of the base's lockfile; for a package-lock.json that is not JSON, of the newest one before it that is.
+// The text of the base's lockfile; for an npm lockfile that is not JSON, of the newest one before it that is.
 function baseText(git, start, path, other) {
   const at = (commit) => git('show', `${commit}:${path}`);
   const text = at(start);
-  if (basename(path) !== 'package-lock.json') return text;
+  if (!/^(package-lock|npm-shrinkwrap)\.json$/.test(basename(path))) return text;
   const parsed = (t) => { try { return JSON.stringify(upgraded(JSON.parse(t.replace(/^\uFEFF/, '')))); } catch (e) { if (e instanceof SyntaxError) return; throw e; } };
   const now = parsed(text);
   if (now !== undefined) return now;
@@ -77,7 +77,7 @@ function baseText(git, start, path, other) {
 function lockedAt(dir, base, now, other) {
   let git = gitIn(dir), at = './';
   const start = branchStart(dir, base);
-  let tree = start, there = LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim());
+  let tree = start, there = inUse(LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim()));
   const tmp = mkdtempSync(join(tmpdir(), 'ringosec-base-'));
   try {
     if (!there.length) {
@@ -86,7 +86,7 @@ function lockedAt(dir, base, now, other) {
       if (folder === undefined) return []; // the branch adds the lockfile, so every package is new
       dir = top; git = gitIn(top); other.movedFrom = folder;
       at = folder === '.' ? '' : `${folder}/`; tree = `${start}:${at}`;
-      there = LOCKS.filter((f) => git('ls-tree', '--name-only', tree, '--', f).trim());
+      there = inUse(LOCKS.filter((f) => git('ls-tree', '--name-only', tree, '--', f).trim()));
     }
     for (const f of there) writeFileSync(join(tmp, f), baseText(git, start, `${at}${f}`, other));
     if (there.includes('yarn.lock')) {

@@ -25,7 +25,7 @@ const failOn = input('fail-on', 'none');
 if (!['none', 'finding'].includes(failOn)) throw new Error(`fail-on must be none or finding, got ${failOn}`);
 
 // Lockfiles `ringosec scan` cannot read: their dependencies are not checked either.
-const UNREAD = ['bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
+const UNREAD = ['bun.lock', 'bun.lockb'];
 // Workflow-command escaping, per GitHub's runner (toCommandValue / toCommandProperties).
 const esc = (s) => String(s).replace(/%/g, '%25').replace(/\r/g, '%0D').replace(/\n/g, '%0A');
 const escProp = (s) => esc(s).replace(/:/g, '%3A').replace(/,/g, '%2C');

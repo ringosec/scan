@@ -278,5 +278,5 @@ test('no lockfile in the history is not a clean result', async () => {
   const { status, stdout, stderr } = await run(r.dir);
   assert.equal(status, 2);
   assert.equal(stdout, '');
-  assert.match(stderr, /no package-lock\.json, pnpm-lock\.yaml or yarn\.lock/);
+  assert.match(stderr, /no package-lock\.json, npm-shrinkwrap\.json, pnpm-lock\.yaml or yarn\.lock/);
 });

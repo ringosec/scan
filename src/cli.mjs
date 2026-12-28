@@ -22,8 +22,8 @@ const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
-its package-lock.json (lockfileVersion 2 or 3), pnpm-lock.yaml (lockfileVersion 9.0) or yarn.lock
-for advisories in OSV (https://osv.dev).
+its package-lock.json or npm-shrinkwrap.json (lockfileVersion 2 or 3), pnpm-lock.yaml
+(lockfileVersion 9.0) or yarn.lock for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
@@ -90,7 +90,7 @@ async function untrackedFiles(dir) {
 // Workspaces have their dependencies in other package.json files, so those still need a lockfile.
 function noDependencies(dir) {
   try {
-    if (['pnpm-workspace.yaml', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
+    if (['pnpm-workspace.yaml', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
     const pkg = parseJson(readFileSync(join(dir, 'package.json'), 'utf8'));
     return !pkg.workspaces && ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every((f) => !Object.keys(pkg[f] ?? {}).length);
   } catch {
@@ -163,6 +163,7 @@ function report(c, d, fixes, via, none, { read, ignored, named }, untracked) {
   }
   if (ignored.length) out.push(`  lockfile read: ${read.join(' and ')}${named ? ', which packageManager names' : ''}; not read: ${ignored.join(', ')}`);
   else if (read.length > 1) out.push(`  lockfiles read: ${read.join(', ')}`);
+  else if (read[0] === 'npm-shrinkwrap.json') out.push('  lockfile read: npm-shrinkwrap.json');
   return out.map(safe).join('\n');
 }
 
@@ -212,7 +213,7 @@ function othersReport(others, dir) {
   if (!others.length) return '';
   const out = [`  ${others.length === 1 ? '1 other folder has its' : `${others.length} other folders have their`} own lockfile, which this scan did not check:`];
   for (const { folder, readable } of others.slice(0, 20)) out.push(`    ${folder}  ${readable ? `run \`${scanCommand(dir, folder)}\`` : 'this lockfile cannot be read'}`);
-  if (others.length > 20) out.push(`    and ${others.length - 20} more; list them all with \`git ls-files | grep -E '/(package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock)$'\``);
+  if (others.length > 20) out.push(`    and ${others.length - 20} more; list them all with \`git ls-files | grep -E '/(package-lock\\.json|npm-shrinkwrap\\.json|pnpm-lock\\.yaml|yarn\\.lock)$'\``);
   return `\n${out.map(safe).join('\n')}`;
 }
 
@@ -418,7 +419,7 @@ async function main() {
     process.exitCode = showHits(r, wanted);
     if (r.lockfiles) console.log(`\n${NO_TRACE} Branches not fetched to this machine were not searched; \`git fetch --all\` gets them.`);
     else {
-      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the branches on this machine');
+      console.error('Nothing searched: there is no package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml or yarn.lock in the history of the branches on this machine');
       process.exitCode = 2;
     }
     return;

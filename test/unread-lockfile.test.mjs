@@ -42,8 +42,6 @@ const run = (cwd, ...args) => new Promise((done) => execFile('node', [CLI, ...ar
 
 const BUN = { 'package.json': '{"packageManager":"bun@1.3.0"}', 'package-lock.json': lock('2.0.0') };
 for (const [name, files, file] of [
-  ['npm-shrinkwrap.json wins over package-lock.json, as in npm', { 'npm-shrinkwrap.json': lock('1.0.0'), 'package-lock.json': lock('2.0.0') }, 'npm-shrinkwrap.json'],
-  ['packageManager npm: its shrinkwrap wins over an old yarn.lock', { 'package.json': '{"packageManager":"npm@11.0.0"}', 'npm-shrinkwrap.json': lock('1.0.0'), 'yarn.lock': '# yarn lockfile v1\n' }, 'npm-shrinkwrap.json'],
   ['packageManager bun: an old package-lock.json does not stand in for bun.lock', { ...BUN, 'bun.lock': '{}' }, 'bun.lock'],
   ['packageManager bun: nor for bun.lockb', { ...BUN, 'bun.lockb': 'x' }, 'bun.lockb'],
   ['bun.lock alone', { 'bun.lock': '{}' }, 'bun.lock'],
@@ -54,14 +52,6 @@ for (const [name, files, file] of [
   assert.ok(r.out.includes(`the advisory check did not run: ${file} is not supported; only`), r.out);
   assert.doesNotMatch(r.out, /clean|undefined|lockfile read/);
   if (Object.keys(files).length > 1) assert.throws(() => lockDir(dir, '.'), (e) => e.message.includes(file));
-});
-
-test('new: a move in the shrinkwrap alone is not passed over', async () => {
-  const dir = repo({ 'npm-shrinkwrap.json': lock('2.0.0'), 'package-lock.json': lock('2.0.0') });
-  write(dir, { 'npm-shrinkwrap.json': lock('1.0.0') });
-  const r = await run(dir, 'new', '--base', 'HEAD');
-  assert.equal(r.code, 2, r.out);
-  assert.match(r.out, /npm-shrinkwrap\.json is not supported; only/);
 });
 
 for (const file of ['bun.lock', 'bun.lockb']) test(`new: a ${file} the branch changes is named, and the check does not pass`, async () => {

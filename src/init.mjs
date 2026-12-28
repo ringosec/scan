@@ -587,7 +587,7 @@ function onBranch(text, branch, azure) {
   return { text: text.replace('[main, master]', () => `['${pattern}']`), note: '' };
 }
 
-const PROJECT = ['package.json', 'npm-shrinkwrap.json', ...LOCKS];
+const PROJECT = ['package.json', ...LOCKS];
 
 /** Why the weekly workflow cannot take this folder as its `path`, or undefined. */
 function refused(folder) {
@@ -604,7 +604,7 @@ export const shell = (s) => (/^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("
 /** An npm project with no lockfile anywhere, so making one is the next step. */
 function noLock(e, root, project) {
   if (!e.message.startsWith('no package-lock.json') || !has(project, 'package.json')) return false;
-  const names = [...LOCKS, 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb'];
+  const names = [...LOCKS, 'bun.lock', 'bun.lockb'];
   if (names.some((f) => has(root, f)) || lockFolders(root, names).length) return false;
   if (git(project, ['check-ignore', '-q', 'package-lock.json']).status === 0) return false;
   try {

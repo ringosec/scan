@@ -91,7 +91,7 @@ Or install the `ringosec` command: `npm install -g --allow-git=all github:ringos
 `ringosec were-we-hit --org <name>` does the same for every repo of a GitHub organization, archived ones included and forks left out, on all their branches. It needs the [GitHub CLI](https://cli.github.com), logged in, and searches the repos that login can see. It clones one repo at a time to a temporary folder, without its files, and removes it before the next; nothing on GitHub changes. It names every repo it could not search and then exits 2.
 
 **What leaves your machine:** your source code never does. The package names and versions in your
-`package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
 **Behind a company proxy:** set `NODE_USE_ENV_PROXY=1` next to `HTTPS_PROXY`. Without it, Node ignores
@@ -130,8 +130,8 @@ cannot be added safely, nothing is written and the job to paste is printed.
 A file without an extension is scanned when it sits in a `bin` folder or git marks it executable, and its first line
 is a `#!` naming `node`, `bun`, `deno` or `tsx`.
 
-It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
-or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
+It needs a git repository (it scans tracked files) and a `package-lock.json` or `npm-shrinkwrap.json` with lockfileVersion 2
+or 3 (npm uses the shrinkwrap when both are there, and so does the scan), a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it
 names none, and says which. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
 for each. Workspace links and git or file dependencies are skipped and

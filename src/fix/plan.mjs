@@ -2,10 +2,10 @@
 // text and sha256. There are no reachability verdicts yet, so every upgrade is marked unsure.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
-import { VERSION } from './body.mjs';
+import { patchNote, VERSION } from './body.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { rowKey } from './past.mjs';
 import { LATE, lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
@@ -196,7 +196,7 @@ export async function planFix({
   const had = [...namesIn(parseJson(readFileSync(join(dir, LOCK), 'utf8')).packages).keys()];
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const approved = approvals(dir);
-  const plan = { ...(major && { major }), group: out.group, leaveOneOut, upgrades: before(withNode(dir, kept)), listed: before(listed), warnings: before(warnings), had, covered, ...(approved.length && { approved }) };
+  const plan = { ...(major && { major }), group: out.group, leaveOneOut, upgrades: before(withPatches(dir, withNode(dir, kept))), listed: before(listed), warnings: before(warnings), had, covered, ...(approved.length && { approved }) };
   const text = JSON.stringify(plan);
   return { plan, text, sha256: createHash('sha256').update(text).digest('hex'), ...(cut && { late: cut }) };
 }
@@ -238,6 +238,23 @@ function withNode(dir, upgrades) {
   const packages = installed(parseJson(readFileSync(join(dir, LOCK), 'utf8')).packages);
   return upgrades.map((u) => (packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest))
     ? { ...u, statesNode: states } : u));
+}
+
+// `patched`: the packages of an upgrade that patch-package has a patch for, made for another version. It fails npm ci if it no
+// longer applies. Files are `name+1.0.0.patch`, with `@scope+` or `parent++` before the name and maybe `+001+text` or `.dev` after.
+// ponytail: only the default folder; read --patch-dir from the scripts if someone uses it.
+function withPatches(dir, upgrades) {
+  let files;
+  try { files = readdirSync(join(dir, 'patches')); } catch { return upgrades; }
+  const patches = files.filter((f) => f.endsWith('.patch')).map((f) => f.replace(/(\.dev)?\.patch$/, '').split('++').at(-1));
+  const outdated = ({ name, to }) => {
+    const start = `${name.replace('/', '+')}+`;
+    return patches.some((p) => p.startsWith(start) && /^\d/.test(p.slice(start.length)) && p.slice(start.length).split('+')[0] !== to);
+  };
+  return upgrades.map((u) => {
+    const patched = [u, ...(u.along ?? [])].filter(outdated).map((p) => p.name);
+    return patched.length ? { ...u, patched } : u;
+  });
 }
 
 // The packages whose install script npm 12 runs only because package.json's allowScripts approves the installed version:
@@ -370,7 +387,12 @@ export function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, h
       ? `left out: ${what([0], 'the tests did not pass')} with every upgrade together.`
       : `left out: it does not resolve without ${set.without}.`;
   };
-  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
+  // Only if npm ci failed in every set tried with it: once it installs, its patch is not the problem.
+  const patch = (u) => {
+    const sets = tried?.filter((s) => !s || leaveOneOut[s - 1]?.includes.includes(u.name)) ?? [];
+    return u.patched && broken && sets.length && sets.every((s) => broken.includes(s)) ? ` ${patchNote(u.patched)}.` : '';
+  };
+  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) + patch(u) }));
   const kept = upgrades.filter(has);
   return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered, approved }, set.files);
 }

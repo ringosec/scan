@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
-import { chooseLocks, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
+import { chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
 import { VERSION } from './body.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { rowKey } from './past.mjs';
@@ -43,6 +43,26 @@ export function weeklyFixReads(dir, path = '.') {
     return true;
   } catch {
     return false;
+  }
+}
+
+// The way up from a workspace member to the top of the repository, when the lockfile there lists the member.
+// ponytail: npm only, as lockDir is, and only a workspace root at the top of the repository.
+export function rootAbove(dir) {
+  try {
+    const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).replace(/\n$/, ''));
+    if (!up) return null;
+    // pnpm and Yarn: the nearest folder above whose lockfile covers this one.
+    const parts = prefix.split('/').slice(0, -1);
+    for (let n = 1; n <= parts.length; n++) {
+      if (coversWorkspace(resolve(dir, '../'.repeat(n)), parts.slice(-n).join('/'))) return '../'.repeat(n);
+    }
+    const root = lockDir(top, prefix, { anyLock: true });
+    readLockfile(root);
+    const member = parseJson(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
+    return member ? up : null;
+  } catch {
+    return null;
   }
 }
 

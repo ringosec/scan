@@ -166,3 +166,25 @@ test('the name of the scanned folder stays text and one argument', () => {
   assert.ok(r.last.includes("ringosec init --fix './-a `b $(x)'"), r.last);
   assert.match(r.summary, /(`{2,}) ?ringosec init --fix '\.\/-a `b \$\(x\)' ?\1/);
 });
+
+test('a workspace folder whose lockfile is above it: the note, with the commands for the folder that has it', () => {
+  const member = { 'package.json': '{"workspaces":["packages/*"]}', 'packages/a/package.json': '{"name":"a"}', 'packages/a/a.js': GOOD['a.js'] };
+  const npm = { ...member, 'package-lock.json': '{"lockfileVersion":3,"packages":{"":{"workspaces":["packages/*"]},"packages/a":{"name":"a"},"node_modules/lodash":{"version":"4.17.20"}}}' };
+  const pnpm = { ...member, 'pnpm-lock.yaml': "lockfileVersion: '9.0'\n\nimporters:\n\n  .: {}\n\n  packages/a: {}\n" };
+  for (const files of [npm, pnpm]) {
+    const r = action(files, 'none', 'packages/a');
+    assert.equal(r.status, 0);
+    for (const text of [r.last, r.summary]) assert.match(text, NOTE);
+  }
+  assert.match(action(npm, 'none', 'packages/a').summary, /`ringosec init --fix`/);
+  assert.doesNotMatch(action({ ...npm, ...FIX }, 'none', 'packages/a').last, /init --fix/);
+
+  const inApp = Object.fromEntries(Object.entries(pnpm).map(([f, body]) => [`app/${f}`, body]));
+  assert.match(action(inApp, 'none', 'app/packages/a').last, /`ringosec scan app`/);
+});
+
+test('a folder that the lockfile above it does not cover: silent', () => {
+  const r = action({ ...NPM, 'tools/a.js': GOOD['a.js'], 'tools/package.json': '{"name":"tools"}' }, 'none', 'tools');
+  assert.match(r.last, /^ringosec: 0 finding\(s\) in 1 file\(s\)/);
+  assert.equal(r.summary, null);
+});

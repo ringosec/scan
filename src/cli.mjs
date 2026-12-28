@@ -6,8 +6,8 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
-import { LOCKS, RELOCK, chooseLocks, cleanFixes, coversWorkspace, lookupAdvisories, parseJson, proxyHint, readLockfile, readLockfiles } from './advisories.mjs';
-import { lockDir } from './fix/plan.mjs';
+import { LOCKS, RELOCK, chooseLocks, cleanFixes, lookupAdvisories, parseJson, proxyHint, readLockfiles } from './advisories.mjs';
+import { rootAbove } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
 import { init, lockFolders } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
@@ -164,26 +164,6 @@ function report(c, d, fixes, via, none, { read, ignored, named }, untracked) {
   if (ignored.length) out.push(`  lockfile read: ${read.join(' and ')}${named ? ', which packageManager names' : ''}; not read: ${ignored.join(', ')}`);
   else if (read.length > 1) out.push(`  lockfiles read: ${read.join(', ')}`);
   return out.map(safe).join('\n');
-}
-
-// The way up from a workspace member to the top of the repository, when the lockfile there lists the member.
-// ponytail: npm only, as lockDir is, and only a workspace root at the top of the repository.
-function rootAbove(dir) {
-  try {
-    const [top, prefix, up] = ['--show-toplevel', '--show-prefix', '--show-cdup'].map((flag) => execFileSync('git', ['rev-parse', flag], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).replace(/\n$/, ''));
-    if (!up) return null;
-    // pnpm and Yarn: the nearest folder above whose lockfile covers this one.
-    const parts = prefix.split('/').slice(0, -1);
-    for (let n = 1; n <= parts.length; n++) {
-      if (coversWorkspace(resolve(dir, '../'.repeat(n)), parts.slice(-n).join('/'))) return '../'.repeat(n);
-    }
-    const root = lockDir(top, prefix, { anyLock: true });
-    readLockfile(root);
-    const member = parseJson(readFileSync(join(root, 'package-lock.json'), 'utf8')).packages[prefix.replace(/\/$/, '')];
-    return member ? up : null;
-  } catch {
-    return null;
-  }
 }
 
 const folderWord = (dir, folder) => shellWord(relative(process.cwd(), join(dir, folder)) || '.');

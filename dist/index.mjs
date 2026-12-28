@@ -371185,6 +371185,15 @@ function manifests(dir2) {
   const root2 = readJson(join(dir2, "package.json"));
   return [root2, ...workspaceFiles(dir2, root2).map((p) => readJson(join(dir2, p)))];
 }
+function coversWorkspace(dir2, folder) {
+  if (fs.existsSync(join(dir2, "pnpm-lock.yaml"))) {
+    const lines = fs.readFileSync(join(dir2, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
+    const own = lines.slice(lines.indexOf("importers:") + 1);
+    const end = own.findIndex((l) => /^\S/.test(l));
+    return own.slice(0, end < 0 ? void 0 : end).some((l) => [`  ${folder}:`, `  '${folder}':`].includes(l.replace(/ \{\}$/, "")));
+  }
+  return fs.existsSync(join(dir2, "yarn.lock")) && workspaceFiles(dir2, readJson(join(dir2, "package.json"))).includes(join(folder, "package.json"));
+}
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 function readYarn(dir2, via, fresh) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
@@ -373094,6 +373103,22 @@ function weeklyFixReads(dir2, path2 = ".") {
     return false;
   }
 }
+function rootAbove(dir2) {
+  try {
+    const [top, prefix, up] = ["--show-toplevel", "--show-prefix", "--show-cdup"].map((flag) => execFileSync4("git", ["rev-parse", flag], { cwd: dir2, encoding: "utf8", stdio: "pipe" }).replace(/\n$/, ""));
+    if (!up) return null;
+    const parts = prefix.split("/").slice(0, -1);
+    for (let n = 1; n <= parts.length; n++) {
+      if (coversWorkspace(resolve2(dir2, "../".repeat(n)), parts.slice(-n).join("/"))) return "../".repeat(n);
+    }
+    const root2 = lockDir(top, prefix, { anyLock: true });
+    readLockfile(root2);
+    const member = parseJson(readFileSync4(join5(root2, "package-lock.json"), "utf8")).packages[prefix.replace(/\/$/, "")];
+    return member ? up : null;
+  } catch {
+    return null;
+  }
+}
 async function planFix({
   repo,
   path: path2 = ".",
@@ -374173,10 +374198,14 @@ var summaryNote = "";
 var inLog = (c) => `\`${c}\``;
 var inSummary = (c) => cell(c, 200);
 var folderArgument = (path2) => shell(safe(path2.startsWith("-") ? `./${path2}` : path2));
-if (LOCKS.some((f) => existsSync5(join9(dir, f)))) {
-  const path2 = relative4(root, dir).split("\\").join("/");
-  const offer = weeklyFixReads(dir, path2 || ".") && !hasWeeklyFix(root);
+var noteFor = (locked) => {
+  const path2 = relative4(root, locked).split("\\").join("/");
+  if (path2.split("/")[0] === "..") return;
+  const offer = weeklyFixReads(locked, path2 || ".") && !hasWeeklyFix(root);
   [note, summaryNote] = [inLog, inSummary].map((code2) => dependencyNote(offer, path2 && folderArgument(path2), code2));
+};
+if (LOCKS.some((f) => existsSync5(join9(dir, f)))) {
+  noteFor(dir);
 } else {
   const unread = UNREAD.filter((f) => existsSync5(join9(dir, f)));
   const locked = lockFolders2(dir, [...LOCKS, ...UNREAD]);
@@ -374190,6 +374219,9 @@ if (LOCKS.some((f) => existsSync5(join9(dir, f)))) {
     };
     note = folderNote(parts, (f) => f, inLog);
     summaryNote = folderNote(parts, (f) => cell(f), inSummary);
+  } else {
+    const up = rootAbove(dir);
+    if (up) noteFor(resolve4(dir, up));
   }
 }
 var held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));

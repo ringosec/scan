@@ -9,6 +9,7 @@ import node from 'eslint-plugin-node-security';
 import secure from 'eslint-plugin-secure-coding';
 import { plainFinding } from './message.mjs';
 import { submodulesOf } from './checkout.mjs';
+import { sqlConfig, SQL_RULES } from './sql-rules.mjs';
 
 const CODE = /\.(c|m)?(j|t)sx?$/;
 // A program such as bin/www or a command line tool has no extension: its first line says what runs it.
@@ -29,7 +30,7 @@ const configWithoutMcp = [
   { files: ['**/*.cjs'], languageOptions: { sourceType: 'commonjs' } },
   { files: ['**/*.{ts,mts,cts,tsx}'], languageOptions: { parser: tsParser, ecmaVersion: 'latest', sourceType: 'module' } },
   { linterOptions: { reportUnusedDisableDirectives: 'off' } },
-  node.configs.recommended, secure.configs.recommended,
+  node.configs.recommended, secure.configs.recommended, sqlConfig,
 ];
 export const config = [...configWithoutMcp, mcp.configs.recommended];
 
@@ -109,6 +110,7 @@ const SAME_MISTAKE = [
   'mcp-sdk-security/no-command-injection-in-tool', 'node-security/no-shell-injection', 'node-security/detect-child-process',
   'mcp-sdk-security/no-code-injection-in-tool', 'node-security/detect-eval-with-expression',
   'node-security/detect-non-literal-fs-filename', 'node-security/no-arbitrary-file-access',
+  'mcp-sdk-security/no-sql-injection-in-tool', ...SQL_RULES,
 ];
 // This rule reports every piece of markup around a value, so one value can come back several times with the same words.
 // ponytail: decided per line, so two separate res.send calls on one line become one finding; compare the calls if that matters.

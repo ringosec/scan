@@ -2099,11 +2099,11 @@ var require_acorn = __commonJS({
         return (this.currentVarScope().flags & SCOPE_CLASS_STATIC_BLOCK) > 0;
       };
       Parser.extend = function extend() {
-        var plugins = [], len = arguments.length;
-        while (len--) plugins[len] = arguments[len];
+        var plugins2 = [], len = arguments.length;
+        while (len--) plugins2[len] = arguments[len];
         var cls = this;
-        for (var i2 = 0; i2 < plugins.length; i2++) {
-          cls = plugins[i2](cls);
+        for (var i2 = 0; i2 < plugins2.length; i2++) {
+          cls = plugins2[i2](cls);
         }
         return cls;
       };
@@ -74548,12 +74548,12 @@ var require_flat_config_schema = __commonJS({
        * Creates a new instance.
        * @param {Array<string>} plugins The plugins array.
        */
-      constructor(plugins) {
+      constructor(plugins2) {
         super(
           "This appears to be in eslintrc format (array of strings) rather than flat config format (object)."
         );
         this.messageTemplate = "eslintrc-plugins";
-        this.messageData = { plugins };
+        this.messageData = { plugins: plugins2 };
       }
     };
     var booleanSchema = {
@@ -84772,26 +84772,26 @@ var require_config = __commonJS({
        * @param {Object} config The configuration object.
        */
       constructor(config2) {
-        const { plugins, language, languageOptions, processor, ...otherKeys } = config2;
+        const { plugins: plugins2, language, languageOptions, processor, ...otherKeys } = config2;
         const schema = new ObjectSchema(flatConfigSchema);
         schema.validate(config2);
         Object.assign(this, otherKeys);
         if (!language) {
           throw new TypeError("Key 'language' is required.");
         }
-        this.plugins = plugins;
+        this.plugins = plugins2;
         this.language = language;
         const {
           pluginName: languagePluginName,
           objectName: localLanguageName
         } = splitPluginIdentifier(language);
         this.#languageName = language;
-        if (!plugins || !plugins[languagePluginName] || !plugins[languagePluginName].languages || !plugins[languagePluginName].languages[localLanguageName]) {
+        if (!plugins2 || !plugins2[languagePluginName] || !plugins2[languagePluginName].languages || !plugins2[languagePluginName].languages[localLanguageName]) {
           throw new TypeError(
             `Key "language": Could not find "${localLanguageName}" in plugin "${languagePluginName}".`
           );
         }
-        this.language = plugins[languagePluginName].languages[localLanguageName];
+        this.language = plugins2[languagePluginName].languages[localLanguageName];
         if (this.language.defaultLanguageOptions ?? languageOptions) {
           this.languageOptions = flatConfigSchema.languageOptions.merge(
             this.language.defaultLanguageOptions,
@@ -84817,12 +84817,12 @@ var require_config = __commonJS({
           if (typeof processor === "string") {
             const { pluginName, objectName: localProcessorName } = splitPluginIdentifier(processor);
             this.#processorName = processor;
-            if (!plugins || !plugins[pluginName] || !plugins[pluginName].processors || !plugins[pluginName].processors[localProcessorName]) {
+            if (!plugins2 || !plugins2[pluginName] || !plugins2[pluginName].processors || !plugins2[pluginName].processors[localProcessorName]) {
               throw new TypeError(
                 `Key "processor": Could not find "${localProcessorName}" in plugin "${pluginName}".`
               );
             }
-            this.processor = plugins[pluginName].processors[localProcessorName];
+            this.processor = plugins2[pluginName].processors[localProcessorName];
           } else if (typeof processor === "object") {
             this.#processorName = getObjectId(processor);
             this.processor = processor;
@@ -85354,13 +85354,13 @@ var require_source_code_fixer = __commonJS({
     function SourceCodeFixer() {
       Object.freeze(this);
     }
-    SourceCodeFixer.applyFixes = function(sourceText, messages, shouldFix) {
+    SourceCodeFixer.applyFixes = function(sourceText, messages2, shouldFix) {
       debug2("Applying fixes");
       if (shouldFix === false) {
         debug2("shouldFix parameter was false, not attempting fixes");
         return {
           fixed: false,
-          messages,
+          messages: messages2,
           output: sourceText
         };
       }
@@ -85382,7 +85382,7 @@ var require_source_code_fixer = __commonJS({
         lastPos = end;
         return true;
       }
-      messages.forEach((problem) => {
+      messages2.forEach((problem) => {
         if (Object.hasOwn(problem, "fix") && problem.fix) {
           fixes.push(problem);
         } else {
@@ -85410,7 +85410,7 @@ var require_source_code_fixer = __commonJS({
       debug2("No fixes to apply");
       return {
         fixed: false,
-        messages,
+        messages: messages2,
         output: bom + text
       };
     };
@@ -85951,9 +85951,9 @@ var require_processor_service = __commonJS({
        * @param {{processor:Processor}} config The configuration to use.
        * @returns {LintMessage[]} The postprocessed messages.
        */
-      postprocessSync(file, messages, config2) {
+      postprocessSync(file, messages2, config2) {
         const { processor } = config2;
-        return processor.postprocess(messages, file.path);
+        return processor.postprocess(messages2, file.path);
       }
     };
     module.exports = { ProcessorService };
@@ -87725,12 +87725,12 @@ var require_file_report = __commonJS({
       assertValidFix(fix);
       return cloneFix(fix);
     }
-    function mapSuggestions(descriptor, sourceCode, messages, ruleFixer) {
+    function mapSuggestions(descriptor, sourceCode, messages2, ruleFixer) {
       if (!descriptor.suggest || !Array.isArray(descriptor.suggest)) {
         return [];
       }
       return descriptor.suggest.map((suggestInfo) => {
-        const computedDesc = suggestInfo.desc || messages[suggestInfo.messageId];
+        const computedDesc = suggestInfo.desc || messages2[suggestInfo.messageId];
         return {
           ...suggestInfo,
           desc: interpolate(computedDesc, suggestInfo.data),
@@ -87764,19 +87764,19 @@ var require_file_report = __commonJS({
       }
       return problem;
     }
-    function validateSuggestions(suggest, messages) {
+    function validateSuggestions(suggest, messages2) {
       if (suggest && Array.isArray(suggest)) {
         suggest.forEach((suggestion) => {
           if (suggestion.messageId) {
             const { messageId } = suggestion;
-            if (!messages) {
+            if (!messages2) {
               throw new TypeError(
                 `context.report() called with a suggest option with a messageId '${messageId}', but no messages were present in the rule metadata.`
               );
             }
-            if (!messages[messageId]) {
+            if (!messages2[messageId]) {
               throw new TypeError(
-                `context.report() called with a suggest option with a messageId '${messageId}' which is not present in the 'messages' config: ${JSON.stringify(messages, null, 2)}`
+                `context.report() called with a suggest option with a messageId '${messageId}' which is not present in the 'messages' config: ${JSON.stringify(messages2, null, 2)}`
               );
             }
             if (suggestion.desc) {
@@ -87797,9 +87797,9 @@ var require_file_report = __commonJS({
         });
       }
     }
-    function computeMessageFromDescriptor(descriptor, messages) {
+    function computeMessageFromDescriptor(descriptor, messages2) {
       if (descriptor.messageId) {
-        if (!messages) {
+        if (!messages2) {
           throw new TypeError(
             "context.report() called with a messageId, but no messages were present in the rule metadata."
           );
@@ -87810,12 +87810,12 @@ var require_file_report = __commonJS({
             "context.report() called with a message and a messageId. Please only pass one."
           );
         }
-        if (!messages || !Object.hasOwn(messages, id)) {
+        if (!messages2 || !Object.hasOwn(messages2, id)) {
           throw new TypeError(
-            `context.report() called with a messageId of '${id}' which is not present in the 'messages' config: ${JSON.stringify(messages, null, 2)}`
+            `context.report() called with a messageId of '${id}' which is not present in the 'messages' config: ${JSON.stringify(messages2, null, 2)}`
           );
         }
-        return messages[id];
+        return messages2[id];
       }
       if (descriptor.message) {
         return descriptor.message;
@@ -87883,13 +87883,13 @@ var require_file_report = __commonJS({
       addRuleMessage(ruleId, severity, ...args) {
         const descriptor = normalizeMultiArgReportCall(...args);
         const ruleDefinition = this.#ruleMapper(ruleId);
-        const messages = ruleDefinition?.meta?.messages;
+        const messages2 = ruleDefinition?.meta?.messages;
         assertValidNodeInfo(descriptor);
         const computedMessage = computeMessageFromDescriptor(
           descriptor,
-          messages
+          messages2
         );
-        validateSuggestions(descriptor.suggest, messages);
+        validateSuggestions(descriptor.suggest, messages2);
         if (!this.#disableFixes && this.#ruleFixer === void 0) {
           this.#ruleFixer = new RuleFixer({ sourceCode: this.#sourceCode });
         }
@@ -87903,7 +87903,7 @@ var require_file_report = __commonJS({
           suggestions: this.#disableFixes ? [] : mapSuggestions(
             descriptor,
             this.#sourceCode,
-            messages,
+            messages2,
             this.#ruleFixer
           ),
           language: this.#language
@@ -88811,18 +88811,18 @@ Rule: "${err.ruleId}"`;
        * @returns {LintMessage[]} A list of LintMessage.
        */
       _distinguishSuppressedMessages(problems) {
-        const messages = [];
+        const messages2 = [];
         const suppressedMessages = [];
         const slots = internalSlotsMap.get(this);
         for (const problem of problems) {
           if (problem.suppressions) {
             suppressedMessages.push(problem);
           } else {
-            messages.push(problem);
+            messages2.push(problem);
           }
         }
         slots.lastSuppressedMessages = suppressedMessages;
-        return messages;
+        return messages2;
       }
       /**
        * Gets the SourceCode object representing the parsed source.
@@ -88862,7 +88862,7 @@ Rule: "${err.ruleId}"`;
        *      SourceCodeFixer.
        */
       verifyAndFix(text, config2, filenameOrOptions) {
-        let messages, fixedResult, fixed = false, passNumber = 0, currentText = text, secondPreviousText, previousText;
+        let messages2, fixedResult, fixed = false, passNumber = 0, currentText = text, secondPreviousText, previousText;
         const options = typeof filenameOrOptions === "string" ? { filename: filenameOrOptions } : filenameOrOptions || {};
         const debugTextDescription = options.filename || `${text.slice(0, 10)}...`;
         const shouldFix = typeof options.fix !== "undefined" ? options.fix : true;
@@ -88883,7 +88883,7 @@ Rule: "${err.ruleId}"`;
             debugTextDescription,
             passNumber
           );
-          messages = this.verify(currentText, config2, options);
+          messages2 = this.verify(currentText, config2, options);
           debug2(
             "Generating fixed text for %s (pass %d)",
             debugTextDescription,
@@ -88895,7 +88895,7 @@ Rule: "${err.ruleId}"`;
           }
           fixedResult = SourceCodeFixer.applyFixes(
             currentText,
-            messages,
+            messages2,
             shouldFix
           );
           if (stats) {
@@ -88907,7 +88907,7 @@ Rule: "${err.ruleId}"`;
               storeTime(0, { type: "fix" }, slots);
             }
           }
-          if (messages.length === 1 && messages[0].fatal) {
+          if (messages2.length === 1 && messages2[0].fatal) {
             break;
           }
           fixed = fixed || fixedResult.fixed;
@@ -89032,7 +89032,7 @@ var require_naming = __commonJS({
 var require_message_counts = __commonJS({
   "node_modules/eslint/lib/shared/message-counts.js"(exports, module) {
     "use strict";
-    function calculateStatsPerFile(messages) {
+    function calculateStatsPerFile(messages2) {
       const stat = {
         errorCount: 0,
         fatalErrorCount: 0,
@@ -89040,8 +89040,8 @@ var require_message_counts = __commonJS({
         fixableErrorCount: 0,
         fixableWarningCount: 0
       };
-      for (let i = 0; i < messages.length; i++) {
-        const message = messages[i];
+      for (let i = 0; i < messages2.length; i++) {
+        const message = messages2[i];
         if (message.fatal || message.severity === 2) {
           stat.errorCount++;
           if (message.fatal) {
@@ -98932,8 +98932,8 @@ var require_suppressions_service = __commonJS({
        * @param {LintMessage[]} messages The messages to count.
        * @returns {Record<string, number>} The number of violations by rule.
        */
-      static countViolationsByRule(messages) {
-        return messages.reduce((totals, message) => {
+      static countViolationsByRule(messages2) {
+        return messages2.reduce((totals, message) => {
           if (message.severity === 2 && message.ruleId) {
             totals[message.ruleId] ??= { count: 0 };
             totals[message.ruleId].count++;
@@ -100604,9 +100604,9 @@ var require_eslint_helpers = __commonJS({
       return Array.isArray(x) && x.every(isFixType);
     }
     var ESLintInvalidOptionsError = class _ESLintInvalidOptionsError extends Error {
-      constructor(messages) {
+      constructor(messages2) {
         super(`Invalid Options:
-- ${messages.join("\n- ")}`);
+- ${messages2.join("\n- ")}`);
         this.code = "ESLINT_INVALID_OPTIONS";
         Error.captureStackTrace(this, _ESLintInvalidOptionsError);
       }
@@ -100630,7 +100630,7 @@ var require_eslint_helpers = __commonJS({
       ignorePatterns = null,
       overrideConfig = null,
       overrideConfigFile = null,
-      plugins = {},
+      plugins: plugins2 = {},
       stats = false,
       warnIgnored = true,
       passOnNoPatterns = false,
@@ -100760,12 +100760,12 @@ var require_eslint_helpers = __commonJS({
       if (typeof passOnNoPatterns !== "boolean") {
         errors.push("'passOnNoPatterns' must be a boolean.");
       }
-      if (typeof plugins !== "object") {
+      if (typeof plugins2 !== "object") {
         errors.push("'plugins' must be an object or null.");
-      } else if (plugins !== null && Object.keys(plugins).includes("")) {
+      } else if (plugins2 !== null && Object.keys(plugins2).includes("")) {
         errors.push("'plugins' must not include an empty string.");
       }
-      if (Array.isArray(plugins)) {
+      if (Array.isArray(plugins2)) {
         errors.push(
           "'plugins' doesn't add plugins to configuration to load. Please use the 'overrideConfig.plugins' option instead."
         );
@@ -100898,7 +100898,7 @@ var require_eslint_helpers = __commonJS({
       const startTime = hrtimeBigint();
       const filePath = providedFilePath || "<text>";
       const filePathToVerify = filePath === "<text>" ? getPlaceholderPath(cwd) : filePath;
-      const { fixed, messages, output } = linter.verifyAndFix(text, configs, {
+      const { fixed, messages: messages2, output } = linter.verifyAndFix(text, configs, {
         allowInlineConfig,
         filename: filePathToVerify,
         fix,
@@ -100915,9 +100915,9 @@ var require_eslint_helpers = __commonJS({
       });
       const result2 = {
         filePath: filePath === "<text>" ? filePath : path2.resolve(filePath),
-        messages,
+        messages: messages2,
         suppressedMessages: linter.getSuppressedMessages(),
-        ...calculateStatsPerFile(messages)
+        ...calculateStatsPerFile(messages2)
       };
       if (fixed) {
         result2.output = output;
@@ -101029,11 +101029,11 @@ var require_eslint_helpers = __commonJS({
     function createDefaultConfigs(optionPlugins) {
       const defaultConfigs = [];
       if (optionPlugins) {
-        const plugins = {};
+        const plugins2 = {};
         for (const [pluginName, plugin] of Object.entries(optionPlugins)) {
-          plugins[getShorthandName(pluginName, "eslint-plugin")] = plugin;
+          plugins2[getShorthandName(pluginName, "eslint-plugin")] = plugin;
         }
-        defaultConfigs.push({ plugins });
+        defaultConfigs.push({ plugins: plugins2 });
       }
       return defaultConfigs;
     }
@@ -103149,7 +103149,7 @@ var require_rule_tester = __commonJS({
             throw error;
           }
           const { applyLanguageOptions, applyInlineConfig, finalize } = SourceCode.prototype;
-          let messages;
+          let messages2;
           try {
             forbiddenMethods.forEach((methodName) => {
               SourceCode.prototype[methodName] = throwForbiddenMethodError(
@@ -103157,19 +103157,19 @@ var require_rule_tester = __commonJS({
                 SourceCode.prototype
               );
             });
-            messages = linter.verify(code2, configs, filename);
+            messages2 = linter.verify(code2, configs, filename);
           } finally {
             SourceCode.prototype.applyInlineConfig = applyInlineConfig;
             SourceCode.prototype.applyLanguageOptions = applyLanguageOptions;
             SourceCode.prototype.finalize = finalize;
           }
-          const fatalErrorMessage = messages.find((m) => m.fatal);
+          const fatalErrorMessage = messages2.find((m) => m.fatal);
           assert(
             !fatalErrorMessage,
             `A fatal parsing error occurred: ${fatalErrorMessage && fatalErrorMessage.message}`
           );
-          if (messages.some((m) => m.fix)) {
-            output = SourceCodeFixer.applyFixes(code2, messages).output;
+          if (messages2.some((m) => m.fix)) {
+            output = SourceCodeFixer.applyFixes(code2, messages2).output;
             const errorMessageInFix = linter.verify(output, configs, filename).find((m) => m.fatal);
             assert(
               !errorMessageInFix,
@@ -103184,7 +103184,7 @@ var require_rule_tester = __commonJS({
             output = code2;
           }
           return {
-            messages,
+            messages: messages2,
             output,
             beforeAST,
             afterAST: cloneDeeplyExcludesParent(afterAST),
@@ -103199,14 +103199,14 @@ var require_rule_tester = __commonJS({
         }
         function testValidTemplate(item) {
           const result2 = runRuleForItem(item);
-          const messages = result2.messages;
+          const messages2 = result2.messages;
           assert.strictEqual(
-            messages.length,
+            messages2.length,
             0,
             util.format(
               "Should have no errors but had %d: %s",
-              messages.length,
-              util.inspect(messages)
+              messages2.length,
+              util.inspect(messages2)
             )
           );
           assertASTDidntChange(result2.beforeAST, result2.afterAST);
@@ -103234,8 +103234,8 @@ var require_rule_tester = __commonJS({
             `Assertion options can not use 'requireMessage: "messageId"' if rule under test doesn't define 'meta.messages'.`
           );
           const result2 = runRuleForItem(item);
-          const messages = result2.messages;
-          for (const message of messages) {
+          const messages2 = result2.messages;
+          for (const message of messages2) {
             if (hasOwnProperty(message, "suggestions")) {
               const seenMessageIndices = /* @__PURE__ */ new Map();
               for (let i = 0; i < message.suggestions.length; i += 1) {
@@ -103251,35 +103251,35 @@ var require_rule_tester = __commonJS({
           }
           if (typeof item.errors === "number") {
             assert.strictEqual(
-              messages.length,
+              messages2.length,
               item.errors,
               util.format(
                 "Should have %d error%s but had %d: %s",
                 item.errors,
                 item.errors === 1 ? "" : "s",
-                messages.length,
-                util.inspect(messages)
+                messages2.length,
+                util.inspect(messages2)
               )
             );
           } else {
             assert.strictEqual(
-              messages.length,
+              messages2.length,
               item.errors.length,
               util.format(
                 "Should have %d error%s but had %d: %s",
                 item.errors.length,
                 item.errors.length === 1 ? "" : "s",
-                messages.length,
-                util.inspect(messages)
+                messages2.length,
+                util.inspect(messages2)
               )
             );
-            const hasMessageOfThisRule = messages.some(
+            const hasMessageOfThisRule = messages2.some(
               (m) => m.ruleId === ruleId
             );
             for (let i = 0, l = item.errors.length; i < l; i++) {
               try {
                 const error = item.errors[i];
-                const message = messages[i];
+                const message = messages2[i];
                 assert(
                   hasMessageOfThisRule,
                   "Error rule name should be the same as the name of the rule being tested"
@@ -125946,8 +125946,8 @@ ${lanes.join("\n")}
         return text.replace(/\{(\d+)\}/g, (_match, index) => "" + Debug.checkDefined(args[+index]));
       }
       var localizedDiagnosticMessages;
-      function setLocalizedDiagnosticMessages(messages) {
-        localizedDiagnosticMessages = messages;
+      function setLocalizedDiagnosticMessages(messages2) {
+        localizedDiagnosticMessages = messages2;
       }
       function maybeSetLocalizedDiagnosticMessages(getMessages) {
         if (!localizedDiagnosticMessages && getMessages) {
@@ -370971,6 +370971,4091 @@ var require_src5 = __commonJS({
   }
 });
 
+// node_modules/eslint-plugin-drizzle-security/src/rules/no-mass-assignment/index.js
+var require_no_mass_assignment = __commonJS({
+  "node_modules/eslint-plugin-drizzle-security/src/rules/no-mass-assignment/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noMassAssignment = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noMassAssignment = (0, eslint_devkit_1.createMassAssignmentRule)({ meta: { type: "problem", docs: { description: "Disallow writing an inbound request object straight to the database through Drizzle, which lets the caller set every column the model exposes.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-drizzle-security/docs/rules/no-mass-assignment.md", cwe: "CWE-915", cvss: 8.1, confidence: "high" } }, methods: ["values", "set", "onConflictDoUpdate", "onDuplicateKeyUpdate"], payloadKeys: ["set"], distinctiveShape: "builder-chain", modules: ["drizzle-orm"], fix: "Name the columns you accept \u2014 `.values({ name: req.body.name })` \u2014 or validate into a typed object first. Drizzle writes every key present on the object.", documentationLink: "https://orm.drizzle.team/docs/insert" });
+  }
+});
+
+// node_modules/eslint-plugin-drizzle-security/src/rules/no-raw-identifier-interpolation/index.js
+var require_no_raw_identifier_interpolation = __commonJS({
+  "node_modules/eslint-plugin-drizzle-security/src/rules/no-raw-identifier-interpolation/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noRawIdentifierInterpolation = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noRawIdentifierInterpolation = (0, eslint_devkit_1.createRawIdentifierRule)({ meta: { type: "problem", docs: { description: "Disallow interpolating table, column or sort identifiers into a Drizzle `sql` tagged template, where bind parameters cannot reach them.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-drizzle-security/docs/rules/no-raw-identifier-interpolation.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, tags: ["sql"], modules: ["drizzle-orm"], requireImport: true, identifierHelpers: ["sql.identifier", "sql.join", "sql.fromList", "sql.placeholder"], fix: "Wrap the identifier in `sql.identifier(name)`, which quotes and escapes it, or map the input through a fixed allowlist first.", sortDirectionFix: 'Use Drizzle\'s `asc()` / `desc()` helpers on a known column, or resolve the direction to a literal: `input === "desc" ? "desc" : "asc"`.', documentationLink: "https://orm.drizzle.team/docs/sql" });
+  }
+});
+
+// node_modules/eslint-plugin-drizzle-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query = __commonJS({
+  "node_modules/eslint-plugin-drizzle-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in Drizzle sql.raw() calls.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-drizzle-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["drizzle-orm"], methods: ["execute", "run", "all", "get", "values"], fragmentMethods: [{ name: "raw", requireDriverReceiver: true }], statementFactories: ["insert", "update", "select", "delete"], fragmentFactories: ["identifier", "join", "placeholder", "raw", "empty"], requireSqlKeywords: true, fix: "Use the `sql` tagged template, which parameterizes interpolated values, instead of `sql.raw()`.", documentationLink: "https://orm.drizzle.team/docs/sql#sqlraw" });
+  }
+});
+
+// node_modules/eslint-plugin-drizzle-security/src/rules/no-unscoped-mutation/index.js
+var require_no_unscoped_mutation = __commonJS({
+  "node_modules/eslint-plugin-drizzle-security/src/rules/no-unscoped-mutation/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnscopedMutation = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnscopedMutation = (0, eslint_devkit_1.createUnscopedMutationRule)({ meta: { type: "problem", docs: { description: "Require a chained `.where()` on Drizzle delete and update builders, so a bulk mutation cannot rewrite or delete every row in the table.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-drizzle-security/docs/rules/no-unscoped-mutation.md", cwe: "CWE-284", cvss: 7.5, confidence: "high" } }, methods: ["delete", "update"], argumentRole: "table", distinctiveShape: "table-argument", modules: ["drizzle-orm"], fix: "Chain a `.where()` clause, e.g. `db.delete(users).where(eq(users.id, id))`.", documentationLink: "https://orm.drizzle.team/docs/delete" });
+  }
+});
+
+// node_modules/eslint-plugin-drizzle-security/src/index.js
+var require_src6 = __commonJS({
+  "node_modules/eslint-plugin-drizzle-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-mass-assignment"() {
+      return require_no_mass_assignment().noMassAssignment;
+    }, get "no-raw-identifier-interpolation"() {
+      return require_no_raw_identifier_interpolation().noRawIdentifierInterpolation;
+    }, get "no-unsafe-query"() {
+      return require_no_unsafe_query().noUnsafeQuery;
+    }, get "no-unscoped-mutation"() {
+      return require_no_unscoped_mutation().noUnscopedMutation;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-drizzle-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-drizzle-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "drizzle-security": exports.plugin }, rules: { "drizzle-security/no-unsafe-query": "error" } }, recommended: { plugins: { "drizzle-security": exports.plugin }, rules: { "drizzle-security/no-unsafe-query": "error" } }, strict: { plugins: { "drizzle-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`drizzle-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-knex-security/src/rules/no-hardcoded-credentials/index.js
+var require_no_hardcoded_credentials2 = __commonJS({
+  "node_modules/eslint-plugin-knex-security/src/rules/no-hardcoded-credentials/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noHardcodedCredentials = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noHardcodedCredentials = (0, eslint_devkit_1.createHardcodedCredentialsRule)({ meta: { type: "problem", docs: { description: "Disallow literal database passwords in knex connection configuration, including credentials embedded in a connection URL.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-knex-security/docs/rules/no-hardcoded-credentials.md", cwe: "CWE-798", cvss: 9.8, confidence: "high" } }, modules: ["knex"], connectionKeys: ["connection", "client", "searchPath"], urlSchemes: ["postgres", "postgresql", "mysql"], configShapes: [{ key: "client", values: ["pg", "postgres", "postgresql", "pgnative", "mysql", "mysql2", "sqlite3", "better-sqlite3", "mssql", "oracledb", "cockroachdb", "redshift"], with: ["connection"] }], fix: "Read the password from the environment \u2014 `password: process.env.DB_PASSWORD` \u2014 and keep the value in your secret manager, never in the repo.", urlFix: "Keep the secret out of the URL: build the config from discrete fields with `password: process.env.DB_PASSWORD`, or inject the whole URL as `process.env.DATABASE_URL`.", documentationLink: "https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password" });
+  }
+});
+
+// node_modules/eslint-plugin-knex-security/src/rules/no-mass-assignment/index.js
+var require_no_mass_assignment2 = __commonJS({
+  "node_modules/eslint-plugin-knex-security/src/rules/no-mass-assignment/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noMassAssignment = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noMassAssignment = (0, eslint_devkit_1.createMassAssignmentRule)({ meta: { type: "problem", docs: { description: "Disallow writing an inbound request object straight to the database through knex, which lets the caller set every column the model exposes.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-knex-security/docs/rules/no-mass-assignment.md", cwe: "CWE-915", cvss: 8.1, confidence: "high" } }, methods: ["insert", "update", "merge"], distinctiveShape: "table-call", payloadKeys: [], modules: ["knex"], fix: "Name the columns you accept \u2014 `.insert({ name: req.body.name })` \u2014 or pick them explicitly before the call. knex inserts every key on the object.", documentationLink: "https://knexjs.org/guide/query-builder.html#insert" });
+  }
+});
+
+// node_modules/eslint-plugin-knex-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query2 = __commonJS({
+  "node_modules/eslint-plugin-knex-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in knex.raw() calls.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-knex-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["knex", "objection"], methods: [], fragmentMethods: ["raw", "whereRaw", "orWhereRaw", "andWhereRaw", "havingRaw", "orHavingRaw", "andHavingRaw", "orderByRaw", "groupByRaw", "joinRaw", "fromRaw"], fragmentFunctions: ["raw"], fragmentFactories: ["raw", "ref"], requireSqlKeywords: false, fix: "Pass values as knex bindings (`?` placeholders with a bindings array) instead of interpolating them.", documentationLink: "https://knexjs.org/guide/raw.html#raw-parameter-binding" });
+  }
+});
+
+// node_modules/eslint-plugin-knex-security/src/rules/no-unscoped-mutation/index.js
+var require_no_unscoped_mutation2 = __commonJS({
+  "node_modules/eslint-plugin-knex-security/src/rules/no-unscoped-mutation/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnscopedMutation = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnscopedMutation = (0, eslint_devkit_1.createUnscopedMutationRule)({ meta: { type: "problem", docs: { description: "Require a chained `.where()` on Knex delete and update builders, so a bulk mutation cannot rewrite or delete every row in the table.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-knex-security/docs/rules/no-unscoped-mutation.md", cwe: "CWE-284", cvss: 7.5, confidence: "high" } }, methods: ["del", "delete", "update"], argumentRole: "table", distinctiveShape: "table-call", migrationExports: ["up", "down", "seed"], modules: ["knex"], scopeMethods: ["where", "whereIn", "whereNot", "whereNotIn", "whereRaw", "whereNull", "whereNotNull", "whereBetween", "whereNotBetween", "whereExists", "whereNotExists", "whereLike", "whereILike", "whereWrapped", "whereJsonObject", "whereJsonPath", "whereJsonSupersetOf", "whereJsonSubsetOf", "andWhere", "andWhereNot", "andWhereRaw", "andWhereBetween", "orWhere", "orWhereIn", "orWhereNot", "orWhereNotIn", "orWhereRaw", "orWhereNull", "orWhereNotNull", "orWhereBetween", "orWhereNotBetween", "orWhereExists", "orWhereNotExists", "orWhereLike", "orWhereILike"], fix: "Chain a `.where()` clause, e.g. `knex('users').where({ id }).del()`.", documentationLink: "https://knexjs.org/guide/query-builder.html#del-delete" });
+  }
+});
+
+// node_modules/eslint-plugin-knex-security/src/rules/require-tls/index.js
+var require_require_tls = __commonJS({
+  "node_modules/eslint-plugin-knex-security/src/rules/require-tls/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.requireTls = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.requireTls = (0, eslint_devkit_1.createRequireTlsRule)({ meta: { type: "problem", docs: { description: "Require TLS on Knex database connections, so queries and credentials are not sent in cleartext and the server is authenticated.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-knex-security/docs/rules/require-tls.md", cwe: "CWE-319", cweJustification: "CWE-319 (Cleartext Transmission) covers the tlsDisabled finding. The second finding, certificateValidationDisabled, is CWE-295 (Improper Certificate Validation): the channel is still encrypted, but the peer is no longer authenticated, so an attacker who answers in place of the database completes the handshake. One rule, two weaknesses \u2014 meta.docs.cwe carries a single identifier, so the secondary mapping is recorded here.", cvss: 7.4, confidence: "high" } }, modules: ["knex"], connectionKeys: ["connection", "client", "searchPath"], urlSchemes: ["postgres", "postgresql", "mysql"], configShapes: [{ key: "client", values: ["pg", "postgres", "postgresql", "pgnative", "mysql", "mysql2", "sqlite3", "better-sqlite3", "mssql", "oracledb", "cockroachdb", "redshift"], with: ["connection"] }], fix: "Keep TLS on and give Knex the server CA \u2014 `connection: { ssl: { ca: fs.readFileSync(caPath) } }`.", documentationLink: "https://knexjs.org/guide/#configuration-options" });
+  }
+});
+
+// node_modules/eslint-plugin-knex-security/src/index.js
+var require_src7 = __commonJS({
+  "node_modules/eslint-plugin-knex-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-hardcoded-credentials"() {
+      return require_no_hardcoded_credentials2().noHardcodedCredentials;
+    }, get "no-mass-assignment"() {
+      return require_no_mass_assignment2().noMassAssignment;
+    }, get "no-unsafe-query"() {
+      return require_no_unsafe_query2().noUnsafeQuery;
+    }, get "no-unscoped-mutation"() {
+      return require_no_unscoped_mutation2().noUnscopedMutation;
+    }, get "require-tls"() {
+      return require_require_tls().requireTls;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-knex-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-knex-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "knex-security": exports.plugin }, rules: { "knex-security/no-unsafe-query": "error" } }, recommended: { plugins: { "knex-security": exports.plugin }, rules: { "knex-security/no-unsafe-query": "error" } }, strict: { plugins: { "knex-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`knex-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-mysql-security/src/rules/no-hardcoded-credentials/index.js
+var require_no_hardcoded_credentials3 = __commonJS({
+  "node_modules/eslint-plugin-mysql-security/src/rules/no-hardcoded-credentials/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noHardcodedCredentials = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noHardcodedCredentials = (0, eslint_devkit_1.createHardcodedCredentialsRule)({ meta: { type: "problem", docs: { description: "Disallow literal database passwords in mysql2 / mysql connection configuration, including credentials embedded in a connection URL.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mysql-security/docs/rules/no-hardcoded-credentials.md", cwe: "CWE-798", cvss: 9.8, confidence: "high" } }, modules: ["mysql2", "mysql"], connectionKeys: ["connectionLimit", "waitForConnections", "multipleStatements"], urlSchemes: ["mysql"], fix: "Read the password from the environment \u2014 `password: process.env.DB_PASSWORD` \u2014 and keep the value in your secret manager, never in the repo.", urlFix: "Keep the secret out of the URL: build the config from discrete fields with `password: process.env.DB_PASSWORD`, or inject the whole URL as `process.env.DATABASE_URL`.", documentationLink: "https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password" });
+  }
+});
+
+// node_modules/eslint-plugin-mysql-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query3 = __commonJS({
+  "node_modules/eslint-plugin-mysql-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in mysql/mysql2 queries.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mysql-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["mysql", "mysql2"], methods: ["query", "execute"], sqlTextProperties: ["sql"], escapers: ["escape", "escapeId", "format"], escaperModules: ["sqlstring"], doubleQuotedStrings: true, requireSqlKeywords: true, fix: "Pass values as a second-argument array with `?` placeholders instead of interpolating them into the SQL string.", documentationLink: "https://sidorares.github.io/node-mysql2/docs#using-prepared-statements" });
+  }
+});
+
+// node_modules/eslint-plugin-mysql-security/src/rules/require-tls/index.js
+var require_require_tls2 = __commonJS({
+  "node_modules/eslint-plugin-mysql-security/src/rules/require-tls/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.requireTls = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.requireTls = (0, eslint_devkit_1.createRequireTlsRule)({ meta: { type: "problem", docs: { description: "Require TLS on mysql2 / mysql connections, so queries and credentials are not sent in cleartext and the server is authenticated.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-mysql-security/docs/rules/require-tls.md", cwe: "CWE-319", cweJustification: "CWE-319 (Cleartext Transmission) covers the tlsDisabled finding. The second finding, certificateValidationDisabled, is CWE-295 (Improper Certificate Validation): the channel is still encrypted, but the peer is no longer authenticated, so an attacker who answers in place of the database completes the handshake. One rule, two weaknesses \u2014 meta.docs.cwe carries a single identifier, so the secondary mapping is recorded here.", cvss: 7.4, confidence: "high" } }, modules: ["mysql2", "mysql"], connectionKeys: ["connectionLimit", "waitForConnections", "multipleStatements"], urlSchemes: ["mysql"], fix: 'Keep TLS on and give the driver the server CA \u2014 `ssl: { ca: fs.readFileSync(caPath) }`. `ssl: "Amazon RDS"` selects a bundled CA on RDS.', documentationLink: "https://sidorares.github.io/node-mysql2/docs/documentation/ssl" });
+  }
+});
+
+// node_modules/eslint-plugin-mysql-security/src/index.js
+var require_src8 = __commonJS({
+  "node_modules/eslint-plugin-mysql-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-hardcoded-credentials"() {
+      return require_no_hardcoded_credentials3().noHardcodedCredentials;
+    }, get "no-unsafe-query"() {
+      return require_no_unsafe_query3().noUnsafeQuery;
+    }, get "require-tls"() {
+      return require_require_tls2().requireTls;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-mysql-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-mysql-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "mysql-security": exports.plugin }, rules: { "mysql-security/no-unsafe-query": "error" } }, recommended: { plugins: { "mysql-security": exports.plugin }, rules: { "mysql-security/no-unsafe-query": "error" } }, strict: { plugins: { "mysql-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`mysql-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/constants.js
+var require_constants4 = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/constants.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.PG_PROTOCOLS = void 0;
+    exports.PG_PROTOCOLS = ["postgres://", "postgresql://"];
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/utils/cross-file.js
+var require_cross_file = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/utils/cross-file.js"(exports) {
+    "use strict";
+    var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault = exports && exports.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __importStar = exports && exports.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result2 = {};
+        if (mod != null) {
+          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result2, mod, k[i]);
+        }
+        __setModuleDefault(result2, mod);
+        return result2;
+      };
+    })();
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.MAX_CACHED_MODULES = void 0;
+    exports.cachedModuleCount = cachedModuleCount;
+    exports.envOf = envOf;
+    exports.resolveRelative = resolveRelative;
+    exports.parseModule = parseModule;
+    exports.loadModule = loadModule;
+    exports.scopeIn = scopeIn;
+    exports.moduleEnv = moduleEnv;
+    exports.lookup = lookup;
+    exports.exportedValue = exportedValue;
+    exports.findProperty = findProperty;
+    exports.importOrigin = importOrigin;
+    exports.returnedValue = returnedValue;
+    exports.follow = follow;
+    var fs2 = __importStar(__require("node:fs"));
+    var path2 = __importStar(__require("node:path"));
+    var node_module_1 = __require("node:module");
+    var eslint_devkit_1 = require_src2();
+    var MAX_DEPTH = 8;
+    var EXTENSIONS = [".ts", ".tsx", ".js", ".mjs", ".cjs", ".json"];
+    var RELATIVE = /^\.{1,2}(?:\/|$)/;
+    var JS_EXTENSION = /\.[cm]?js$/;
+    exports.MAX_CACHED_MODULES = 512;
+    var modules = (0, eslint_devkit_1.createLRUCache)(exports.MAX_CACHED_MODULES);
+    function cachedModuleCount() {
+      return modules.size;
+    }
+    function envOf(context) {
+      return { file: path2.resolve(context.physicalFilename), parser: context.languageOptions?.parser, module: null, scopeOf: (node2) => context.sourceCode.getScope(node2) };
+    }
+    function isFile(candidate) {
+      return fs2.statSync(candidate, { throwIfNoEntry: false })?.isFile() === true;
+    }
+    function resolveRelative(fromFile, specifier) {
+      if (!RELATIVE.test(specifier)) return null;
+      const base = path2.resolve(path2.dirname(fromFile), specifier);
+      const candidates = [base, ...EXTENSIONS.map((extension) => `${base}${extension}`), ...EXTENSIONS.map((extension) => path2.join(base, `index${extension}`))];
+      if (JS_EXTENSION.test(base)) {
+        const stem = base.replace(JS_EXTENSION, "");
+        candidates.push(`${stem}.ts`, `${stem}.tsx`);
+      }
+      return candidates.find(isFile) ?? null;
+    }
+    function fallbackParser() {
+      try {
+        return (0, node_module_1.createRequire)(path2.join(process.cwd(), "package.json"))("@typescript-eslint/parser");
+      } catch {
+        return null;
+      }
+    }
+    function linkParents(node2, parent) {
+      node2.parent = parent;
+      for (const [key, value] of Object.entries(node2)) {
+        if (key === "parent") continue;
+        const children = Array.isArray(value) ? value : [value];
+        for (const child of children) {
+          if (typeof child === "object" && child !== null && typeof child.type === "string") {
+            linkParents(child, node2);
+          }
+        }
+      }
+    }
+    function parseModule(text, file, parser) {
+      for (const candidate of [parser, fallbackParser()]) {
+        const parseForESLint = candidate?.parseForESLint;
+        if (typeof parseForESLint !== "function") continue;
+        try {
+          const result2 = parseForESLint(text, { filePath: file, sourceType: "module", ecmaVersion: "latest", range: true, loc: true });
+          if (!result2.scopeManager) continue;
+          linkParents(result2.ast, void 0);
+          return { file, ast: result2.ast, scopeManager: result2.scopeManager };
+        } catch {
+        }
+      }
+      return null;
+    }
+    function loadModule(file, parser) {
+      const stat = fs2.statSync(file, { throwIfNoEntry: false });
+      if (stat === void 0 || !stat.isFile()) return null;
+      const cached = modules.get(file);
+      if (cached !== void 0 && cached.mtimeMs === stat.mtimeMs) return cached.info;
+      let info = null;
+      try {
+        const text = fs2.readFileSync(file, "utf8");
+        if (path2.extname(file) === ".json") {
+          JSON.parse(text);
+          info = parseModule(`export default (${text});`, `${file}.ts`, parser);
+        } else {
+          info = parseModule(text, file, parser);
+        }
+      } catch {
+        info = null;
+      }
+      modules.set(file, { mtimeMs: stat.mtimeMs, info });
+      return info;
+    }
+    function scopeIn(module2, node2) {
+      let current = node2;
+      for (; current.parent; current = current.parent) {
+        const scope = module2.scopeManager.acquire(current, true);
+        if (scope !== null) return scope;
+      }
+      return module2.scopeManager.acquire(current, true);
+    }
+    function moduleEnv(module2, parser) {
+      return { file: module2.file, parser, module: module2, scopeOf: (node2) => scopeIn(module2, node2) };
+    }
+    function lookup(name, scope) {
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return null;
+    }
+    function requiredSpecifier(node2) {
+      if (node2?.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression || node2.callee.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier || node2.callee.name !== "require") {
+        return null;
+      }
+      const [argument] = node2.arguments;
+      return argument?.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof argument.value === "string" ? argument.value : null;
+    }
+    function exportedValue(module2, name, parser, depth = 0) {
+      if (depth > MAX_DEPTH) return null;
+      const env = moduleEnv(module2, parser);
+      const at = (node2) => ({ node: node2, scope: env.scopeOf(node2), env });
+      for (const statement of module2.ast.body) {
+        if (statement.type === eslint_devkit_1.AST_NODE_TYPES.ExportDefaultDeclaration) {
+          if (name === "default") return at(statement.declaration);
+          continue;
+        }
+        if (statement.type === eslint_devkit_1.AST_NODE_TYPES.ExportNamedDeclaration) {
+          const declaration = statement.declaration;
+          if (declaration?.type === eslint_devkit_1.AST_NODE_TYPES.VariableDeclaration) {
+            const declarator = declaration.declarations.find((d) => d.id.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && d.id.name === name);
+            if (declarator?.init) return at(declarator.init);
+          } else if (declaration?.type === eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration && declaration.id?.name === name) {
+            return at(declaration);
+          }
+          for (const specifier of statement.specifiers) {
+            if (moduleExportName(specifier.exported) !== name) continue;
+            const local = moduleExportName(specifier.local);
+            if (statement.source !== null) {
+              const target = resolveRelative(module2.file, String(statement.source.value));
+              const next = target === null ? null : loadModule(target, parser);
+              return next === null ? null : exportedValue(next, local, parser, depth + 1);
+            }
+            const variable = lookup(local, env.scopeOf(module2.ast));
+            return variable === null ? null : follow(at(variable.identifiers[0]), depth + 1);
+          }
+          continue;
+        }
+        if (statement.type === eslint_devkit_1.AST_NODE_TYPES.ExpressionStatement && statement.expression.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && statement.expression.operator === "=") {
+          const { left, right } = statement.expression;
+          const target = left.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression ? memberChain(left) : null;
+          if (target === "module.exports") {
+            if (name === "default") return at(right);
+            const object = (0, eslint_devkit_1.unwrapTypeSyntax)(right);
+            if (object.type === eslint_devkit_1.AST_NODE_TYPES.ObjectExpression) {
+              const property = findProperty(object, name);
+              if (property !== null) return at(property);
+            }
+          } else if (target === `module.exports.${name}` || target === `exports.${name}`) {
+            return at(right);
+          }
+        }
+      }
+      return null;
+    }
+    function moduleExportName(node2) {
+      return node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier ? node2.name : node2.value;
+    }
+    function memberChain(node2) {
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) return node2.name;
+      if (node2.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression) return null;
+      const key = (0, eslint_devkit_1.propertyName)(node2);
+      const head = memberChain(node2.object);
+      return key === null || head === null ? null : `${head}.${key}`;
+    }
+    function findProperty(object, key) {
+      for (const property of object.properties) {
+        if (property.type === eslint_devkit_1.AST_NODE_TYPES.Property && (0, eslint_devkit_1.objectKeyName)(property) === key) {
+          return property.value;
+        }
+      }
+      return null;
+    }
+    function importOrigin(variable, env) {
+      const def = variable.defs[0];
+      if (def === void 0) return null;
+      let specifier = null;
+      let name = "default";
+      if (def.type === "ImportBinding") {
+        const declaration = def.parent;
+        specifier = String(declaration.source.value);
+        if (def.node.type === eslint_devkit_1.AST_NODE_TYPES.ImportSpecifier) {
+          name = moduleExportName(def.node.imported);
+        } else if (def.node.type === eslint_devkit_1.AST_NODE_TYPES.ImportNamespaceSpecifier) {
+          name = "*";
+        }
+      } else if (def.type === "Variable") {
+        const declarator = def.node;
+        specifier = requiredSpecifier(declarator.init);
+        if (declarator.id.type === eslint_devkit_1.AST_NODE_TYPES.ObjectPattern) {
+          const property = declarator.id.properties.find((p) => p.type === eslint_devkit_1.AST_NODE_TYPES.Property && p.value.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && p.value.name === variable.name);
+          name = property === void 0 ? "" : (0, eslint_devkit_1.objectKeyName)(property) ?? "";
+        } else {
+          name = "*";
+        }
+      }
+      if (specifier === null || name === "") return null;
+      const file = resolveRelative(env.file, specifier);
+      const module2 = file === null ? null : loadModule(file, env.parser);
+      return module2 === null ? null : { module: module2, name };
+    }
+    function returnedValue(fn) {
+      if (fn.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration && fn.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionExpression && fn.type !== eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression) {
+        return null;
+      }
+      if (fn.body.type !== eslint_devkit_1.AST_NODE_TYPES.BlockStatement) return fn.body;
+      const last = fn.body.body.at(-1);
+      return last?.type === eslint_devkit_1.AST_NODE_TYPES.ReturnStatement ? last.argument : null;
+    }
+    function singleWrite(variable) {
+      if (variable.defs.some((def) => def.type === "Parameter")) return null;
+      const writes = variable.references.filter((reference) => reference.isWrite());
+      if (writes.length !== 1) return null;
+      const [write] = writes;
+      return write.writeExpr ?? null;
+    }
+    function follow(start, depth = 0, seen = /* @__PURE__ */ new Set()) {
+      if (depth > MAX_DEPTH || seen.has(start.node)) return start;
+      seen.add(start.node);
+      const { scope, env } = start;
+      const node2 = (0, eslint_devkit_1.unwrapTypeSyntax)(start.node);
+      const next = (target, nextEnv = env) => follow({ node: target, scope: nextEnv.scopeOf(target), env: nextEnv }, depth + 1, seen);
+      if (node2 !== start.node) return next(node2);
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.AwaitExpression) return next(node2.argument);
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
+        const variable = lookup(node2.name, scope);
+        if (variable === null) return start;
+        if (variable.defs[0]?.type === "FunctionName") return next(variable.defs[0].node);
+        const origin = importOrigin(variable, env);
+        if (origin !== null) {
+          const commonJs = origin.name === "*" && variable.defs[0]?.type === "Variable" ? exportedValue(origin.module, "default", env.parser, depth + 1) : null;
+          if (commonJs !== null) return follow(commonJs, depth + 1, seen);
+          if (origin.name === "*") {
+            const namespace = moduleEnv(origin.module, env.parser);
+            return { node: origin.module.ast, scope: namespace.scopeOf(origin.module.ast), env: namespace };
+          }
+          const exported = exportedValue(origin.module, origin.name, env.parser, depth + 1);
+          return exported === null ? start : follow(exported, depth + 1, seen);
+        }
+        const def = variable.defs[0];
+        if (def?.type === "Variable" && def.node.id.type === eslint_devkit_1.AST_NODE_TYPES.ObjectPattern) {
+          const property = def.node.id.properties.find((p) => p.type === eslint_devkit_1.AST_NODE_TYPES.Property && p.value.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && p.value.name === node2.name);
+          const key = property === void 0 ? null : (0, eslint_devkit_1.objectKeyName)(property);
+          if (key === null || def.node.init === null) return start;
+          const object = next(def.node.init);
+          if (object.node.type !== eslint_devkit_1.AST_NODE_TYPES.ObjectExpression) return start;
+          const value = findProperty(object.node, key);
+          return value === null ? start : next(value, object.env);
+        }
+        const written = singleWrite(variable);
+        return written === null ? start : next(written);
+      }
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
+        const key = (0, eslint_devkit_1.propertyName)(node2);
+        if (key === null) return start;
+        const object = next(node2.object);
+        if (object.node.type === eslint_devkit_1.AST_NODE_TYPES.Program && object.env.module !== null) {
+          const exported = exportedValue(object.env.module, key, env.parser, depth + 1);
+          return exported === null ? start : follow(exported, depth + 1, seen);
+        }
+        if (object.node.type !== eslint_devkit_1.AST_NODE_TYPES.ObjectExpression) return start;
+        const value = findProperty(object.node, key);
+        return value === null ? start : next(value, object.env);
+      }
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression) {
+        const callee = next(node2.callee);
+        const returned = returnedValue(callee.node);
+        if (returned === null) return start;
+        return next(returned, callee.env);
+      }
+      return start;
+    }
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/utils/index.js
+var require_utils4 = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/utils/index.js"(exports) {
+    "use strict";
+    var __createBinding = exports && exports.__createBinding || (Object.create ? (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      var desc = Object.getOwnPropertyDescriptor(m, k);
+      if (!desc || ("get" in desc ? !m.__esModule : desc.writable || desc.configurable)) {
+        desc = { enumerable: true, get: function() {
+          return m[k];
+        } };
+      }
+      Object.defineProperty(o, k2, desc);
+    }) : (function(o, m, k, k2) {
+      if (k2 === void 0) k2 = k;
+      o[k2] = m[k];
+    }));
+    var __setModuleDefault = exports && exports.__setModuleDefault || (Object.create ? (function(o, v) {
+      Object.defineProperty(o, "default", { enumerable: true, value: v });
+    }) : function(o, v) {
+      o["default"] = v;
+    });
+    var __importStar = exports && exports.__importStar || /* @__PURE__ */ (function() {
+      var ownKeys = function(o) {
+        ownKeys = Object.getOwnPropertyNames || function(o2) {
+          var ar = [];
+          for (var k in o2) if (Object.prototype.hasOwnProperty.call(o2, k)) ar[ar.length] = k;
+          return ar;
+        };
+        return ownKeys(o);
+      };
+      return function(mod) {
+        if (mod && mod.__esModule) return mod;
+        var result2 = {};
+        if (mod != null) {
+          for (var k = ownKeys(mod), i = 0; i < k.length; i++) if (k[i] !== "default") __createBinding(result2, mod, k[i]);
+        }
+        __setModuleDefault(result2, mod);
+        return result2;
+      };
+    })();
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.PG_MODULES = void 0;
+    exports.fileUsesPostgres = fileUsesPostgres;
+    exports.usesPostgres = usesPostgres;
+    var eslint_devkit_1 = require_src2();
+    var constants_1 = require_constants4();
+    var fs2 = __importStar(__require("node:fs"));
+    var cross_file_1 = require_cross_file();
+    exports.PG_MODULES = ["pg", "pg-pool", "pg-native", "pg-cursor", "pg-promise", "pg-copy-streams", "postgres", "slonik", "@vercel/postgres", "@neondatabase/serverless", "@electric-sql/pglite"];
+    var PG_MODULE_SET = new Set(exports.PG_MODULES);
+    function mayMentionPostgres(text) {
+      return exports.PG_MODULES.some((name) => text.includes(name));
+    }
+    var MAY_REEXPORT = /\bexport\b[^;]*?\bfrom\b/;
+    var MAY_LOAD_PATH = /['"`][./]/;
+    function normalizeSpecifier(specifier) {
+      if (specifier.startsWith("npm:")) return specifier.slice(4);
+      const deno = /^https?:\/\/deno\.land\/x\/([^@/]+)/.exec(specifier);
+      if (deno) return deno[1];
+      return specifier;
+    }
+    function isPgSpecifier(specifier) {
+      specifier = normalizeSpecifier(specifier);
+      if (specifier.startsWith(".") || specifier.startsWith("/")) return false;
+      const parts = specifier.split("/");
+      const root2 = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+      return PG_MODULE_SET.has(root2);
+    }
+    function isImportEqualsLoad(node2) {
+      return node2.type === eslint_devkit_1.AST_NODE_TYPES.TSImportEqualsDeclaration && node2.moduleReference.type === eslint_devkit_1.AST_NODE_TYPES.TSExternalModuleReference && node2.moduleReference.expression.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof node2.moduleReference.expression.value === "string" && isPgSpecifier(node2.moduleReference.expression.value);
+    }
+    function isPgDynamicImport(node2) {
+      return node2.type === eslint_devkit_1.AST_NODE_TYPES.ImportExpression && node2.source.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof node2.source.value === "string" && isPgSpecifier(node2.source.value);
+    }
+    function isPgRequire(node2) {
+      if (node2.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression) return false;
+      if (node2.callee.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier || node2.callee.name !== "require") {
+        return false;
+      }
+      const [arg] = node2.arguments;
+      return arg?.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof arg.value === "string" && isPgSpecifier(arg.value);
+    }
+    function isPgConnectionString(node2) {
+      const value = node2.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof node2.value === "string" ? node2.value : node2.type === eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral ? node2.quasis[0].value.cooked ?? node2.quasis[0].value.raw : void 0;
+      return value !== void 0 && constants_1.PG_PROTOCOLS.some((protocol) => value.startsWith(protocol));
+    }
+    function bindsRequire(node2) {
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration || node2.type === eslint_devkit_1.AST_NODE_TYPES.FunctionExpression || node2.type === eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression) {
+        return node2.params.some((p) => p.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && p.name === "require");
+      }
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Program || node2.type === eslint_devkit_1.AST_NODE_TYPES.BlockStatement) {
+        return node2.body.some((stmt) => stmt.type === eslint_devkit_1.AST_NODE_TYPES.VariableDeclaration && stmt.declarations.some((d) => d.id.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && d.id.name === "require"));
+      }
+      return false;
+    }
+    var cache = /* @__PURE__ */ new WeakMap();
+    function fileUsesPostgres(ast) {
+      const cached = cache.get(ast);
+      if (cached !== void 0) return cached;
+      const result2 = computeUsesPostgres(ast);
+      cache.set(ast, result2);
+      return result2;
+    }
+    function computeUsesPostgres(ast, withDsn = true) {
+      let found = false;
+      const visit = (node2, requireIsShadowed) => {
+        if ((node2.type === eslint_devkit_1.AST_NODE_TYPES.ImportDeclaration || node2.type === eslint_devkit_1.AST_NODE_TYPES.ExportNamedDeclaration || node2.type === eslint_devkit_1.AST_NODE_TYPES.ExportAllDeclaration) && node2.source?.type === eslint_devkit_1.AST_NODE_TYPES.Literal && typeof node2.source.value === "string" && isPgSpecifier(node2.source.value)) {
+          found = true;
+          return;
+        }
+        if (isImportEqualsLoad(node2) || isPgDynamicImport(node2) || !requireIsShadowed && isPgRequire(node2) || withDsn && isPgConnectionString(node2)) {
+          found = true;
+          return;
+        }
+        const shadowedHere = requireIsShadowed || bindsRequire(node2);
+        for (const key of Object.keys(node2)) {
+          if (key === "parent") continue;
+          const value = node2[key];
+          if (Array.isArray(value)) {
+            for (const child of value) {
+              if (child && typeof child.type === "string") {
+                visit(child, shadowedHere);
+                if (found) return;
+              }
+            }
+          } else if (value && typeof value.type === "string" && typeof value === "object") {
+            visit(value, shadowedHere);
+            if (found) return;
+          }
+        }
+      };
+      visit(ast, false);
+      return found;
+    }
+    function reexportSpecifiersIn(ast) {
+      const found = [];
+      for (const statement of ast.body) {
+        if ((statement.type === eslint_devkit_1.AST_NODE_TYPES.ExportAllDeclaration || statement.type === eslint_devkit_1.AST_NODE_TYPES.ExportNamedDeclaration) && statement.source) {
+          found.push(statement.source.value);
+        }
+      }
+      return found;
+    }
+    function specifiersIn(ast) {
+      const found = [];
+      const literal = (node2) => {
+        const text = (0, eslint_devkit_1.staticString)(node2);
+        if (text !== null) found.push(text);
+      };
+      const visit = (node2) => {
+        if (node2.type === eslint_devkit_1.AST_NODE_TYPES.ImportDeclaration || node2.type === eslint_devkit_1.AST_NODE_TYPES.ExportAllDeclaration || node2.type === eslint_devkit_1.AST_NODE_TYPES.ExportNamedDeclaration) {
+          literal(node2.source);
+        } else if (node2.type === eslint_devkit_1.AST_NODE_TYPES.ImportExpression) {
+          literal(node2.source);
+        } else if (node2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && node2.callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && node2.callee.name === "require") {
+          literal(node2.arguments[0]);
+        } else if (node2.type === eslint_devkit_1.AST_NODE_TYPES.TSImportEqualsDeclaration && node2.moduleReference.type === eslint_devkit_1.AST_NODE_TYPES.TSExternalModuleReference) {
+          literal(node2.moduleReference.expression);
+        }
+        for (const [key, value] of Object.entries(node2)) {
+          if (key === "parent") continue;
+          const children = Array.isArray(value) ? value : [value];
+          for (const child of children) {
+            if (typeof child === "object" && child !== null && typeof child.type === "string") {
+              visit(child);
+            }
+          }
+        }
+      };
+      visit(ast);
+      return found;
+    }
+    var MAX_MODULE_HOPS = 3;
+    var summaries = /* @__PURE__ */ new Map();
+    function summarize(file, parser) {
+      let mtimeMs;
+      let text;
+      try {
+        ({ mtimeMs } = fs2.statSync(file));
+        const cached = summaries.get(file);
+        if (cached !== void 0 && cached.mtimeMs === mtimeMs) return cached;
+        text = fs2.readFileSync(file, "utf8");
+      } catch {
+        return null;
+      }
+      const mentions = !file.endsWith(".json") && mayMentionPostgres(text);
+      const module2 = mentions || !file.endsWith(".json") && MAY_REEXPORT.test(text) ? (0, cross_file_1.parseModule)(text, file, parser) : null;
+      const summary2 = { mtimeMs, usesPostgres: module2 !== null && mentions && computeUsesPostgres(module2.ast, false), reexports: module2 === null ? [] : reexportSpecifiersIn(module2.ast) };
+      summaries.set(file, summary2);
+      return summary2;
+    }
+    function relativeModuleUsesPostgres(specifiers, file, parser, hops, visited) {
+      if (hops > MAX_MODULE_HOPS) return false;
+      for (const specifier of specifiers) {
+        const target = (0, cross_file_1.resolveRelative)(file, specifier);
+        if (target === null || visited.has(target)) continue;
+        visited.add(target);
+        const summary2 = summarize(target, parser);
+        if (summary2 === null) continue;
+        if (summary2.usesPostgres || relativeModuleUsesPostgres(summary2.reexports, target, parser, hops + 1, visited)) {
+          return true;
+        }
+      }
+      return false;
+    }
+    var relativeCache = /* @__PURE__ */ new WeakMap();
+    var OTHER_SQL_CLIENTS = /* @__PURE__ */ new Set(["typeorm", "@nestjs/typeorm", "knex", "objection", "sequelize", "sequelize-typescript", "@nestjs/sequelize", "@prisma/client", "drizzle-orm", "mysql", "mysql2"]);
+    function importsOtherSqlClient(specifiers) {
+      return specifiers.some((specifier) => {
+        if (specifier.startsWith(".") || specifier.startsWith("/")) return false;
+        const parts = specifier.split("/");
+        const root2 = specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+        return OTHER_SQL_CLIENTS.has(root2);
+      });
+    }
+    function usesPostgres(context) {
+      const { ast } = context.sourceCode;
+      const text = context.sourceCode.getText();
+      if (mayMentionPostgres(text) && fileUsesPostgres(ast)) return true;
+      const cached = relativeCache.get(ast);
+      if (cached !== void 0) return cached;
+      let result2 = false;
+      if (MAY_LOAD_PATH.test(text)) {
+        const env = (0, cross_file_1.envOf)(context);
+        const specifiers = specifiersIn(ast);
+        result2 = !importsOtherSqlClient(specifiers) && relativeModuleUsesPostgres(specifiers, env.file, env.parser, 1, /* @__PURE__ */ new Set());
+      }
+      relativeCache.set(ast, result2);
+      return result2;
+    }
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query4 = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var cross_file_1 = require_cross_file();
+    var SQL_SINK_METHODS = /* @__PURE__ */ new Set(["query", "execute", "none", "one", "oneOrNone", "many", "manyOrNone", "any", "result", "multi", "multiResult", "unsafe"]);
+    var SQL_STATEMENTS = [/^\s*select\b[\s\S]*\bfrom\b/i, /^\s*insert\s+into\b/i, /^\s*update\b[\s\S]*\bset\b/i, /^\s*delete\s+from\b/i, /^\s*replace\s+into\b/i, /^\s*merge\s+into\b/i, /^\s*with\b[\s\S]*\bas\s*\(/i, /^\s*copy\b[\s\S]*\b(?:from|to)\b/i, /^\s*grant\b[\s\S]*\bon\b/i, /^\s*(create|drop|alter|truncate)\s+(table|index|view|schema|database|sequence|materialized|type|function|trigger|role|user|extension)\b/i, /^\s*select\s/i, /^\s*call\s+[\w".]+\s*\(/i, /^\s*(?:un)?listen\s+[\w"*]*\s*(?:;|$)/i, /^\s*notify\s+[\w"]*\s*(?:,|;|$)/i, /^\s*\(\s*(?:select|with|values)\b/i, /^\s*explain\b[\s\S]*\b(?:select|insert|update|delete|with|values|merge|execute)\b/i, /^\s*set\s+(?:(?:session|local)\s+)?(?:[\w."]*\s*(?:=|\bto\b)|role\b|time\s+zone\b|transaction\b|constraints\b|session\s+authorization\b)/i, /^\s*show\s/i, /^\s*values\s*\(/i];
+    var PG_ESCAPER_METHODS = /* @__PURE__ */ new Set(["escapeIdentifier", "escapeLiteral"]);
+    var NUMBER_CONVERSIONS = /* @__PURE__ */ new Set(["Number", "parseInt", "parseFloat"]);
+    var NUMBER_NAMESPACES = /* @__PURE__ */ new Set(["Math", "Number"]);
+    var PURE_TEXT_METHODS = /* @__PURE__ */ new Set(["trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "join", "slice", "substring", "padStart", "padEnd", "toString", "toFixed", "concat"]);
+    var MUTATING_METHODS = /* @__PURE__ */ new Set(["push", "unshift", "splice", "fill", "copyWithin", "set", "add", "assign"]);
+    var LOGICAL_ASSIGNMENTS = /* @__PURE__ */ new Set(["??=", "||=", "&&="]);
+    var MAX_VALUE_HOPS = 8;
+    var MAPPING_METHODS = /* @__PURE__ */ new Set(["map", "flatMap", "from"]);
+    function staticText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.map((q) => q.value.raw).join("");
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        return `${staticText(node2.left)}${staticText(node2.right)}`;
+      }
+      return (0, eslint_devkit_2.staticString)(node2) ?? "";
+    }
+    function trailingText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.at(-1).value.raw;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        return trailingText(node2.right);
+      }
+      return (0, eslint_devkit_2.staticString)(node2) ?? "";
+    }
+    var LEADING_SQL_COMMENTS = /^(?:\s*(?:--[^\n]*(?:\n|$)|\/\*[\s\S]*?\*\/))+/;
+    function looksLikeSqlStatement(text) {
+      const statement = text.replace(LEADING_SQL_COMMENTS, "");
+      return SQL_STATEMENTS.some((pattern) => pattern.test(statement));
+    }
+    function resolveVariable(name, scope) {
+      for (let current = scope; current !== null; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return null;
+    }
+    function isGlobal(name, scope) {
+      const variable = resolveVariable(name, scope);
+      return variable === null || variable.defs.length === 0;
+    }
+    function singleInit(variable) {
+      if (variable === null) return null;
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const def = variable.defs.find((d) => d.type === "Variable");
+      if (def === void 0) return null;
+      return def.node.init ?? null;
+    }
+    function endsWithPlaceholderPrefix(text) {
+      return text.endsWith("$") && !text.endsWith("$$");
+    }
+    function isIndexShaped(node2, scope) {
+      return isNumeric((0, eslint_devkit_2.unwrapTypeSyntax)(node2), scope, /* @__PURE__ */ new Set());
+    }
+    var INDEX_PARAMETER = /* @__PURE__ */ new Map([["map", 1], ["flatMap", 1], ["forEach", 1], ["filter", 1], ["some", 1], ["every", 1], ["find", 1], ["findIndex", 1], ["findLast", 1], ["findLastIndex", 1], ["from", 1], ["reduce", 2], ["reduceRight", 2]]);
+    function isNumericParameter(name) {
+      if (name.typeAnnotation?.typeAnnotation.type === eslint_devkit_2.AST_NODE_TYPES.TSNumberKeyword) return true;
+      const fn = name.parent;
+      const call2 = fn?.parent;
+      if (fn?.type !== eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression && fn?.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || call2?.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || call2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression) {
+        return false;
+      }
+      const method = (0, eslint_devkit_2.propertyName)(call2.callee);
+      const index = method === null ? void 0 : INDEX_PARAMETER.get(method);
+      return index !== void 0 && fn.params[index] === name;
+    }
+    function enclosingParameter(node2) {
+      for (let current = node2.parent; current; current = current.parent) {
+        if (current.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression || current.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || current.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration) {
+          const param = current.params.find((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && p.name === node2.name);
+          if (param !== void 0) return param;
+        }
+      }
+      return null;
+    }
+    var NUMERIC_OPERATORS = /* @__PURE__ */ new Set(["-", "*", "%", "**", "|", "&", "^", "<<", ">>", ">>>"]);
+    function isNumeric(node2, scope, seen) {
+      switch (node2.type) {
+        case eslint_devkit_2.AST_NODE_TYPES.Literal:
+          return typeof node2.value === "number";
+        case eslint_devkit_2.AST_NODE_TYPES.UpdateExpression:
+          return true;
+        case eslint_devkit_2.AST_NODE_TYPES.UnaryExpression:
+          return node2.operator === "+" || node2.operator === "-" || node2.operator === "~";
+        case eslint_devkit_2.AST_NODE_TYPES.MemberExpression:
+          return (0, eslint_devkit_2.propertyName)(node2) === "length" && isBuiltArray(node2.object, scope);
+        case eslint_devkit_2.AST_NODE_TYPES.CallExpression:
+          return node2.callee.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_2.propertyName)(node2.callee) === "push" || isNumberConversion(node2, scope);
+        case eslint_devkit_2.AST_NODE_TYPES.BinaryExpression:
+          if (node2.operator === "+") {
+            return isNumeric(node2.left, scope, seen) && isNumeric(node2.right, scope, seen);
+          }
+          return NUMERIC_OPERATORS.has(node2.operator);
+        case eslint_devkit_2.AST_NODE_TYPES.Identifier:
+          return isNumericBinding(node2, scope, seen);
+        default:
+          return false;
+      }
+    }
+    var ARRAY_RETURNING_METHODS = /* @__PURE__ */ new Set(["map", "filter", "slice", "concat"]);
+    var ARRAY_TYPE_NAMES = /* @__PURE__ */ new Set(["Array", "ReadonlyArray"]);
+    function isArrayAnnotation(annotation) {
+      const type = annotation?.typeAnnotation;
+      if (type?.type === eslint_devkit_2.AST_NODE_TYPES.TSArrayType) return true;
+      return type?.type === eslint_devkit_2.AST_NODE_TYPES.TSTypeReference && ARRAY_TYPE_NAMES.has(type.typeName.name);
+    }
+    function isBuiltArray(node2, scope, depth = 0) {
+      const value = (0, eslint_devkit_2.unwrapTypeSyntax)(node2);
+      if (value.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression) return true;
+      if (value.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        return value.callee.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && ARRAY_RETURNING_METHODS.has((0, eslint_devkit_2.propertyName)(value.callee) ?? "");
+      }
+      if (value.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+      const variable = resolveVariable(value.name, scope);
+      const def = variable?.defs[0];
+      if (def === void 0 || depth >= MAX_VALUE_HOPS) return false;
+      if (def.type === "Parameter") {
+        return isArrayAnnotation(def.name.typeAnnotation);
+      }
+      if (def.type !== "Variable") return false;
+      const declarator = def.node;
+      if (isArrayAnnotation(declarator.id.typeAnnotation)) return true;
+      const init = singleInit(variable);
+      return init !== null && declarator.id.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && isBuiltArray(init, variable.scope, depth + 1);
+    }
+    function isNumberConversion(call2, scope) {
+      const { callee } = call2;
+      if (callee.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return NUMBER_CONVERSIONS.has(callee.name) && isGlobal(callee.name, scope);
+      }
+      return callee.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && callee.object.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && NUMBER_NAMESPACES.has(callee.object.name) && isGlobal(callee.object.name, scope);
+    }
+    function isNumericBinding(node2, scope, seen) {
+      const param = enclosingParameter(node2);
+      if (param !== null) return isNumericParameter(param);
+      const variable = resolveVariable(node2.name, scope);
+      if (variable === null || variable.defs.length === 0) return false;
+      if (seen.has(variable)) return true;
+      seen.add(variable);
+      const [def] = variable.defs;
+      if (def.type === "Parameter") return isNumericParameter(def.name);
+      if (def.type !== "Variable") return false;
+      const declarator = def.node;
+      if (declarator.id.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && declarator.id.typeAnnotation?.typeAnnotation.type === eslint_devkit_2.AST_NODE_TYPES.TSNumberKeyword) {
+        return true;
+      }
+      const loop = declarator.parent.parent;
+      if (loop?.type === eslint_devkit_2.AST_NODE_TYPES.ForInStatement || loop?.type === eslint_devkit_2.AST_NODE_TYPES.ForOfStatement) {
+        return false;
+      }
+      const writes = variable.references.filter((reference) => reference.isWrite());
+      return writes.length > 0 && writes.every((write) => {
+        const parent = write.identifier.parent;
+        if (parent?.type === eslint_devkit_2.AST_NODE_TYPES.UpdateExpression) return true;
+        if (parent?.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && parent.operator !== "=" && !LOGICAL_ASSIGNMENTS.has(parent.operator)) {
+          return parent.operator !== "+=" || isNumeric(parent.right, write.from, seen);
+        }
+        return write.writeExpr != null && isNumeric((0, eslint_devkit_2.unwrapTypeSyntax)(write.writeExpr), write.from, seen);
+      });
+    }
+    function isPlaceholderIndex(textBefore, expression, scope) {
+      return endsWithPlaceholderPrefix(textBefore) && isIndexShaped(expression, scope);
+    }
+    function isPlaceholderOnly(node2, scope) {
+      if ((0, eslint_devkit_2.staticString)(node2) !== null) return true;
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.expressions.every((expression, i) => isPlaceholderIndex(node2.quasis[i].value.raw, expression, scope));
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        const left = node2.left;
+        return isPlaceholderOnly(left, scope) && (isPlaceholderOnly(node2.right, scope) || isPlaceholderIndex(trailingText(left), node2.right, scope));
+      }
+      return false;
+    }
+    function callbackResult(fn) {
+      if (fn.type !== eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression && fn.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionExpression) {
+        return null;
+      }
+      if (fn.body.type !== eslint_devkit_2.AST_NODE_TYPES.BlockStatement) return fn.body;
+      const last = fn.body.body.at(-1);
+      return last?.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement ? last.argument : null;
+    }
+    function isPlaceholderList(node2, scope) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = resolveVariable(node2.name, scope);
+        const init = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(variable));
+        if (init?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) return isPlaceholderList(init, scope);
+        return variable !== null && init?.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression && isFixedTextList(variable, init);
+      }
+      if (node2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression) {
+        return false;
+      }
+      const method = (0, eslint_devkit_2.propertyName)(node2.callee);
+      if (method === null || !MAPPING_METHODS.has(method)) return false;
+      const mapper = node2.arguments.at(-1);
+      const result2 = mapper === void 0 ? null : callbackResult(mapper);
+      return result2 !== null && isPlaceholderOnly(result2, scope);
+    }
+    function isFixedText(node2, scope) {
+      if ((0, eslint_devkit_2.staticString)(node2) !== null) return true;
+      return (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression) && !hasRawPart(node2, scope, null);
+    }
+    function isFixedTextList(variable, init) {
+      if (!init.elements.every((element) => element !== null && element.type !== eslint_devkit_2.AST_NODE_TYPES.SpreadElement && isFixedText(element, variable.scope))) {
+        return false;
+      }
+      return variable.references.every((reference) => {
+        if (reference.isWrite()) return true;
+        const member = reference.identifier.parent;
+        if (member?.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || member.object !== reference.identifier) {
+          return false;
+        }
+        const method = (0, eslint_devkit_2.propertyName)(member);
+        if (method === "join" || method === "length") return true;
+        const call2 = member.parent;
+        return method === "push" && call2?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && call2.arguments.every((argument) => argument.type !== eslint_devkit_2.AST_NODE_TYPES.SpreadElement && isFixedText(argument, reference.from));
+      });
+    }
+    function isSafeCall(call2, scope, depth = 0) {
+      const { callee } = call2;
+      const argsSafe = () => call2.arguments.every((a) => !isRawValue(a, scope, null, depth + 1));
+      if (callee.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        if (callee.name === "String" && isGlobal("String", scope) && argsSafe()) return true;
+        if (helperReturnsSafe(callee, scope, depth)) return true;
+      } else if (callee.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression) {
+        const method = (0, eslint_devkit_2.propertyName)(callee);
+        if (method !== null && PURE_TEXT_METHODS.has(method) && !isRawValue(callee.object, scope, null, depth + 1) && argsSafe()) {
+          return true;
+        }
+        if (method !== null && PG_ESCAPER_METHODS.has(method)) return true;
+        if (callee.object.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_2.propertyName)(callee.object) === "as") {
+          return true;
+        }
+        if (method === "join" && isPlaceholderList(callee.object, scope)) return true;
+        if (method === "join" && isNumberList(callee.object, scope) && argsSafe()) return true;
+        if (method === "get" && isLookupTable(callee.object, scope, "map")) return true;
+      }
+      const binding = (0, eslint_devkit_2.resolveModuleBinding)(callee, scope);
+      if (binding !== void 0) {
+        if (binding.module === "pg-format") return true;
+        const exported = binding.path.at(-1);
+        if (exported !== void 0 && PG_ESCAPER_METHODS.has(exported)) return true;
+      }
+      return (0, eslint_devkit_2.isStaticExpression)({ node: call2, scope });
+    }
+    function returnExpressions(fn) {
+      const body = fn.body;
+      if (body.type !== eslint_devkit_2.AST_NODE_TYPES.BlockStatement) return [body];
+      const found = [];
+      const visit = (node2) => {
+        if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) {
+          if (node2.argument !== null) found.push(node2.argument);
+          return;
+        }
+        if (node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression) {
+          return;
+        }
+        for (const key of Object.keys(node2)) {
+          if (key === "parent") continue;
+          const child = node2[key];
+          if (Array.isArray(child)) {
+            for (const c of child) if (c && typeof c.type === "string") visit(c);
+          } else if (child && typeof child.type === "string") {
+            visit(child);
+          }
+        }
+      };
+      visit(body);
+      return found;
+    }
+    function functionScopeOf(fn, scope) {
+      for (const child of scope.childScopes) {
+        if (child.block === fn && child.type === "function") return child;
+        const found = functionScopeOf(fn, child);
+        if (found !== null) return found;
+      }
+      return null;
+    }
+    function helperReturnsSafe(callee, scope, depth) {
+      if (depth >= MAX_VALUE_HOPS) return false;
+      const variable = resolveVariable(callee.name, scope);
+      if (variable === null) return false;
+      const fn = functionImplementation(variable);
+      if (fn === null || fn.async || fn.generator) return false;
+      const returns = returnExpressions(fn);
+      if (returns.length === 0) return false;
+      const inner = functionScopeOf(fn, variable.scope);
+      return returns.every((r2) => !isRawValue(r2, inner, null, depth + 1));
+    }
+    function isNumberList(node2, scope) {
+      if (node2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.callee) !== "map") {
+        return false;
+      }
+      const [mapper] = node2.arguments;
+      if (mapper === void 0) return false;
+      if (mapper.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return NUMBER_CONVERSIONS.has(mapper.name) && isGlobal(mapper.name, scope);
+      }
+      const result2 = callbackResult(mapper);
+      return result2 !== null && isNumeric(result2, scope, /* @__PURE__ */ new Set());
+    }
+    function isLookupTable(node2, scope, kind) {
+      const variable = resolveVariable(node2.name, scope);
+      const def = variable?.defs[0];
+      if (def?.type !== "Variable" || def.parent.kind !== "const") {
+        return false;
+      }
+      const init = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(variable));
+      const isFixed = (value) => (0, eslint_devkit_2.isStaticExpression)({ node: value, scope: variable.scope });
+      let fixed;
+      if (kind === "object") {
+        fixed = init?.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression && init.properties.every((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Property && isFixed(p.value));
+      } else {
+        const entries = init?.type === eslint_devkit_2.AST_NODE_TYPES.NewExpression && init.callee.name === "Map" && isGlobal("Map", variable.scope) ? init.arguments[0] : void 0;
+        fixed = entries?.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression && entries.elements.every((entry) => entry?.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression && entry.elements.length === 2 && entry.elements[1] !== null && isFixed(entry.elements[1]));
+      }
+      return fixed && !variable.references.some((ref) => !ref.isWrite() && changesOrEscapes(ref.identifier));
+    }
+    function parameterArguments(variable) {
+      const def = variable.defs[0];
+      if (variable.defs.length !== 1 || def?.type !== "Parameter") return null;
+      const fn = def.node;
+      if (fn.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || fn.id === null) return null;
+      const index = fn.params.indexOf(def.name);
+      if (index < 0 || variable.references.some((ref) => ref.isWrite())) return null;
+      if (fn.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExportNamedDeclaration || fn.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExportDefaultDeclaration) {
+        return null;
+      }
+      const fnVariable = resolveVariable(fn.id.name, variable.scope.upper);
+      const args = [];
+      for (const ref of fnVariable.references) {
+        const id = ref.identifier;
+        const call2 = id.parent;
+        if (call2?.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || call2.callee !== id) return null;
+        const argument = call2.arguments[index];
+        if (argument === void 0 || call2.arguments.slice(0, index + 1).some((a) => a.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement)) {
+          return null;
+        }
+        args.push({ node: argument, scope: ref.from });
+      }
+      return args.length === 0 ? null : args;
+    }
+    function writtenValues(variable) {
+      if (variable.defs.length !== 1 || variable.defs[0].type !== "Variable") return null;
+      const declarator = variable.defs[0].node;
+      if (declarator.id.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return null;
+      const values = [];
+      for (const ref of variable.references) {
+        if (!ref.isWrite()) continue;
+        const parent = ref.identifier.parent;
+        if (parent?.type === eslint_devkit_2.AST_NODE_TYPES.UpdateExpression) continue;
+        if (parent?.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && parent.operator !== "=" && parent.operator !== "+=" && !LOGICAL_ASSIGNMENTS.has(parent.operator)) {
+          continue;
+        }
+        values.push(ref.writeExpr);
+      }
+      const container = values.some((v) => {
+        const u = (0, eslint_devkit_2.unwrapTypeSyntax)(v);
+        return u.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression || u.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression;
+      });
+      if (container && variable.references.some((ref) => !ref.isWrite() && ref.identifier.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && changesOrEscapes(ref.identifier))) {
+        return null;
+      }
+      return values;
+    }
+    function changesOrEscapes(id) {
+      const parent = id.parent;
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && parent.object === id) {
+        const outer = parent.parent;
+        if (outer?.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && outer.left === parent) return true;
+        if (outer?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && outer.callee === parent) {
+          const method = (0, eslint_devkit_2.propertyName)(parent);
+          return method === null || MUTATING_METHODS.has(method);
+        }
+        return false;
+      }
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression || parent.type === eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+        return parent.arguments.includes(id);
+      }
+      return parent.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement || parent.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement;
+    }
+    function isConstantMember(node2, scope) {
+      const key = (0, eslint_devkit_2.propertyName)(node2);
+      if (key === null) return false;
+      if (isTableEntryMember(node2.object, key, scope)) return true;
+      if (node2.object.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+      const variable = resolveVariable(node2.object.name, scope);
+      if (variable === null) return false;
+      const enumDef = variable.defs.find((d) => d.type === "TSEnumName");
+      if (enumDef !== void 0) {
+        const declaration = enumDef.node;
+        const member = declaration.body.members.find((m) => m.id.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && m.id.name === key);
+        return member !== void 0 && (member.initializer === void 0 || member.initializer.type === eslint_devkit_2.AST_NODE_TYPES.Literal);
+      }
+      const init = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(variable));
+      if (init === null || init.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) return false;
+      if (variable.references.some((ref) => !ref.isWrite() && ref.identifier.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && changesOrEscapes(ref.identifier))) {
+        return false;
+      }
+      const property = init.properties.find((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(p) === key);
+      return property !== void 0 && (0, eslint_devkit_2.isStaticExpression)({ node: property.value, scope });
+    }
+    function memberWrite(member) {
+      const parent = member.parent;
+      if (parent?.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && parent.left === member) {
+        return parent.operator === "=" || parent.operator === "+=" ? parent.operator : "other";
+      }
+      return parent?.type === eslint_devkit_2.AST_NODE_TYPES.UpdateExpression || parent?.type === eslint_devkit_2.AST_NODE_TYPES.UnaryExpression && parent.operator === "delete" ? "other" : null;
+    }
+    function propertyWrites(variable, key) {
+      const writes = [];
+      for (const ref of variable.references) {
+        const id = ref.identifier;
+        const member = id.parent;
+        if (ref.isWrite()) continue;
+        if (member?.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) continue;
+        if (member?.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || member.object !== id || (0, eslint_devkit_2.propertyName)(member) === null) {
+          return null;
+        }
+        if ((0, eslint_devkit_2.propertyName)(member) !== key) continue;
+        const op = memberWrite(member);
+        if (op === "other") return null;
+        if (op !== null) {
+          const assignment = member.parent;
+          writes.push({ node: assignment.right, scope: ref.from, op });
+        }
+      }
+      return writes;
+    }
+    function helperProperty(fn, inner, key) {
+      const returns = returnExpressions(fn);
+      if (returns.length === 0) return null;
+      const found = [];
+      for (const r2 of returns) {
+        const value = (0, eslint_devkit_2.unwrapTypeSyntax)(r2);
+        let owner;
+        if (value.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+          owner = { literal: value, variable: null };
+        } else if (value.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+          const variable = resolveVariable(value.name, inner);
+          const init = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(variable));
+          if (variable === null || variable.scope !== inner || init === null || init.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+            return null;
+          }
+          owner = { literal: init, variable };
+        } else {
+          return null;
+        }
+        const { properties } = owner.literal;
+        const own = properties.filter((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(p) === key);
+        if (own.length === 0 || properties.some((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement || p.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(p) === key && (p.kind !== "init" || p.method))) {
+          return null;
+        }
+        for (const p of own) {
+          found.push({ node: p.value, scope: inner, op: "=", owner });
+        }
+        if (owner.variable !== null) {
+          const more = propertyWrites(owner.variable, key);
+          if (more === null) return null;
+          found.push(...more.map((w) => ({ ...w, owner })));
+        }
+      }
+      return found;
+    }
+    function isConstantFragment(node2, write, key) {
+      const part = (0, eslint_devkit_2.unwrapTypeSyntax)(node2);
+      const { scope, owner } = write;
+      if ((0, eslint_devkit_2.isStaticExpression)({ node: part, scope })) return true;
+      if (isNumeric(part, scope, /* @__PURE__ */ new Set())) return true;
+      const again = (n) => isConstantFragment(n, write, key);
+      switch (part.type) {
+        case eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral:
+          return part.expressions.every(again);
+        case eslint_devkit_2.AST_NODE_TYPES.BinaryExpression:
+          return part.operator === "+" && again(part.left) && again(part.right);
+        case eslint_devkit_2.AST_NODE_TYPES.ConditionalExpression:
+          return again(part.consequent) && again(part.alternate);
+        case eslint_devkit_2.AST_NODE_TYPES.LogicalExpression:
+          return again(part.left) && again(part.right);
+        case eslint_devkit_2.AST_NODE_TYPES.MemberExpression: {
+          if (owner.variable === null) return false;
+          if (isOwnerRef(part.object, scope, owner)) return (0, eslint_devkit_2.propertyName)(part) === key;
+          return (0, eslint_devkit_2.propertyName)(part) === "length" && isOwnArray(part.object, scope, owner);
+        }
+        default:
+          return false;
+      }
+    }
+    function isOwnArray(node2, scope, owner) {
+      const key = node2.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression ? (0, eslint_devkit_2.propertyName)(node2) : null;
+      if (key === null || node2.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || !isOwnerRef(node2.object, scope, owner)) {
+        return false;
+      }
+      const initial = owner.literal.properties.find((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(p) === key);
+      const writes = propertyWrites(owner.variable, key);
+      return initial !== void 0 && (0, eslint_devkit_2.unwrapTypeSyntax)(initial.value).type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression && writes !== null && writes.length === 0;
+    }
+    function isOwnerRef(node2, scope, owner) {
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && resolveVariable(node2.name, scope) === owner.variable;
+    }
+    function helperResultWrites(member, scope) {
+      const key = (0, eslint_devkit_2.propertyName)(member);
+      if (key === null || member.object.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return null;
+      const bound = resolveVariable(member.object.name, scope);
+      const call2 = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(bound));
+      if (bound === null || call2 === null || call2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || call2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return null;
+      }
+      const helper = resolveVariable(call2.callee.name, scope);
+      const fn = helper === null ? null : functionImplementation(helper);
+      const declaration = fn?.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration ? fn : fn?.parent?.parent;
+      if (helper === null || fn === null || fn.async || fn.generator || declaration?.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExportNamedDeclaration || declaration?.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExportDefaultDeclaration) {
+        return null;
+      }
+      const callerWrites = propertyWrites(bound, key);
+      return callerWrites !== null && callerWrites.length === 0 ? helperProperty(fn, functionScopeOf(fn, helper.scope), key) : null;
+    }
+    function isHelperText(member, scope) {
+      const writes = helperResultWrites(member, scope);
+      const key = (0, eslint_devkit_2.propertyName)(member);
+      return writes !== null && writes.every((w) => isConstantFragment(w.node, w, key));
+    }
+    function isHelperArray(member, scope) {
+      const writes = helperResultWrites(member, scope);
+      return writes !== null && writes.every((w) => w.op === "=" && (0, eslint_devkit_2.unwrapTypeSyntax)(w.node).type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression);
+    }
+    function isRawValue(value, scope, self2, depth = 0) {
+      const part = (0, eslint_devkit_2.unwrapTypeSyntax)(value);
+      if (isNumeric(part, scope, /* @__PURE__ */ new Set())) return false;
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression || part.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return hasRawPart(part, scope, self2, depth);
+      }
+      if ((0, eslint_devkit_2.isStaticExpression)({ node: part, scope })) return false;
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) return !isSafeCall(part, scope, depth);
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression) {
+        return part.elements.some((e) => e === null || e.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement || isRawValue(e, scope, null, depth + 1));
+      }
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression) {
+        if ((0, eslint_devkit_2.propertyName)(part) === "length" && (!isRawValue(part.object, scope, null, depth + 1) || part.object.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && isHelperArray(part.object, scope))) {
+          return false;
+        }
+        if (part.computed && isLookupTable(part.object, scope, "object")) {
+          return false;
+        }
+        return !isConstantMember(part, scope) && !isHelperText(part, scope);
+      }
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = resolveVariable(part.name, scope);
+        if (variable !== null && variable === self2) return false;
+        if (variable !== null && isAllowlisted(part, variable, scope)) return false;
+        if (variable === null || depth >= MAX_VALUE_HOPS) return true;
+        const values = writtenValues(variable);
+        if (values === null) {
+          const args = parameterArguments(variable);
+          return args === null || args.some((a) => isRawValue(a.node, a.scope, null, depth + 1));
+        }
+        if (values.length === 0) return true;
+        return values.some((w) => isRawValue(w, scope, variable, depth + 1));
+      }
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.ConditionalExpression) {
+        return isRawValue(part.consequent, scope, self2, depth + 1) || isRawValue(part.alternate, scope, self2, depth + 1);
+      }
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.LogicalExpression) {
+        return isRawValue(part.left, scope, self2, depth + 1) || isRawValue(part.right, scope, self2, depth + 1);
+      }
+      return true;
+    }
+    function statementList(node2) {
+      switch (node2.type) {
+        case eslint_devkit_2.AST_NODE_TYPES.BlockStatement:
+        case eslint_devkit_2.AST_NODE_TYPES.Program:
+        case eslint_devkit_2.AST_NODE_TYPES.StaticBlock:
+          return node2.body;
+        case eslint_devkit_2.AST_NODE_TYPES.SwitchCase:
+          return node2.consequent;
+        default:
+          return null;
+      }
+    }
+    function exits(node2) {
+      switch (node2.type) {
+        case eslint_devkit_2.AST_NODE_TYPES.ThrowStatement:
+        case eslint_devkit_2.AST_NODE_TYPES.ReturnStatement:
+        case eslint_devkit_2.AST_NODE_TYPES.ContinueStatement:
+        case eslint_devkit_2.AST_NODE_TYPES.BreakStatement:
+          return true;
+        case eslint_devkit_2.AST_NODE_TYPES.BlockStatement:
+          return node2.body.some(exits);
+        default:
+          return false;
+      }
+    }
+    var READ_ONLY_LIST_METHODS = /* @__PURE__ */ new Set(["includes", "has", "indexOf", "join", "length"]);
+    function isFixedAllowlist(receiver, method, scope) {
+      const fixedElements = (list, s) => list !== void 0 && (0, eslint_devkit_2.unwrapTypeSyntax)(list).type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression && (0, eslint_devkit_2.unwrapTypeSyntax)(list).elements.every((e) => e !== null && e.type !== eslint_devkit_2.AST_NODE_TYPES.SpreadElement && (0, eslint_devkit_2.isStaticExpression)({ node: e, scope: s }));
+      const target = (0, eslint_devkit_2.unwrapTypeSyntax)(receiver);
+      if (target.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression) {
+        return method === "includes" && fixedElements(target, scope);
+      }
+      if (target.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+      const variable = resolveVariable(target.name, scope);
+      const def = variable?.defs[0];
+      if (variable === null || def?.type !== "Variable" || def.parent.kind !== "const") {
+        return false;
+      }
+      const init = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(variable));
+      let fixed = false;
+      if (init?.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression) {
+        fixed = method === "includes" && fixedElements(init, variable.scope);
+      } else if (init?.type === eslint_devkit_2.AST_NODE_TYPES.NewExpression && init.callee.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && init.callee.name === "Set" && isGlobal("Set", variable.scope)) {
+        fixed = method === "has" && fixedElements(init.arguments[0], variable.scope);
+      }
+      return fixed && variable.references.every((ref) => {
+        if (ref.isWrite()) return true;
+        const member = ref.identifier.parent;
+        return member?.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && member.object === ref.identifier && READ_ONLY_LIST_METHODS.has((0, eslint_devkit_2.propertyName)(member) ?? "");
+      });
+    }
+    function guardsVariable(statement, variable, scope) {
+      if (statement.type !== eslint_devkit_2.AST_NODE_TYPES.IfStatement || statement.alternate) return false;
+      const { test, consequent } = statement;
+      if (test.type !== eslint_devkit_2.AST_NODE_TYPES.UnaryExpression || test.operator !== "!") return false;
+      const call2 = test.argument;
+      if (call2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || call2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || call2.arguments.length !== 1) {
+        return false;
+      }
+      const subject = call2.arguments[0];
+      const method = (0, eslint_devkit_2.propertyName)(call2.callee);
+      if (method === null || subject.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier || !variable.references.some((ref) => ref.identifier === subject) || !isFixedAllowlist(call2.callee.object, method, scope)) {
+        return false;
+      }
+      const isReset = (node2) => {
+        if (node2.type !== eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement) return false;
+        const e = node2.expression;
+        return e.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && e.operator === "=" && variable.references.some((ref) => ref.identifier === e.left) && (0, eslint_devkit_2.isStaticExpression)({ node: e.right, scope });
+      };
+      const resets = consequent.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement ? consequent.body.length > 0 && consequent.body.every(isReset) : isReset(consequent);
+      if (!exits(consequent) && !resets) return false;
+      return variable.references.every((ref) => {
+        if (!ref.isWrite()) return true;
+        if (ref.from.variableScope !== variable.scope.variableScope) return false;
+        const at = ref.identifier.range[0];
+        return at < statement.range[0] || at >= consequent.range[0] && at < consequent.range[1];
+      });
+    }
+    function isAllowlisted(use, variable, scope) {
+      for (let node2 = use; node2.parent; node2 = node2.parent) {
+        const parent = node2.parent;
+        if (parent.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || parent.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || parent.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression) {
+          return false;
+        }
+        const list = statementList(parent);
+        if (list === null) continue;
+        const before = list.slice(0, list.indexOf(node2));
+        if (before.some((s) => guardsVariable(s, variable, scope))) return true;
+      }
+      return false;
+    }
+    function mutatesDeep(id) {
+      let node2 = id;
+      while (node2.parent?.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && node2.parent.object === node2) {
+        node2 = node2.parent;
+      }
+      const parent = node2.parent;
+      return parent?.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && parent.left === node2 || parent?.type === eslint_devkit_2.AST_NODE_TYPES.UpdateExpression || parent?.type === eslint_devkit_2.AST_NODE_TYPES.UnaryExpression && parent.operator === "delete";
+    }
+    function isTableEntryMember(node2, key, scope) {
+      let entry = (0, eslint_devkit_2.unwrapTypeSyntax)(node2);
+      if (entry.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const alias = resolveVariable(entry.name, scope);
+        const init2 = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(alias));
+        if (alias === null || init2 === null) return false;
+        if (alias.references.some((ref) => !ref.isWrite() && (changesOrEscapes(ref.identifier) || mutatesDeep(ref.identifier)))) {
+          return false;
+        }
+        entry = init2;
+      }
+      if (entry.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || !entry.computed || entry.object.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return false;
+      }
+      const table = resolveVariable(entry.object.name, scope);
+      const def = table?.defs[0];
+      if (table === null || def?.type !== "Variable" || def.parent.kind !== "const") {
+        return false;
+      }
+      const init = (0, eslint_devkit_2.unwrapTypeSyntax)(singleInit(table));
+      if (init?.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) return false;
+      const fixedEntries = init.properties.length > 0 && init.properties.every((p) => {
+        if (p.type !== eslint_devkit_2.AST_NODE_TYPES.Property) return false;
+        const value = (0, eslint_devkit_2.unwrapTypeSyntax)(p.value);
+        if (value.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) return false;
+        const member = value.properties.find((m) => m.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(m) === key);
+        return member !== void 0 && (0, eslint_devkit_2.isStaticExpression)({ node: member.value, scope: table.scope });
+      });
+      return fixedEntries && !table.references.some((ref) => !ref.isWrite() && (changesOrEscapes(ref.identifier) || mutatesDeep(ref.identifier)));
+    }
+    function hasRawPart(node2, scope, self2, depth = 0) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.expressions.some((expression, i) => !isPlaceholderIndex(node2.quasis[i].value.raw, expression, scope) && isRawValue(expression, scope, self2, depth));
+      }
+      const left = node2.left;
+      if (isPlaceholderIndex(trailingText(left), node2.right, scope)) {
+        return isRawValue(left, scope, self2, depth);
+      }
+      return isRawValue(left, scope, self2, depth) || isRawValue(node2.right, scope, self2, depth);
+    }
+    function effectiveExpression(node2, scope) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+        const text = node2.properties.find((prop) => prop.type === eslint_devkit_2.AST_NODE_TYPES.Property && (prop.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !prop.computed && prop.key.name === "text" || prop.key.type === eslint_devkit_2.AST_NODE_TYPES.Literal && prop.key.value === "text"));
+        return text === void 0 ? node2 : effectiveExpression(text.value, scope);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+        const [first] = node2.arguments;
+        return first === void 0 ? node2 : effectiveExpression(first, scope);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const init = singleInit(resolveVariable(node2.name, scope));
+        return init !== null && init.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression ? effectiveExpression(init, scope) : node2;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return node2;
+        const fn = resolveVariable(node2.callee.name, scope);
+        const impl = fn === null ? null : functionImplementation(fn);
+        if (impl === null) return node2;
+        const returned = returnedExpression(impl.body);
+        return returned === null ? node2 : returned;
+      }
+      return node2;
+    }
+    function functionImplementation(variable) {
+      const def = variable.defs.find((d) => d.type === "FunctionName" || d.type === "Variable");
+      if (def === void 0) return null;
+      if (def.type === "FunctionName") {
+        return def.node;
+      }
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const init = def.node.init;
+      if (init === null || init === void 0 || init.type !== eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression && init.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionExpression) {
+        return null;
+      }
+      return init;
+    }
+    function returnedExpression(body) {
+      if (body.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        const last = body.body.at(-1);
+        if (last?.type !== eslint_devkit_2.AST_NODE_TYPES.ReturnStatement || last.argument === null) return null;
+        if (last.argument.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) return last.argument;
+        return body.body.length === 1 ? returnedExpression(last.argument) : null;
+      }
+      return body.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || body.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression || body.type === eslint_devkit_2.AST_NODE_TYPES.Identifier ? body : null;
+    }
+    function importedBuilderResult(node2, scope, env) {
+      if (node2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return null;
+      }
+      const variable = resolveVariable(node2.callee.name, scope);
+      const origin = variable === null ? null : (0, cross_file_1.importOrigin)(variable, env);
+      if (origin === null) return null;
+      const exported = (0, cross_file_1.exportedValue)(origin.module, origin.name, env.parser);
+      const fn = exported === null ? null : (0, cross_file_1.follow)(exported);
+      const returned = fn === null ? null : (0, cross_file_1.returnedValue)(fn.node);
+      return fn === null || returned === null ? null : { node: returned, scope: fn.env.scopeOf(returned), env: fn.env };
+    }
+    function writtenFragments(variable) {
+      let parts = [];
+      const writes = variable.references.filter((reference) => reference.isWrite() && reference.writeExpr != null).sort((a, b) => a.identifier.range[0] - b.identifier.range[0]);
+      for (const write of writes) {
+        const value = write.writeExpr;
+        const assignment = write.identifier.parent;
+        const appends = assignment?.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && (assignment.operator === "+=" || leftmostOperand(value) !== value && isSameBinding(leftmostOperand(value), variable));
+        if (!isStringText(value)) parts = [];
+        else if (appends) parts.push(value);
+        else parts = [value];
+      }
+      return parts;
+    }
+    function isSameBinding(node2, variable) {
+      return variable.references.some((reference) => reference.identifier === node2);
+    }
+    function isStringText(node2) {
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+" || (0, eslint_devkit_2.staticString)(node2) !== null;
+    }
+    function leftmostOperand(node2) {
+      let current = node2;
+      while (current.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && current.operator === "+") {
+        current = current.left;
+      }
+      return current;
+    }
+    exports.noUnsafeQuery = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint"] }, type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or unsafe template literals in queries.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" }, messages: { noUnsafeQuery: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "SQL Injection Risk", description: "Unsafe SQL query detected. Variable interpolation found.", severity: "CRITICAL", cwe: "CWE-89", owasp: "A03:2021", compliance: ["SOC2", "PCI-DSS", "NIST-CSF"], effort: "high", fix: "Use parameterized queries ($1, $2) instead of string concatenation.", documentationLink: "https://node-postgres.com/features/queries#parameterized-queries" }), unsafeTemplateLiteral: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "SQL Injection Risk", description: "Unsafe SQL query construction detected (template literal).", severity: "CRITICAL", fix: "Use parameterized queries ($1, $2) instead of interpolating values.", documentationLink: "https://owasp.org/www-community/attacks/SQL_Injection" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      let sourceCode;
+      let env;
+      let fragments;
+      const keyFor = (id) => resolveVariable(id.name, sourceCode.getScope(id)) ?? `global:${id.name}`;
+      const isBuilt = (node2) => node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral && node2.expressions.length > 0 || node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+";
+      const isStringish = (node2) => isBuilt(node2) || node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || (0, eslint_devkit_2.staticString)(node2) !== null;
+      const reportIfUnsafe = (reportNode, parts, self2, scopeOf = (node2) => sourceCode.getScope(node2)) => {
+        const selfVariable = typeof self2 === "string" ? null : self2;
+        let kind = null;
+        let raw = false;
+        let text = "";
+        for (const part of parts) {
+          text += staticText(part);
+          const scope = scopeOf(part);
+          if (part.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && part.operator === "+") {
+            kind = "concat";
+            if (hasRawPart(part, scope, selfVariable)) raw = true;
+          } else if (part.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral && part.expressions.length > 0) {
+            kind = "template";
+            if (hasRawPart(part, scope, selfVariable)) raw = true;
+          }
+        }
+        if (!raw) return;
+        if (!looksLikeSqlStatement(text)) return;
+        context.report({ node: reportNode, messageId: kind === "template" ? "unsafeTemplateLiteral" : "noUnsafeQuery" });
+      };
+      return { before() {
+        ({ sourceCode } = context);
+        env = (0, cross_file_1.envOf)(context);
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        fragments = /* @__PURE__ */ new Map();
+        return true;
+      }, VariableDeclarator(node2) {
+        if (node2.id.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && node2.init && isStringish(node2.init)) {
+          fragments.set(keyFor(node2.id), [node2.init]);
+        }
+      }, AssignmentExpression(node2) {
+        if (node2.left.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return;
+        const key = keyFor(node2.left);
+        if (node2.operator === "+=" || LOGICAL_ASSIGNMENTS.has(node2.operator)) {
+          const existing2 = fragments.get(key);
+          if (existing2 === void 0) fragments.set(key, [node2.right]);
+          else existing2.push(node2.right);
+          return;
+        }
+        if (node2.operator !== "=") return;
+        if (!isStringish(node2.right)) {
+          fragments.delete(key);
+          return;
+        }
+        const head = leftmostOperand(node2.right);
+        const existing = fragments.get(key);
+        if (existing !== void 0 && head.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && keyFor(head) === key) {
+          existing.push(node2.right);
+        } else {
+          fragments.set(key, [node2.right]);
+        }
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || !SQL_SINK_METHODS.has((0, eslint_devkit_2.propertyName)(node2.callee) ?? "")) {
+          return;
+        }
+        const [queryArg] = node2.arguments;
+        if (queryArg === void 0 || queryArg.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement) {
+          return;
+        }
+        const scope = sourceCode.getScope(node2);
+        const imported = importedBuilderResult(queryArg, scope, env);
+        if (imported !== null) {
+          const { node: result2, env: builderEnv } = imported;
+          if (isBuilt(result2)) {
+            reportIfUnsafe(queryArg, [result2], null, builderEnv.scopeOf);
+          } else if (result2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+            const variable = resolveVariable(result2.name, builderEnv.scopeOf(result2));
+            if (variable !== null) {
+              reportIfUnsafe(queryArg, writtenFragments(variable), variable, builderEnv.scopeOf);
+            }
+          }
+          return;
+        }
+        const expression = effectiveExpression(queryArg, scope);
+        if (isBuilt(expression)) {
+          reportIfUnsafe(queryArg, [expression], null);
+          return;
+        }
+        if (expression.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+          const key = keyFor(expression);
+          const parts = fragments.get(key);
+          if (parts !== void 0) reportIfUnsafe(queryArg, parts, key);
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/utils/pool-receiver.js
+var require_pool_receiver = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/utils/pool-receiver.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.isPgPoolType = isPgPoolType;
+    exports.pgTypeName = pgTypeName;
+    exports.isDeclaredPgPool = isDeclaredPgPool;
+    var eslint_devkit_1 = require_src2();
+    var index_1 = require_utils4();
+    var PG_MODULE_SET = new Set(index_1.PG_MODULES);
+    function packageRoot(specifier) {
+      const parts = specifier.split("/");
+      return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+    }
+    function isPgPoolType(annotation, scope) {
+      const target = pgTypeName(annotation?.typeAnnotation, scope);
+      return target === "" || target === "Pool";
+    }
+    function pgTypeName(type, scope) {
+      let module2 = null;
+      let name = null;
+      if (type?.type === eslint_devkit_1.AST_NODE_TYPES.TSTypeReference) {
+        const { typeName } = type;
+        if (typeName.type === eslint_devkit_1.AST_NODE_TYPES.TSQualifiedName) {
+          module2 = typeName.left;
+          name = typeName.right.name;
+        } else {
+          module2 = typeName;
+        }
+      } else if (type?.type === eslint_devkit_1.AST_NODE_TYPES.TSIndexedAccessType && type.objectType.type === eslint_devkit_1.AST_NODE_TYPES.TSTypeReference && type.indexType.type === eslint_devkit_1.AST_NODE_TYPES.TSLiteralType) {
+        module2 = type.objectType.typeName;
+        name = (0, eslint_devkit_1.staticString)(type.indexType.literal);
+      }
+      const binding = module2 === null ? void 0 : (0, eslint_devkit_1.resolveModuleBinding)(module2, scope);
+      if (binding === void 0 || !PG_MODULE_SET.has(packageRoot(binding.module))) {
+        return null;
+      }
+      return name ?? binding.path.at(-1) ?? "";
+    }
+    function isDeclaredPgPool(receiver, scope) {
+      if (receiver.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
+        for (let current = scope; current; current = current.upper) {
+          const variable = current.set.get(receiver.name);
+          if (variable === void 0) continue;
+          return variable.defs.some((def) => (def.type === "Parameter" || def.type === "Variable") && def.name.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && isPgPoolType(def.name.typeAnnotation, scope));
+        }
+        return false;
+      }
+      if (receiver.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || receiver.object.type !== eslint_devkit_1.AST_NODE_TYPES.ThisExpression) {
+        return false;
+      }
+      const field = (0, eslint_devkit_1.propertyName)(receiver);
+      let body = receiver.parent;
+      while (body && body.type !== eslint_devkit_1.AST_NODE_TYPES.ClassBody) body = body.parent;
+      if (field === null || !body) return false;
+      return body.body.some((member) => {
+        if (member.type === eslint_devkit_1.AST_NODE_TYPES.PropertyDefinition) {
+          return (0, eslint_devkit_1.objectKeyName)(member) === field && isPgPoolType(member.typeAnnotation, scope);
+        }
+        if (member.type !== eslint_devkit_1.AST_NODE_TYPES.MethodDefinition || member.kind !== "constructor") {
+          return false;
+        }
+        return member.value.params.some((param) => param.type === eslint_devkit_1.AST_NODE_TYPES.TSParameterProperty && param.parameter.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && param.parameter.name === field && isPgPoolType(param.parameter.typeAnnotation, scope));
+      });
+    }
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/utils/connection-config.js
+var require_connection_config2 = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/utils/connection-config.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.isPgClientConstructor = isPgClientConstructor;
+    exports.connectionConfigArguments = connectionConfigArguments;
+    exports.typedConnectionConfig = typedConnectionConfig;
+    var eslint_devkit_1 = require_src2();
+    var index_1 = require_utils4();
+    var pool_receiver_1 = require_pool_receiver();
+    var PG_MODULE_SET = new Set(index_1.PG_MODULES);
+    var PG_CONFIG_TYPES = /* @__PURE__ */ new Set(["PoolConfig", "ClientConfig", "ConnectionConfig"]);
+    function packageRoot(specifier) {
+      const parts = specifier.split("/");
+      return specifier.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+    }
+    function isPgClientConstructor(callee, scope) {
+      const binding = (0, eslint_devkit_1.resolveModuleBinding)(callee, scope);
+      if (binding === void 0 || !PG_MODULE_SET.has(packageRoot(binding.module))) return false;
+      const [exported] = binding.path;
+      return exported === void 0 || exported === "Pool" || exported === "Client";
+    }
+    function lookup(name, scope) {
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return void 0;
+    }
+    function singleInit(variable) {
+      if (variable === void 0) return null;
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const def = variable.defs.find((d) => d.type === "Variable");
+      return def === void 0 ? null : def.node.init ?? null;
+    }
+    function isPgPromiseFactory(callee, scope) {
+      const init = callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier ? singleInit(lookup(callee.name, scope)) : callee;
+      return init?.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && (0, eslint_devkit_1.resolveModuleBinding)(init.callee, scope)?.module === "pg-promise";
+    }
+    function connectionConfigArguments(node2, scope) {
+      const args = node2.arguments.filter((arg) => arg.type !== eslint_devkit_1.AST_NODE_TYPES.SpreadElement);
+      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression) {
+        return isPgClientConstructor(node2.callee, scope) ? args.slice(0, 1) : [];
+      }
+      const binding = (0, eslint_devkit_1.resolveModuleBinding)(node2.callee, scope);
+      if (binding?.module === "postgres" && binding.path.length === 0) return args;
+      return isPgPromiseFactory(node2.callee, scope) ? args.slice(0, 1) : [];
+    }
+    function isPgConfigType(type, scope) {
+      const name = (0, pool_receiver_1.pgTypeName)(type, scope);
+      return name !== null && PG_CONFIG_TYPES.has(name);
+    }
+    function typedConnectionConfig(node2, scope) {
+      if (node2.init === null) return null;
+      const annotated = node2.id.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && isPgConfigType(node2.id.typeAnnotation?.typeAnnotation, scope);
+      const satisfied = node2.init.type === eslint_devkit_1.AST_NODE_TYPES.TSSatisfiesExpression && isPgConfigType(node2.init.typeAnnotation, scope);
+      return annotated || satisfied ? node2.init : null;
+    }
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-insecure-ssl/index.js
+var require_no_insecure_ssl = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-insecure-ssl/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noInsecureSsl = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var connection_config_1 = require_connection_config2();
+    var cross_file_1 = require_cross_file();
+    function propertyKeyName(prop) {
+      if (prop.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !prop.computed) {
+        return prop.key.name;
+      }
+      const staticText1 = (0, eslint_devkit_2.staticString)(prop.key);
+      if (staticText1 !== null) {
+        return staticText1;
+      }
+      return null;
+    }
+    function property(object, name) {
+      return object.properties.find((prop) => prop.type === eslint_devkit_2.AST_NODE_TYPES.Property && propertyKeyName(prop) === name);
+    }
+    function disablesVerification(start) {
+      const value = (0, cross_file_1.follow)(start).node;
+      if (value.type !== eslint_devkit_2.AST_NODE_TYPES.Literal) return false;
+      return value.value === false || value.value === 0 || value.value === "" || value.value === null;
+    }
+    function dsnSkipsVerification(dsn, opaqueUrl = false) {
+      const separator = dsn.indexOf("?");
+      if (separator === -1 && !opaqueUrl) return false;
+      const sslmode = new URLSearchParams(dsn.slice(separator + 1)).get("sslmode");
+      return sslmode !== null && sslmode.toLowerCase() === "no-verify";
+    }
+    function templateSkipsVerification(node2) {
+      if (node2.type !== eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) return false;
+      return dsnSkipsVerification(node2.quasis.map((q) => q.value.raw).join(""), node2.expressions.length > 0);
+    }
+    exports.noInsecureSsl = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent the use of insecure SSL configurations (rejectUnauthorized: false).", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-insecure-ssl.md", cwe: "CWE-319", cvss: 7.5 }, messages: { noInsecureSsl: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "Insecure SSL", description: "Insecure SSL configuration detected (rejectUnauthorized: false).", severity: "HIGH", cwe: "CWE-319", owasp: "A05:2021", compliance: ["SOC2", "PCI-DSS", "HIPAA", "GDPR"], effort: "low", fix: 'Set "rejectUnauthorized: true" or use a valid CA bundle. Do not disable SSL verification in production.', documentationLink: "https://node-postgres.com/features/ssl" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      let env;
+      let reported;
+      const report2 = (node2) => {
+        if (reported.has(node2)) return;
+        reported.add(node2);
+        context.report({ node: node2, messageId: "noInsecureSsl" });
+      };
+      const sslBranches = (start) => {
+        const value = (0, cross_file_1.follow)(start);
+        const at = (node2) => ({ node: node2, scope: value.env.scopeOf(node2), env: value.env });
+        if (value.node.type === eslint_devkit_2.AST_NODE_TYPES.ConditionalExpression) {
+          return [...sslBranches(at(value.node.consequent)), ...sslBranches(at(value.node.alternate))];
+        }
+        if (value.node.type === eslint_devkit_2.AST_NODE_TYPES.LogicalExpression) {
+          return [...sslBranches(at(value.node.left)), ...sslBranches(at(value.node.right))];
+        }
+        return [value];
+      };
+      const reportAt = (value, fallback) => {
+        report2(value.env.module === null ? value.node : fallback);
+      };
+      const checkConfig = (argument, scope) => {
+        const config2 = (0, cross_file_1.follow)({ node: argument, scope, env });
+        const at = (node2) => ({ node: node2, scope: config2.env.scopeOf(node2), env: config2.env });
+        const dsnText = (0, eslint_devkit_2.staticString)(config2.node);
+        if (dsnText !== null) {
+          if (dsnSkipsVerification(dsnText)) report2(argument);
+          return;
+        }
+        if (templateSkipsVerification(config2.node)) {
+          report2(argument);
+          return;
+        }
+        if (config2.node.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) return;
+        const connectionString = property(config2.node, "connectionString");
+        if (connectionString !== void 0) {
+          const dsn = (0, cross_file_1.follow)(at(connectionString.value)).node;
+          if (dsn.type === eslint_devkit_2.AST_NODE_TYPES.Literal && typeof dsn.value === "string" && dsnSkipsVerification(dsn.value) || templateSkipsVerification(dsn)) {
+            reportAt(at(connectionString.value), argument);
+            return;
+          }
+        }
+        const ssl = property(config2.node, "ssl");
+        if (ssl === void 0) return;
+        for (const branch of sslBranches(at(ssl.value))) {
+          if (branch.node.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) continue;
+          const rejectUnauthorized = property(branch.node, "rejectUnauthorized");
+          if (rejectUnauthorized !== void 0 && disablesVerification({ node: rejectUnauthorized.value, scope: branch.env.scopeOf(rejectUnauthorized.value), env: branch.env })) {
+            reportAt({ node: rejectUnauthorized, scope: branch.scope, env: branch.env }, argument);
+          }
+        }
+      };
+      const checkCall = (node2) => {
+        const scope = context.sourceCode.getScope(node2);
+        for (const argument of (0, connection_config_1.connectionConfigArguments)(node2, scope)) checkConfig(argument, scope);
+      };
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        env = (0, cross_file_1.envOf)(context);
+        reported = /* @__PURE__ */ new Set();
+        return true;
+      }, NewExpression: checkCall, CallExpression: checkCall, VariableDeclarator(node2) {
+        const scope = context.sourceCode.getScope(node2);
+        const config2 = (0, connection_config_1.typedConnectionConfig)(node2, scope);
+        if (config2 !== null) checkConfig(config2, scope);
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-hardcoded-credentials/index.js
+var require_no_hardcoded_credentials4 = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-hardcoded-credentials/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noHardcodedCredentials = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var constants_1 = require_constants4();
+    var utils_1 = require_utils4();
+    var connection_config_1 = require_connection_config2();
+    var cross_file_1 = require_cross_file();
+    function propertyKeyName(prop) {
+      if (prop.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !prop.computed) return prop.key.name;
+      const staticText1 = (0, eslint_devkit_2.staticString)(prop.key);
+      if (staticText1 !== null) {
+        return staticText1;
+      }
+      return null;
+    }
+    function property(object, name) {
+      return object.properties.find((prop) => prop.type === eslint_devkit_2.AST_NODE_TYPES.Property && propertyKeyName(prop) === name);
+    }
+    function parseDsnWithPassword(dsn) {
+      if (!constants_1.PG_PROTOCOLS.some((protocol) => dsn.startsWith(protocol))) return null;
+      let parsed;
+      try {
+        parsed = new URL(dsn);
+      } catch {
+        return null;
+      }
+      return parsed.password === "" ? null : parsed;
+    }
+    var fileUsesTypeorm = (0, eslint_devkit_2.createModuleEvidence)({ packages: ["typeorm", "@nestjs/typeorm"] });
+    var TYPEORM_PG_TYPES = /* @__PURE__ */ new Set(["postgres", "aurora-postgres", "cockroachdb"]);
+    var TYPEORM_CONFIG_KEYS = /* @__PURE__ */ new Set(["entities", "synchronize", "migrations", "subscribers", "migrationsRun"]);
+    function inTypeormOptions(node2, usesTypeorm) {
+      if (node2.parent.type !== eslint_devkit_2.AST_NODE_TYPES.Property) return false;
+      const options = node2.parent.parent;
+      const driver = (0, eslint_devkit_2.staticString)(property(options, "type")?.value);
+      return TYPEORM_PG_TYPES.has(driver) && (usesTypeorm || options.properties.some((prop) => prop.type === eslint_devkit_2.AST_NODE_TYPES.Property && TYPEORM_CONFIG_KEYS.has(propertyKeyName(prop))));
+    }
+    var LOOPBACK_HOSTS = /* @__PURE__ */ new Set(["localhost", "127.0.0.1", "[::1]"]);
+    exports.noHardcodedCredentials = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Detect hardcoded credentials in pg Client or Pool initialization.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-hardcoded-credentials.md", cwe: "CWE-798", cvss: 9.8 }, messages: { noHardcodedCredentials: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "Hardcoded Credentials", description: "Hardcoded credentials detected in database connection.", severity: "CRITICAL", cwe: "CWE-798", owasp: "A07:2021", compliance: ["SOC2", "PCI-DSS", "ISO27001", "NIST-CSF"], effort: "low", fix: "Use environment variables (process.env.DB_PASSWORD) instead of hardcoding secrets.", documentationLink: "https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      let consumed;
+      let dsnLiterals;
+      let env;
+      const stringValue = (start) => {
+        const value = (0, cross_file_1.follow)(start);
+        const text = (0, eslint_devkit_2.staticString)(value.node);
+        if (text !== null) consumed.add(value.node);
+        return text;
+      };
+      const report2 = (value, fallback) => {
+        context.report({ node: value.env.module === null ? value.node : fallback, messageId: "noHardcodedCredentials" });
+      };
+      const checkConfig = (argument, scope) => {
+        const start = { node: argument, scope, env };
+        const bare = stringValue(start);
+        if (bare !== null) {
+          if (parseDsnWithPassword(bare) !== null) {
+            context.report({ node: argument, messageId: "noHardcodedCredentials" });
+          }
+          return;
+        }
+        const config2 = (0, cross_file_1.follow)(start);
+        if (config2.node.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) return;
+        const at = (node2) => ({ node: node2, scope: config2.env.scopeOf(node2), env: config2.env });
+        const connectionString = property(config2.node, "connectionString");
+        if (connectionString !== void 0) {
+          const dsn = stringValue(at(connectionString.value));
+          if (dsn !== null && parseDsnWithPassword(dsn) !== null) {
+            report2(at(connectionString.value), argument);
+          }
+        }
+        const password = property(config2.node, "password");
+        if (password !== void 0) {
+          const secret = stringValue(at(password.value));
+          if (secret !== null && secret !== "") {
+            report2(at(password.value), argument);
+          }
+        }
+      };
+      const checkCall = (node2) => {
+        const scope = context.sourceCode.getScope(node2);
+        for (const argument of (0, connection_config_1.connectionConfigArguments)(node2, scope)) checkConfig(argument, scope);
+      };
+      const collectDsn = (node2) => {
+        const attribute = node2.parent.type === eslint_devkit_2.AST_NODE_TYPES.JSXExpressionContainer ? node2.parent.parent : node2.parent;
+        if (attribute.type === eslint_devkit_2.AST_NODE_TYPES.JSXAttribute) return;
+        const text = (0, eslint_devkit_2.staticString)(node2);
+        if (text !== null && constants_1.PG_PROTOCOLS.some((protocol) => text.startsWith(protocol))) {
+          dsnLiterals.push(node2);
+        }
+      };
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        if ((0, eslint_devkit_2.isTestFilePath)(context.filename)) return false;
+        consumed = /* @__PURE__ */ new Set();
+        dsnLiterals = [];
+        env = (0, cross_file_1.envOf)(context);
+        return true;
+      }, NewExpression: checkCall, CallExpression: checkCall, Literal: collectDsn, TemplateLiteral: collectDsn, "Program:exit"(program) {
+        const usesTypeorm = fileUsesTypeorm(program);
+        for (const node2 of dsnLiterals) {
+          if (consumed.has(node2) || inTypeormOptions(node2, usesTypeorm)) continue;
+          const parsed = parseDsnWithPassword((0, eslint_devkit_2.staticString)(node2));
+          if (parsed === null || LOOPBACK_HOSTS.has(parsed.hostname)) continue;
+          context.report({ node: node2, messageId: "noHardcodedCredentials" });
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/utils/sql-scan.js
+var require_sql_scan = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/utils/sql-scan.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.stripComments = stripComments;
+    exports.blankNonPlaceholderText = blankNonPlaceholderText;
+    function memoIndexOf(text) {
+      const absentFrom = /* @__PURE__ */ new Map();
+      return (needle, from) => {
+        const known = absentFrom.get(needle);
+        if (known !== void 0 && from >= known) return -1;
+        const at = text.indexOf(needle, from);
+        if (at === -1) absentFrom.set(needle, Math.min(known ?? from, from));
+        return at;
+      };
+    }
+    function lineComment(text, i, find) {
+      if (text[i + 1] !== "-") return null;
+      const newline = find("\n", i + 2);
+      return newline === -1 ? text.length : newline;
+    }
+    function blockComment(text, i, find) {
+      if (text[i + 1] !== "*") return null;
+      const close = find("*/", i + 2);
+      return close === -1 ? null : close + 2;
+    }
+    function quoted2(text, i, quote, find) {
+      let at = i + 1;
+      for (; ; ) {
+        const next = find(quote, at);
+        if (next === -1) return null;
+        if (text[next + 1] === quote) {
+          at = next + 2;
+          continue;
+        }
+        return next + 1;
+      }
+    }
+    function dollarTag(text, i) {
+      let at = i + 1;
+      if (/[A-Za-z_]/.test(text[at] ?? "")) {
+        at += 1;
+        while (/\w/.test(text[at] ?? "")) at += 1;
+      }
+      return text[at] === "$" ? text.slice(i + 1, at) : null;
+    }
+    function dollarQuoted(text, i, find) {
+      const tag = dollarTag(text, i);
+      if (tag === null) return null;
+      const delimiter = `$${tag}$`;
+      const close = find(delimiter, i + delimiter.length);
+      return close === -1 ? null : close + delimiter.length;
+    }
+    function spanAt(text, i, includeQuoted, find) {
+      const character = text[i];
+      if (character === "-") return lineComment(text, i, find);
+      if (character === "/") return blockComment(text, i, find);
+      if (!includeQuoted) return null;
+      if (character === "'" || character === '"') return quoted2(text, i, character, find);
+      if (character === "$") return dollarQuoted(text, i, find);
+      return null;
+    }
+    function spans(text, includeQuoted) {
+      const find = memoIndexOf(text);
+      const found = [];
+      let i = 0;
+      while (i < text.length) {
+        const end = spanAt(text, i, includeQuoted, find);
+        if (end === null) {
+          i += 1;
+          continue;
+        }
+        found.push({ start: i, end });
+        i = end;
+      }
+      return found;
+    }
+    function replaceSpans(text, found, filler) {
+      if (found.length === 0) return text;
+      const out = [];
+      let at = 0;
+      for (const span of found) {
+        out.push(text.slice(at, span.start), filler);
+        at = span.end;
+      }
+      out.push(text.slice(at));
+      return out.join("");
+    }
+    function stripComments(text) {
+      return replaceSpans(text, spans(text, false), "");
+    }
+    function blankNonPlaceholderText(text) {
+      return replaceSpans(text, spans(text, true), " ");
+    }
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/check-query-params/index.js
+var require_check_query_params = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/check-query-params/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.checkQueryParams = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var sql_scan_1 = require_sql_scan();
+    var SQL_SINK_METHODS = /* @__PURE__ */ new Set(["query", "execute"]);
+    var PLACEHOLDER = /\$(\d+)/g;
+    var MAX_RESOLUTION_DEPTH = 4;
+    function resolveVariable(name, scope) {
+      for (let current = scope; current !== null; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return null;
+    }
+    function isStringRawTag(node2) {
+      const { tag } = node2;
+      return tag.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && tag.object.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && tag.object.name === "String" && (0, eslint_devkit_2.propertyName)(tag) === "raw";
+    }
+    function singleAssignedInit(variable) {
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const def = variable.defs.find((d) => d.type === "Variable");
+      if (def === void 0) return null;
+      return def.node.init ?? null;
+    }
+    function functionImplementation(variable) {
+      const def = variable.defs.find((d) => d.type === "FunctionName" || d.type === "Variable");
+      if (def === void 0) return null;
+      if (def.type === "FunctionName") {
+        return def.node;
+      }
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const init = def.node.init;
+      if (init === null || init === void 0 || init.type !== eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression && init.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionExpression) {
+        return null;
+      }
+      return init;
+    }
+    function returnedExpression(body) {
+      if (body.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        const [only] = body.body;
+        if (body.body.length !== 1 || only.type !== eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) {
+          return null;
+        }
+        return only.argument === null ? null : returnedExpression(only.argument);
+      }
+      return body;
+    }
+    function effectiveExpression(node2, scope, depth = 0) {
+      if (depth >= MAX_RESOLUTION_DEPTH) return node2;
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TaggedTemplateExpression) {
+        return isStringRawTag(node2) ? node2.quasi : node2;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = resolveVariable(node2.name, scope);
+        const init = variable === null ? null : singleAssignedInit(variable);
+        return init === null ? node2 : effectiveExpression(init, scope, depth + 1);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return node2;
+        const fn = resolveVariable(node2.callee.name, scope);
+        const impl = fn === null ? null : functionImplementation(fn);
+        if (impl === null) return node2;
+        const returned = returnedExpression(impl.body);
+        return returned === null ? node2 : effectiveExpression(returned, scope, depth + 1);
+      }
+      return node2;
+    }
+    function knowableText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Literal) {
+        return typeof node2.value === "string" ? node2.value : null;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        if (node2.expressions.length > 0) return null;
+        const [{ value }] = node2.quasis;
+        return value.cooked ?? value.raw;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        const left = knowableText(node2.left);
+        const right = knowableText(node2.right);
+        return left === null || right === null ? null : left + right;
+      }
+      return null;
+    }
+    function highestPlaceholder(text) {
+      const executable = (0, sql_scan_1.blankNonPlaceholderText)(text);
+      let highest = 0;
+      for (const match of executable.matchAll(PLACEHOLDER)) {
+        highest = Math.max(highest, Number.parseInt(match[1], 10));
+      }
+      return highest;
+    }
+    function knowableValueCount(node2, scope) {
+      const resolved = effectiveExpression(node2, scope);
+      if (resolved.type !== eslint_devkit_2.AST_NODE_TYPES.ArrayExpression) return null;
+      if (resolved.elements.some((el) => el !== null && el.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement)) {
+        return null;
+      }
+      return resolved.elements.length;
+    }
+    function configPair(node2) {
+      let text = null;
+      let values = null;
+      for (const property of node2.properties) {
+        if (property.type !== eslint_devkit_2.AST_NODE_TYPES.Property) continue;
+        const name = (0, eslint_devkit_2.objectKeyName)(property);
+        if (name === "text") text = property.value;
+        if (name === "values") values = property.value;
+      }
+      return text !== null ? { text, values } : null;
+    }
+    function isPrepare(text) {
+      return /^\s*prepare\b/i.test((0, sql_scan_1.stripComments)(text));
+    }
+    function bindsNothing(node2) {
+      return node2 === void 0 || node2.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression;
+    }
+    exports.checkQueryParams = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Ensure the number of query parameters matches the arguments array.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/check-query-params.md", cwe: "CWE-20", cvss: 7.5 }, messages: { parameterCountMismatch: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.QUALITY, issueName: "Parameter Count Mismatch", description: "Query parameter count mismatch detected: {{expected}} placeholder(s), {{actual}} value(s).", severity: "HIGH", cwe: "CWE-20", effort: "low", fix: "Ensure the number of arguments matches the number of placeholders ($1, $2, etc.).", documentationLink: "https://node-postgres.com/features/queries" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      const check2 = (textNode, valuesNode, scope) => {
+        const text = knowableText(effectiveExpression(textNode, scope));
+        if (text === null) return;
+        if (valuesNode === null && isPrepare(text)) return;
+        const provided = valuesNode === null ? 0 : knowableValueCount(valuesNode, scope);
+        if (provided === null) return;
+        const highest = highestPlaceholder(text);
+        const mismatched = provided < highest || highest >= 1 && provided > highest;
+        if (!mismatched) return;
+        context.report({ node: valuesNode ?? textNode, messageId: "parameterCountMismatch", data: { expected: highest.toString(), actual: provided.toString() } });
+      };
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || !(0, eslint_devkit_2.namesOneOf)((0, eslint_devkit_2.propertyName)(node2.callee), SQL_SINK_METHODS)) {
+          return;
+        }
+        const [first, second] = node2.arguments;
+        if (first === void 0 || first.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement) return;
+        const scope = context.sourceCode.getScope(node2);
+        const resolved = effectiveExpression(first, scope);
+        if (resolved.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+          const pair = configPair(resolved);
+          if (pair !== null) check2(pair.text, pair.values, scope);
+          return;
+        }
+        if (bindsNothing(second)) {
+          check2(first, null, scope);
+          return;
+        }
+        if (second.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement) return;
+        check2(first, second, scope);
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-missing-client-release/index.js
+var require_no_missing_client_release = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-missing-client-release/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noMissingClientRelease = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var pool_receiver_1 = require_pool_receiver();
+    var PG_MODULE_SET = new Set(utils_1.PG_MODULES);
+    function isPgPoolConstructor(callee, scope) {
+      const binding = (0, eslint_devkit_2.resolveModuleBinding)(callee, scope);
+      if (binding === void 0) return false;
+      const parts = binding.module.split("/");
+      const root2 = binding.module.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+      if (!PG_MODULE_SET.has(root2)) return false;
+      const [exported] = binding.path;
+      return exported === void 0 || exported === "Pool";
+    }
+    function isPgPool(receiver, scope, poolProperties) {
+      if (receiver.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && receiver.object.type === eslint_devkit_2.AST_NODE_TYPES.ThisExpression && (0, eslint_devkit_2.propertyName)(receiver) !== null) {
+        return (0, eslint_devkit_2.namesOneOf)((0, eslint_devkit_2.propertyName)(receiver), poolProperties);
+      }
+      if (receiver.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(receiver.name);
+        if (variable === void 0) continue;
+        if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return false;
+        const def = variable.defs.find((d) => d.type === "Variable");
+        const init = def === void 0 ? null : def.node.init;
+        if (init == null || init.type !== eslint_devkit_2.AST_NODE_TYPES.NewExpression) return false;
+        return isPgPoolConstructor(init.callee, scope);
+      }
+      return false;
+    }
+    function isReleaseCall(identifier) {
+      const member = identifier.parent;
+      if (member?.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || member.object !== identifier || (0, eslint_devkit_2.propertyName)(member) !== "release") {
+        return false;
+      }
+      return member.parent?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && member.parent.callee === member;
+    }
+    function isInsideFinally(node2) {
+      for (let current = node2.parent; current; current = current.parent) {
+        if (current.parent?.type === eslint_devkit_2.AST_NODE_TYPES.TryStatement && current.parent.finalizer === current) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function isQueryCall(identifier) {
+      const member = identifier.parent;
+      return member?.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && member.object === identifier && (0, eslint_devkit_2.propertyName)(member) === "query" && member.parent?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && member.parent.callee === member;
+    }
+    function enclosingBlock(release) {
+      const statement = release.parent?.parent?.parent;
+      const block = statement?.parent;
+      if (statement?.type !== eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement || block?.type !== eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        return null;
+      }
+      return { block, index: block.body.indexOf(statement) };
+    }
+    function jumpsIn(nodes, types) {
+      const found = [];
+      const visit = (node2) => {
+        if (types.includes(node2.type)) found.push(node2);
+        if (node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression) {
+          return;
+        }
+        for (const [key, value] of Object.entries(node2)) {
+          if (key === "parent") continue;
+          for (const child of Array.isArray(value) ? value : [value]) {
+            if (typeof child === "object" && child !== null && typeof child.type === "string") {
+              visit(child);
+            }
+          }
+        }
+      };
+      for (const node2 of nodes) visit(node2);
+      return found;
+    }
+    function releasedBeforeEach(jumps, container, releases) {
+      const slots = releases.map(enclosingBlock);
+      return jumps.every((jump) => {
+        for (let current = jump; current !== container; current = current.parent) {
+          const block = current.parent;
+          if (block?.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement && slots.some((slot) => slot?.block === block && slot.index < block.body.indexOf(current))) {
+            return true;
+          }
+        }
+        return false;
+      });
+    }
+    function tryBlockRelease(release, releases) {
+      const slot = enclosingBlock(release);
+      if (slot === null || slot.block.parent?.type !== eslint_devkit_2.AST_NODE_TYPES.TryStatement || slot.block.parent.block !== slot.block) {
+        return null;
+      }
+      const returns = jumpsIn(slot.block.body, [eslint_devkit_2.AST_NODE_TYPES.ReturnStatement]);
+      return releasedBeforeEach(returns, slot.block, releases) ? slot.block.parent : null;
+    }
+    function isInCatchOf(release, tryStatement) {
+      for (let current = release.parent; current; current = current.parent) {
+        if (current === tryStatement.handler) return true;
+      }
+      return false;
+    }
+    var JUMPS = [eslint_devkit_2.AST_NODE_TYPES.ReturnStatement, eslint_devkit_2.AST_NODE_TYPES.ThrowStatement, eslint_devkit_2.AST_NODE_TYPES.BreakStatement, eslint_devkit_2.AST_NODE_TYPES.ContinueStatement];
+    function releaseAfterTry(release, releases) {
+      const slot = enclosingBlock(release);
+      if (slot === null) return false;
+      const previous = slot.block.body[slot.index - 1];
+      if (previous?.type !== eslint_devkit_2.AST_NODE_TYPES.TryStatement || previous.handler === null) {
+        return false;
+      }
+      const tryJumps = jumpsIn([previous.block], [eslint_devkit_2.AST_NODE_TYPES.ReturnStatement, eslint_devkit_2.AST_NODE_TYPES.BreakStatement, eslint_devkit_2.AST_NODE_TYPES.ContinueStatement]);
+      const catchBody = previous.handler.body;
+      return releasedBeforeEach(tryJumps, previous.block, releases) && releasedBeforeEach(jumpsIn([catchBody], JUMPS), catchBody, releases);
+    }
+    function transfersOwnership(identifier, runsQueries) {
+      const parent = identifier.parent;
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) return true;
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression) return true;
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        return !runsQueries && parent.arguments.includes(identifier);
+      }
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.Property) return true;
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression) return true;
+      if (parent.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && parent.right === identifier) {
+        return true;
+      }
+      return false;
+    }
+    exports.noMissingClientRelease = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Ensure pg client is released after use to prevent pool exhaustion.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-missing-client-release.md", cwe: "CWE-404" }, messages: { missingClientRelease: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.PERFORMANCE, issueName: "Missing Client Release", description: "PG client acquired but not released.", severity: "HIGH", cwe: "CWE-404", owasp: "A10:2025", effort: "low", fix: 'Ensure "client.release()" is called in a finally block to return the client to the pool.', documentationLink: "https://node-postgres.com/features/pooling#checkout-use-and-return" }), releaseNotGuaranteed: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.PERFORMANCE, issueName: "Client Release Not Guaranteed", description: "PG client is released on some paths but not all. A throw, an early return or a rejected query skips the release and leaks the connection.", severity: "HIGH", cwe: "CWE-404", owasp: "A10:2025", effort: "low", fix: 'Move "client.release()" into a finally block so it runs on every path out of the function.', documentationLink: "https://node-postgres.com/features/pooling#checkout-use-and-return" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      let poolProperties;
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        poolProperties = /* @__PURE__ */ new Set();
+        return true;
+      }, AssignmentExpression(node2) {
+        if (node2.operator !== "=" || node2.left.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || node2.left.object.type !== eslint_devkit_2.AST_NODE_TYPES.ThisExpression || node2.left.computed || node2.left.property.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier || node2.right.type !== eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+          return;
+        }
+        if (isPgPoolConstructor(node2.right.callee, context.sourceCode.getScope(node2))) {
+          poolProperties.add(node2.left.property.name);
+        }
+      }, PropertyDefinition(node2) {
+        if (node2.computed || node2.key.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier || node2.value == null || node2.value.type !== eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+          return;
+        }
+        if (isPgPoolConstructor(node2.value.callee, context.sourceCode.getScope(node2))) {
+          poolProperties.add(node2.key.name);
+        }
+      }, "CallExpression:exit"(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.callee) !== "connect") {
+          return;
+        }
+        const checkout = node2.parent?.type === eslint_devkit_2.AST_NODE_TYPES.AwaitExpression ? node2.parent : node2;
+        if (checkout.parent?.type !== eslint_devkit_2.AST_NODE_TYPES.VariableDeclarator) return;
+        const declarator = checkout.parent;
+        if (declarator.id.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return;
+        const uses = context.sourceCode.getDeclaredVariables(declarator).flatMap((variable) => variable.references.map((ref) => ref.identifier));
+        const runsQueries = uses.some((id) => isQueryCall(id));
+        const scope = context.sourceCode.getScope(node2);
+        if (!isPgPool(node2.callee.object, scope, poolProperties) && !(0, pool_receiver_1.isDeclaredPgPool)(node2.callee.object, scope) && !runsQueries) {
+          return;
+        }
+        if (uses.some((id) => transfersOwnership(id, runsQueries))) return;
+        const releases = uses.filter((id) => isReleaseCall(id));
+        if (releases.length === 0) {
+          context.report({ node: declarator, messageId: "missingClientRelease" });
+          return;
+        }
+        const coveredByTryAndCatch = releases.some((id) => {
+          const tryStatement = tryBlockRelease(id, releases);
+          return tryStatement !== null && releases.some((other2) => isInCatchOf(other2, tryStatement));
+        });
+        if (!coveredByTryAndCatch && !releases.some((id) => releaseAfterTry(id, releases)) && !releases.some((id) => isInsideFinally(id))) {
+          context.report({ node: declarator, messageId: "releaseNotGuaranteed" });
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-transaction-on-pool/index.js
+var require_no_transaction_on_pool = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-transaction-on-pool/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noTransactionOnPool = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var pool_receiver_1 = require_pool_receiver();
+    var cross_file_1 = require_cross_file();
+    var PG_MODULE_SET = new Set(utils_1.PG_MODULES);
+    var TRANSACTION_STATEMENTS = [/^begin\b/i, /^start\s+transaction\b/i, /^commit\b/i, /^end\b/i, /^rollback\b/i, /^savepoint\b/i, /^release\s+savepoint\b/i];
+    function isPgPoolConstructor(callee, scope) {
+      const binding = (0, eslint_devkit_2.resolveModuleBinding)(callee, scope);
+      if (binding === void 0) return false;
+      const parts = binding.module.split("/");
+      const root2 = binding.module.startsWith("@") ? parts.slice(0, 2).join("/") : parts[0];
+      if (!PG_MODULE_SET.has(root2)) return false;
+      const [exported] = binding.path;
+      return exported === void 0 || exported === "Pool";
+    }
+    function resolvesToPool(receiver, scope, env) {
+      const value = (0, cross_file_1.follow)({ node: receiver, scope, env });
+      if (value.node.type === eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+        return isPgPoolConstructor(value.node.callee, value.scope);
+      }
+      const declarator = value.node.parent;
+      return declarator?.type === eslint_devkit_2.AST_NODE_TYPES.VariableDeclarator && declarator.id.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && (0, pool_receiver_1.isPgPoolType)(declarator.id.typeAnnotation, value.scope);
+    }
+    function statementText(node2) {
+      const staticText = (0, eslint_devkit_2.staticString)(node2);
+      if (staticText !== null) {
+        return staticText.trim();
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+        const text = node2.properties.find((prop) => prop.type === eslint_devkit_2.AST_NODE_TYPES.Property && (prop.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !prop.computed && prop.key.name === "text" || prop.key.type === eslint_devkit_2.AST_NODE_TYPES.Literal && prop.key.value === "text"));
+        return text === void 0 ? null : statementText(text.value);
+      }
+      return null;
+    }
+    function isTransactionStatement(text) {
+      return TRANSACTION_STATEMENTS.some((pattern) => pattern.test(text));
+    }
+    function isSelfContainedTransaction(text) {
+      const statements = text.split(";").map((statement) => statement.trim()).filter((statement) => statement !== "");
+      return statements.length > 1 && /^(?:begin|start\s+transaction)\b/i.test(statements[0]) && /^(?:commit|end|rollback)\b/i.test(statements[statements.length - 1]);
+    }
+    function handsOutClients(receiver, scope) {
+      if (receiver.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(receiver.name);
+        if (variable === void 0) continue;
+        return variable.references.some((ref) => {
+          const member = ref.identifier.parent;
+          const call2 = member?.parent;
+          const kept = call2?.parent?.type === eslint_devkit_2.AST_NODE_TYPES.AwaitExpression ? call2.parent.parent : void 0;
+          return member?.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_2.propertyName)(member) === "connect" && call2?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && kept?.type === eslint_devkit_2.AST_NODE_TYPES.VariableDeclarator;
+        });
+      }
+      return false;
+    }
+    exports.noTransactionOnPool = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent starting transactions directly on the Pool, which is unsafe due to lack of client affinity.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-transaction-on-pool.md", cwe: "CWE-662", cweJustification: "CWE-662 (Improper Synchronization) \u2014 running BEGIN/COMMIT on a connection pool can split a logical transaction across different physical clients, breaking ACID atomicity.", confidence: "high" }, messages: { noTransactionOnPool: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.WARNING, issueName: "Transaction on Pool", description: "Transactions should not be started on the Pool directly.", severity: "HIGH", effort: "low", fix: 'Use "await pool.connect()" to get a client, then start the transaction on the client.', documentationLink: "https://node-postgres.com/features/transactions" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      let poolProperties;
+      const isPool = (receiver, scope) => {
+        if (receiver.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && receiver.object.type === eslint_devkit_2.AST_NODE_TYPES.ThisExpression && (0, eslint_devkit_2.propertyName)(receiver) !== null) {
+          return (0, eslint_devkit_2.namesOneOf)((0, eslint_devkit_2.propertyName)(receiver), poolProperties);
+        }
+        if (receiver.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+        for (let current = scope; current; current = current.upper) {
+          const variable = current.set.get(receiver.name);
+          if (variable === void 0) continue;
+          if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return false;
+          const def = variable.defs.find((d) => d.type === "Variable");
+          const init = def === void 0 ? null : def.node.init;
+          if (init == null || init.type !== eslint_devkit_2.AST_NODE_TYPES.NewExpression) return false;
+          return isPgPoolConstructor(init.callee, scope);
+        }
+        return false;
+      };
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        poolProperties = /* @__PURE__ */ new Set();
+        return true;
+      }, AssignmentExpression(node2) {
+        const field = (0, eslint_devkit_2.memberPropertyName)(node2.left);
+        if (node2.operator !== "=" || node2.left.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || node2.left.object.type !== eslint_devkit_2.AST_NODE_TYPES.ThisExpression || field === null || node2.right.type !== eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+          return;
+        }
+        if (isPgPoolConstructor(node2.right.callee, context.sourceCode.getScope(node2))) {
+          poolProperties.add(field);
+        }
+      }, PropertyDefinition(node2) {
+        if (node2.computed || node2.key.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier || node2.value == null || node2.value.type !== eslint_devkit_2.AST_NODE_TYPES.NewExpression) {
+          return;
+        }
+        if (isPgPoolConstructor(node2.value.callee, context.sourceCode.getScope(node2))) {
+          poolProperties.add(node2.key.name);
+        }
+      }, "CallExpression:exit"(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.callee) !== "query") {
+          return;
+        }
+        const [queryArg] = node2.arguments;
+        if (queryArg === void 0) return;
+        const text = statementText(queryArg);
+        if (text === null || !isTransactionStatement(text)) return;
+        if (isSelfContainedTransaction(text)) return;
+        const scope = context.sourceCode.getScope(node2);
+        const receiver = node2.callee.object;
+        if (isPool(receiver, scope) || (0, pool_receiver_1.isDeclaredPgPool)(receiver, scope) || handsOutClients(receiver, scope) || resolvesToPool(receiver, scope, (0, cross_file_1.envOf)(context))) {
+          context.report({ node: queryArg, messageId: "noTransactionOnPool" });
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/utils/query-call.js
+var require_query_call = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/utils/query-call.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.isNonPgQueryObject = isNonPgQueryObject;
+    var eslint_devkit_1 = require_src2();
+    var QUERY_CONFIG_KEYS = /* @__PURE__ */ new Set(["text", "values", "name"]);
+    function isNonPgQueryObject(argument) {
+      return argument?.type === eslint_devkit_1.AST_NODE_TYPES.ObjectExpression && !argument.properties.some((property) => property.type !== eslint_devkit_1.AST_NODE_TYPES.Property || QUERY_CONFIG_KEYS.has((0, eslint_devkit_1.objectKeyName)(property) ?? ""));
+    }
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-floating-query/index.js
+var require_no_floating_query = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-floating-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noFloatingQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var query_call_1 = require_query_call();
+    var TRANSPARENT_POSITIONS = /* @__PURE__ */ new Set([eslint_devkit_2.AST_NODE_TYPES.ChainExpression, eslint_devkit_2.AST_NODE_TYPES.SequenceExpression, eslint_devkit_2.AST_NODE_TYPES.LogicalExpression, eslint_devkit_2.AST_NODE_TYPES.ConditionalExpression]);
+    function promiseChain(node2) {
+      let current = node2;
+      let rejectionHandled = false;
+      for (; ; ) {
+        const member = current.parent;
+        if (member === void 0 || member.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || member.object !== current) {
+          break;
+        }
+        const method = (0, eslint_devkit_2.propertyName)(member);
+        if (method === null) break;
+        const call2 = member.parent;
+        if (call2 === void 0 || call2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || call2.callee !== member) {
+          break;
+        }
+        if (method === "catch" || method === "then" && call2.arguments.length >= 2) {
+          rejectionHandled = true;
+        }
+        current = call2;
+      }
+      return { root: current, rejectionHandled };
+    }
+    function isRead(variable) {
+      return variable !== void 0 && variable.references.some((ref) => ref.isRead());
+    }
+    function lookup(scope, name) {
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return void 0;
+    }
+    exports.noFloatingQuery = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Ensure all queries are awaited or returned to prevent unhandled promise rejections.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-floating-query.md", cwe: "CWE-391", cvss: 5.3 }, messages: { noFloatingQuery: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.WARNING, issueName: "Floating Query", description: "Promise-returning query is neither awaited nor returned.", severity: "HIGH", cwe: "CWE-391", effort: "low", fix: 'Add "await" or "return" to handle the query promise.', documentationLink: "https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Promise" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.callee) !== "query") {
+          return;
+        }
+        const last = node2.arguments.at(-1);
+        if (last?.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression || last?.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression) {
+          return;
+        }
+        if ((0, query_call_1.isNonPgQueryObject)(node2.arguments[0])) return;
+        const { root: root2, rejectionHandled } = promiseChain(node2);
+        let owner = root2.parent;
+        while (TRANSPARENT_POSITIONS.has(owner.type)) {
+          owner = owner.parent;
+        }
+        if (owner.type === eslint_devkit_2.AST_NODE_TYPES.VariableDeclarator) {
+          if (owner.id.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return;
+          const [variable] = context.sourceCode.getDeclaredVariables(owner);
+          if (isRead(variable)) return;
+          context.report({ node: node2, messageId: "noFloatingQuery" });
+          return;
+        }
+        if (owner.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && owner.left.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+          if (isRead(lookup(context.sourceCode.getScope(node2), owner.left.name))) return;
+          context.report({ node: node2, messageId: "noFloatingQuery" });
+          return;
+        }
+        if (owner.type !== eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement || rejectionHandled) return;
+        context.report({ node: node2, messageId: "noFloatingQuery" });
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-select-all/index.js
+var require_no_select_all = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-select-all/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noSelectAll = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var SELECT_PREFIX = String.raw`SELECT\s+(?:ALL\s+|DISTINCT\s+(?:ON\s*\([^)]*\)\s*)?)?`;
+    var SELECT_STAR = new RegExp(String.raw`\b${SELECT_PREFIX}(?:[A-Za-z_][\w$]*\s*\.\s*)?\*`, "i");
+    var COMMA_STAR = new RegExp(String.raw`,\s*(?:[A-Za-z_][\w$]*\s*\.\s*)?\*`);
+    var SELECT_KEYWORD = /\bSELECT\b/i;
+    var EXISTS_STAR = new RegExp(String.raw`\bEXISTS\s*\(\s*${SELECT_PREFIX}\*`, "gi");
+    var SELECT_STAR_FROM_FUNCTION = new RegExp(String.raw`\b${SELECT_PREFIX}\*\s+FROM\s+[A-Za-z_][\w$]*\s*\(`, "gi");
+    function stripSqlNoise(sql) {
+      let out = "";
+      let index = 0;
+      while (index < sql.length) {
+        const rest = sql.slice(index);
+        if (rest.startsWith("--")) {
+          const newline = sql.indexOf("\n", index);
+          out += " ";
+          index = newline === -1 ? sql.length : newline;
+          continue;
+        }
+        if (rest.startsWith("/*")) {
+          const end = sql.indexOf("*/", index + 2);
+          out += " ";
+          index = end === -1 ? sql.length : end + 2;
+          continue;
+        }
+        const dollarTag = /^\$[A-Za-z_]\w*\$|^\$\$/.exec(rest);
+        if (dollarTag !== null) {
+          const tag = dollarTag[0];
+          const end = sql.indexOf(tag, index + tag.length);
+          out += " ";
+          index = end === -1 ? sql.length : end + tag.length;
+          continue;
+        }
+        const char = sql[index];
+        if (char === "'" || char === '"') {
+          index += 1;
+          while (index < sql.length) {
+            if (sql[index] !== char) {
+              index += 1;
+              continue;
+            }
+            if (sql[index + 1] === char) {
+              index += 2;
+              continue;
+            }
+            index += 1;
+            break;
+          }
+          out += " ";
+          continue;
+        }
+        out += char;
+        index += 1;
+      }
+      return out;
+    }
+    var SELECT_STAR_FROM_DERIVED = new RegExp(String.raw`\b${SELECT_PREFIX}\*\s+FROM\s*\(`, "gi");
+    var CTE_NAME = /(?:\bWITH(?:\s+RECURSIVE)?|,)\s{0,20}([A-Za-z_][\w$]{0,62})\s{0,20}(?:\([^)]{0,500}\)\s{0,20})?AS\s*(?:NOT\s+)?(?:MATERIALIZED\s+)?\(/gi;
+    function exemptCteStars(sql) {
+      let out = sql;
+      for (const [, name] of sql.matchAll(CTE_NAME)) {
+        const escaped = name.replaceAll("$", "\\$");
+        out = out.replace(new RegExp(String.raw`\b${SELECT_PREFIX}\*(\s+FROM\s+${escaped}\b)`, "gi"), "SELECT 1$1");
+      }
+      return out;
+    }
+    function selectsEveryColumn(sql) {
+      const cleaned = exemptCteStars(stripSqlNoise(sql).replace(EXISTS_STAR, "EXISTS ( SELECT 1").replace(SELECT_STAR_FROM_FUNCTION, "SELECT 1 FROM f(").replace(SELECT_STAR_FROM_DERIVED, "SELECT 1 FROM ("));
+      if (SELECT_STAR.test(cleaned)) return true;
+      const comma = COMMA_STAR.exec(cleaned);
+      return comma !== null && SELECT_KEYWORD.test(cleaned.slice(0, comma.index));
+    }
+    function queryText(node2, scope) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Literal) {
+        return typeof node2.value === "string" ? node2.value : null;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.map((quasi) => quasi.value.cooked).join(" 1 ");
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+        const text = node2.properties.find((property) => property.type === eslint_devkit_2.AST_NODE_TYPES.Property && (property.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !property.computed && property.key.name === "text" || property.key.type === eslint_devkit_2.AST_NODE_TYPES.Literal && property.key.value === "text"));
+        return text === void 0 ? null : queryText(text.value, scope);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return bindingText(node2, scope);
+      }
+      return null;
+    }
+    function bindingText(node2, scope) {
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(node2.name);
+        if (variable === void 0) continue;
+        if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+        const def = variable.defs.find((d) => d.type === "Variable");
+        if (def === void 0) return null;
+        const init = def.node.init;
+        if (init == null || init.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) return null;
+        return queryText(init, scope);
+      }
+      return null;
+    }
+    exports.noSelectAll = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent using * in SELECT statements (implicit columns).", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-select-all.md", cwe: "CWE-1049", cvss: 5 }, messages: { noSelectAll: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.PERFORMANCE, issueName: "Select All", description: 'Avoid using "SELECT *" which fetches all columns.', severity: "MEDIUM", cwe: "CWE-1049", effort: "low", fix: "Explicitly list the columns you need (e.g., SELECT id, name FROM ...).", documentationLink: "https://wiki.postgresql.org/wiki/Don%27t_Do_This#Don.27t_use_SELECT_.2A" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.callee) !== "query") {
+          return;
+        }
+        const [queryArg] = node2.arguments;
+        if (queryArg === void 0) return;
+        const text = queryText(queryArg, context.sourceCode.getScope(node2));
+        if (text === null || !selectsEveryColumn(text)) return;
+        context.report({ node: queryArg, messageId: "noSelectAll" });
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/prefer-pool-query/index.js
+var require_prefer_pool_query = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/prefer-pool-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.preferPoolQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var SESSION_STATEMENTS = [/^begin\b/i, /^start\s+transaction\b/i, /^commit\b/i, /^end\b/i, /^rollback\b/i, /^savepoint\b/i, /^release\s+savepoint\b/i, /^set\b/i, /^reset\b/i, /^discard\b/i, /^listen\b/i, /^unlisten\b/i, /^notify\b/i, /^declare\b/i, /^fetch\b/i, /^move\b/i, /^close\b/i, /^copy\b/i, /^prepare\b/i, /^execute\b/i, /^deallocate\b/i, /^lock\b/i];
+    var SESSION_FUNCTIONS = /\bpg_(?:try_)?advisory_(?:xact_)?(?:un)?lock\w*\s*\(|\bpg_export_snapshot\s*\(/i;
+    function needsSessionAffinity(text) {
+      const trimmed = text.trim();
+      return SESSION_STATEMENTS.some((pattern) => pattern.test(trimmed)) || SESSION_FUNCTIONS.test(trimmed);
+    }
+    function statementText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Literal) {
+        return typeof node2.value === "string" ? node2.value : null;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.map((quasi) => quasi.value.cooked).join(" 1 ");
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+        const text = node2.properties.find((property) => property.type === eslint_devkit_2.AST_NODE_TYPES.Property && property.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !property.computed && property.key.name === "text");
+        return text === void 0 ? null : statementText(text.value);
+      }
+      return null;
+    }
+    function isFunctionOrProgram(node2) {
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.Program;
+    }
+    function isLoop(node2) {
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.ForStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.ForOfStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.ForInStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.WhileStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.DoWhileStatement;
+    }
+    function owningScopeNode(node2) {
+      let current = node2;
+      while (!isFunctionOrProgram(current)) {
+        current = current.parent;
+      }
+      return current;
+    }
+    function runsExactlyOnce(call2, declarator) {
+      const owner = owningScopeNode(declarator);
+      for (let node2 = call2.parent; node2 && node2 !== owner; node2 = node2.parent) {
+        if (isLoop(node2) || isFunctionOrProgram(node2)) return false;
+      }
+      return true;
+    }
+    exports.preferPoolQuery = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "suggestion", docs: { description: "Prefer pool.query() over client.query() for single-shot queries.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/prefer-pool-query.md", cwe: "CWE-400" }, messages: { preferPoolQuery: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.PERFORMANCE, issueName: "Prefer Pool Query", description: "Single-shot queries should use pool.query() directly.", severity: "MEDIUM", cwe: "CWE-400", effort: "low", fix: "Use pool.query(...) instead of manual client checkout/release for simple queries.", documentationLink: "https://node-postgres.com/features/pooling" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, VariableDeclarator(node2) {
+        if (!node2.init || node2.init.type !== eslint_devkit_2.AST_NODE_TYPES.AwaitExpression || node2.init.argument.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression || node2.init.argument.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.init.argument.callee) !== "connect") {
+          return;
+        }
+        const [variable] = context.sourceCode.getDeclaredVariables(node2);
+        if (!variable) return;
+        let queryCallCount = 0;
+        let releaseCallCount = 0;
+        let otherUsageCount = 0;
+        for (const ref of variable.references) {
+          if (ref.isWrite()) continue;
+          const id = ref.identifier;
+          const access = id.parent;
+          const member = access?.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && access.object === id ? (0, eslint_devkit_2.propertyName)(access) : null;
+          if (member === null) {
+            otherUsageCount += 1;
+            continue;
+          }
+          if (member === "release") {
+            releaseCallCount += 1;
+            continue;
+          }
+          if (member !== "query") {
+            otherUsageCount += 1;
+            continue;
+          }
+          queryCallCount += 1;
+          const call2 = access.parent;
+          if (call2 === void 0 || call2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+            otherUsageCount += 1;
+            continue;
+          }
+          if (!runsExactlyOnce(call2, node2)) return;
+          const [queryArg] = call2.arguments;
+          if (queryArg === void 0) return;
+          const text = statementText(queryArg);
+          if (text === null || needsSessionAffinity(text)) return;
+        }
+        if (queryCallCount === 1 && releaseCallCount === 1 && otherUsageCount === 0) {
+          context.report({ node: node2, messageId: "preferPoolQuery" });
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-batch-insert-loop/index.js
+var require_no_batch_insert_loop = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-batch-insert-loop/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noBatchInsertLoop = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var query_call_1 = require_query_call();
+    var ITERATION_METHODS = /* @__PURE__ */ new Set(["forEach", "filter", "reduce", "reduceRight", "some", "every", "find", "findIndex", "findLast", "findLastIndex"]);
+    var TRANSPARENT_METHODS = /* @__PURE__ */ new Set(["then", "catch", "finally", "map", "flatMap"]);
+    var WRITE_MAPPING_METHODS = /* @__PURE__ */ new Set(["map", "flatMap", "from"]);
+    var WRITE_STATEMENT = /^\s*(?:insert\s+into|update\b[\s\S]*\bset\b|delete\s+from|merge\s+into)\b/i;
+    var BATCHED_STATEMENT = /\bunnest\s*\(|\bjsonb?_to_recordset\s*\(|%L/i;
+    var LIMIT3 = /\bLIMIT\b/i;
+    var OFFSET = /\bOFFSET\b/i;
+    function isLoop(node2) {
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.ForStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.ForOfStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.ForInStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.WhileStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.DoWhileStatement;
+    }
+    function isFunction(node2) {
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || node2.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression;
+    }
+    function callbackMethod(fn) {
+      const call2 = fn.parent;
+      if (call2 === void 0 || call2.type !== eslint_devkit_2.AST_NODE_TYPES.CallExpression) return null;
+      if (call2.callee === fn) return "iife";
+      if (call2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression) return null;
+      return (0, eslint_devkit_2.propertyName)(call2.callee);
+    }
+    function iterationContext(start, writes) {
+      for (let node2 = start.parent; node2; node2 = node2.parent) {
+        if (isLoop(node2)) return { kind: "loop", node: node2 };
+        if (!isFunction(node2)) continue;
+        const method = callbackMethod(node2);
+        if (method === null) return null;
+        if (ITERATION_METHODS.has(method)) return { kind: "method", node: node2 };
+        if (writes && WRITE_MAPPING_METHODS.has(method)) return { kind: "method", node: node2 };
+        if (method !== "iife" && !TRANSPARENT_METHODS.has(method)) return null;
+      }
+      return null;
+    }
+    function configValue(object, key) {
+      const found = object.properties.find((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(p) === key);
+      return found?.value;
+    }
+    function within(node2, container) {
+      return node2.range[0] >= container.range[0] && node2.range[1] <= container.range[1];
+    }
+    function lookup(name, scope) {
+      for (let current = scope; current; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return null;
+    }
+    function variesPerIteration(node2, iteration, sourceCode, seen) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.NewExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.AwaitExpression || node2.type === eslint_devkit_2.AST_NODE_TYPES.UpdateExpression) {
+        return true;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = lookup(node2.name, sourceCode.getScope(node2));
+        if (variable === null || seen.has(variable)) return false;
+        seen.add(variable);
+        if (variable.defs.some((def) => within(def.name, iteration) && (def.type === "Parameter" || def.node.parent?.parent === iteration))) {
+          return true;
+        }
+        return variable.references.some((ref) => ref.isWrite() && within(ref.identifier, iteration) && (ref.writeExpr == null || variesPerIteration(ref.writeExpr, iteration, sourceCode, seen)));
+      }
+      for (const [key, value] of Object.entries(node2)) {
+        if (key === "parent") continue;
+        if (key === "property" && node2.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && !node2.computed) continue;
+        if (key === "key" && node2.type === eslint_devkit_2.AST_NODE_TYPES.Property && !node2.computed) continue;
+        const children = Array.isArray(value) ? value : [value];
+        for (const child of children) {
+          if (typeof child === "object" && child !== null && typeof child.type === "string" && variesPerIteration(child, iteration, sourceCode, seen)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    }
+    function statementText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        const [first] = node2.arguments;
+        return first === void 0 ? null : statementText(first);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Literal) {
+        return typeof node2.value === "string" ? node2.value : null;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.map((quasi) => quasi.value.cooked).join(" 1 ");
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) {
+        const text = node2.properties.find((property) => property.type === eslint_devkit_2.AST_NODE_TYPES.Property && property.key.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && !property.computed && property.key.name === "text");
+        return text === void 0 ? null : statementText(text.value);
+      }
+      return null;
+    }
+    function isPagination(text, context) {
+      if (text === null || !LIMIT3.test(text)) return false;
+      if (OFFSET.test(text)) return true;
+      return context.kind === "loop" && (context.node.type === eslint_devkit_2.AST_NODE_TYPES.WhileStatement || context.node.type === eslint_devkit_2.AST_NODE_TYPES.DoWhileStatement || context.node.type === eslint_devkit_2.AST_NODE_TYPES.ForStatement && context.node.test === null);
+    }
+    exports.noBatchInsertLoop = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent executing database queries within loops (N+1 problem).", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-batch-insert-loop.md", cwe: "CWE-1049", cvss: 7.5 }, messages: { noBatchInsertLoop: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.PERFORMANCE, issueName: "N+1 Query Detection", description: "Database query loop detected.", severity: "HIGH", cwe: "CWE-1049", effort: "medium", fix: 'Batch queries using arrays and "UNNEST" or a single batched INSERT.', documentationLink: "https://use-the-index-luke.com/sql/joins/nested-loops-join-n1-problem" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || (0, eslint_devkit_2.propertyName)(node2.callee) !== "query") {
+          return;
+        }
+        const [queryArg] = node2.arguments;
+        if ((0, query_call_1.isNonPgQueryObject)(queryArg)) return;
+        const text = queryArg === void 0 ? null : statementText(queryArg);
+        const iteration = iterationContext(node2, text !== null && WRITE_STATEMENT.test(text));
+        if (iteration === null) return;
+        if (text !== null && BATCHED_STATEMENT.test(text)) return;
+        if (isPagination(text, iteration)) return;
+        const config2 = queryArg?.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression ? queryArg : null;
+        const statement = config2 === null ? queryArg : configValue(config2, "text");
+        const params = config2 === null ? node2.arguments[1] : configValue(config2, "values");
+        const varies = (target) => target !== void 0 && variesPerIteration(target, iteration.node, context.sourceCode, /* @__PURE__ */ new Set());
+        if (varies(statement) || !varies(params)) return;
+        context.report({ node: node2, messageId: "noBatchInsertLoop" });
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-unsafe-search-path/index.js
+var require_no_unsafe_search_path = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-unsafe-search-path/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeSearchPath = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var connection_config_1 = require_connection_config2();
+    var cross_file_1 = require_cross_file();
+    var sql_scan_1 = require_sql_scan();
+    var SQL_SINK_METHODS = /* @__PURE__ */ new Set(["query", "execute"]);
+    var SEARCH_PATH_STATEMENT = /^\s*set\s+(?:local\s+|session\s+)?search_path\b/i;
+    var SET_CONFIG_SEARCH_PATH = /\bset_config\s*\(\s*'search_path'/i;
+    var SEARCH_PATH_OPTION = /(?:^|\s)-c\s*search_path\s*=/i;
+    function configProperty(object, name) {
+      const found = object.properties.find((p) => p.type === eslint_devkit_2.AST_NODE_TYPES.Property && (0, eslint_devkit_2.objectKeyName)(p) === name);
+      return found?.value;
+    }
+    var MAX_RESOLUTION_DEPTH = 4;
+    function staticText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.map((q) => q.value.cooked ?? q.value.raw).join("");
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        return `${staticText(node2.left)}${staticText(node2.right)}`;
+      }
+      return (0, eslint_devkit_2.staticString)(node2) ?? "";
+    }
+    function setsSearchPath(text) {
+      return (0, sql_scan_1.stripComments)(text).split(";").some((statement) => SEARCH_PATH_STATEMENT.test(statement));
+    }
+    function resolveVariable(name, scope) {
+      for (let current = scope; current !== null; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return null;
+    }
+    function functionImplementation(variable) {
+      const def = variable.defs.find((d) => d.type === "FunctionName" || d.type === "Variable");
+      if (def === void 0) return null;
+      if (def.type === "FunctionName") {
+        return def.node;
+      }
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const init = def.node.init;
+      if (init === null || init === void 0 || init.type !== eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression && init.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionExpression) {
+        return null;
+      }
+      return init;
+    }
+    function returnedExpression(body) {
+      if (body.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        const [only] = body.body;
+        if (body.body.length !== 1 || only.type !== eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) {
+          return null;
+        }
+        return only.argument === null ? null : returnedExpression(only.argument);
+      }
+      return body.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || body.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression || (0, eslint_devkit_2.staticString)(body) !== null ? body : null;
+    }
+    function isStringRawTag(node2) {
+      const { tag } = node2;
+      return tag.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && tag.object.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && tag.object.name === "String" && (0, eslint_devkit_2.propertyName)(tag) === "raw";
+    }
+    function singleAssignedInit(variable) {
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const def = variable.defs.find((d) => d.type === "Variable");
+      if (def === void 0) return null;
+      const init = def.node.init;
+      return init ?? null;
+    }
+    function effectiveExpression(node2, scope, depth = 0) {
+      if (depth >= MAX_RESOLUTION_DEPTH) return node2;
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TaggedTemplateExpression) {
+        return isStringRawTag(node2) ? node2.quasi : node2;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = resolveVariable(node2.name, scope);
+        const init = variable === null ? null : singleAssignedInit(variable);
+        return init === null ? node2 : effectiveExpression(init, scope, depth + 1);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return node2;
+        const fn = resolveVariable(node2.callee.name, scope);
+        const impl = fn === null ? null : functionImplementation(fn);
+        if (impl === null) return node2;
+        const returned = returnedExpression(impl.body);
+        return returned === null ? node2 : effectiveExpression(returned, scope, depth + 1);
+      }
+      return node2;
+    }
+    function exitsUnconditionally(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement || node2.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) {
+        return true;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        return node2.body.some(exitsUnconditionally);
+      }
+      return false;
+    }
+    function isAssertionAbout(call2, index, scope) {
+      if (call2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return false;
+      const variable = resolveVariable(call2.callee.name, scope);
+      const fn = variable === null ? null : functionImplementation(variable);
+      const predicate = fn?.returnType?.typeAnnotation;
+      const param = fn?.params[index];
+      return predicate?.type === eslint_devkit_2.AST_NODE_TYPES.TSTypePredicate && predicate.asserts && predicate.parameterName.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && param?.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && param.name === predicate.parameterName.name;
+    }
+    function isAllowlistGuarded(variable, sink) {
+      return variable.references.some((ref) => {
+        const call2 = ref.identifier.parent;
+        if (call2?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && call2.range[1] <= sink.range[0] && isAssertionAbout(call2, call2.arguments.indexOf(ref.identifier), ref.from)) {
+          return true;
+        }
+        for (let current = ref.identifier; current !== void 0 && current !== null; current = current.parent) {
+          const parent = current.parent;
+          if (parent !== void 0 && parent !== null && parent.type === eslint_devkit_2.AST_NODE_TYPES.IfStatement && parent.test === current) {
+            return parent.range[1] <= sink.range[0] && exitsUnconditionally(parent.consequent);
+          }
+        }
+        return false;
+      });
+    }
+    function isRawPart(part, scope, sink) {
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression || part.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return hasRawPart(part, scope, sink);
+      }
+      if ((0, eslint_devkit_2.isStaticExpression)({ node: part, scope })) return false;
+      if (part.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = resolveVariable(part.name, scope);
+        if (variable !== null && isAllowlistGuarded(variable, sink)) return false;
+      }
+      return true;
+    }
+    function hasRawPart(node2, scope, sink) {
+      const parts = node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral ? [...node2.expressions] : [node2.left, node2.right];
+      return parts.some((part) => isRawPart(part, scope, sink));
+    }
+    exports.noUnsafeSearchPath = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent unsafe SET search_path usage with dynamic values, which can lead to schema hijacking.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-unsafe-search-path.md", cwe: "CWE-426", cvss: 7.5 }, messages: { noUnsafeSearchPath: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "Schema Hijacking Risk", description: 'Unsafe "SET search_path" detected.', severity: "CRITICAL", cwe: "CWE-426", owasp: "A05:2021", compliance: ["SOC2", "PCI-DSS"], effort: "low", fix: "Do not use dynamic values for search_path. Use static strings or strict validation.", documentationLink: "https://www.postgresql.org/docs/current/ddl-schemas.html#DDL-SCHEMAS-PATH" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || !(0, eslint_devkit_2.namesOneOf)((0, eslint_devkit_2.propertyName)(node2.callee), SQL_SINK_METHODS)) {
+          return;
+        }
+        const [queryArg] = node2.arguments;
+        if (queryArg === void 0 || queryArg.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement) {
+          return;
+        }
+        const scope = context.sourceCode.getScope(node2);
+        const config2 = queryArg.type === eslint_devkit_2.AST_NODE_TYPES.ObjectExpression ? queryArg : null;
+        const textNode = config2 === null ? queryArg : configProperty(config2, "text");
+        const valuesNode = config2 === null ? node2.arguments[1] : configProperty(config2, "values");
+        if (textNode !== void 0 && SET_CONFIG_SEARCH_PATH.test((0, sql_scan_1.stripComments)(staticText(textNode))) && valuesNode?.type === eslint_devkit_2.AST_NODE_TYPES.ArrayExpression && valuesNode.elements.some((element) => element !== null && (element.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement || isRawPart(element, scope, node2)))) {
+          context.report({ node: queryArg, messageId: "noUnsafeSearchPath" });
+          return;
+        }
+        const expression = effectiveExpression(queryArg, scope);
+        if (expression.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+          const statement = expression.arguments.find((arg) => arg.type !== eslint_devkit_2.AST_NODE_TYPES.SpreadElement && setsSearchPath(staticText(arg)));
+          if (statement === void 0) return;
+          const dynamic = expression.arguments.some((arg) => arg.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement || !(0, eslint_devkit_2.isStaticExpression)({ node: arg, scope }));
+          if (dynamic) {
+            context.report({ node: queryArg, messageId: "noUnsafeSearchPath" });
+          }
+          return;
+        }
+        if (expression.type !== eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral && !(expression.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && expression.operator === "+")) {
+          return;
+        }
+        if (!setsSearchPath(staticText(expression))) return;
+        if (!hasRawPart(expression, scope, node2)) return;
+        context.report({ node: queryArg, messageId: "noUnsafeSearchPath" });
+      }, NewExpression(node2) {
+        const scope = context.sourceCode.getScope(node2);
+        for (const argument of (0, connection_config_1.connectionConfigArguments)(node2, scope)) {
+          const config2 = (0, cross_file_1.follow)({ node: argument, scope, env: (0, cross_file_1.envOf)(context) }).node;
+          if (config2.type !== eslint_devkit_2.AST_NODE_TYPES.ObjectExpression) continue;
+          const options = configProperty(config2, "options");
+          if (options !== void 0 && (options.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || options.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression) && SEARCH_PATH_OPTION.test(staticText(options)) && hasRawPart(options, scope, node2)) {
+            context.report({ node: options, messageId: "noUnsafeSearchPath" });
+          }
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/no-unsafe-copy-from/index.js
+var require_no_unsafe_copy_from = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/no-unsafe-copy-from/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeCopyFrom = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    var sql_scan_1 = require_sql_scan();
+    var SQL_SINK_METHODS = /* @__PURE__ */ new Set(["query", "execute"]);
+    var QUOTED_SOURCE = /from\s+['"]([^'"]+)['"]/i;
+    var FROM_STDIN = /^\s*stdin\b/i;
+    var TO_STDOUT = /^\s*stdout\b/i;
+    var MAX_RESOLUTION_DEPTH = 4;
+    function staticText(node2) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.quasis.map((q) => q.value.cooked ?? q.value.raw).join("");
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        return `${staticText(node2.left)}${staticText(node2.right)}`;
+      }
+      return (0, eslint_devkit_2.staticString)(node2) ?? "";
+    }
+    function copyClauses(text) {
+      const found = [];
+      const stripped = (0, sql_scan_1.stripComments)(text);
+      for (const statement of stripped.split(";")) {
+        const head = /^\s*copy\b/i.exec(statement);
+        if (head === null) continue;
+        let index = head[0].length;
+        while (index < statement.length && /\s/.test(statement[index])) index += 1;
+        if (statement[index] === "(") {
+          let depth = 0;
+          for (; index < statement.length; index += 1) {
+            if (statement[index] === "(") depth += 1;
+            else if (statement[index] === ")") {
+              depth -= 1;
+              if (depth === 0) {
+                index += 1;
+                break;
+              }
+            }
+          }
+        }
+        const direction = /\b(from|to)\b/i.exec(statement.slice(index));
+        if (direction === null) continue;
+        found.push({ direction: direction[1].toLowerCase(), clause: statement.slice(index + direction.index + direction[1].length) });
+      }
+      return found;
+    }
+    function resolveVariable(name, scope) {
+      for (let current = scope; current !== null; current = current.upper) {
+        const variable = current.set.get(name);
+        if (variable !== void 0) return variable;
+      }
+      return null;
+    }
+    function functionImplementation(variable) {
+      const def = variable.defs.find((d) => d.type === "FunctionName" || d.type === "Variable");
+      if (def === void 0) return null;
+      if (def.type === "FunctionName") {
+        return def.node;
+      }
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const init = def.node.init;
+      if (init === null || init === void 0 || init.type !== eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression && init.type !== eslint_devkit_2.AST_NODE_TYPES.FunctionExpression) {
+        return null;
+      }
+      return init;
+    }
+    function returnedExpression(body) {
+      if (body.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        const [only] = body.body;
+        if (body.body.length !== 1 || only.type !== eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) {
+          return null;
+        }
+        return only.argument === null ? null : returnedExpression(only.argument);
+      }
+      return body.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral || body.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression || (0, eslint_devkit_2.staticString)(body) !== null ? body : null;
+    }
+    function isStringRawTag(node2) {
+      const { tag } = node2;
+      return tag.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && tag.object.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && tag.object.name === "String" && (0, eslint_devkit_2.propertyName)(tag) === "raw";
+    }
+    function singleAssignedInit(variable) {
+      if (variable.references.filter((ref) => ref.isWrite()).length !== 1) return null;
+      const def = variable.defs.find((d) => d.type === "Variable");
+      if (def === void 0) return null;
+      return def.node.init ?? null;
+    }
+    function effectiveExpression(node2, scope, depth = 0) {
+      if (depth >= MAX_RESOLUTION_DEPTH) return node2;
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TaggedTemplateExpression) {
+        return isStringRawTag(node2) ? node2.quasi : node2;
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        const variable = resolveVariable(node2.name, scope);
+        const init = variable === null ? null : singleAssignedInit(variable);
+        return init === null ? node2 : effectiveExpression(init, scope, depth + 1);
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return node2;
+        const fn = resolveVariable(node2.callee.name, scope);
+        const impl = fn === null ? null : functionImplementation(fn);
+        if (impl === null) return node2;
+        const returned = returnedExpression(impl.body);
+        return returned === null ? node2 : effectiveExpression(returned, scope, depth + 1);
+      }
+      return node2;
+    }
+    function hasDynamicPart(node2, scope) {
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.TemplateLiteral) {
+        return node2.expressions.some((part) => hasDynamicPart(part, scope));
+      }
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.BinaryExpression && node2.operator === "+") {
+        return hasDynamicPart(node2.left, scope) || hasDynamicPart(node2.right, scope);
+      }
+      return !(0, eslint_devkit_2.isStaticExpression)({ node: node2, scope });
+    }
+    exports.noUnsafeCopyFrom = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent unsafe COPY FROM usage with dynamic file paths, which can lead to arbitrary file read/RCE.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/no-unsafe-copy-from.md", cwe: "CWE-73", cvss: 9.5 }, messages: { dynamicPath: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "COPY FROM Injection", description: "Dynamic file path in COPY FROM detected - potential arbitrary file read.", severity: "CRITICAL", cwe: "CWE-73", owasp: "A03:2021", compliance: ["SOC2", "PCI-DSS"], effort: "low", fix: "Never use user input in COPY FROM paths. Use COPY FROM STDIN for user data.", documentationLink: "https://www.postgresql.org/docs/current/sql-copy.html" }), dynamicWritePath: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.SECURITY, issueName: "COPY TO Injection", description: "Dynamic file path in COPY TO detected - potential arbitrary file write on the database server.", severity: "CRITICAL", cwe: "CWE-73", owasp: "A03:2021", compliance: ["SOC2", "PCI-DSS"], effort: "low", fix: "Never use user input in COPY TO paths. Use COPY TO STDOUT and write the file from the application.", documentationLink: "https://www.postgresql.org/docs/current/sql-copy.html" }), hardcodedPath: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.WARNING, issueName: "Server-side COPY FROM", description: "Hardcoded file path in COPY FROM - server-side file access.", severity: "MEDIUM", cwe: "CWE-73", effort: "low", fix: "Prefer COPY FROM STDIN for application code. Use allowHardcodedPaths option if this is an admin script.", documentationLink: "https://www.postgresql.org/docs/current/sql-copy.html" }), unverifiablePath: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.WARNING, issueName: "Unverifiable COPY FROM", description: "Cannot statically verify COPY FROM source - potential injection risk.", severity: "MEDIUM", cwe: "CWE-73", effort: "medium", fix: "Ensure the query source does not contain user input, or refactor to use COPY FROM STDIN.", documentationLink: "https://www.postgresql.org/docs/current/sql-copy.html" }) }, schema: [{ type: "object", properties: { allowHardcodedPaths: { type: "boolean", description: "Allow hardcoded file paths (for admin/migration scripts)" }, allowedPaths: { type: "array", items: { type: "string" }, description: "List of allowed file path patterns (regex strings)" } }, additionalProperties: false }] }, defaultOptions: [{}], createOnce(context) {
+      let allowHardcodedPaths;
+      let allowedPaths;
+      const isPathAllowed = (filePath) => allowedPaths.some((pattern) => pattern.test(filePath));
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        const options = context.options[0] ?? {};
+        allowHardcodedPaths = options.allowHardcodedPaths ?? false;
+        allowedPaths = (options.allowedPaths ?? []).map((p) => new RegExp(p));
+        return true;
+      }, CallExpression(node2) {
+        if (node2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || !(0, eslint_devkit_2.namesOneOf)((0, eslint_devkit_2.propertyName)(node2.callee), SQL_SINK_METHODS)) {
+          return;
+        }
+        const [queryArg] = node2.arguments;
+        if (queryArg === void 0 || queryArg.type === eslint_devkit_2.AST_NODE_TYPES.SpreadElement) {
+          return;
+        }
+        const scope = context.sourceCode.getScope(node2);
+        const expression = effectiveExpression(queryArg, scope);
+        const copies = copyClauses(staticText(expression));
+        if (copies.some((copy) => copy.direction === "to" && !TO_STDOUT.test(copy.clause)) && hasDynamicPart(expression, scope)) {
+          context.report({ node: queryArg, messageId: "dynamicWritePath" });
+          return;
+        }
+        const source = copies.find((copy) => copy.direction === "from")?.clause;
+        if (source === void 0) return;
+        if (FROM_STDIN.test(source)) return;
+        if (hasDynamicPart(expression, scope)) {
+          context.report({ node: queryArg, messageId: "dynamicPath" });
+          return;
+        }
+        const filePath = QUOTED_SOURCE.exec(`from ${source}`);
+        if (filePath !== null && isPathAllowed(filePath[1])) return;
+        if (allowHardcodedPaths) return;
+        context.report({ node: queryArg, messageId: "hardcodedPath" });
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/rules/prevent-double-release/index.js
+var require_prevent_double_release = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/rules/prevent-double-release/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.preventDoubleRelease = void 0;
+    var eslint_devkit_1 = require_src2();
+    var eslint_devkit_2 = require_src2();
+    var utils_1 = require_utils4();
+    function findAncestor(node2, predicate) {
+      let current = node2?.parent;
+      while (current) {
+        if (predicate(current)) return current;
+        current = current.parent;
+      }
+      return null;
+    }
+    function isInCatchBlock(node2) {
+      return findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.CatchClause);
+    }
+    function isInFinallyBlock(node2) {
+      const tryStmt = findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.TryStatement);
+      if (!tryStmt?.finalizer) return null;
+      const nodeRange = node2.range;
+      const finalizerRange = tryStmt.finalizer.range;
+      if (nodeRange[0] >= finalizerRange[0] && nodeRange[1] <= finalizerRange[1]) {
+        return tryStmt;
+      }
+      return null;
+    }
+    function isInTryBlock(node2) {
+      const tryStmt = findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.TryStatement);
+      if (!tryStmt) return null;
+      const nodeRange = node2.range;
+      const blockRange = tryStmt.block.range;
+      if (nodeRange[0] >= blockRange[0] && nodeRange[1] <= blockRange[1]) {
+        return tryStmt;
+      }
+      return null;
+    }
+    function getContainingFunction(node2) {
+      return findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || n.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || n.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression);
+    }
+    function negatedFlagName(test) {
+      if (test.type !== eslint_devkit_2.AST_NODE_TYPES.UnaryExpression || test.operator !== "!") return null;
+      const arg = test.argument;
+      if (arg.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) return arg.name;
+      if (arg.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && !arg.computed && arg.property.type === eslint_devkit_2.AST_NODE_TYPES.Identifier) {
+        return arg.property.name;
+      }
+      return null;
+    }
+    function assignsTrue(node2, flag) {
+      let found = false;
+      const walk = (current) => {
+        if (found) return;
+        if (current.type === eslint_devkit_2.AST_NODE_TYPES.AssignmentExpression && current.operator === "=" && current.right.type === eslint_devkit_2.AST_NODE_TYPES.Literal && current.right.value === true) {
+          const { left } = current;
+          if (left.type === eslint_devkit_2.AST_NODE_TYPES.Identifier && left.name === flag) found = true;
+          if (left.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_2.propertyName)(left) === flag) {
+            found = true;
+          }
+        }
+        for (const key of Object.keys(current)) {
+          if (key === "parent") continue;
+          const value = current[key];
+          if (Array.isArray(value)) {
+            for (const item of value) {
+              if (item && typeof item === "object" && "type" in item) walk(item);
+            }
+          } else if (value && typeof value === "object" && "type" in value) {
+            walk(value);
+          }
+        }
+      };
+      walk(node2);
+      return found;
+    }
+    function isGuardedByCondition(node2) {
+      const ifStmt = findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.IfStatement);
+      if (!ifStmt) return false;
+      const flag = negatedFlagName(ifStmt.test);
+      if (flag === null) return false;
+      return assignsTrue(ifStmt.consequent, flag);
+    }
+    function areMutuallyExclusiveBranches(nodeA, nodeB) {
+      const ifA = findAncestor(nodeA, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.IfStatement);
+      const ifB = findAncestor(nodeB, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.IfStatement);
+      if (!ifA || !ifB) return false;
+      if (ifA === ifB) {
+        const nodeARange = nodeA.range;
+        const nodeBRange = nodeB.range;
+        const consequentRange = ifA.consequent.range;
+        const alternateRange = ifA.alternate?.range;
+        if (!alternateRange) return false;
+        const aInConsequent = nodeARange[0] >= consequentRange[0] && nodeARange[1] <= consequentRange[1];
+        const bInConsequent = nodeBRange[0] >= consequentRange[0] && nodeBRange[1] <= consequentRange[1];
+        const aInAlternate = nodeARange[0] >= alternateRange[0] && nodeARange[1] <= alternateRange[1];
+        const bInAlternate = nodeBRange[0] >= alternateRange[0] && nodeBRange[1] <= alternateRange[1];
+        return aInConsequent && bInAlternate || aInAlternate && bInConsequent;
+      }
+      return false;
+    }
+    function hasExitBetween(block, startIdx, endIdx) {
+      for (let k = startIdx + 1; k < endIdx; k++) {
+        const stmt = block.body[k];
+        if (stmt.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) return true;
+        if (stmt.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement) return true;
+      }
+      return false;
+    }
+    function alwaysExits(block) {
+      return block.body.some((stmt) => stmt.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement || stmt.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement);
+    }
+    function caseHasExit(switchCase) {
+      for (const stmt of switchCase.consequent) {
+        if (stmt.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) return true;
+        if (stmt.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement) return true;
+        if (stmt.type === eslint_devkit_2.AST_NODE_TYPES.BreakStatement) return true;
+      }
+      return false;
+    }
+    function getSwitchCase(node2) {
+      return findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.SwitchCase);
+    }
+    function getDirectIfStatement(node2) {
+      return findAncestor(node2, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.IfStatement);
+    }
+    function ifBranchHasExitAfterRelease(releaseNode, ifStmt) {
+      const releaseRange = releaseNode.range;
+      const consequentRange = ifStmt.consequent.range;
+      const inConsequent = releaseRange[0] >= consequentRange[0] && releaseRange[1] <= consequentRange[1];
+      let branchBlock = null;
+      if (inConsequent && ifStmt.consequent.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        branchBlock = ifStmt.consequent;
+      } else if (!inConsequent && ifStmt.alternate?.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        branchBlock = ifStmt.alternate;
+      }
+      if (!branchBlock) return false;
+      const releaseParentStmt = releaseNode.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement ? releaseNode.parent : null;
+      if (!releaseParentStmt) return false;
+      const releaseIdx = branchBlock.body.indexOf(releaseParentStmt);
+      if (releaseIdx === -1) return false;
+      for (let i = releaseIdx + 1; i < branchBlock.body.length; i++) {
+        const stmt = branchBlock.body[i];
+        if (stmt.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement || stmt.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function inOppositeBranches(a, b) {
+      const within = (node2, container) => container != null && node2.range[0] >= container.range[0] && node2.range[1] <= container.range[1];
+      for (let current = a.parent; current; current = current.parent) {
+        if (current.type !== eslint_devkit_2.AST_NODE_TYPES.IfStatement && current.type !== eslint_devkit_2.AST_NODE_TYPES.ConditionalExpression) {
+          continue;
+        }
+        const { consequent, alternate } = current;
+        if (within(a, consequent) && within(b, alternate)) return true;
+      }
+      return false;
+    }
+    function cannotThrow(node2) {
+      if (node2 === null) return true;
+      if (node2.type === eslint_devkit_2.AST_NODE_TYPES.Identifier || node2.type === eslint_devkit_2.AST_NODE_TYPES.Literal) return true;
+      return node2.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && cannotThrow(node2.object);
+    }
+    function endsTryBlock(release, tryStatement) {
+      return tryStatement.block.body.at(-1) === release.parent;
+    }
+    function isCaughtInFunction(node2) {
+      for (let current = node2; current.parent; current = current.parent) {
+        const { parent } = current;
+        if (parent.type === eslint_devkit_2.AST_NODE_TYPES.FunctionDeclaration || parent.type === eslint_devkit_2.AST_NODE_TYPES.FunctionExpression || parent.type === eslint_devkit_2.AST_NODE_TYPES.ArrowFunctionExpression) {
+          return false;
+        }
+        if (parent.type === eslint_devkit_2.AST_NODE_TYPES.TryStatement && parent.handler !== null && parent.block === current) {
+          return true;
+        }
+      }
+      return false;
+    }
+    function leavesAfter(release) {
+      const statement = release.parent;
+      const block = statement?.parent;
+      if (statement?.type !== eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement || block?.type !== eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+        return false;
+      }
+      const rest = block.body.slice(block.body.indexOf(statement) + 1);
+      return isCaughtInFunction(statement) ? rest.length > 0 && rest.every((s) => s.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement && cannotThrow(s.argument)) : rest.some((s) => s.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement || s.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement);
+    }
+    exports.preventDoubleRelease = eslint_devkit_1.RuleCreator.withoutDocs({ meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { description: "Prevent releasing a pg client multiple times.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-postgresql-security/docs/rules/prevent-double-release.md", cwe: "CWE-415", cweJustification: "CWE-415 (Double Free) \u2014 semantic equivalent for connection lifecycle: releasing a pooled client twice corrupts the pool's internal accounting and can hand the same connection to two callers.", confidence: "medium" }, messages: { doubleRelease: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.QUALITY, issueName: "Double Release", description: "Client release() called multiple times on the same object.", severity: "HIGH", effort: "low", fix: "Ensure client.release() is called exactly once per acquisition, preferably in a finally block.", documentationLink: "https://node-postgres.com/api/client#clientrelease" }), doubleReleaseCallback: (0, eslint_devkit_2.formatLLMMessage)({ icon: eslint_devkit_2.MessageIcons.QUALITY, issueName: "Double Release (Callback)", description: "Connection release callback (done) called multiple times.", severity: "HIGH", effort: "low", fix: "Ensure done() or release callback is called exactly once per pool.connect() callback.", documentationLink: "https://node-postgres.com/api/pool#poolconnect" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+      return { before() {
+        if (!(0, utils_1.usesPostgres)(context)) return false;
+        return true;
+      }, "CallExpression > ArrowFunctionExpression, CallExpression > FunctionExpression"(callback) {
+        const call2 = callback.parent;
+        if (call2.callee.type !== eslint_devkit_2.AST_NODE_TYPES.MemberExpression || call2.callee.property.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier || call2.callee.property.name !== "connect") {
+          return;
+        }
+        const doneParam = callback.params[2];
+        if (doneParam === void 0 || doneParam.type !== eslint_devkit_2.AST_NODE_TYPES.Identifier) return;
+        const calls = context.sourceCode.getDeclaredVariables(callback).filter((v) => v.name === doneParam.name).flatMap((v) => v.references.map((ref) => ref.identifier)).filter((id) => id.parent?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && id.parent.callee === id).map((id) => id.parent).sort((a, b) => a.range[0] - b.range[0]);
+        if (calls.length < 2) return;
+        const terminated = (node2) => {
+          if (node2.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement) return true;
+          const statement = node2.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement ? node2.parent : null;
+          const block = statement?.parent;
+          if (block === void 0 || block === null || block.type !== eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+            return false;
+          }
+          const index = block.body.indexOf(statement);
+          return block.body.slice(index + 1).some((s) => s.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement || s.type === eslint_devkit_2.AST_NODE_TYPES.ThrowStatement);
+        };
+        if (calls.every((c, i) => calls.slice(i + 1).every((later) => terminated(c) || inOppositeBranches(c, later)))) {
+          return;
+        }
+        context.report({ node: calls[calls.length - 1], messageId: "doubleReleaseCallback" });
+      }, VariableDeclarator(node2) {
+        const declaredVariables = context.sourceCode.getDeclaredVariables(node2);
+        for (const variable of declaredVariables) {
+          const def = variable.defs[0];
+          const isDestructuredRelease = def?.type === "Variable" && def.node.id.type === eslint_devkit_2.AST_NODE_TYPES.ObjectPattern && def.name.name === "release";
+          const releaseCalls = [];
+          variable.references.forEach((ref) => {
+            const id = ref.identifier;
+            if (isDestructuredRelease) {
+              if (id.parent?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression && id.parent.callee === id) {
+                const callNode = id.parent;
+                const guarded = isGuardedByCondition(callNode);
+                releaseCalls.push({ node: callNode, guarded });
+              }
+            } else {
+              if (id.parent?.type === eslint_devkit_2.AST_NODE_TYPES.MemberExpression && id.parent.object === id && (0, eslint_devkit_2.propertyName)(id.parent) === "release" && id.parent.parent?.type === eslint_devkit_2.AST_NODE_TYPES.CallExpression) {
+                const callNode = id.parent.parent;
+                const guarded = isGuardedByCondition(callNode);
+                releaseCalls.push({ node: callNode, guarded });
+              }
+            }
+          });
+          if (releaseCalls.length >= 1 && def?.type === "Variable") {
+            for (const call2 of releaseCalls) {
+              const loop = findAncestor(call2.node, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.ForStatement || n.type === eslint_devkit_2.AST_NODE_TYPES.ForOfStatement || n.type === eslint_devkit_2.AST_NODE_TYPES.ForInStatement || n.type === eslint_devkit_2.AST_NODE_TYPES.WhileStatement || n.type === eslint_devkit_2.AST_NODE_TYPES.DoWhileStatement);
+              if (loop === null) continue;
+              if (variable.references.some((ref) => ref.isWrite() && ref.identifier.range[0] >= loop.range[0] && ref.identifier.range[1] <= loop.range[1])) {
+                continue;
+              }
+              if (loop.range[0] <= def.node.range[0] && def.node.range[1] <= loop.range[1]) {
+                continue;
+              }
+              if (getContainingFunction(call2.node) !== getContainingFunction(def.node)) continue;
+              if (leavesAfter(call2.node)) continue;
+              context.report({ node: call2.node, messageId: "doubleRelease" });
+            }
+          }
+          if (releaseCalls.length > 1) {
+            releaseCalls.sort((a, b) => a.node.range[0] - b.node.range[0]);
+            const reported = /* @__PURE__ */ new Set();
+            for (let i = 0; i < releaseCalls.length; i++) {
+              for (let j = i + 1; j < releaseCalls.length; j++) {
+                const callA = releaseCalls[i];
+                const callB = releaseCalls[j];
+                if (reported.has(callB.node)) continue;
+                if (callA.guarded && callB.guarded) continue;
+                if (areMutuallyExclusiveBranches(callA.node, callB.node)) continue;
+                const funcA = getContainingFunction(callA.node);
+                const funcB = getContainingFunction(callB.node);
+                if (funcA !== funcB) continue;
+                const tryA = isInTryBlock(callA.node);
+                const catchB = isInCatchBlock(callB.node);
+                if (tryA && catchB && catchB.parent === tryA) {
+                  if (endsTryBlock(callA.node, tryA) || leavesAfter(callA.node)) continue;
+                  context.report({ node: callB.node, messageId: "doubleRelease" });
+                  reported.add(callB.node);
+                  continue;
+                }
+                const catchA = isInCatchBlock(callA.node);
+                const tryB = isInTryBlock(callB.node);
+                if (catchA && tryB && catchA.parent === tryB) {
+                  context.report({ node: callB.node, messageId: "doubleRelease" });
+                  reported.add(callB.node);
+                  continue;
+                }
+                const switchCaseA = getSwitchCase(callA.node);
+                const switchCaseB = getSwitchCase(callB.node);
+                if (switchCaseA && switchCaseB && switchCaseA !== switchCaseB) {
+                  const switchA = findAncestor(switchCaseA, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.SwitchStatement);
+                  const switchB = findAncestor(switchCaseB, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.SwitchStatement);
+                  if (switchA === switchB && switchA) {
+                    if (!caseHasExit(switchCaseA)) {
+                      context.report({ node: callB.node, messageId: "doubleRelease" });
+                      reported.add(callB.node);
+                      continue;
+                    }
+                  }
+                }
+                const ifA = getDirectIfStatement(callA.node);
+                if (ifA) {
+                  if (callB.node.range[0] > ifA.range[1]) {
+                    const parentBlock = findAncestor(ifA, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement);
+                    if (parentBlock) {
+                      const bParentStmt = callB.node.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement || callB.node.parent?.type === eslint_devkit_2.AST_NODE_TYPES.ReturnStatement ? callB.node.parent : null;
+                      if (bParentStmt && parentBlock.body.includes(bParentStmt)) {
+                        if (!ifBranchHasExitAfterRelease(callA.node, ifA) && !leavesAfter(callA.node)) {
+                          context.report({ node: callB.node, messageId: "doubleRelease" });
+                          reported.add(callB.node);
+                          continue;
+                        }
+                      }
+                    }
+                  }
+                }
+                const ifB = getDirectIfStatement(callB.node);
+                if (ifA && ifB && ifA !== ifB && !ifA.alternate && !ifB.alternate) {
+                  const parentBlockA = ifA.parent;
+                  const parentBlockB = ifB.parent;
+                  if (parentBlockA === parentBlockB && parentBlockA?.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+                    if (!ifBranchHasExitAfterRelease(callA.node, ifA) && !leavesAfter(callA.node)) {
+                      context.report({ node: callB.node, messageId: "doubleRelease" });
+                      reported.add(callB.node);
+                      continue;
+                    }
+                  }
+                }
+                const parentA = callA.node.parent?.parent;
+                const parentB = callB.node.parent?.parent;
+                if (parentA && parentB && parentA === parentB && parentA.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) {
+                  const block = parentA;
+                  const indexA = block.body.indexOf(callA.node.parent);
+                  const indexB = block.body.indexOf(callB.node.parent);
+                  if (indexB > indexA && !hasExitBetween(block, indexA, indexB)) {
+                    context.report({ node: callB.node, messageId: "doubleRelease" });
+                    reported.add(callB.node);
+                    continue;
+                  }
+                }
+                const catchAForFinally = isInCatchBlock(callA.node);
+                const finallyB = isInFinallyBlock(callB.node);
+                if (catchAForFinally && finallyB) {
+                  const tryOfCatch = catchAForFinally.parent;
+                  if (tryOfCatch === finallyB) {
+                    context.report({ node: callB.node, messageId: "doubleRelease" });
+                    reported.add(callB.node);
+                    continue;
+                  }
+                }
+                const tryAForFinally = isInTryBlock(callA.node);
+                const finallyB2 = isInFinallyBlock(callB.node);
+                if (tryAForFinally && finallyB2 && tryAForFinally === finallyB2) {
+                  context.report({ node: callB.node, messageId: "doubleRelease" });
+                  reported.add(callB.node);
+                  continue;
+                }
+                const finallyA = isInFinallyBlock(callA.node);
+                if (finallyA) {
+                  const tryEndPos = finallyA.range[1];
+                  if (callB.node.range[0] > tryEndPos) {
+                    context.report({ node: callB.node, messageId: "doubleRelease" });
+                    reported.add(callB.node);
+                    continue;
+                  }
+                }
+                const tryAWithOrWithout = isInTryBlock(callA.node);
+                if (tryAWithOrWithout) {
+                  const tryEndPos = tryAWithOrWithout.range[1];
+                  if (callB.node.range[0] > tryEndPos && !isInFinallyBlock(callB.node) && !leavesAfter(callA.node)) {
+                    context.report({ node: callB.node, messageId: "doubleRelease" });
+                    reported.add(callB.node);
+                    continue;
+                  }
+                }
+                const ifStmtA = findAncestor(callA.node, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.IfStatement);
+                if (ifStmtA && finallyB) {
+                  if (!ifBranchHasExitAfterRelease(callA.node, ifStmtA)) {
+                    context.report({ node: callB.node, messageId: "doubleRelease" });
+                    reported.add(callB.node);
+                    continue;
+                  }
+                }
+                const catchAForAfter = isInCatchBlock(callA.node);
+                if (catchAForAfter && !alwaysExits(catchAForAfter.body) && !leavesAfter(callA.node)) {
+                  const tryOfCatchA = catchAForAfter.parent;
+                  const tryEndPos = tryOfCatchA.range[1];
+                  if (callB.node.range[0] > tryEndPos) {
+                    context.report({ node: callB.node, messageId: "doubleRelease" });
+                    reported.add(callB.node);
+                    continue;
+                  }
+                }
+                const isInExpression = (exprNode) => {
+                  let current = exprNode.parent;
+                  while (current) {
+                    if (current.type === eslint_devkit_2.AST_NODE_TYPES.ConditionalExpression) return true;
+                    if (current.type === eslint_devkit_2.AST_NODE_TYPES.LogicalExpression) return true;
+                    if (current.type === eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement) break;
+                    if (current.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement) break;
+                    current = current.parent;
+                  }
+                  return false;
+                };
+                if (isInExpression(callA.node)) {
+                  let exprStmtA = callA.node;
+                  while (exprStmtA && exprStmtA.type !== eslint_devkit_2.AST_NODE_TYPES.ExpressionStatement) {
+                    exprStmtA = exprStmtA.parent ?? null;
+                  }
+                  if (exprStmtA && callB.node.range[0] > exprStmtA.range[1]) {
+                    const blockA = findAncestor(exprStmtA, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement);
+                    const blockB = findAncestor(callB.node, (n) => n.type === eslint_devkit_2.AST_NODE_TYPES.BlockStatement);
+                    if (blockA && blockA === blockB) {
+                      context.report({ node: callB.node, messageId: "doubleRelease" });
+                      reported.add(callB.node);
+                      continue;
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      } };
+    } });
+  }
+});
+
+// node_modules/eslint-plugin-postgresql-security/src/index.js
+var require_src9 = __commonJS({
+  "node_modules/eslint-plugin-postgresql-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-unsafe-query"() {
+      return require_no_unsafe_query4().noUnsafeQuery;
+    }, get "no-insecure-ssl"() {
+      return require_no_insecure_ssl().noInsecureSsl;
+    }, get "no-hardcoded-credentials"() {
+      return require_no_hardcoded_credentials4().noHardcodedCredentials;
+    }, get "check-query-params"() {
+      return require_check_query_params().checkQueryParams;
+    }, get "no-missing-client-release"() {
+      return require_no_missing_client_release().noMissingClientRelease;
+    }, get "no-transaction-on-pool"() {
+      return require_no_transaction_on_pool().noTransactionOnPool;
+    }, get "no-floating-query"() {
+      return require_no_floating_query().noFloatingQuery;
+    }, get "no-select-all"() {
+      return require_no_select_all().noSelectAll;
+    }, get "prefer-pool-query"() {
+      return require_prefer_pool_query().preferPoolQuery;
+    }, get "no-batch-insert-loop"() {
+      return require_no_batch_insert_loop().noBatchInsertLoop;
+    }, get "no-unsafe-search-path"() {
+      return require_no_unsafe_search_path().noUnsafeSearchPath;
+    }, get "no-unsafe-copy-from"() {
+      return require_no_unsafe_copy_from().noUnsafeCopyFrom;
+    }, get "prevent-double-release"() {
+      return require_prevent_double_release().preventDoubleRelease;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-postgresql-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-postgresql-security", version: "3.0.11" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "postgresql-security": exports.plugin, "pg": exports.plugin }, rules: { "postgresql-security/no-unsafe-query": "error" } }, recommended: { plugins: { "postgresql-security": exports.plugin, "pg": exports.plugin }, rules: { "postgresql-security/no-unsafe-query": "error", "postgresql-security/no-insecure-ssl": "error", "postgresql-security/no-hardcoded-credentials": "error", "postgresql-security/no-unsafe-search-path": "error", "postgresql-security/no-unsafe-copy-from": "error", "postgresql-security/no-transaction-on-pool": "error", "postgresql-security/no-missing-client-release": "error", "postgresql-security/prevent-double-release": "warn", "postgresql-security/no-floating-query": "warn", "postgresql-security/check-query-params": "warn", "postgresql-security/no-select-all": "warn", "postgresql-security/prefer-pool-query": "warn", "postgresql-security/no-batch-insert-loop": "warn" } }, strict: { plugins: { "postgresql-security": exports.plugin, "pg": exports.plugin }, rules: { "postgresql-security/no-unsafe-query": "error", "postgresql-security/no-insecure-ssl": "error", "postgresql-security/no-hardcoded-credentials": "error", "postgresql-security/no-unsafe-search-path": "error", "postgresql-security/no-unsafe-copy-from": "error", "postgresql-security/no-transaction-on-pool": "error", "postgresql-security/no-missing-client-release": "error", "postgresql-security/prevent-double-release": "error", "postgresql-security/no-floating-query": "error", "postgresql-security/check-query-params": "error", "postgresql-security/no-select-all": "error", "postgresql-security/prefer-pool-query": "error", "postgresql-security/no-batch-insert-loop": "error" } } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-prisma-security/src/rules/no-mass-assignment/index.js
+var require_no_mass_assignment3 = __commonJS({
+  "node_modules/eslint-plugin-prisma-security/src/rules/no-mass-assignment/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noMassAssignment = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noMassAssignment = (0, eslint_devkit_1.createMassAssignmentRule)({ meta: { type: "problem", docs: { description: "Disallow writing an inbound request object straight to the database through Prisma, which lets the caller set every column the model exposes.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-prisma-security/docs/rules/no-mass-assignment.md", cwe: "CWE-915", cvss: 8.1, confidence: "high" } }, methods: ["create", "update", "upsert", "createMany", "updateMany", "createManyAndReturn", "updateManyAndReturn"], distinctiveShape: "model-accessor", payloadKeys: ["data", "create", "update"], modules: ["@prisma/client"], fix: "Name the columns you accept \u2014 `data: { name: req.body.name }` \u2014 or validate into a typed object first (`const input = UserUpdate.parse(req.body)`). Prisma will happily write any column in the model.", documentationLink: "https://www.prisma.io/docs/orm/prisma-client/queries/crud" });
+  }
+});
+
+// node_modules/eslint-plugin-prisma-security/src/rules/no-raw-identifier-interpolation/index.js
+var require_no_raw_identifier_interpolation2 = __commonJS({
+  "node_modules/eslint-plugin-prisma-security/src/rules/no-raw-identifier-interpolation/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noRawIdentifierInterpolation = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noRawIdentifierInterpolation = (0, eslint_devkit_1.createRawIdentifierRule)({ meta: { type: "problem", docs: { description: "Disallow interpolating table, column or sort identifiers into a Prisma $queryRaw / $executeRaw template, where bind parameters cannot reach them.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-prisma-security/docs/rules/no-raw-identifier-interpolation.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, tags: ["$queryRaw", "$executeRaw"], driverTags: ["sql"], modules: ["@prisma/client"], requireImport: false, identifierHelpers: [], fix: 'Map the input through a fixed allowlist before it reaches the query \u2014 `const column = ALLOWED[input] ?? "id"`. Prisma has no identifier escaper, so an allowlist is the only safe construction.', sortDirectionFix: 'Resolve the direction to a literal: `const dir = input === "desc" ? "desc" : "asc"`, or move the sort into the type-safe `orderBy` argument.', documentationLink: "https://www.prisma.io/docs/orm/prisma-client/using-raw-sql/raw-queries#considerations" });
+  }
+});
+
+// node_modules/eslint-plugin-prisma-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query5 = __commonJS({
+  "node_modules/eslint-plugin-prisma-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in Prisma raw queries.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-prisma-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["@prisma/client", "prisma"], methods: [], fragmentMethods: ["$queryRawUnsafe", "$executeRawUnsafe", { name: "raw", requireDriverReceiver: true }], fragmentFactories: ["join", "empty", "sql", "raw"], requireSqlKeywords: false, fix: "Use the `$queryRaw` tagged template (or `Prisma.sql`), which parameterizes interpolated values.", documentationLink: "https://www.prisma.io/docs/orm/prisma-client/queries/raw-database-access/raw-queries#queryrawunsafe" });
+  }
+});
+
+// node_modules/eslint-plugin-prisma-security/src/rules/no-unscoped-mutation/index.js
+var require_no_unscoped_mutation3 = __commonJS({
+  "node_modules/eslint-plugin-prisma-security/src/rules/no-unscoped-mutation/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnscopedMutation = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnscopedMutation = (0, eslint_devkit_1.createUnscopedMutationRule)({ meta: { type: "problem", docs: { description: "Require a `where` filter on Prisma bulk mutations, so deleteMany and updateMany cannot rewrite or delete every row in the table.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-prisma-security/docs/rules/no-unscoped-mutation.md", cwe: "CWE-284", cvss: 7.5, confidence: "high" } }, methods: ["deleteMany", "updateMany", "updateManyAndReturn"], distinctiveShape: "model-accessor", modules: ["@prisma/client", ".prisma/client"], fix: "Pass a `where` filter, e.g. `prisma.user.deleteMany({ where: { id } })`.", documentationLink: "https://www.prisma.io/docs/orm/prisma-client/queries/crud#delete-all-records" });
+  }
+});
+
+// node_modules/eslint-plugin-prisma-security/src/index.js
+var require_src10 = __commonJS({
+  "node_modules/eslint-plugin-prisma-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-mass-assignment"() {
+      return require_no_mass_assignment3().noMassAssignment;
+    }, get "no-raw-identifier-interpolation"() {
+      return require_no_raw_identifier_interpolation2().noRawIdentifierInterpolation;
+    }, get "no-unsafe-query"() {
+      return require_no_unsafe_query5().noUnsafeQuery;
+    }, get "no-unscoped-mutation"() {
+      return require_no_unscoped_mutation3().noUnscopedMutation;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-prisma-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-prisma-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "prisma-security": exports.plugin }, rules: { "prisma-security/no-unsafe-query": "error" } }, recommended: { plugins: { "prisma-security": exports.plugin }, rules: { "prisma-security/no-unsafe-query": "error" } }, strict: { plugins: { "prisma-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`prisma-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-sequelize-security/src/rules/no-hardcoded-credentials/index.js
+var require_no_hardcoded_credentials5 = __commonJS({
+  "node_modules/eslint-plugin-sequelize-security/src/rules/no-hardcoded-credentials/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noHardcodedCredentials = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noHardcodedCredentials = (0, eslint_devkit_1.createHardcodedCredentialsRule)({ meta: { type: "problem", docs: { description: "Disallow literal database passwords in Sequelize connection configuration, including credentials embedded in a connection URL.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-sequelize-security/docs/rules/no-hardcoded-credentials.md", cwe: "CWE-798", cvss: 9.8, confidence: "high" } }, modules: ["sequelize", "sequelize-typescript", "@nestjs/sequelize"], connectionKeys: ["dialectOptions", "dialect", "replication"], urlSchemes: ["postgres", "postgresql", "mysql", "mariadb"], positionalPassword: 2, configShapes: [{ key: "dialect", values: ["mysql", "postgres", "sqlite", "mariadb", "mssql", "db2", "snowflake", "oracle"], with: ["username", "password", "database", "host", "dialectOptions", "use_env_variable", "url"] }], fix: "Read the password from the environment \u2014 `password: process.env.DB_PASSWORD` \u2014 and keep the value in your secret manager, never in the repo.", urlFix: "Keep the secret out of the URL: build the config from discrete fields with `password: process.env.DB_PASSWORD`, or inject the whole URL as `process.env.DATABASE_URL`.", documentationLink: "https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password" });
+  }
+});
+
+// node_modules/eslint-plugin-sequelize-security/src/rules/no-mass-assignment/index.js
+var require_no_mass_assignment4 = __commonJS({
+  "node_modules/eslint-plugin-sequelize-security/src/rules/no-mass-assignment/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noMassAssignment = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noMassAssignment = (0, eslint_devkit_1.createMassAssignmentRule)({ meta: { type: "problem", docs: { description: "Disallow writing an inbound request object straight to the database through Sequelize, which lets the caller set every column the model exposes.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-sequelize-security/docs/rules/no-mass-assignment.md", cwe: "CWE-915", cvss: 8.1, confidence: "high" } }, methods: ["create", "update", "bulkCreate", "set", "upsert", "build"], allowlistOption: "fields", payloadKeys: [], modules: ["sequelize", "sequelize-typescript"], fix: "Name the attributes you accept, or pass Sequelize's own allowlist \u2014 `User.create(req.body, { fields: ['name', 'email'] })`, which is exactly what `fields` is for.", documentationLink: "https://sequelize.org/docs/v6/core-concepts/model-instances/" });
+  }
+});
+
+// node_modules/eslint-plugin-sequelize-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query6 = __commonJS({
+  "node_modules/eslint-plugin-sequelize-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in raw Sequelize queries.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-sequelize-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["sequelize", "sequelize-typescript", "@nestjs/sequelize"], methods: ["query"], fragmentMethods: ["literal"], fragmentFunctions: ["literal"], escapers: ["escape"], requireSqlKeywords: true, fix: "Pass values via `replacements` or `bind` instead of interpolating them into the SQL string.", documentationLink: "https://sequelize.org/docs/v7/querying/raw-queries/" });
+  }
+});
+
+// node_modules/eslint-plugin-sequelize-security/src/rules/require-tls/index.js
+var require_require_tls3 = __commonJS({
+  "node_modules/eslint-plugin-sequelize-security/src/rules/require-tls/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.requireTls = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.requireTls = (0, eslint_devkit_1.createRequireTlsRule)({ meta: { type: "problem", docs: { description: "Require TLS on Sequelize connections, so queries and credentials are not sent in cleartext and the server is authenticated.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-sequelize-security/docs/rules/require-tls.md", cwe: "CWE-319", cweJustification: "CWE-319 (Cleartext Transmission) covers the tlsDisabled finding. The second finding, certificateValidationDisabled, is CWE-295 (Improper Certificate Validation): the channel is still encrypted, but the peer is no longer authenticated, so an attacker who answers in place of the database completes the handshake. One rule, two weaknesses \u2014 meta.docs.cwe carries a single identifier, so the secondary mapping is recorded here.", cvss: 7.4, confidence: "high" } }, modules: ["sequelize", "sequelize-typescript", "@nestjs/sequelize"], connectionKeys: ["dialectOptions", "dialect", "replication"], urlSchemes: ["postgres", "postgresql", "mysql", "mariadb"], configShapes: [{ key: "dialect", values: ["mysql", "postgres", "sqlite", "mariadb", "mssql", "db2", "snowflake", "oracle"], with: ["username", "password", "database", "host", "dialectOptions", "use_env_variable", "url"] }], fix: "Keep TLS on and supply the CA \u2014 `dialectOptions: { ssl: { require: true, ca } }`.", documentationLink: "https://sequelize.org/docs/v6/other-topics/dialect-specific-things/#postgresql" });
+  }
+});
+
+// node_modules/eslint-plugin-sequelize-security/src/index.js
+var require_src11 = __commonJS({
+  "node_modules/eslint-plugin-sequelize-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-hardcoded-credentials"() {
+      return require_no_hardcoded_credentials5().noHardcodedCredentials;
+    }, get "no-mass-assignment"() {
+      return require_no_mass_assignment4().noMassAssignment;
+    }, get "no-unsafe-query"() {
+      return require_no_unsafe_query6().noUnsafeQuery;
+    }, get "require-tls"() {
+      return require_require_tls3().requireTls;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-sequelize-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-sequelize-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "sequelize-security": exports.plugin }, rules: { "sequelize-security/no-unsafe-query": "error" } }, recommended: { plugins: { "sequelize-security": exports.plugin }, rules: { "sequelize-security/no-unsafe-query": "error" } }, strict: { plugins: { "sequelize-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`sequelize-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-sqlite-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query7 = __commonJS({
+  "node_modules/eslint-plugin-sqlite-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in SQLite statements.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-sqlite-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["sqlite3", "better-sqlite3", "node:sqlite", "bun:sqlite", "sqlite", "@libsql/client"], methods: ["prepare", "exec", "run", "all", "get", "each", "query", "execute"], fragmentMethods: ["pragma"], sqlTextProperties: ["sql"], statementFactories: ["prepare", "query"], requireSqlKeywords: true, fix: "Use bound parameters (`?` or `:name`) and pass values to `.run()` / `.get()` / `.all()` instead of interpolating them.", documentationLink: "https://github.com/WiseLibs/better-sqlite3/blob/master/docs/api.md#binding-parameters" });
+  }
+});
+
+// node_modules/eslint-plugin-sqlite-security/src/index.js
+var require_src12 = __commonJS({
+  "node_modules/eslint-plugin-sqlite-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-unsafe-query"() {
+      return require_no_unsafe_query7().noUnsafeQuery;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-sqlite-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-sqlite-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "sqlite-security": exports.plugin }, rules: { "sqlite-security/no-unsafe-query": "error" } }, recommended: { plugins: { "sqlite-security": exports.plugin }, rules: { "sqlite-security/no-unsafe-query": "error" } }, strict: { plugins: { "sqlite-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`sqlite-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
+// node_modules/eslint-plugin-typeorm-security/src/rules/no-hardcoded-credentials/index.js
+var require_no_hardcoded_credentials6 = __commonJS({
+  "node_modules/eslint-plugin-typeorm-security/src/rules/no-hardcoded-credentials/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noHardcodedCredentials = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noHardcodedCredentials = (0, eslint_devkit_1.createHardcodedCredentialsRule)({ meta: { type: "problem", docs: { description: "Disallow literal database passwords in TypeORM DataSource configuration, including credentials embedded in a connection URL.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-typeorm-security/docs/rules/no-hardcoded-credentials.md", cwe: "CWE-798", cvss: 9.8, confidence: "high" } }, modules: ["typeorm", "@nestjs/typeorm"], connectionKeys: ["extra", "type", "entities", "synchronize", "options"], urlSchemes: ["postgres", "postgresql", "mysql", "mariadb"], configShapes: [{ key: "type", values: ["mysql", "mariadb", "postgres", "cockroachdb", "sqlite", "better-sqlite3", "mssql", "oracle", "sap", "spanner", "aurora-mysql", "aurora-postgres"], with: ["entities", "synchronize", "migrations", "subscribers", "migrationsRun"] }], fix: "Read the password from the environment \u2014 `password: process.env.DB_PASSWORD` \u2014 and keep the value in your secret manager, never in the repo.", urlFix: "Keep the secret out of the URL: build the config from discrete fields with `password: process.env.DB_PASSWORD`, or inject the whole URL as `process.env.DATABASE_URL`.", documentationLink: "https://owasp.org/www-community/vulnerabilities/Use_of_hard-coded_password" });
+  }
+});
+
+// node_modules/eslint-plugin-typeorm-security/src/rules/no-mass-assignment/index.js
+var require_no_mass_assignment5 = __commonJS({
+  "node_modules/eslint-plugin-typeorm-security/src/rules/no-mass-assignment/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noMassAssignment = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noMassAssignment = (0, eslint_devkit_1.createMassAssignmentRule)({ meta: { type: "problem", docs: { description: "Disallow writing an inbound request object straight to the database through TypeORM, which lets the caller set every column the model exposes.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-typeorm-security/docs/rules/no-mass-assignment.md", cwe: "CWE-915", cvss: 8.1, confidence: "high" } }, methods: ["save", "insert", "update", "create", "merge", "preload", "upsert", "values", "set"], payloadKeys: [], modules: ["typeorm", "@nestjs/typeorm"], fix: "Name the columns you accept, or build the entity explicitly and assign only the fields this endpoint owns. `save()` writes every property present on the object.", documentationLink: "https://typeorm.io/repository-api" });
+  }
+});
+
+// node_modules/eslint-plugin-typeorm-security/src/rules/no-unsafe-query/index.js
+var require_no_unsafe_query8 = __commonJS({
+  "node_modules/eslint-plugin-typeorm-security/src/rules/no-unsafe-query/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.noUnsafeQuery = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.noUnsafeQuery = (0, eslint_devkit_1.createSqlInjectionRule)({ meta: { type: "problem", docs: { description: "Prevent SQL injection by disallowing string concatenation or interpolated template literals in TypeORM raw queries.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-typeorm-security/docs/rules/no-unsafe-query.md", cwe: "CWE-89", cvss: 9.8, confidence: "high" } }, modules: ["typeorm", "@nestjs/typeorm"], methods: ["query"], fragmentMethods: ["where", "andWhere", "orWhere", "having", "andHaving", "orHaving", "orderBy", "addOrderBy", "groupBy", "addGroupBy", "select", "addSelect", { name: "leftJoin", arg: 2 }, { name: "leftJoinAndSelect", arg: 2 }, { name: "innerJoin", arg: 2 }, { name: "innerJoinAndSelect", arg: 2 }, { name: "leftJoinAndMapOne", arg: 3 }, { name: "leftJoinAndMapMany", arg: 3 }, { name: "innerJoinAndMapOne", arg: 3 }, { name: "innerJoinAndMapMany", arg: 3 }], aliasCallbacks: ["Raw"], escapers: ["escape"], requireSqlKeywords: true, fix: "Pass values as the second-argument parameters array, or use query-builder parameters (`:name`), instead of interpolating them.", documentationLink: "https://typeorm.io/#/select-query-builder/using-parameters-to-escape-data" });
+  }
+});
+
+// node_modules/eslint-plugin-typeorm-security/src/rules/require-tls/index.js
+var require_require_tls4 = __commonJS({
+  "node_modules/eslint-plugin-typeorm-security/src/rules/require-tls/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.requireTls = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.requireTls = (0, eslint_devkit_1.createRequireTlsRule)({ meta: { type: "problem", docs: { description: "Require TLS on TypeORM DataSource connections, so queries and credentials are not sent in cleartext and the server is authenticated.", url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-typeorm-security/docs/rules/require-tls.md", cwe: "CWE-319", cweJustification: "CWE-319 (Cleartext Transmission) covers the tlsDisabled finding. The second finding, certificateValidationDisabled, is CWE-295 (Improper Certificate Validation): the channel is still encrypted, but the peer is no longer authenticated, so an attacker who answers in place of the database completes the handshake. One rule, two weaknesses \u2014 meta.docs.cwe carries a single identifier, so the secondary mapping is recorded here.", cvss: 7.4, confidence: "high" } }, modules: ["typeorm", "@nestjs/typeorm"], connectionKeys: ["extra", "type", "entities", "synchronize", "options"], urlSchemes: ["postgres", "postgresql", "mysql", "mariadb"], configShapes: [{ key: "type", values: ["mysql", "mariadb", "postgres", "cockroachdb", "sqlite", "better-sqlite3", "mssql", "oracle", "sap", "spanner", "aurora-mysql", "aurora-postgres"], with: ["entities", "synchronize", "migrations", "subscribers", "migrationsRun"] }], fix: "Keep TLS on and supply the CA \u2014 `ssl: { ca: fs.readFileSync(caPath) }`, or `extra: { ssl: { ca } }` for driver passthrough.", documentationLink: "https://typeorm.io/data-source-options" });
+  }
+});
+
+// node_modules/eslint-plugin-typeorm-security/src/index.js
+var require_src13 = __commonJS({
+  "node_modules/eslint-plugin-typeorm-security/src/index.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.configs = exports.plugin = exports.rules = void 0;
+    var eslint_devkit_1 = require_src2();
+    exports.rules = { get "no-hardcoded-credentials"() {
+      return require_no_hardcoded_credentials6().noHardcodedCredentials;
+    }, get "no-mass-assignment"() {
+      return require_no_mass_assignment5().noMassAssignment;
+    }, get "no-unsafe-query"() {
+      return require_no_unsafe_query8().noUnsafeQuery;
+    }, get "require-tls"() {
+      return require_require_tls4().requireTls;
+    } };
+    (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-typeorm-security", exports.rules);
+    exports.plugin = { meta: { name: "eslint-plugin-typeorm-security", version: "2.0.5" }, rules: exports.rules };
+    exports.configs = { flagship: { plugins: { "typeorm-security": exports.plugin }, rules: { "typeorm-security/no-unsafe-query": "error" } }, recommended: { plugins: { "typeorm-security": exports.plugin }, rules: { "typeorm-security/no-unsafe-query": "error" } }, strict: { plugins: { "typeorm-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`typeorm-security/${ruleName}`, "error"])) } };
+    exports.default = exports.plugin;
+  }
+});
+
 // src/index.mjs
 import { appendFileSync as appendFileSync2, existsSync as existsSync5, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join9, relative as relative4, resolve as resolve4, sep as sep5 } from "node:path";
@@ -371562,6 +375647,30 @@ var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, f
 import { execFileSync, spawnSync } from "node:child_process";
 var submodulesOf = (dir2) => execFileSync("git", ["ls-files", "-z", "-s"], { cwd: dir2, encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 }).split("\0").filter((e) => e.startsWith("160000 ")).map((e) => e.slice(e.indexOf("	") + 1));
 
+// src/sql-rules.mjs
+var import_eslint_plugin_drizzle_security = __toESM(require_src6(), 1);
+var import_eslint_plugin_knex_security = __toESM(require_src7(), 1);
+var import_eslint_plugin_mysql_security = __toESM(require_src8(), 1);
+var import_eslint_plugin_postgresql_security = __toESM(require_src9(), 1);
+var import_eslint_plugin_prisma_security = __toESM(require_src10(), 1);
+var import_eslint_plugin_sequelize_security = __toESM(require_src11(), 1);
+var import_eslint_plugin_sqlite_security = __toESM(require_src12(), 1);
+var import_eslint_plugin_typeorm_security = __toESM(require_src13(), 1);
+var plugins = {
+  "prisma-security": import_eslint_plugin_prisma_security.default,
+  "drizzle-security": import_eslint_plugin_drizzle_security.default,
+  "typeorm-security": import_eslint_plugin_typeorm_security.default,
+  "sequelize-security": import_eslint_plugin_sequelize_security.default,
+  "knex-security": import_eslint_plugin_knex_security.default,
+  "mysql-security": import_eslint_plugin_mysql_security.default,
+  "sqlite-security": import_eslint_plugin_sqlite_security.default,
+  "postgresql-security": import_eslint_plugin_postgresql_security.default
+};
+var SQL_RULES = Object.keys(plugins).map((name) => `${name}/no-unsafe-query`);
+var sqlConfig = { plugins, rules: Object.fromEntries(SQL_RULES.map((rule) => [rule, "error"])) };
+var { messages } = import_eslint_plugin_postgresql_security.default.rules["no-unsafe-query"].meta;
+if (!messages.unsafeTemplateLiteral.includes("CWE-")) messages.unsafeTemplateLiteral = messages.noUnsafeQuery;
+
 // src/engine.mjs
 var CODE = /\.(c|m)?(j|t)sx?$/;
 var NOEXT = "**/!(*.*)";
@@ -371582,13 +375691,14 @@ var configWithoutMcp = [
   { files: ["**/*.{ts,mts,cts,tsx}"], languageOptions: { parser: import_parser.default, ecmaVersion: "latest", sourceType: "module" } },
   { linterOptions: { reportUnusedDisableDirectives: "off" } },
   import_eslint_plugin_node_security.default.configs.recommended,
-  import_eslint_plugin_secure_coding.default.configs.recommended
+  import_eslint_plugin_secure_coding.default.configs.recommended,
+  sqlConfig
 ];
 var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
 var RULES = new Map(config.flatMap((c) => Object.entries(c.plugins ?? {})).flatMap(([plugin, { rules }]) => Object.entries(rules).map(([name, rule]) => [`${plugin}/${name}`, rule.meta])));
 function aboutRule(id) {
-  const { docs, messages } = RULES.get(id);
-  const scores = new Set(Object.values(messages).map((m) => / CVSS:([\d.]+) \|/.exec(m)?.[1]).filter(Boolean));
+  const { docs, messages: messages2 } = RULES.get(id);
+  const scores = new Set(Object.values(messages2).map((m) => / CVSS:([\d.]+) \|/.exec(m)?.[1]).filter(Boolean));
   return { description: docs.description, cwe: docs.cwe, url: docs.url, cvss: docs.cvss ?? (scores.size === 1 ? Number([...scores][0]) : void 0) };
 }
 var mentionsMcp = (dir2) => {
@@ -371637,17 +375747,19 @@ var SAME_MISTAKE = [
   "mcp-sdk-security/no-code-injection-in-tool",
   "node-security/detect-eval-with-expression",
   "node-security/detect-non-literal-fs-filename",
-  "node-security/no-arbitrary-file-access"
+  "node-security/no-arbitrary-file-access",
+  "mcp-sdk-security/no-sql-injection-in-tool",
+  ...SQL_RULES
 ];
 var PER_PIECE = "secure-coding/no-improper-sanitization";
 var cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
 var endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || (a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column;
 var samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
-function mergeSame(messages) {
+function mergeSame(messages2) {
   const rank2 = (m) => SAME_MISTAKE.indexOf(m.ruleId);
-  const only = (m, rule) => messages.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
-  const repeated = (m, i) => m.ruleId === PER_PIECE && messages.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
-  return messages.filter((m, i) => !repeated(m, i) && !messages.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+  const only = (m, rule) => messages2.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
+  const repeated = (m, i) => m.ruleId === PER_PIECE && messages2.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
+  return messages2.filter((m, i) => !repeated(m, i) && !messages2.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });
@@ -371709,7 +375821,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const own = (m) => !/^Definition for rule /.test(m.message);
   const inTests = (r2) => TEST_FILE.test(path2(r2).split("\\").join("/"));
   const reachable = (r2) => (m) => !inTests(r2) && (!NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? ""));
-  const reported = (r2, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
+  const reported = (r2, messages2) => messages2.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
   const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
   const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));
   const everyRule = results.flatMap((r2) => reported(r2, r2.messages).map(toFinding(r2)));

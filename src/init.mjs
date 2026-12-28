@@ -266,6 +266,20 @@ const WATCH = 'The test script runs in watch mode, so it never ends and no pull 
 
 const CHANGES = 'The test script tests changed files only, so it can pass without running any test, and no pull request can be opened yet. Set test-command under `with:` in the file to one that runs them all.';
 
+// `ng test` with a Karma builder watches by default, also with CI set and no terminal; the unit-test builder does not. Measured
+// with Angular 19, 20 and 21. The runner has no display, so the browser has to be headless too. In doubt: false.
+const NG_TEST = /^\s*(?:npx\s+)?ng\s+test(?:\s+(?!--(?:no-)?watch|-c(?=[\s=]|$)|--configuration)[^\s"'`$\\&|;<>()#]+)*\s*$/;
+const KARMA = ['@angular-devkit/build-angular:karma', '@angular/build:karma'];
+function karmaWatches(root, script) {
+  if (!NG_TEST.test(script)) return false;
+  try {
+    const { projects } = JSON.parse(readFileSync(join(root, 'angular.json'), 'utf8'));
+    const targets = Object.values(projects).map((p) => (p.architect ?? p.targets)?.test).filter(Boolean);
+    return targets.length > 0 && targets.every((t) => KARMA.includes(t.builder) && !JSON.stringify(t).includes('"watch":')
+      && (!t.options?.karmaConfig || !/singleRun(?!['"]?\s*:\s*false)/.test(readFileSync(join(root, t.options.karmaConfig), 'utf8'))));
+  } catch { return false; }
+}
+
 // Only the fixed names from testScript are ever printed: package.json is untrusted text.
 // atTop: root is the top of the repository, where its workflows run.
 function noTest(root, atTop = false) {
@@ -276,7 +290,7 @@ function noTest(root, atTop = false) {
   } catch {
     return `${NO_TEST}\n\n`;
   }
-  if (!found.why) return '';
+  if (!found.why) return karmaWatches(root, scripts.test) ? `${WATCH} For example:\n\n  test-command: npx ng test --watch=false --browsers=ChromeHeadless\n\n` : '';
   const why = { watch: WATCH, changed: CHANGES, passes: PASSES, hidden: HIDDEN, none: NO_TEST }[found.why];
   const other = found.other;
   const ci = atTop && !usable(scripts?.['test:unit']) && !usable(scripts?.['test:ci']) && ciTest(root);

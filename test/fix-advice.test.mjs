@@ -121,3 +121,27 @@ for (const [where, dependencies, installed, report] of [
     assert.match(await next(project(dependencies, installed), GITHUB, '.', report), /`ringosec init --fix`/);
   });
 }
+
+const job = (name, path, setting) => `  ${name}:\n    uses: ringosec/scan/.github/workflows/fix.yml@v1\n    with:\n      path: ${path}\n${setting ? `      ${setting}\n` : ''}`;
+const DRY = /weekly fix here is still a dry run[^]*change `dry-run` to false in \.github\/workflows\/ringosec-fix\.yml/;
+for (const [where, jobs, said, name = 'fix'] of [
+  ['in dry run', job('fix', '.', 'dry-run: true'), true],
+  ['in dry run, with a comment', job('fix', '.', 'dry-run: true # for now'), true],
+  ['with dry-run false', job('fix', '.', 'dry-run: false'), false],
+  ['without dry-run', job('fix', '.'), false],
+  ['with an expression', job('fix', '.', 'dry-run: ${{ vars.DRY }}'), false],
+  ['where only the job of another folder is a dry run', job('fix', '.', 'dry-run: false') + job('web', 'web', 'dry-run: true'), false],
+  ['with a second job here that is not a dry run', job('fix', '.', 'dry-run: true') + job('two', '.', 'dry-run: false'), false],
+  ['in dry run, with no fixed version out', job('fix', '.', 'dry-run: true'), false, 'nofix'],
+]) {
+  test(`the weekly fix is set up ${where}: the scan ${said ? 'says it opens no pull request' : 'says nothing about it'}`, async () => {
+    const line = await next({ ...npm(name), [FIX]: `jobs:\n${jobs}` }, GITHUB);
+    assert.match(line, STARTS[name]);
+    (said ? assert.match : assert.doesNotMatch)(line, said ? DRY : /dry.run/);
+  });
+}
+
+test('the weekly fix of a project in a folder is in dry run: the scan there says so', async () => {
+  const files = Object.fromEntries(Object.entries(npm('fix')).map(([k, v]) => [`web/${k}`, v]));
+  assert.match(await next({ ...files, [FIX]: `jobs:\n${job('fix', 'web', 'dry-run: true')}` }, GITHUB, 'web'), DRY);
+});

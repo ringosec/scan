@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, cleanFixes, coversWorkspace, lookupAdvisories, parseJson, proxyHint, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
-import { init, lockFolders } from './init.mjs';
+import { init, leaveDryRun, lockFolders } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
@@ -212,6 +212,15 @@ function weeklyFixWorks(dir) {
   } catch { return false; }
 }
 
+// For a folder whose weekly fix is set up but still a dry run: how to get the pull request.
+function stillDryRun(dir) {
+  try {
+    const [top, prefix] = execFileSync('git', ['rev-parse', '--show-toplevel', '--show-prefix'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).split('\n');
+    const step = leaveDryRun(top, prefix.replace(/\/$/, '') || '.');
+    return step ? ` The weekly fix here is still a dry run; to have it open a pull request, ${safe(step)}.` : '';
+  } catch { return ''; }
+}
+
 // The names package.json gives a package when they are not its own.
 const aliases = (a, via) => [...(via.as?.get(`${a.package}@${a.version}`) ?? [])].filter((n) => n !== a.package).sort(order);
 // Here only under other names: the weekly fix leaves those out.
@@ -257,7 +266,7 @@ function nextStep(c, d, dir, others, ignored, untracked, via) {
   if (c.crashes.length) return 'check the files listed as "not checked" by hand; the scan did not check them.';
   if (d.unread) return 'some advisory details could not be read, so this result is incomplete; run `ringosec scan` again.';
   const offerFix = weeklyFixWorks(dir);
-  if (d.advisories.some((a) => a.fixed)) return `${upgradeAdvice(d.advisories)}${d.advisories.some((a) => a.fixed && a.relation === 'transitive') ? ';' : ','} then run \`ringosec scan\` again.` + (offerFix && !d.advisories.every((a) => !a.fixed || aliasOnly(a, via)) ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : '');
+  if (d.advisories.some((a) => a.fixed)) return `${upgradeAdvice(d.advisories)}${d.advisories.some((a) => a.fixed && a.relation === 'transitive') ? ';' : ','} then run \`ringosec scan\` again.` + (d.advisories.every((a) => !a.fixed || aliasOnly(a, via)) ? '' : offerFix ? ' `ringosec init --fix` sets up a weekly pull request for upgrades like these.' : stillDryRun(dir));
   if (c.findings.length) return 'fix the lines listed under Code, then run `ringosec scan` again. `ringosec init` scans every pull request.';
   if (d.advisories.length) return offerFix ? 'no fixed version is published yet; `ringosec init --fix` sets up a weekly check that tries one when it is.' : 'no fixed version is published yet.';
   if (untracked) return 'run `git add` on the new files, then `ringosec scan` again.';

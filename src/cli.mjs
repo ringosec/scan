@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
-// ringosec fix [path]: write the weekly fix's upgrades to package.json and package-lock.json (fix/command.mjs).
+// ringosec fix [path] [--alerts <file>]: write the weekly fix's upgrades to package.json and package-lock.json (fix/command.mjs).
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -17,7 +17,7 @@ import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] --base <ref>
-       ringosec fix [path]
+       ringosec fix [path] [--alerts <file>]
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
@@ -34,6 +34,7 @@ there are none. It also asks registry.npmjs.org for the age of each one it lists
 \`fix\` upgrades packages with known advisories in package.json and package-lock.json (npm only). It
 installs nothing and runs no tests: run npm ci and your tests after it. It stops if either file has
 uncommitted changes. npm asks your registry for versions.
+With --alerts it also upgrades what another scanner reported: a file from npm audit --json, or Trivy's JSON.
 
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
@@ -272,10 +273,11 @@ function newReport(added) {
 }
 
 async function main() {
-  const { values, positionals } = parseArgs({ allowPositionals: true, options: { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
+  const { values, positionals } = parseArgs({ allowPositionals: true, options: { alerts: { type: 'string' }, base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } } });
   if (values.help) return console.log(USAGE);
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
+  if (values.alerts !== undefined && command !== 'fix') throw new Error('--alerts goes with fix: ringosec fix --alerts <file>');
   if (command === 'new' && !rest.length) {
     if (!values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: new [path] --base <ref>');
     const added = await newPackages(resolve(path), values.base);
@@ -291,8 +293,8 @@ async function main() {
     return;
   }
   if (command === 'fix') {
-    if (rest.length || values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: fix [path]');
-    const { out, code: status } = await fix(resolve(path));
+    if (rest.length || values.base || values.json || values.sarif !== undefined || values.fix) throw new Error('expected: fix [path] [--alerts <file>]');
+    const { out, code: status } = await fix(resolve(path), { alerts: values.alerts });
     process.exitCode = status;
     return console.log(out.split('\n').map(safe).join('\n'));
   }

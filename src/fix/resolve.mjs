@@ -288,7 +288,8 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
         && !skip.has(`${name}@${v}`) && installed.every((c) => compare(c.version, v) <= 0)
         && fixes.some((a) => compare(a.fixed, v) <= 0)).sort(compare).reverse();
       const found = fits.length ? await lookupAdvisories(fits.map((version) => ({ name, version })), osv) : [];
-      const idsAt = (v) => found.filter((a) => a.package === name && a.version === v).map((a) => a.id);
+      // OSV does not know another scanner's alert: it is still open below its own fixed version.
+      const idsAt = (v) => [...found.filter((a) => a.package === name && a.version === v), ...fixes.filter((a) => a.onlyAlert && compare(a.fixed, v) > 0)].map((a) => a.id);
       const known = [...open, ...fixes.map((a) => a.id)].filter((id) => !id.startsWith('MAL-'));
       for (const version of fits) {
         const left = idsAt(version);

@@ -5,6 +5,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync } from 'node:fs';
 import { join, resolve, sep } from 'node:path';
 import { chooseLocks, lookupAdvisories, parseJson, readLockfile } from '../advisories.mjs';
+import { mergeAlerts, readAlerts } from './alerts.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { readNotNow } from './not-now.mjs';
 import { LATE, lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
@@ -63,13 +64,15 @@ export function weeklyFixReads(dir) {
  * @param {string} [input.registry] npm registry; [input.cache] npm cache; [input.osv] OSV API
  * @param {boolean} [input.pnpm] also plan pnpm projects. On in the workflow, off in `ringosec fix`, which is npm only
  * @param {boolean} [input.yarn] also plan Yarn 1 projects. Off in the workflow and in `ringosec fix`
+ * @param {string} [input.alerts] another scanner's report, planned together with OSV's advisories (alerts.mjs)
  * @param {Date} [input.now] for the release age cutoff and the not-now dates
  * @param {number} [input.minutes] most time for the plan; also RINGOSEC_PLAN_MINUTES
- * @returns {Promise<{plan: object, text: string, sha256: string, late?: string}
- *   | {nothing: string, listed: object[], warnings: object[]}>} write `text` as is: sha256 is of its bytes
+ * @returns {Promise<{plan: object, text: string, sha256: string, late?: string, unused?: number}
+ *   | {nothing: string, listed: object[], warnings: object[], unused?: number}>} write `text` as is: sha256 is of its bytes.
+ *   `unused`: with `alerts`, how many of them name nothing in the lockfile or could not be read
  */
 export async function planFix({
-  repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now, pnpm = false, yarn = false,
+  repo, path = '.', closed, cap, urgent = false, openBody = '', registry, cache, osv, now, pnpm = false, yarn = false, alerts,
   lookup = lookupAdvisories, resolveSets = resolveUpgrades, minutes = Number(process.env.RINGOSEC_PLAN_MINUTES),
 }) {
   const started = Date.now();
@@ -80,7 +83,13 @@ export async function planFix({
   const lockfile = [LOCK, PNPM_LOCK, YARN_LOCK].find((f) => existsSync(join(dir, f)));
   const { packages } = readLockfile(dir, { pnpm: pnpm || yarn, file: lockfile });
   const npm = lockfile === LOCK;
-  const advisories = await lookup(packages, osv);
+  // Read first: a file that cannot be used stops the plan, it never gives one without the alerts.
+  const other = alerts === undefined ? undefined : readAlerts(alerts, packages);
+  const known = await lookup(packages, osv);
+  const advisories = other ? mergeAlerts(known, other.advisories) : known;
+  const unused = other && { unused: other.dropped };
+  // OSV cannot say whether another version still has these.
+  const onlyAlert = new Set(advisories.slice(known.length).map((a) => `${a.package} ${a.id}`));
   const stuck = new Map();
   const prs = (closed ?? []).map((c) => (typeof c === 'string' ? { body: c } : c));
   const bodies = prs.map((pr) => pr.body);
@@ -99,7 +108,7 @@ export async function planFix({
   const IDLE = 'nothing urgent: no new upgrade for a malware or critical advisory';
   const pick = () => select({ advisories, verdicts: [], closed: bodies, cap, stuck, urgent, keep, notNow });
   let { upgrades, listed, warnings } = pick();
-  const nothing = (reason) => ({ nothing: reason, listed: named(listed), warnings });
+  const nothing = (reason) => ({ nothing: reason, listed: named(listed), warnings, ...unused });
   if (!advisories.length) return nothing(`no known advisories in ${lockfile}`);
   if (idle(upgrades)) return nothing(IDLE);
   if (!upgrades.length) return nothing('no advisory has an upgrade that can go in this PR');
@@ -111,7 +120,7 @@ export async function planFix({
     const found = await resolveSets({
       repo, path, registry, cache, osv, now, deadline, pnpm, yarn, skip: blocked(bodies),
       upgrades: upgrades.map(({ name, to, direct, open, advisories: all }) => ({ name, target: to, direct, ...(open && { open: open.map((a) => a.id) }),
-        fixes: all.map(({ id, fixed }) => ({ id, fixed })) })),
+        fixes: all.map(({ id, fixed }) => ({ id, fixed, ...(onlyAlert.has(`${name} ${id}`) && { onlyAlert: true }) })) })),
     }).catch((e) => { if (e.message !== LATE) throw e; });
     longest = Math.max(longest, Date.now() - from);
     return found;
@@ -147,7 +156,10 @@ export async function planFix({
   const cut = late ? `planning reached its limit of ${limit} minute${limit === 1 ? '' : 's'}, so not everything was tried` : undefined;
   const kept = [];
   for (const u of upgrades) {
-    const done = out.upgraded.find((d) => d.name === u.name);
+    const found = out.upgraded.find((d) => d.name === u.name);
+    // An alert that OSV does not know and that has no fix stays open on every version.
+    const unfixed = (u.open ?? []).filter((a) => onlyAlert.has(`${u.name} ${a.id}`)).map((a) => a.id);
+    const done = found && unfixed.length ? { ...found, open: [...(found.open ?? []), ...unfixed] } : found;
     // The installed target can be past an advisory that has no fix on this major: only what still covers it is open.
     if (done) kept.push({ ...u, to: done.target, remaining: done.remaining, ...(done.peerRange !== undefined && { peerRange: done.peerRange }), ...(done.along && { along: done.along }), ...(u.open && { open: u.open.filter((a) => done.open.includes(a.id)) }), ...(done.late && lateFixes(u, done)) });
     else {
@@ -176,7 +188,7 @@ export async function planFix({
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const plan = { group: out.group, leaveOneOut, upgrades: before(npm ? withNode(dir, kept) : kept), listed: before(listed), warnings: before(warnings), had, covered };
   const text = JSON.stringify(plan);
-  return { plan, text, sha256: createHash('sha256').update(text).digest('hex'), ...(cut && { late: cut }) };
+  return { plan, text, sha256: createHash('sha256').update(text).digest('hex'), ...(cut && { late: cut }), ...unused };
 }
 
 // The target was too new and an older version is used: what that one does not fix is open, and says why.

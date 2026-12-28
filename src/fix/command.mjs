@@ -1,4 +1,4 @@
-// `ringosec fix [path]`: the weekly plan, written to this folder instead of a pull request.
+// `ringosec fix [path] [--alerts <file>]`: the weekly plan, written to this folder instead of a pull request.
 // It installs nothing and tests nothing, and its text must never say otherwise.
 import { execFileSync } from 'node:child_process';
 import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
@@ -35,10 +35,13 @@ const ids = (p) => (p.advisories ?? []).map((a) => a.id).join(' ');
 const left = ({ listed, warnings }) => (listed.length + warnings.length ? ['', 'Not upgraded:', ...[...warnings, ...listed]
   .map((p) => `  ${versions(p)}: ${Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : p.reason} ${ids(p)}`.trimEnd())] : []);
 
+// Alerts that match nothing are said, so the file never looks fully handled when it is not.
+const unusedAlerts = ({ unused }) => (unused ? ['', `${unused} ${unused === 1 ? 'alert' : 'alerts'} in the file ${unused === 1 ? 'was' : 'were'} not used: not for a version in the lockfile, or not readable.`] : []);
+
 /**
  * @param {string} dir folder with the package.json
- * @param {object} [options] passed to planFix, for tests
- * @returns {Promise<{code: number, out: string}>} code 0: written, or nothing to fix; 1: advisories, but nothing to write
+ * @param {object} [options] passed to planFix: `alerts` from the command line, the rest for tests
+ * @returns {Promise<{code: number, out: string}>} code 0: written, or nothing to fix; 1: advisories or unused alerts, but nothing to write
  */
 export async function fix(dir, options = {}) {
   let top;
@@ -54,7 +57,7 @@ export async function fix(dir, options = {}) {
   // The sets that leave one upgrade out are for test runs, and there are none here.
   const result = await planFix({ repo: top, path, resolveSets: (input) => resolveUpgrades({ ...input, wholeOnly: true }), ...options });
   if (result.nothing) {
-    const rest = left(result);
+    const rest = [...left(result), ...unusedAlerts(result)];
     return { code: rest.length ? 1 : 0, out: [`Nothing was written: ${result.nothing}.`, ...rest].join('\n') };
   }
   const { group, upgrades } = result.plan;
@@ -63,8 +66,9 @@ export async function fix(dir, options = {}) {
   write(top, group);
   return { code: 0, out: [
     'Upgraded:',
-    ...upgrades.map((p) => `  ${versions(p)}  ${ids(p)}${p.remaining?.length ? `  (older copies still installed: ${p.remaining.join(', ')})` : ''}`),
+    ...upgrades.map((p) => `  ${versions(p)}  ${ids(p)}${p.remaining?.length ? `  (older copies still installed: ${p.remaining.join(', ')})` : ''}${p.open?.length ? `  (still open: ${p.open.map((a) => a.id).join(' ')})` : ''}`),
     ...left(result.plan),
+    ...unusedAlerts(result),
     '',
     `Wrote ${Object.keys(group).join(', ')}. Nothing was installed, and these upgrades are not tested.`,
     '',

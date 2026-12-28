@@ -42,11 +42,41 @@ const denied = (out) => {
   assert.match(out.hookSpecificOutput.permissionDecisionReason, new RegExp(`${PLANTED}@1\\.0\\.0 .*MAL-0000-0`));
 };
 
-for (const field of ['dependencies', 'devDependencies', 'optionalDependencies']) {
+for (const field of ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies']) {
   test(`malware written into ${field} blocks npm install`, async () => {
     denied(await run(project({ [field]: { clean: '^1.0.0', [PLANTED]: '^1.0.0' } })));
   });
 }
+
+test('an optional peer is not looked up: npm does not install it', async () => {
+  const peers = { peerDependencies: { [PLANTED]: '1.0.0' }, peerDependenciesMeta: { [PLANTED]: { optional: true } } };
+  assert.equal(await run(project({ dependencies: { clean: '^1.0.0' }, ...peers })), null);
+});
+
+test('malware in a new override blocks npm install, by name or behind another name', async () => {
+  for (const overrides of [{ [PLANTED]: '1.0.0' }, { [`${PLANTED}@<2`]: '^1.0.0' }, { clean: `npm:${PLANTED}@1.0.0` }]) {
+    denied(await run(project({ dependencies: { clean: '^1.0.0' }, overrides })));
+  }
+});
+
+test('an override the lockfile follows, a reference, a nested one or a member\'s asks the registry for nothing', async () => {
+  const asked = async (files) => {
+    const from = stub.asked.length;
+    assert.equal(await run(files), null);
+    return stub.asked.slice(from).filter((q) => /\/(clean|advised)|planted/.test(JSON.stringify(q)));
+  };
+  const dependencies = { clean: '^1.0.0' };
+  for (const overrides of [{ clean: '1.0.0' }, { clean: '^1.0.0' }, { clean: '$clean' }, { clean: { advised: '1.0.0' } }, { clean: 'file:../x' }, 'text', null]) {
+    assert.deepEqual(await asked(project({ dependencies, overrides })), [], JSON.stringify(overrides));
+  }
+  await asked(project({ dependencies, overrides: { clean: '1.0.0' } }, { 'package-lock.json': lock({ dependencies }, { odd: { name: '__proto__', version: '9.9.9' } }) }));
+  assert.equal({}['9.9.9'], undefined);
+  // An alias keeps its real name in the lockfile's own entry.
+  const alias = lock({ dependencies: { nice: '^1.0.0' } }, { 'node_modules/nice': { name: 'clean', version: '1.0.0' } });
+  assert.deepEqual(await asked({ 'package.json': { dependencies: { nice: '^1.0.0' }, overrides: { nice: 'npm:clean@1.0.0' } }, 'package-lock.json': alias }), []);
+  const root = { workspaces: ['a'] };
+  assert.deepEqual(await asked({ 'package.json': root, 'a/package.json': { name: 'a', overrides: { advised: '1.0.0' } }, 'package-lock.json': lock(root, { a: {} }) }), []);
+});
 
 test('malware behind an alias, or in a package.json with a byte order mark, blocks', async () => {
   denied(await run(project({ dependencies: { nice: `npm:${PLANTED}@1.0.0` } })));

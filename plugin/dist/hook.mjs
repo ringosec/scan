@@ -78,6 +78,47 @@ function directKeys(packages) {
   return direct;
 }
 var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+function asks(pkg, peers) {
+  const own = Object.entries(peers ? pkg.peerDependencies ?? {} : {}).filter(([name]) => !pkg.peerDependenciesMeta?.[name]?.optional);
+  return Object.entries({ ...Object.fromEntries(own), ...pkg.devDependencies, ...pkg.dependencies, ...pkg.optionalDependencies }).filter(([, range]) => typeof range === "string");
+}
+function freshPnpm(dir) {
+  const plain = (s) => (s ?? "").replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
+  const lines = fs.readFileSync(join(dir, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
+  const folders = /* @__PURE__ */ new Map(), forced = /* @__PURE__ */ new Set();
+  let section, folder, name, peers = false;
+  for (const line of lines.slice(lines.lastIndexOf("---") + 1)) {
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/s.exec(line) ?? [];
+    if (indent === "") section = key;
+    else if (section === "settings" && key === "autoInstallPeers") peers = value === "true";
+    else if (section === "overrides" && key && !/[^ |@]>/.test(plain(key))) forced.add(`${plain(key).replace(/(?!^)@.*$/s, "")}@${plain(value)}`);
+    else if (section === "importers" && indent?.length === 2) folders.set(plain(key), folder = /* @__PURE__ */ new Map());
+    else if (section === "importers" && indent?.length === 6) name = plain(key);
+    else if (section === "importers" && indent?.length === 8 && key === "specifier") folder?.set(name, plain(value));
+  }
+  return [...folders].flatMap(([at, had]) => {
+    let pkg;
+    try {
+      pkg = readJson(join(dir, at, "package.json"));
+    } catch {
+      return [];
+    }
+    return asks(pkg, peers).filter(([name2, range]) => had.get(name2) !== range && !forced.has(`${name2}@${had.get(name2) ?? "-"}`));
+  });
+}
+function unlocked(dir, file) {
+  let fresh = [];
+  try {
+    if (!fs.existsSync(join(dir, file))) fresh = asks(readJson(join(dir, "package.json")), file === "pnpm-lock.yaml");
+    else {
+      readLockfile(dir, { file, fresh });
+      if (file === "pnpm-lock.yaml") fresh = freshPnpm(dir);
+    }
+  } catch {
+    return [];
+  }
+  return fresh.map(([name, range]) => `${name}@${range}`);
+}
 function readPnpm(dir, via) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -92,7 +133,7 @@ function readPnpm(dir, via) {
   let section, group, name, entry, needs;
   for (const line of doc) {
     if (!line.trim()) continue;
-    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line) ?? [];
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/s.exec(line) ?? [];
     if (!indent) {
       if (key === void 0 && !/^ /.test(line)) throw bad(`unexpected line "${line.slice(0, 60)}"`);
       if (key !== void 0) section = key;
@@ -214,7 +255,7 @@ function coversWorkspace(dir, folder) {
   return fs.existsSync(join(dir, "yarn.lock")) && workspaceFiles(dir, readJson(join(dir, "package.json"))).includes(join(folder, "package.json"));
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
-function readYarn(dir, via) {
+function readYarn(dir, via, fresh) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => {
     try {
@@ -267,7 +308,19 @@ function readYarn(dir, via) {
     return others;
   };
   for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
-  const direct = new Set(wanted.flatMap(find));
+  let started = wanted;
+  if (fresh) {
+    const asked = mine.flatMap((m) => asks(m));
+    for (const need of asked.filter(([name]) => !names.has(name))) {
+      try {
+        find(need);
+      } catch {
+        if (!own.some((e) => e.needs.some(([name, range]) => name === need[0] && [need[1], `npm:${need[1]}`].includes(range)))) fresh.push(need);
+      }
+    }
+    if (!berry) started = asked.filter((need) => !fresh.includes(need));
+  }
+  const direct = new Set(started.flatMap(find));
   const skipped = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Map();
   for (const e of entries) {
@@ -302,9 +355,9 @@ function readYarn(dir, via) {
   }
   return { packages: sorted(found), skipped };
 }
-function readLockfile(dir, { pnpm = false, file = "package-lock.json", via } = {}) {
+function readLockfile(dir, { pnpm = false, file = "package-lock.json", via, fresh } = {}) {
   if (file === "pnpm-lock.yaml") return readPnpm(dir, via);
-  if (file === "yarn.lock") return readYarn(dir, via);
+  if (file === "yarn.lock") return readYarn(dir, via, fresh);
   if (pnpm && !fs.existsSync(join(dir, "package-lock.json")) && fs.existsSync(join(dir, "pnpm-lock.yaml"))) return readPnpm(dir, via);
   if (pnpm && !fs.existsSync(join(dir, "package-lock.json")) && fs.existsSync(join(dir, "yarn.lock"))) return readYarn(dir, via);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
@@ -922,7 +975,33 @@ function classify(tool, args) {
   return null;
 }
 var FRAMEWORK_ADD = { expo: "install", nx: "add", ng: "add", "@angular/cli": "add" };
+var MANAGER_ADD = {
+  volta: { run: ["install"], values: [] },
+  mise: { run: ["use", "u", "install", "i"], values: [
+    "-C",
+    "--cd",
+    "-E",
+    "-e",
+    "--env",
+    "-j",
+    "--jobs",
+    "-p",
+    "--path",
+    "--minimum-release-age",
+    "--remove",
+    "--postinstall",
+    "--tool-option",
+    "--shared"
+  ] }
+};
 var RUNS_A_BIN = { npx: [], bunx: [], npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec", "dlx", "run"], bun: ["x", "run"] };
+function managerAdds(tool, args) {
+  if (!Object.hasOwn(MANAGER_ADD, tool)) return [];
+  const { run, values } = MANAGER_ADD[tool];
+  const [verb, ...names] = args.filter((word, i) => !word.startsWith("-") && !values.includes(args[i - 1]));
+  if (!run.includes(verb)) return [];
+  return tool === "volta" ? names.filter((name) => !/^(node|npm|pnpm|yarn)(@|$)/.test(name)) : names.filter((name) => name.startsWith("npm:")).map((name) => name.replace(/^([^[]*)\[.*\]/, "$1"));
+}
 function frameworkAdds(tool, args) {
   let i = 0, program = tool;
   if (Object.hasOwn(RUNS_A_BIN, tool)) {
@@ -959,7 +1038,7 @@ function denoSpec(word, bare) {
   return name && (prefix || bare && !alias && !/^\.|\.[cm]?[jt]sx?$/.test(name)) ? `${name}${version}` : null;
 }
 function pkgSetSpec(word) {
-  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
+  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD|peerD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
   const name = dotted ?? bracketed;
   return name ? `${name}@${value.replace(/^"(.*)"$/, "$1")}` : null;
 }
@@ -1045,7 +1124,7 @@ function parse(command, cwd = process.cwd()) {
         tool = "pnpm";
         args = ["dlx", ...args];
       }
-      frameworkAdds(tool, args).forEach((word) => take(word));
+      [...frameworkAdds(tool, args), ...managerAdds(tool, args)].forEach((word) => take(word));
       if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
       const action = classify(tool, args);
       if (!action) continue;
@@ -1075,7 +1154,8 @@ function parse(command, cwd = process.cwd()) {
       else if ((action.kind === "lock" || action.bare) && !global && !info) {
         const lockTool = tool === "npx" ? "npm" : tool;
         const key = `${lockTool}:${where}`;
-        const edited = lockTool === "npm" && action.bare || locks.get(key)?.edited;
+        const frozen = ["--frozen-lockfile", "--immutable"].some((f) => flags.has(f) && flags.get(f) !== "false");
+        const edited = (lockTool === "npm" ? action.bare : lockTool !== "bun" && !frozen) || locks.get(key)?.edited;
         locks.set(key, { tool: lockTool, dir: where, ...edited && { edited } });
       }
     }
@@ -1179,14 +1259,24 @@ function lockHome(tool, dir) {
     if (existsSync3(join3(at, ".git")) || dirname2(at) === at) return dir;
   }
 }
-function editedSpecs(dir) {
-  const home = lockHome("npm", dir);
+function overrideSpecs(overrides, locked) {
+  const versions = /* @__PURE__ */ Object.create(null);
+  for (const [path, entry] of Object.entries(locked)) {
+    const name = entry?.name ?? path.split("node_modules/").at(-1);
+    if (entry?.version) (versions[name] ??= {})[entry.version] = {};
+  }
+  return Object.entries(overrides && typeof overrides === "object" ? overrides : {}).filter(([, range]) => typeof range === "string" && range).map(([key, range]) => readSpec(`${key.replace(/(?!^)@.*$/, "")}@${range}`)).filter((spec) => spec && spec !== "other" && !versions[spec.name]?.[resolveVersion({ versions: versions[spec.name] ?? {} }, spec.spec)]);
+}
+function editedSpecs({ tool, dir }) {
+  const home = lockHome(tool, dir);
+  if (tool !== "npm") return [...new Set(unlocked(home, LOCK[tool][0]))].map(readSpec).filter(Boolean);
   let locked = {};
   try {
     locked = parseJson(readFileSync3(join3(home, lockName("npm", home)), "utf8")).packages ?? {};
   } catch {
   }
   const specs = /* @__PURE__ */ new Set();
+  let overrides = [];
   for (const folder of /* @__PURE__ */ new Set(["", ...Object.keys(locked).filter((k) => !/(^|\/)node_modules\//.test(k))])) {
     let wanted;
     try {
@@ -1194,14 +1284,15 @@ function editedSpecs(dir) {
     } catch {
       continue;
     }
-    const fields = (from) => ["dependencies", "devDependencies", "optionalDependencies"].flatMap((f) => Object.entries(from?.[f] ?? {}));
+    if (!folder) overrides = overrideSpecs(wanted?.overrides, locked);
+    const fields = (from) => ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].flatMap((f) => Object.entries(from?.[f] ?? {}).filter(([name]) => f !== "peerDependencies" || !from.peerDependenciesMeta?.[name]?.optional));
     const had = new Set(fields(locked[folder]).map(([name, range]) => `${name}@${range}`));
     for (const [name, range] of fields(wanted)) {
       const spec = `${name}@${range}`;
       if (typeof range === "string" && !had.has(spec) && !locked[`node_modules/${name}`]?.link) specs.add(spec);
     }
   }
-  return [...specs].map(readSpec).filter(Boolean);
+  return [...specs].map(readSpec).filter(Boolean).concat(overrides);
 }
 var within = (signal, promise) => new Promise((done, fail) => {
   const abort = () => fail(signal.reason);
@@ -1291,7 +1382,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
       note(`not checked: the publish date of ${label} (registry did not answer)`);
     }
   }
-  async function checkLock({ tool, dir }) {
+  async function checkLock({ tool, dir, edited: edited2 }) {
     const skip = (text2) => warn.push(["", `not checked: ${text2}`]);
     if (!(tool in LOCK)) return skip(`the ${tool} lockfile (only npm, pnpm and Yarn lockfiles are read)`);
     if (dir === null) return skip("the lockfile (the folder is not written out in the command)");
@@ -1299,7 +1390,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
     const file = lockName(tool, home);
     let all;
     try {
-      all = readLockfile(home, { file }).packages;
+      all = readLockfile(home, { file, fresh: edited2 && [] }).packages;
     } catch {
       return skip(`the lockfile (no readable ${file}${LOCK[tool][1]})`);
     }
@@ -1320,7 +1411,7 @@ async function decide(parsed, { lookup, registryUrl, signal = AbortSignal.timeou
   }
   if (parsed.unnamed) warn.push(["", "not checked: an update without package names changes many packages at once"]);
   if (parsed.variable) warn.push(["", "not checked: a package named through a variable"]);
-  const edited = parsed.locks.filter((l) => l.edited && l.dir !== null).flatMap((l) => editedSpecs(l.dir));
+  const edited = parsed.locks.filter((l) => l.edited && l.dir !== null).flatMap(editedSpecs);
   const named = edited.filter((e) => e !== "other");
   if (named.length > MAX_EDITED) warn.push(["", `not checked: ${named.length - MAX_EDITED} more of the new names in package.json`]);
   if (parsed.other || named.length < edited.length) warn.push(["", "not checked: a git, URL, tarball, folder or workspace package (no registry lookup)"]);

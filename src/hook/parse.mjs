@@ -377,7 +377,24 @@ function classify(tool, args) {
 // Project tools that install the npm packages named after one of their own commands. Their docs and source take the word as
 // the package name; `astro add` turns short names into others, so it is not here. nx and ng add one package.
 const FRAMEWORK_ADD = { expo: 'install', nx: 'add', ng: 'add', '@angular/cli': 'add' };
+// Tool managers that install npm packages: volta takes every name but its own four for one, mise those after `npm:`.
+// `values` are the flags with a value, from their source and docs.
+const MANAGER_ADD = {
+  volta: { run: ['install'], values: [] },
+  mise: { run: ['use', 'u', 'install', 'i'], values: ['-C', '--cd', '-E', '-e', '--env', '-j', '--jobs', '-p', '--path', '--minimum-release-age', '--remove',
+    '--postinstall', '--tool-option', '--shared'] },
+};
 const RUNS_A_BIN = { npx: [], bunx: [], npm: ['exec', 'x'], pnpm: ['exec', 'dlx', 'run'], yarn: ['exec', 'dlx', 'run'], bun: ['x', 'run'] };
+
+// The npm packages volta or mise is asked to install. mise allows options in brackets after the name: `npm:x[os=linux]@1`.
+function managerAdds(tool, args) {
+  if (!Object.hasOwn(MANAGER_ADD, tool)) return [];
+  const { run, values } = MANAGER_ADD[tool];
+  const [verb, ...names] = args.filter((word, i) => !word.startsWith('-') && !values.includes(args[i - 1]));
+  if (!run.includes(verb)) return [];
+  return tool === 'volta' ? names.filter((name) => !/^(node|npm|pnpm|yarn)(@|$)/.test(name))
+    : names.filter((name) => name.startsWith('npm:')).map((name) => name.replace(/^([^[]*)\[.*\]/, '$1'));
+}
 
 // The packages such a tool is asked to install, started directly or through a package manager.
 function frameworkAdds(tool, args) {
@@ -414,7 +431,7 @@ function denoSpec(word, bare) {
 // The package that one `key=value` of `npm pkg set` adds, or null. npm splits the key at its dots, so a name with a dot
 // stands in brackets. With --json the value is in quotes.
 function pkgSetSpec(word) {
-  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
+  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD|peerD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
   const name = dotted ?? bracketed;
   return name ? `${name}@${value.replace(/^"(.*)"$/, '$1')}` : null;
 }
@@ -478,7 +495,7 @@ export function parse(command, cwd = process.cwd()) {
       }
       if (tool === 'yarnpkg') tool = 'yarn';
       if (tool === 'pnpx') { tool = 'pnpm'; args = ['dlx', ...args]; }
-      frameworkAdds(tool, args).forEach((word) => take(word));
+      [...frameworkAdds(tool, args), ...managerAdds(tool, args)].forEach((word) => take(word));
       if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
       const action = classify(tool, args);
       if (!action) continue;
@@ -511,8 +528,10 @@ export function parse(command, cwd = process.cwd()) {
       else if ((action.kind === 'lock' || action.bare) && !global && !info) {
         const lockTool = tool === 'npx' ? 'npm' : tool;
         const key = `${lockTool}:${where}`;
-        // Unlike `npm ci`, a bare `npm install` also adds what package.json names and the lockfile does not have yet.
-        const edited = (lockTool === 'npm' && action.bare) || locks.get(key)?.edited;
+        // Unlike `npm ci`, a bare `npm install` also adds what package.json names and the lockfile does not have yet. So do pnpm
+        // and Yarn, unless a flag makes them stop at such a lockfile.
+        const frozen = ['--frozen-lockfile', '--immutable'].some((f) => flags.has(f) && flags.get(f) !== 'false');
+        const edited = (lockTool === 'npm' ? action.bare : lockTool !== 'bun' && !frozen) || locks.get(key)?.edited;
         locks.set(key, { tool: lockTool, dir: where, ...(edited && { edited }) });
       }
     }

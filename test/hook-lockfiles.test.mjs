@@ -79,7 +79,8 @@ for (const [command, file, lock] of TOOLS) {
   });
 
   test(`${command}: a cut-off or missing ${file}, or OSV down, warns and does not block`, async () => {
-    const cut = lock(PLANTED).slice(0, lock(PLANTED).lastIndexOf(file === 'yarn.lock' ? `${PLANTED}@1.0.0:` : 'snapshots:'));
+    const at = lock(PLANTED).lastIndexOf(file === 'yarn.lock' ? '  version' : 'snapshots:');
+    const cut = lock(PLANTED).slice(0, at);
     for (const out of [await run(command, files(PLANTED, { [file]: cut })), await run(command, { 'package-lock.json': npm(PLANTED) })]) {
       assert.equal(out?.hookSpecificOutput.permissionDecision, undefined);
       assert.match(out?.systemMessage ?? '', new RegExp(`not checked: the lockfile \\(no readable ${file.replace('.', '\\.')}`));

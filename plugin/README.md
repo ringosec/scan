@@ -85,7 +85,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 ## What it does not catch
 
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a script piped to a shell (`cat x | bash`); a `-c` string or a script fed with `<<` that holds `$` or a backtick, or one inside another; a package name held in a variable (warned, not checked).
-- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, and `npm audit fix`.
+- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, and `npm audit fix`. `volta install` and `mise use npm:` are read, but not the tools `mise exec` installs by itself or those in `mise.toml`.
 - Deno: `jsr:` and URL packages, imports inside a script, `deno create`, and a bare `deno install` (`deno.lock` is not read).
 - MCP servers added with `claude mcp add-json` or written into `.mcp.json` or Codex's `config.toml`.
 - Packages added by a project tool's own command, such as `astro add` or `storybook add`. Only `expo install`, `nx add` and `ng add` are read. What their install scripts and generators add on top is not.
@@ -94,7 +94,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 - Dependencies of a newly added package. Only the named package is checked.
 - What an update changes besides the packages you named, including an update without names. `dedupe`, `yarn upgrade-interactive` without names, `yarn workspaces foreach`.
 - `yarn create` with a name that already starts with `create` (Yarn 1 and Yarn 4 run different packages), `bun c`, and the `bun create` names `react`, `next`, `elysia`, `elysia-buchta` and `stric`, which bun handles itself.
-- Names an agent writes into `package.json` in an editor, or with `npm pkg set --json dependencies={…}`, until a bare `npm install` runs: that checks the new names and ranges, the first 20 of them. With pnpm, Yarn and Bun they are not checked before the install.
+- Names an agent writes into `package.json` in an editor, or with `npm pkg set --json dependencies={…}`, until a bare `npm install`, `pnpm install` or `yarn` runs: that checks the new names and ranges, the first 20 of them. With npm that includes `peerDependencies` and top-level `overrides`, with pnpm `peerDependencies`. Nested overrides, overrides that point to git, a URL or a folder, pnpm overrides and Yarn `resolutions` are not checked. With Bun none of these names are checked before the install.
 - Installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.
 

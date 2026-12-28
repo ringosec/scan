@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, cleanFixes, coversWorkspace, lookupAdvisories, parseJson, proxyHint, readLockfile, readLockfiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
-import { init, lockFolders } from './init.mjs';
+import { init, lockFolders, originBranch } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
@@ -17,7 +17,7 @@ import { PACKAGE, wereWeHit } from './were-we-hit.mjs';
 import { wereWeHitOrg } from './were-we-hit-org.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
-       ringosec new [path] --base <ref>
+       ringosec new [path] [--base <ref>]
        ringosec were-we-hit [path | --org <name>] [--package <name@version>]...
        ringosec init [path] [--fix]
 
@@ -28,7 +28,8 @@ its package-lock.json or npm-shrinkwrap.json (lockfileVersion 2 or 3), pnpm-lock
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 
-\`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
+\`new\` lists the packages your branch adds to the lockfile since it left <ref>, or the
+default branch of origin without --base, with their age and
 advisories, and the packages it moves to a version with a known advisory. It prints nothing when
 there are none. It also asks registry.npmjs.org for the age of each one it lists.
 
@@ -394,14 +395,20 @@ async function main() {
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
-    if (!values.base || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] --base <ref>');
+    if (values.base === '' || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] [--base <ref>]');
+    const usual = values.base === undefined ? originBranch(resolve(path)) : undefined;
+    // Never a guess: a branch compared with itself would say that nothing is new.
+    if (values.base === undefined && !usual) throw new Error('git does not know the default branch of origin here. Name the branch to compare with, for example `--base origin/main`');
+    // The full name, because a local branch can be called origin/main too.
+    const base = values.base ?? `refs/remotes/origin/${usual}`;
     const note = {};
-    const added = await newPackages(resolve(path), values.base, undefined, note).catch((e) => { throw withFolder(e, resolve(path), values.base); });
+    const added = await newPackages(resolve(path), base, undefined, note).catch((e) => { throw withFolder(e, resolve(path), base); });
     if (added.length) console.log(newReport(added));
+    if (usual) console.error(safe(`Compared with origin/${usual}`));
     if (note.movedFrom !== undefined) console.error(safe(`This branch moved the lockfile here from ${note.movedFrom === '.' ? 'the top folder' : note.movedFrom}: compared with the one there`));
-    if (note.lastGood) console.error(safe(`The lockfile at "${values.base}" is not valid JSON: compared with the one at ${note.lastGood}, the last that can be read`));
-    const [other, ...more] = changedBelow(resolve(path), values.base);
-    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, values.base)}\``));
+    if (note.lastGood) console.error(safe(`The lockfile at "${base}" is not valid JSON: compared with the one at ${note.lastGood}, the last that can be read`));
+    const [other, ...more] = changedBelow(resolve(path), base);
+    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, base)}\``));
     if (note.unread.length) console.error(`Not checked: ${note.unread.join(' and ')} changed on this branch, and it cannot be read`);
     const noAge = added.filter((p) => p.ageError);
     if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})${/^status /.test(noAge[0].ageError) ? '' : proxyHint()}`));
@@ -428,7 +435,7 @@ async function main() {
   if (values.package !== undefined) throw wrong('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
   if (command === undefined) throw wrong('no command: the commands are scan, new, were-we-hit and init');
   if (rest.length) throw wrong(`${command} takes one path`);
-  if (values.base) throw wrong('--base goes with new: ringosec new [path] --base <ref>');
+  if (values.base) throw wrong('--base goes with new: ringosec new [path] [--base <ref>]');
   if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
   const at = statSync(dir, { throwIfNoEntry: false });

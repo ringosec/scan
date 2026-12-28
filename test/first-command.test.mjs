@@ -91,7 +91,7 @@ test('the usage error names every command', () => {
 });
 
 test('only a command written wrong prints the usage', () => {
-  for (const args of [['scan', '--wat'], ['new'], ['new', '--base']]) {
+  for (const args of [['scan', '--wat'], ['new', '--json'], ['new', '--base']]) {
     const r = run(repo(PKG), ...args);
     assert.equal(r.code, 2, args.join(' '));
     assert.match(r.err, new RegExp(`\\n\\nusage: ringosec ${args[0]} `), args.join(' '));

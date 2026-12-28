@@ -29,8 +29,8 @@ test('control characters in the word are not printed', () => {
 });
 
 test('a known command written wrong gets its reason and its own usage line', () => {
-  answers(['new'], 'ringosec: expected: new [path] --base <ref>\n\nusage: ringosec new [path] --base <ref>\n');
-  answers(['scan', '--base', 'main'], 'ringosec: --base goes with new: ringosec new [path] --base <ref>\n\nusage: ringosec scan [path] [--json] [--sarif <file>]\n');
+  answers(['new', '--json'], 'ringosec: expected: new [path] [--base <ref>]\n\nusage: ringosec new [path] [--base <ref>]\n');
+  answers(['scan', '--base', 'main'], 'ringosec: --base goes with new: ringosec new [path] [--base <ref>]\n\nusage: ringosec scan [path] [--json] [--sarif <file>]\n');
   answers(['init', 'a', 'b'], 'ringosec: init takes one path\n\nusage: ringosec init [path] [--fix]\n');
   for (const [command, ...args] of [['were-we-hit', '--json'], ['new', '--base']]) {
     const r = run(command, ...args);

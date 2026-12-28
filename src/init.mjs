@@ -568,11 +568,15 @@ function otherBots(root) {
 
 function defaultBranch(root) {
   const usual = ['heads', 'remotes/origin'].flatMap((d) => [`refs/${d}/main`, `refs/${d}/master`]);
-  for (const [ref, prefix] of [['refs/remotes/origin/HEAD', 'refs/remotes/origin/'], ['HEAD', 'refs/heads/']]) {
-    if (ref === 'HEAD' && git(root, ['for-each-ref', ...usual]).stdout) return;
-    const found = git(root, ['symbolic-ref', '-q', ref]).stdout.replace(/\n$/, '');
-    if (found.startsWith(prefix)) return found.slice(prefix.length);
-  }
+  return originBranch(root) ?? (git(root, ['for-each-ref', ...usual]).stdout ? undefined : pointsTo(root, 'HEAD', 'refs/heads/'));
+}
+
+/** The default branch of origin as this clone knows it; undefined when it does not. */
+export const originBranch = (root) => pointsTo(root, 'refs/remotes/origin/HEAD', 'refs/remotes/origin/');
+
+function pointsTo(root, ref, prefix) {
+  const found = git(root, ['symbolic-ref', '-q', ref]).stdout.replace(/\n$/, '');
+  if (found.startsWith(prefix)) return found.slice(prefix.length);
 }
 
 const byHand = (key) => `Your default branch has a name this file cannot hold. Add it under ${key} by hand.\n\n`;

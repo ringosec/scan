@@ -376060,16 +376060,16 @@ var workersFor = (files2, cores = availableParallelism(), memory = Math.min(proc
 async function lint(cwd, how, files2, workers) {
   const batches = Array.from({ length: Math.ceil(files2.length / BATCH) }, (_, i) => files2.slice(i * BATCH, (i + 1) * BATCH));
   const done = [];
-  if (workers < 2 || batches.length < 2) {
-    const run2 = linter(cwd, how);
-    for (const batch of batches) done.push(await run2(batch));
-  } else {
-    let next = 0;
-    await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, () => new Promise((resolve5, reject) => {
+  if (workers >= 2 && batches.length >= 2) {
+    let next = 0, stopped2;
+    await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, () => new Promise((resolve5) => {
       const worker = new Worker(new URL(import.meta.url), { workerData: { ringosecLint: { cwd, how } } });
-      let at;
+      let at, finished = false;
       const give = () => {
-        if (next === batches.length) return resolve5(worker.terminate());
+        if (next === batches.length) {
+          finished = true;
+          return resolve5(worker.terminate());
+        }
         at = next++;
         worker.postMessage(batches[at]);
       };
@@ -376077,11 +376077,21 @@ async function lint(cwd, how, files2, workers) {
         done[at] = result2;
         give();
       });
-      worker.on("error", reject);
-      worker.on("exit", (code2) => reject(new Error(`a scan worker stopped with code ${code2}`)));
+      worker.on("error", (e) => {
+        stopped2 ??= String(e?.message ?? e).split("\n")[0];
+        resolve5();
+      });
+      worker.on("exit", (code2) => {
+        if (!finished) stopped2 ??= `code ${code2}`;
+        resolve5();
+      });
       give();
     })));
+    const left = batches.filter((_, i) => !done[i]).flat().length;
+    if (left) console.error(`ringosec: a scan thread stopped (${stopped2}), so ${left} files were checked without it`);
   }
+  let run2;
+  for (const [i, batch] of batches.entries()) done[i] ??= await (run2 ??= linter(cwd, how))(batch);
   return { results: done.flatMap((d) => d.results), crashes: done.flatMap((d) => d.crashes) };
 }
 var place = (m) => `${m.ruleId} ${m.line}:${m.column}`;

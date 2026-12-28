@@ -176,26 +176,30 @@ export const workersFor = (files, cores = availableParallelism(), memory = Math.
 async function lint(cwd, how, files, workers) {
   const batches = Array.from({ length: Math.ceil(files.length / BATCH) }, (_, i) => files.slice(i * BATCH, (i + 1) * BATCH));
   const done = [];
-  if (workers < 2 || batches.length < 2) {
-    const run = linter(cwd, how);
-    for (const batch of batches) done.push(await run(batch));
-  } else {
-    let next = 0;
+  if (workers >= 2 && batches.length >= 2) {
+    let next = 0, stopped;
     // This file is the worker too, also inside the bundle: see the end.
-    await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, () => new Promise((resolve, reject) => {
+    await Promise.all(Array.from({ length: Math.min(workers, batches.length) }, () => new Promise((resolve) => {
       const worker = new Worker(new URL(import.meta.url), { workerData: { ringosecLint: { cwd, how } } });
-      let at;
+      let at, finished = false;
       const give = () => {
-        if (next === batches.length) return resolve(worker.terminate()); // before the exit below, which this causes
+        if (next === batches.length) { finished = true; return resolve(worker.terminate()); }
         at = next++;
         worker.postMessage(batches[at]);
       };
       worker.on('message', (result) => { done[at] = result; give(); });
-      worker.on('error', reject);
-      worker.on('exit', (code) => reject(new Error(`a scan worker stopped with code ${code}`)));
+      // A thread that stops leaves its batch without a result: this thread does it below.
+      worker.on('error', (e) => { stopped ??= String(e?.message ?? e).split('\n')[0]; resolve(); });
+      worker.on('exit', (code) => { if (!finished) stopped ??= `code ${code}`; resolve(); });
       give();
     })));
+    const left = batches.filter((_, i) => !done[i]).flat().length;
+    // On stderr: the command line can print JSON on stdout.
+    if (left) console.error(`ringosec: a scan thread stopped (${stopped}), so ${left} files were checked without it`);
   }
+  // One thread, or what the others left. An error here fails the scan: files that were not checked are never called clean.
+  let run;
+  for (const [i, batch] of batches.entries()) done[i] ??= await (run ??= linter(cwd, how))(batch);
   return { results: done.flatMap((d) => d.results), crashes: done.flatMap((d) => d.crashes) };
 }
 

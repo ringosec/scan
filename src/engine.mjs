@@ -33,6 +33,15 @@ const configWithoutMcp = [
 ];
 export const config = [...configWithoutMcp, mcp.configs.recommended];
 
+const RULES = new Map(config.flatMap((c) => Object.entries(c.plugins ?? {}))
+  .flatMap(([plugin, { rules }]) => Object.entries(rules).map(([name, rule]) => [`${plugin}/${name}`, rule.meta])));
+/** What a rule says about itself: nothing here depends on a finding. A rule whose messages name different scores has none. */
+export function aboutRule(id) {
+  const { docs, messages } = RULES.get(id);
+  const scores = new Set(Object.values(messages).map((m) => / CVSS:([\d.]+) \|/.exec(m)?.[1]).filter(Boolean));
+  return { description: docs.description, cwe: docs.cwe, url: docs.url, cvss: docs.cvss ?? (scores.size === 1 ? Number([...scores][0]) : undefined) };
+}
+
 // The MCP rules can take half of a scan. They are left out only when git read every tracked file of the
 // whole repo and none mentions MCP; exit 1 with a message on stderr means it could not read one.
 const mentionsMcp = (dir) => {
@@ -189,5 +198,5 @@ export async function scan(dir, files = listFiles(dir).files) {
   const linted = results.length;
   // Guard: a scan that linted nothing is broken, not clean.
   if (files.length && !linted) throw new Error(`scan linted 0 of ${files.length} files in ${dir}`);
-  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, everyRule, byRule, mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings, everyRule, byRule, rules: Object.fromEntries(Object.keys(byRule).map((id) => [id, aboutRule(id)])), mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
 }

@@ -53,7 +53,7 @@ const findings = r.findings
   .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 
 const sarifPath = join(root, 'ringosec.sarif');
-writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
+writeFileSync(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) })), r.rules));
 if (process.env.GITHUB_OUTPUT) appendFileSync(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}\nfindings=${findings.length}\n`);
 // Folder and submodule names come from the scanned repo: no control characters in the log, a code span in the summary.
 const safe = (f) => f.replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');

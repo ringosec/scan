@@ -80251,7 +80251,7 @@ var require_compile = __commonJS({
       var compilation = this._compilations[c.index];
       if (c.compiling) return compilation.callValidate = callValidate;
       var formats = this._formats;
-      var RULES = this.RULES;
+      var RULES2 = this.RULES;
       try {
         var v = localCompile(schema, root2, localRefs, baseId);
         compilation.validate = v;
@@ -80290,7 +80290,7 @@ var require_compile = __commonJS({
           errSchemaPath: "#",
           errorPath: '""',
           MissingRefError: errorClasses.MissingRef,
-          RULES,
+          RULES: RULES2,
           validate: validateGenerator,
           util,
           resolve: resolve5,
@@ -80323,7 +80323,7 @@ var require_compile = __commonJS({
           );
           validate = makeValidate(
             self2,
-            RULES,
+            RULES2,
             formats,
             root2,
             refVal,
@@ -83221,7 +83221,7 @@ var require_rules2 = __commonJS({
     var ruleModules = require_dotjs();
     var toHash = require_util().toHash;
     module.exports = function rules() {
-      var RULES = [
+      var RULES2 = [
         {
           type: "number",
           rules: [
@@ -83273,9 +83273,9 @@ var require_rules2 = __commonJS({
         "else"
       ];
       var TYPES = ["number", "integer", "string", "array", "object", "boolean", "null"];
-      RULES.all = toHash(ALL);
-      RULES.types = toHash(TYPES);
-      RULES.forEach(function(group) {
+      RULES2.all = toHash(ALL);
+      RULES2.types = toHash(TYPES);
+      RULES2.forEach(function(group) {
         group.rules = group.rules.map(function(keyword) {
           var implKeywords;
           if (typeof keyword == "object") {
@@ -83284,26 +83284,26 @@ var require_rules2 = __commonJS({
             keyword = key;
             implKeywords.forEach(function(k) {
               ALL.push(k);
-              RULES.all[k] = true;
+              RULES2.all[k] = true;
             });
           }
           ALL.push(keyword);
-          var rule = RULES.all[keyword] = {
+          var rule = RULES2.all[keyword] = {
             keyword,
             code: ruleModules[keyword],
             implements: implKeywords
           };
           return rule;
         });
-        RULES.all.$comment = {
+        RULES2.all.$comment = {
           keyword: "$comment",
           code: ruleModules.$comment
         };
-        if (group.type) RULES.types[group.type] = group;
+        if (group.type) RULES2.types[group.type] = group;
       });
-      RULES.keywords = toHash(ALL.concat(KEYWORDS));
-      RULES.custom = {};
-      return RULES;
+      RULES2.keywords = toHash(ALL.concat(KEYWORDS));
+      RULES2.custom = {};
+      return RULES2;
     };
   }
 });
@@ -83879,8 +83879,8 @@ var require_keyword2 = __commonJS({
       validate: validateKeyword
     };
     function addKeyword(keyword, definition) {
-      var RULES = this.RULES;
-      if (RULES.keywords[keyword])
+      var RULES2 = this.RULES;
+      if (RULES2.keywords[keyword])
         throw new Error("Keyword " + keyword + " is already defined");
       if (!IDENTIFIER.test(keyword))
         throw new Error("Keyword " + keyword + " is not a valid identifier");
@@ -83906,11 +83906,11 @@ var require_keyword2 = __commonJS({
           definition.validateSchema = this.compile(metaSchema, true);
         }
       }
-      RULES.keywords[keyword] = RULES.all[keyword] = true;
+      RULES2.keywords[keyword] = RULES2.all[keyword] = true;
       function _addRule(keyword2, dataType2, definition2) {
         var ruleGroup;
-        for (var i2 = 0; i2 < RULES.length; i2++) {
-          var rg = RULES[i2];
+        for (var i2 = 0; i2 < RULES2.length; i2++) {
+          var rg = RULES2[i2];
           if (rg.type == dataType2) {
             ruleGroup = rg;
             break;
@@ -83918,7 +83918,7 @@ var require_keyword2 = __commonJS({
         }
         if (!ruleGroup) {
           ruleGroup = { type: dataType2, rules: [] };
-          RULES.push(ruleGroup);
+          RULES2.push(ruleGroup);
         }
         var rule = {
           keyword: keyword2,
@@ -83928,7 +83928,7 @@ var require_keyword2 = __commonJS({
           implements: definition2.implements
         };
         ruleGroup.rules.push(rule);
-        RULES.custom[keyword2] = rule;
+        RULES2.custom[keyword2] = rule;
       }
       return this;
     }
@@ -83937,12 +83937,12 @@ var require_keyword2 = __commonJS({
       return rule ? rule.definition : this.RULES.keywords[keyword] || false;
     }
     function removeKeyword(keyword) {
-      var RULES = this.RULES;
-      delete RULES.keywords[keyword];
-      delete RULES.all[keyword];
-      delete RULES.custom[keyword];
-      for (var i = 0; i < RULES.length; i++) {
-        var rules = RULES[i].rules;
+      var RULES2 = this.RULES;
+      delete RULES2.keywords[keyword];
+      delete RULES2.all[keyword];
+      delete RULES2.custom[keyword];
+      for (var i = 0; i < RULES2.length; i++) {
+        var rules = RULES2[i].rules;
         for (var j = 0; j < rules.length; j++) {
           if (rules[j].keyword == keyword) {
             rules.splice(j, 1);
@@ -371527,6 +371527,12 @@ var configWithoutMcp = [
   import_eslint_plugin_secure_coding.default.configs.recommended
 ];
 var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
+var RULES = new Map(config.flatMap((c) => Object.entries(c.plugins ?? {})).flatMap(([plugin, { rules }]) => Object.entries(rules).map(([name, rule]) => [`${plugin}/${name}`, rule.meta])));
+function aboutRule(id) {
+  const { docs, messages } = RULES.get(id);
+  const scores = new Set(Object.values(messages).map((m) => / CVSS:([\d.]+) \|/.exec(m)?.[1]).filter(Boolean));
+  return { description: docs.description, cwe: docs.cwe, url: docs.url, cvss: docs.cvss ?? (scores.size === 1 ? Number([...scores][0]) : void 0) };
+}
 var mentionsMcp = (dir2) => {
   const r2 = spawnSync2("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
   return r2.status !== 1 || r2.stderr !== "";
@@ -371653,7 +371659,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, rules: Object.fromEntries(Object.keys(byRule).map((id) => [id, aboutRule(id)])), mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
 }
 
 // src/fix/action.mjs
@@ -373796,11 +373802,18 @@ var result = (ruleId, level, text, uri, startLine) => ({
   message: { text },
   locations: [{ physicalLocation: { artifactLocation: { uri }, region: { startLine } } }]
 });
-var toSarif = (findings2, extra = { rules: [], results: [] }) => JSON.stringify({
+var codeRule = ([id, { description, cwe: cwe2, url, cvss }]) => ({
+  id,
+  shortDescription: { text: description },
+  help: { text: `${description}. What to do: ${url}` },
+  helpUri: url,
+  properties: { tags: ["security", `external/cwe/cwe-${cwe2.slice(4).padStart(3, "0")}`], ...cvss && { "security-severity": cvss.toFixed(1) } }
+});
+var toSarif = (findings2, about, extra = { rules: [], results: [] }) => JSON.stringify({
   version: "2.1.0",
   $schema: "https://json.schemastore.org/sarif-2.1.0.json",
   runs: [{
-    tool: { driver: { name: "ringosec", informationUri: "https://ringosec.com", rules: [...[...new Set(findings2.map((f) => f.rule))].map((id) => ({ id })), ...extra.rules] } },
+    tool: { driver: { name: "ringosec", informationUri: "https://ringosec.com", rules: [...Object.entries(about).map(codeRule), ...extra.rules] } },
     results: [...findings2.map((f) => result(f.rule, "warning", f.message, f.file, f.line)), ...extra.results]
   }]
 }, null, 2);
@@ -374111,7 +374124,7 @@ var { files, skipped: skipped2, folders, other, submodules } = inCheckout;
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative4(root, join9(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 var sarifPath = join9(root, "ringosec.sarif");
-writeFileSync4(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
+writeFileSync4(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) })), r.rules));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);

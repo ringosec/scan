@@ -8,11 +8,21 @@ const result = (ruleId, level, text, uri, startLine) => ({
   locations: [{ physicalLocation: { artifactLocation: { uri }, region: { startLine } } }],
 });
 
-export const toSarif = (findings, extra = { rules: [], results: [] }) => JSON.stringify({
+// The CWE tag is written the way CodeQL writes it, so both tools' alerts are found with one filter.
+const codeRule = ([id, { description, cwe, url, cvss }]) => ({
+  id,
+  shortDescription: { text: description },
+  help: { text: `${description}. What to do: ${url}` },
+  helpUri: url,
+  properties: { tags: ['security', `external/cwe/cwe-${cwe.slice(4).padStart(3, '0')}`], ...(cvss && { 'security-severity': cvss.toFixed(1) }) },
+});
+
+/** `about` has what each rule in `findings` says about itself, by rule id. */
+export const toSarif = (findings, about, extra = { rules: [], results: [] }) => JSON.stringify({
   version: '2.1.0',
   $schema: 'https://json.schemastore.org/sarif-2.1.0.json',
   runs: [{
-    tool: { driver: { name: 'ringosec', informationUri: 'https://ringosec.com', rules: [...[...new Set(findings.map((f) => f.rule))].map((id) => ({ id })), ...extra.rules] } },
+    tool: { driver: { name: 'ringosec', informationUri: 'https://ringosec.com', rules: [...Object.entries(about).map(codeRule), ...extra.rules] } },
     results: [...findings.map((f) => result(f.rule, 'warning', f.message, f.file, f.line)), ...extra.results],
   }],
 }, null, 2);

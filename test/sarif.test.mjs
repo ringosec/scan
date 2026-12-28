@@ -6,6 +6,8 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { aboutRule } from '../src/engine.mjs';
+import { toSarif } from '../src/sarif.mjs';
 
 const VULNS = {
   dep: { id: 'GHSA-fix', summary: 'bad [click](https://evil.example)\u001b[31m', database_specific: { severity: 'HIGH' }, fixed: '2.0.0' },
@@ -114,6 +116,23 @@ test('the file has the shape GitHub code scanning documents', async () => {
   // GitHub reads the severity from a string score, and only on rules tagged "security".
   assert.deepEqual(rules.get('GHSA-fix').properties, { tags: ['security'], 'security-severity': '8.0' });
   assert.deepEqual(rules.get('GHSA-nofix').properties, { tags: ['security'], 'security-severity': '2.0' });
+});
+
+test('a code rule has a description, a security tag, its CWE and its own score', async () => {
+  const { sarif } = await npmScan();
+  const { rules } = sarif.runs[0].tool.driver;
+  const rule = rules.find((r) => r.id === 'node-security/detect-eval-with-expression');
+  assert.ok(rule, JSON.stringify(rules));
+  assert.ok(rule.shortDescription?.text && rule.help.text.includes(rule.helpUri));
+  assert.deepEqual(rule.properties, { tags: ['security', 'external/cwe/cwe-095'], 'security-severity': '9.8' });
+});
+
+test('a code rule without one score of its own gets none', () => {
+  const id = 'secure-coding/no-graphql-injection';
+  const [rule] = JSON.parse(toSarif([], { [id]: aboutRule(id) })).runs[0].tool.driver.rules;
+  assert.deepEqual(rule.properties, { tags: ['security', 'external/cwe/cwe-089'] });
+  // This rule names its score only in its messages.
+  assert.equal(aboutRule('secure-coding/no-redos-vulnerable-regex').cvss, 7.5);
 });
 
 test('text from OSV cannot add a link or control characters', async () => {

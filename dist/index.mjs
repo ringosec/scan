@@ -372840,31 +372840,19 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const lock = readFileSync3(join4(work, LOCK), "utf8");
       const installedAs = Object.entries(packages).filter(([key, e]) => key.includes("node_modules/") && nameAt(key, e) === name).map(([key]) => key.split("node_modules/").at(-1)).filter((as) => NAME2.test(as) && !as.startsWith("-"));
       const reached = async () => {
-        await npm(["update", .../* @__PURE__ */ new Set([name, ...installedAs]), ...resolving]);
+        const locked = json(lock, LOCK);
+        const copies = Object.entries(locked.packages).filter(([key, e]) => key.includes("node_modules/") && nameAt(key, e) === name && e.version);
+        if (copies.some(([, e]) => line(e.version) !== line(target))) {
+          const gone = sameLine(locked.packages, name, target).filter((c) => !c.inside && compare(c.version, target) < 0).map((c) => c.key);
+          locked.packages = Object.fromEntries(Object.entries(locked.packages).filter(([key]) => !gone.some((at) => key === at || key.startsWith(`${at}/`))));
+          put({ [LOCK]: JSON.stringify(locked, null, 2) });
+          await npm(["install", ...resolving]);
+        } else await npm(["update", .../* @__PURE__ */ new Set([name, ...installedAs]), ...resolving]);
         put(Object.fromEntries(kept));
         const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
         return same.length > 0 && same.every((c) => compare(c.version, target) >= 0);
       };
-      const refilled = async () => {
-        const next = json(lock, LOCK);
-        const copies = Object.entries(next.packages).filter(([key, e]) => key.includes("node_modules/") && nameAt(key, e) === name && e.version);
-        const others = copies.filter(([, e]) => line(e.version) !== line(target));
-        const gone = sameLine(next.packages, name, target).filter((c) => !c.inside && compare(c.version, target) < 0).map((c) => c.key);
-        if (!others.length || !gone.length) return false;
-        next.packages = Object.fromEntries(Object.entries(next.packages).filter(([key]) => !gone.some((at) => key === at || key.startsWith(`${at}/`))));
-        put({ [LOCK]: JSON.stringify(next, null, 2) });
-        try {
-          await npm(["install", ...resolving]);
-          const got = packagesNow();
-          const same = sameLine(got, name, target).filter((c) => !c.inside);
-          if (same.length && same.every((c) => compare(c.version, target) >= 0) && others.every(([key, e]) => got[key]?.version === e.version)) return true;
-        } catch (e) {
-          if (!Object.hasOwn(REASONS2, codeOf(e))) throw e;
-        }
-        put({ ...Object.fromEntries(kept), [LOCK]: lock });
-        return false;
-      };
-      if (await refilled() || await reached()) return null;
+      if (await reached()) return null;
       const now2 = sameLine(packagesNow(), name, target);
       if (now2.filter((c) => compare(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");

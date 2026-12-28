@@ -570,34 +570,21 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       const installedAs = Object.entries(packages).filter(([key, e]) => key.includes('node_modules/') && nameAt(key, e) === name)
         .map(([key]) => key.split('node_modules/').at(-1)).filter((as) => NAME.test(as) && !as.startsWith('-'));
       const reached = async () => {
-        await npm(['update', ...new Set([name, ...installedAs]), ...resolving]);
+        // `npm update` also moves a copy on another major, which this upgrade is not about. So with one installed, take
+        // only the old copies out of the lockfile, with what is inside them, and let npm fill those in again.
+        const locked = json(lock, LOCK);
+        const copies = Object.entries(locked.packages).filter(([key, e]) => key.includes('node_modules/') && nameAt(key, e) === name && e.version);
+        if (copies.some(([, e]) => line(e.version) !== line(target))) {
+          const gone = sameLine(locked.packages, name, target).filter((c) => !c.inside && compare(c.version, target) < 0).map((c) => c.key);
+          locked.packages = Object.fromEntries(Object.entries(locked.packages).filter(([key]) => !gone.some((at) => key === at || key.startsWith(`${at}/`))));
+          put({ [LOCK]: JSON.stringify(locked, null, 2) });
+          await npm(['install', ...resolving]);
+        } else await npm(['update', ...new Set([name, ...installedAs]), ...resolving]);
         put(Object.fromEntries(kept)); // a transitive update changes the lockfile only
         const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
         return same.length > 0 && same.every((c) => compare(c.version, target) >= 0);
       };
-      // `npm update` also moves a copy on another major, which this upgrade is not about. So with one installed, first take
-      // only the old copies out of the lockfile, with what is inside them, and let npm fill those in again.
-      const refilled = async () => {
-        const next = json(lock, LOCK);
-        const copies = Object.entries(next.packages).filter(([key, e]) => key.includes('node_modules/') && nameAt(key, e) === name && e.version);
-        const others = copies.filter(([, e]) => line(e.version) !== line(target));
-        const gone = sameLine(next.packages, name, target).filter((c) => !c.inside && compare(c.version, target) < 0).map((c) => c.key);
-        if (!others.length || !gone.length) return false;
-        next.packages = Object.fromEntries(Object.entries(next.packages).filter(([key]) => !gone.some((at) => key === at || key.startsWith(`${at}/`))));
-        put({ [LOCK]: JSON.stringify(next, null, 2) });
-        try {
-          await npm(['install', ...resolving]);
-          const got = packagesNow();
-          const same = sameLine(got, name, target).filter((c) => !c.inside);
-          if (same.length && same.every((c) => compare(c.version, target) >= 0)
-            && others.every(([key, e]) => got[key]?.version === e.version)) return true;
-        } catch (e) {
-          if (!Object.hasOwn(REASONS, codeOf(e))) throw e;
-        }
-        put({ ...Object.fromEntries(kept), [LOCK]: lock });
-        return false;
-      };
-      if (await refilled() || await reached()) return null;
+      if (await reached()) return null;
       // A copy a parent pins stays, and the PR names it. The rest count if fewer old ones are left and none got older.
       const now = sameLine(packagesNow(), name, target);
       if (now.filter((c) => compare(c.version, target) < 0).length < old.length

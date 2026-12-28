@@ -372445,6 +372445,7 @@ var LATER_TRIES = 3;
 var MAX_HOPS = 5;
 var LOCK = "package-lock.json";
 var SHRINKWRAP = "npm-shrinkwrap.json";
+var noShrinkwrap = (path2) => `${SHRINKWRAP} is not supported (at "${path2}"): the weekly fix works only with ${LOCK}. \`ringosec scan\` reads ${SHRINKWRAP} and lists the advisories, to upgrade by hand`;
 var SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 var NAME2 = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION2 = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -372545,7 +372546,7 @@ function readProject(repo, path2) {
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path2}" is outside the repo`);
   const has = (dir3, file) => existsSync3(join4(dir3, file));
   const dir2 = lockFolder(top, path2);
-  if (has(dir2, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path2}")`);
+  if (has(dir2, SHRINKWRAP)) throw new Error(noShrinkwrap(path2));
   if (!has(dir2, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path2}"`);
   const prefix = relative(top, dir2);
   const read = (file) => readInside(top, join4(prefix, file));
@@ -373156,7 +373157,7 @@ function lockDir(repo, path2, { anyLock = false } = {}) {
   const dir2 = inside(resolve2(top, path2)) ? lockFolder(top, path2) : null;
   const lock = dir2 && join5(dir2, LOCK2);
   if (!dir2 || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
-  if (existsSync4(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
+  if (existsSync4(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(noShrinkwrap(path2));
   const { read, ignored, named: named2, instead } = chooseLocks(dir2);
   const other2 = instead ?? (!read.includes("package-lock.json") && read[0]);
   if (other2) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other2}`);

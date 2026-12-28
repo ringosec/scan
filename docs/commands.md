@@ -90,14 +90,14 @@ that passes outside input along.
 
 Or install the `ringosec` command: `npm install -g --allow-git=all github:ringosec/scan`, then `ringosec scan [path]`.
 
-`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. It also lists, as a changed version, a package the branch moves to a version with a known advisory; a move to a version without one is not listed. It exits 1 when anything listed has an advisory, and prints nothing when there is nothing to list. The names and versions of added packages and changed versions go to OSV. The names of the listed packages go to registry.npmjs.org.
+`ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. Without `--base` it compares with the default branch of `origin` and says which one that is; where git does not know it, as in many CI checkouts, it asks for `--base`. It also lists, as a changed version, a package the branch moves to a version with a known advisory; a move to a version without one is not listed. A package from git, or from a file that `package.json` or the package that needs it asks for as a URL on a host other than a registry, is listed when the branch adds it or changes its address, as `from git` or `from <host>`, with `age not known`; one from git is not checked for advisories. It exits 1 when anything listed has an advisory, and prints nothing when there is nothing to list. The names and versions of added packages and changed versions go to OSV, those of files from a URL included, packages from git left out. The names of the listed packages, except those from git or from a URL, go to registry.npmjs.org.
 
 `ringosec were-we-hit` answers "did we ever install a malicious version?". It searches every version of `package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` and `yarn.lock` in the git history of every branch on this machine, fetched ones such as `origin/side` included, for known malware, also when it was removed since, and names the commits where it came in and went out. The package names and versions go to OSV; nothing else leaves your machine. With `--package name@version` it searches for that exact version only and sends nothing; repeat `--package` for more. It exits 1 when it finds something and 2 when the search is not complete: a shallow clone, or a lockfile it could not read, such as one npm 6 or Bun wrote. An install that bypassed the lockfile leaves no trace in git, so it is not found.
 
 `ringosec were-we-hit --org <name>` does the same for every repo of a GitHub organization, archived ones included and forks left out, on all their branches. It needs the [GitHub CLI](https://cli.github.com), logged in, and searches the repos that login can see. It clones one repo at a time to a temporary folder, without its files, and removes it before the next; nothing on GitHub changes. It names every repo it could not search and then exits 2.
 
 **What leaves your machine:** your source code never does. The package names and versions in your
-`package-lock.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
+`package-lock.json`, `npm-shrinkwrap.json`, `pnpm-lock.yaml` or `yarn.lock`, private ones included, are sent to [OSV](https://osv.dev) at `api.osv.dev`.
 No signup, no telemetry.
 
 **Behind a company proxy:** set `NODE_USE_ENV_PROXY=1` next to `HTTPS_PROXY`. Without it, Node ignores
@@ -136,8 +136,8 @@ cannot be added safely, nothing is written and the job to paste is printed.
 A file without an extension is scanned when it sits in a `bin` folder or git marks it executable, and its first line
 is a `#!` naming `node`, `bun`, `deno` or `tsx`.
 
-It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
-or 3, a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
+It needs a git repository (it scans tracked files) and a `package-lock.json` or `npm-shrinkwrap.json` with lockfileVersion 2
+or 3 (npm uses the shrinkwrap when both are there, and so does the scan), a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it
 names none, and says which. One scan checks the lockfile of the folder you name. If other folders have their own, it lists them with the command
 for each. Workspace links and git or file dependencies are skipped and

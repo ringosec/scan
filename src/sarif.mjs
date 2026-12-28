@@ -40,7 +40,7 @@ function lockLines(dir, file) {
   const lines = text.split(/\r?\n/);
   const at = new Map();
   const add = (id, i) => { if (i >= 0 && !at.has(id)) at.set(id, i + 1); };
-  if (file === 'package-lock.json') {
+  if (file === 'package-lock.json' || file === 'npm-shrinkwrap.json') {
     const lineOf = new Map();
     lines.forEach((l, i) => { const key = /^\s*("(?:[^"\\]|\\.)*"): \{/.exec(l)?.[1]; if (key) lineOf.set(JSON.parse(key), i); });
     for (const [key, { name, version }] of Object.entries(parseJson(text).packages)) add(`${name ?? key.split('node_modules/').at(-1)}@${version}`, lineOf.get(key) ?? -1);

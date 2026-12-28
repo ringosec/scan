@@ -69,7 +69,7 @@ test('a long list is cut, and says so', async () => {
   const files = Object.fromEntries(Array.from({ length: 23 }, (_, i) => [`p${String(i).padStart(2, '0')}/package-lock.json`, lock('fine')]));
   const r = await scan(repo({ 'package-lock.json': lock('fine'), ...files }));
   assert.match(r.stdout, /23 other folders have/);
-  assert.match(r.stdout, /run `ringosec scan p19`\n {4}and 3 more; list them all with `git ls-files \| grep -E '\/\(package-lock\\\.json\|pnpm-lock\\\.yaml\|yarn\\\.lock\)\$'`\n/);
+  assert.match(r.stdout, /run `ringosec scan p19`\n {4}and 3 more; list them all with `git ls-files \| grep -E '\/\(package-lock\\\.json\|npm-shrinkwrap\\\.json\|pnpm-lock\\\.yaml\|yarn\\\.lock\)\$'`\n/);
   assert.doesNotMatch(r.stdout, /scan p20/);
 });
 

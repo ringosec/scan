@@ -123,7 +123,7 @@ test('no lockfile in any folder, or only an installed one: silent', () => {
 });
 
 test('a lockfile `ringosec scan` cannot read is not silent, and no command is promised', () => {
-  for (const name of ['bun.lock', 'bun.lockb', 'npm-shrinkwrap.json']) {
+  for (const name of ['bun.lock', 'bun.lockb']) {
     const r = action({ ...GOOD, [name]: LOCK });
     for (const text of [r.last, r.summary]) {
       assert.ok(text.includes(`dependencies were not checked for known advisories. \`ringosec scan\` cannot read ${name}.`), text);

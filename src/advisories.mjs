@@ -6,7 +6,7 @@ import { join } from 'node:path';
 
 const OTHER = ['yarn.lock', 'pnpm-lock.yaml', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json'];
 const ONLY = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+) is read';
-const EITHER = 'only package-lock.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read';
+const EITHER = 'only package-lock.json or npm-shrinkwrap.json with lockfileVersion 2 or 3 (npm 7+), pnpm-lock.yaml with lockfileVersion 9.0 (pnpm 9+) and yarn.lock are read';
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 export const parseVersion = (v) => {
@@ -38,10 +38,10 @@ function readLock(dir, file, only) {
   }
   let lock;
   try { lock = readJson(path); }
-  catch (e) { throw new Error(`package-lock.json is not valid JSON: ${e.message}`); }
-  if (!isObject(lock)) throw new Error('malformed package-lock.json: not an object');
+  catch (e) { throw new Error(`${file} is not valid JSON: ${e.message}`); }
+  if (!isObject(lock)) throw new Error(`malformed ${file}: not an object`);
   if (lock.lockfileVersion !== 2 && lock.lockfileVersion !== 3) throw new Error(`lockfileVersion ${lock.lockfileVersion} is not supported; ${only}`);
-  if (!isObject(lock.packages)) throw new Error('malformed package-lock.json: "packages" is missing or not an object');
+  if (!isObject(lock.packages)) throw new Error(`malformed ${file}: "packages" is missing or not an object`);
   return lock.packages;
 }
 
@@ -75,13 +75,19 @@ function bringIn(via, starts, needs, idOf) {
   }
 }
 
+const declaredIn = (entry) => ({ ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies });
+
+// A reader given `other` = { own, found } puts in `found`, not with the rest, what does not come from a registry: from git,
+// or asked for as a URL on a host that is not in `own`. `at` is the address as locked: compare it, never print or send it.
+const urlHost = (url) => { try { return /^https?:/i.test(url) ? new URL(url).host : ''; } catch { return ''; } };
+const offRegistry = (other, host) => Boolean(other && host && !other.own.has(host));
+
 // The lockfile keys that the root and each workspace resolve their own dependencies to, each with the name declared.
 function directKeys(packages) {
   const direct = [];
   for (const [from, entry] of Object.entries(packages)) {
     if (from.includes('node_modules/')) continue;
-    const declared = { ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
-    for (const name of Object.keys(declared)) {
+    for (const name of Object.keys(declaredIn(entry))) {
       const key = resolveKey(packages, from, name);
       if (key !== undefined) direct.push([name, key]);
     }
@@ -137,7 +143,7 @@ export function unlocked(dir, file) {
 }
 
 // ponytail: reads the fixed layout pnpm writes, not any YAML. Anything else is an error, never a shorter list.
-function readPnpm(dir, via) {
+function readPnpm(dir, via, other) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
   // With "packageManager" set, pnpm lists its own packages in a first document; the project is the last one.
@@ -196,10 +202,15 @@ function readPnpm(dir, via) {
     if (!pkg) throw bad(`bad entry "${key}"`);
     const text = body.join('\n');
     if (at.startsWith('file:')) { skipped.file++; continue; }
-    if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) { skipped.git++; continue; }
+    if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) {
+      skipped.git++;
+      other?.found.push({ name: pkg, direct: direct.has(key), at });
+      continue;
+    }
     const version = /^\d/.test(at) ? at : unquote(/^ {4}version: *(.*)$/m.exec(text)?.[1] ?? '');
     if (!version) { skipped.noVersion++; continue; }
-    const id = `${pkg}@${version}`;
+    const id = `${pkg}@${version}`, host = urlHost(at); // pnpm keys a package by URL only when it was asked for as one
+    if (offRegistry(other, host)) { other.found.push({ name: pkg, version, host, direct: direct.has(key), at }); continue; }
     found.set(id, { name: pkg, version, direct: direct.has(key) || found.get(id)?.direct === true });
     ids.set(key, id);
   }
@@ -284,7 +295,7 @@ export function coversWorkspace(dir, folder) {
 const GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 
 // ponytail: reads the fixed layout Yarn writes (1, and 2 and later), like readPnpm.
-function readYarn(dir, via, fresh) {
+function readYarn(dir, via, other, fresh) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => { try { return s.startsWith('"') ? JSON.parse(s) : s; } catch { throw bad(`unexpected text ${s.slice(0, 60)}`); } };
   const text = fs.readFileSync(join(dir, 'yarn.lock'), 'utf8').replace(/\r\n/g, '\n').replace(/^\? (.+)\n:/gm, '$1:');
@@ -359,7 +370,10 @@ function readYarn(dir, via, fresh) {
       from = e.resolved ?? (/^(file|link):/.test(from) ? from : '');
     }
     if (/^(file|link|portal|exec):/.test(from)) { skipped.file++; continue; }
-    if (GIT.test(from)) { skipped.git++; continue; }
+    if (GIT.test(from)) { skipped.git++; other?.found.push({ name, direct: direct.has(e), at: from }); continue; }
+    // Berry resolves to a URL only what was asked for as one. Yarn 1 has a URL for everything, so its range tells.
+    const host = urlHost(berry ? from : /^@?[^@]+@(https?:.*)$/i.exec(e.key)?.[1]);
+    if (offRegistry(other, host)) { other.found.push({ name, version: e.version, host, direct: direct.has(e), at: from }); continue; }
     const id = `${name}@${e.version}`;
     found.set(id, { name, version: e.version, direct: direct.has(e) || found.get(id)?.direct === true });
     ids.set(e, id);
@@ -376,32 +390,45 @@ function readYarn(dir, via, fresh) {
 export const RELOCK = 'run `npm install --package-lock-only` next to package.json';
 
 /** The lockfiles `readLockfile` can read, in the order it picks them. */
-export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
+export const LOCKS = ['package-lock.json', 'npm-shrinkwrap.json', 'pnpm-lock.yaml', 'yarn.lock'];
 
-/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. A `via` Map is filled as `bringIn` says. With a `fresh` array, a yarn.lock may miss what package.json asks for: that is put there. */
-export function readLockfile(dir, { pnpm = false, file = 'package-lock.json', via, fresh } = {}) {
-  if (file === 'pnpm-lock.yaml') return readPnpm(dir, via);
-  if (file === 'yarn.lock') return readYarn(dir, via, fresh);
-  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir, via);
-  if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir, via);
+/** The lockfiles in `files` that count: as in npm, a shrinkwrap wins over the package-lock.json next to it. */
+export const inUse = (files) => (files.includes('npm-shrinkwrap.json') ? files.filter((f) => f !== 'package-lock.json') : files);
+
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. A `via` Map is filled as `bringIn` says, `other` as `offRegistry` says. With a `fresh` array, a yarn.lock may miss what package.json asks for: that is put there. */
+export function readLockfile(dir, { pnpm = false, file = 'package-lock.json', via, other, fresh } = {}) {
+  if (file === 'pnpm-lock.yaml') return readPnpm(dir, via, other);
+  if (file === 'yarn.lock') return readYarn(dir, via, other, fresh);
+  const instead = pnpm && file === 'package-lock.json' && !fs.existsSync(join(dir, file));
+  if (instead && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir, via, other);
+  if (instead && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir, via, other);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ['version', 'name', 'resolved'].some((f) => entry[f] !== undefined && typeof entry[f] !== 'string')) {
-      throw new Error(`malformed package-lock.json: bad entry "${key}"`);
+      throw new Error(`malformed ${file}: bad entry "${key}"`);
     }
   }
   const starts = directKeys(packages);
   const direct = new Set(starts.map(([, key]) => key));
   const skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   const found = new Map();
+  const asked = new Map(); // key -> the host that the root, a workspace or a parent package asks for it on, as a URL
+  if (other) {
+    for (const [from, entry] of Object.entries(packages)) {
+      for (const [name, spec] of Object.entries(declaredIn(entry))) if (urlHost(spec)) asked.set(resolveKey(packages, from, name), urlHost(spec));
+    }
+  }
   for (const [key, entry] of Object.entries(packages)) {
     const at = key.lastIndexOf('node_modules/');
     if (entry.link) skipped.workspace++;
     if (entry.link || at < 0) continue; // the root and workspace sources are your own code
-    if (/^(git|github:)/.test(entry.resolved ?? '')) { skipped.git++; continue; }
+    const name = entry.name ?? key.slice(at + 'node_modules/'.length);
+    if (/^(git|github:)/.test(entry.resolved ?? '')) { skipped.git++; other?.found.push({ name, direct: direct.has(key), at: entry.resolved }); continue; }
     if (entry.resolved?.startsWith('file:')) { skipped.file++; continue; }
     if (!entry.version) { skipped.noVersion++; continue; }
-    const name = entry.name ?? key.slice(at + 'node_modules/'.length);
+    // An override can lock another address than the one asked for; then it is not known to be a URL dependency.
+    const host = urlHost(entry.resolved);
+    if (asked.get(key) === host && offRegistry(other, host)) { other.found.push({ name, version: entry.version, host, direct: direct.has(key), at: entry.resolved }); continue; }
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
   }
@@ -425,20 +452,19 @@ const LOCK_OF = { npm: 'package-lock.json', pnpm: 'pnpm-lock.yaml', yarn: 'yarn.
  */
 export function chooseLocks(dir) {
   const has = (f) => fs.existsSync(join(dir, f));
-  const there = LOCKS.filter(has), bun = ['bun.lock', 'bun.lockb'].filter(has), shrinkwrap = ['npm-shrinkwrap.json'].filter(has);
+  const there = inUse(LOCKS.filter(has)), bun = ['bun.lock', 'bun.lockb'].filter(has);
   let tool;
   try { tool = /^(npm|pnpm|yarn|bun)@/.exec(readJson(join(dir, 'package.json')).packageManager)?.[1]; }
   catch { /* no readable package.json names nothing */ }
-  const named = there.includes(LOCK_OF[tool]);
-  const read = named ? [LOCK_OF[tool]] : there;
-  // As in npm, a shrinkwrap wins over package-lock.json.
-  const instead = tool === 'bun' ? bun[0] : tool === 'npm' || read.includes('package-lock.json') ? shrinkwrap[0] : undefined;
-  if (instead) return { read: [], ignored: [], named, instead };
-  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...(named || !there.length ? [] : [...bun, ...shrinkwrap])], named };
+  const own = tool === 'npm' && there.includes('npm-shrinkwrap.json') ? 'npm-shrinkwrap.json' : LOCK_OF[tool];
+  const named = there.includes(own);
+  const read = named ? [own] : there;
+  if (tool === 'bun' && bun.length) return { read: [], ignored: [], named, instead: bun[0] };
+  return { read, ignored: [...there.filter((f) => !read.includes(f)), ...(named || !there.length ? [] : bun)], named };
 }
 
 /** The packages in all of `files`, dir's lockfiles, as one list. */
-export function readLockfiles(dir, files = chooseLocks(dir).read, via) {
+export function readLockfiles(dir, files = chooseLocks(dir).read, via, other) {
   if (!files.length) {
     const { instead } = chooseLocks(dir);
     if (instead) throw new Error(`${instead} is not supported; ${EITHER}`);
@@ -446,7 +472,7 @@ export function readLockfiles(dir, files = chooseLocks(dir).read, via) {
   }
   const found = new Map(), skipped = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   for (const file of files) {
-    const one = readLockfile(dir, { pnpm: true, file, via });
+    const one = readLockfile(dir, { pnpm: true, file, via, other });
     for (const k of Object.keys(skipped)) skipped[k] += one.skipped[k];
     for (const p of one.packages) {
       const id = `${p.name}@${p.version}`;

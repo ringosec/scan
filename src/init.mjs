@@ -669,11 +669,15 @@ function otherBots(root) {
 
 function defaultBranch(root) {
   const usual = ['heads', 'remotes/origin'].flatMap((d) => [`refs/${d}/main`, `refs/${d}/master`]);
-  for (const [ref, prefix] of [['refs/remotes/origin/HEAD', 'refs/remotes/origin/'], ['HEAD', 'refs/heads/']]) {
-    if (ref === 'HEAD' && git(root, ['for-each-ref', ...usual]).stdout) return;
-    const found = git(root, ['symbolic-ref', '-q', ref]).stdout.replace(/\n$/, '');
-    if (found.startsWith(prefix)) return found.slice(prefix.length);
-  }
+  return originBranch(root) ?? (git(root, ['for-each-ref', ...usual]).stdout ? undefined : pointsTo(root, 'HEAD', 'refs/heads/'));
+}
+
+/** The default branch of origin as this clone knows it; undefined when it does not. */
+export const originBranch = (root) => pointsTo(root, 'refs/remotes/origin/HEAD', 'refs/remotes/origin/');
+
+function pointsTo(root, ref, prefix) {
+  const found = git(root, ['symbolic-ref', '-q', ref]).stdout.replace(/\n$/, '');
+  if (found.startsWith(prefix)) return found.slice(prefix.length);
 }
 
 const byHand = (key) => `Your default branch has a name this file cannot hold. Add it under ${key} by hand.\n\n`;
@@ -688,7 +692,7 @@ function onBranch(text, branch, azure) {
   return { text: text.replace('[main, master]', () => `['${pattern}']`), note: '' };
 }
 
-const PROJECT = ['package.json', 'npm-shrinkwrap.json', ...LOCKS];
+const PROJECT = ['package.json', ...LOCKS];
 
 /** Why the weekly workflow cannot take this folder as its `path`, or undefined. */
 function refused(folder) {
@@ -705,7 +709,7 @@ export const shell = (s) => (/^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("
 /** An npm project with no lockfile anywhere, so making one is the next step. */
 function noLock(e, root, project) {
   if (!e.message.startsWith('no package-lock.json') || !has(project, 'package.json')) return false;
-  const names = [...LOCKS, 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb'];
+  const names = [...LOCKS, 'bun.lock', 'bun.lockb'];
   if (names.some((f) => has(root, f)) || lockFolders(root, names).length) return false;
   if (git(project, ['check-ignore', '-q', 'package-lock.json']).status === 0) return false;
   try {

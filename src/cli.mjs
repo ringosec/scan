@@ -9,7 +9,7 @@ import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, cleanFixes, lookupAdvisories, parseJson, proxyHint, readLockfiles } from './advisories.mjs';
 import { rootAbove } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
-import { init, leaveDryRun, lockFolders } from './init.mjs';
+import { init, leaveDryRun, lockFolders, originBranch } from './init.mjs';
 import { changedLockFolders, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
@@ -17,18 +17,19 @@ import { PACKAGE, wereWeHit } from './were-we-hit.mjs';
 import { wereWeHitOrg } from './were-we-hit-org.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
-       ringosec new [path] --base <ref>
+       ringosec new [path] [--base <ref>]
        ringosec were-we-hit [path | --org <name>] [--package <name@version>]...
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
-its package-lock.json (lockfileVersion 2 or 3), pnpm-lock.yaml (lockfileVersion 9.0) or yarn.lock
-for advisories in OSV (https://osv.dev).
+its package-lock.json or npm-shrinkwrap.json (lockfileVersion 2 or 3), pnpm-lock.yaml
+(lockfileVersion 9.0) or yarn.lock for advisories in OSV (https://osv.dev).
 
 Your source code never leaves this machine. Package names and versions from the lockfile,
 private ones included, are sent to OSV at api.osv.dev. No signup, no telemetry.
 
-\`new\` lists the packages your branch adds to the lockfile since it left <ref>, with their age and
+\`new\` lists the packages your branch adds to the lockfile since it left <ref>, or the
+default branch of origin without --base, with their age and
 advisories, and the packages it moves to a version with a known advisory. It prints nothing when
 there are none. It also asks registry.npmjs.org for the age of each one it lists.
 
@@ -90,7 +91,7 @@ async function untrackedFiles(dir) {
 // Workspaces have their dependencies in other package.json files, so those still need a lockfile.
 function noDependencies(dir) {
   try {
-    if (['pnpm-workspace.yaml', 'npm-shrinkwrap.json', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
+    if (['pnpm-workspace.yaml', 'bun.lock', 'bun.lockb', ...LOCKS].some((f) => existsSync(join(dir, f)))) return false;
     const pkg = parseJson(readFileSync(join(dir, 'package.json'), 'utf8'));
     return !pkg.workspaces && ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].every((f) => !Object.keys(pkg[f] ?? {}).length);
   } catch {
@@ -163,17 +164,37 @@ function report(c, d, fixes, via, none, { read, ignored, named }, untracked) {
   }
   if (ignored.length) out.push(`  lockfile read: ${read.join(' and ')}${named ? ', which packageManager names' : ''}; not read: ${ignored.join(', ')}`);
   else if (read.length > 1) out.push(`  lockfiles read: ${read.join(', ')}`);
+  else if (read[0] === 'npm-shrinkwrap.json') out.push('  lockfile read: npm-shrinkwrap.json');
   return out.map(safe).join('\n');
 }
 
 const folderWord = (dir, folder) => shellWord(relative(process.cwd(), join(dir, folder)) || '.');
 const scanCommand = (dir, folder) => `ringosec scan ${folderWord(dir, folder)}`;
+const newCommand = (dir, folder, base) => `ringosec new ${folderWord(dir, folder)} --base ${shellWord(base)}`;
+
+/** The folders below dir whose lockfile the branch changes. */
+function changedBelow(dir, base) {
+  const changed = changedLockFolders(dir, base);
+  return lockFolders(dir).filter((o) => changed.has(o.folder));
+}
+
+/** For `new` in a folder with no lockfile: the same error, with the folder to run it on when there is one. */
+function withFolder(e, dir, base) {
+  if (!e.message.startsWith('no package-lock.json')) return e;
+  try {
+    const [first, ...more] = changedBelow(dir, base);
+    if (first) return new Error(`${e.message}. This branch changes the lockfile in ${first.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(dir, first.folder, base)}\``);
+    const root = rootAbove(dir);
+    if (root) return new Error(`${e.message}. Run \`${newCommand(dir, root, base)}\`: the lockfile there covers this workspace`);
+  } catch { /* no git here, or a base it does not know: the missing lockfile is still the first thing to say */ }
+  return e;
+}
 
 function othersReport(others, dir) {
   if (!others.length) return '';
   const out = [`  ${others.length === 1 ? '1 other folder has its' : `${others.length} other folders have their`} own lockfile, which this scan did not check:`];
   for (const { folder, readable } of others.slice(0, 20)) out.push(`    ${folder}  ${readable ? `run \`${scanCommand(dir, folder)}\`` : 'this lockfile cannot be read'}`);
-  if (others.length > 20) out.push(`    and ${others.length - 20} more; list them all with \`git ls-files | grep -E '/(package-lock\\.json|pnpm-lock\\.yaml|yarn\\.lock)$'\``);
+  if (others.length > 20) out.push(`    and ${others.length - 20} more; list them all with \`git ls-files | grep -E '/(package-lock\\.json|npm-shrinkwrap\\.json|pnpm-lock\\.yaml|yarn\\.lock)$'\``);
   return `\n${out.map(safe).join('\n')}`;
 }
 
@@ -285,8 +306,9 @@ function newReport(added) {
     const list = added.filter((p) => p.changed === changed);
     if (list.length) out.push(plural(list.length, what));
     for (const p of list) {
-      const age = p.ageError ? 'age not checked' : p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
-      out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
+      const age = p.at ? `from ${p.host ?? 'git'}  age not known`
+        : p.ageError ? 'age not checked' : p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
+      out.push(`  ${p.name}${p.version ? `@${p.version}` : ''}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
       const unread = new Set(p.unread?.map((u) => u.id));
       for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : unread.has(a.id) ? 'details not read' : 'no fixed version'}  ${a.summary}`);
       for (const id of unread) if (!p.advisories.some((a) => a.id === id)) out.push(`    details not read  ${id}`);
@@ -362,17 +384,26 @@ async function main() {
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
-    if (!values.base || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] --base <ref>');
-    const added = await newPackages(resolve(path), values.base);
+    if (values.base === '' || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] [--base <ref>]');
+    const usual = values.base === undefined ? originBranch(resolve(path)) : undefined;
+    // Never a guess: a branch compared with itself would say that nothing is new.
+    if (values.base === undefined && !usual) throw new Error('git does not know the default branch of origin here. Name the branch to compare with, for example `--base origin/main`');
+    // The full name, because a local branch can be called origin/main too.
+    const base = values.base ?? `refs/remotes/origin/${usual}`;
+    const note = {};
+    const added = await newPackages(resolve(path), base, undefined, note).catch((e) => { throw withFolder(e, resolve(path), base); });
     if (added.length) console.log(newReport(added));
-    const changed = changedLockFolders(resolve(path), values.base);
-    const [other, ...more] = lockFolders(resolve(path)).filter((o) => changed.has(o.folder));
-    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`ringosec new ${folderWord(resolve(path), other.folder)} --base ${shellWord(values.base)}\``));
+    if (usual) console.error(safe(`Compared with origin/${usual}`));
+    if (note.movedFrom !== undefined) console.error(safe(`This branch moved the lockfile here from ${note.movedFrom === '.' ? 'the top folder' : note.movedFrom}: compared with the one there`));
+    if (note.lastGood) console.error(safe(`The lockfile at "${base}" is not valid JSON: compared with the one at ${note.lastGood}, the last that can be read`));
+    const [other, ...more] = changedBelow(resolve(path), base);
+    if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, base)}\``));
+    if (note.unread.length) console.error(`Not checked: ${note.unread.join(' and ')} changed on this branch, and it cannot be read`);
     const noAge = added.filter((p) => p.ageError);
     if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})${/^status /.test(noAge[0].ageError) ? '' : proxyHint()}`));
     const unread = added.flatMap((p) => p.unread ?? []);
     if (unread.length) console.error(safe(`Details not read for ${advisoryCount(new Set(unread.map((u) => u.id)).size)}: ${unread[0].error}`));
-    process.exitCode = noAge.length || unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
+    process.exitCode = noAge.length || unread.length || note.unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
   if (command === 'were-we-hit' && !rest.length) {
@@ -384,7 +415,7 @@ async function main() {
     process.exitCode = showHits(r, wanted);
     if (r.lockfiles) console.log(`\n${NO_TRACE} Branches not fetched to this machine were not searched; \`git fetch --all\` gets them.`);
     else {
-      console.error('Nothing searched: there is no package-lock.json, pnpm-lock.yaml or yarn.lock in the history of the branches on this machine');
+      console.error('Nothing searched: there is no package-lock.json, npm-shrinkwrap.json, pnpm-lock.yaml or yarn.lock in the history of the branches on this machine');
       process.exitCode = 2;
     }
     return;
@@ -393,7 +424,7 @@ async function main() {
   if (values.package !== undefined) throw wrong('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
   if (command === undefined) throw wrong('no command: the commands are scan, new, were-we-hit and init');
   if (rest.length) throw wrong(`${command} takes one path`);
-  if (values.base) throw wrong('--base goes with new: ringosec new [path] --base <ref>');
+  if (values.base) throw wrong('--base goes with new: ringosec new [path] [--base <ref>]');
   if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
   const at = statSync(dir, { throwIfNoEntry: false });

@@ -372512,6 +372512,16 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
   const { manifests: manifests2 } = project;
   const temp = mkdtempSync2(join4(tmpdir2(), "ringosec-fix-"));
   try {
+    let putBack = function(lockBefore) {
+      const text = current()[LOCK];
+      const lock = json(text, LOCK);
+      const needed = new Set(Object.values(lock.packages).flatMap((e) => Object.keys(e.dependencies ?? {})));
+      const lost = Object.entries(json(lockBefore, LOCK).packages).filter(([key, e]) => e.optional && !Object.hasOwn(lock.packages, key) && needed.has(key.split("node_modules/").at(-1)));
+      if (!lost.length) return false;
+      lock.packages = Object.fromEntries([...Object.entries(lock.packages), ...lost].sort(([a], [b]) => a.localeCompare(b, "en")));
+      put({ [LOCK]: formatted(lock, text) });
+      return true;
+    };
     const work = join4(temp, basename2(project.dir));
     const put = (files2) => {
       for (const [file, content] of Object.entries(files2)) {
@@ -372923,7 +372933,8 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const reason = await how(u);
         if (reason) return reason;
         if (outsideRegistry(packagesNow())) return REASONS2.EALLOWGIT;
-        if ((await problems()).some((p) => !known.has(p))) return REASONS2.ERESOLVE;
+        const broken = async () => (await problems()).some((p) => !known.has(p));
+        if (await broken() && !(putBack(before[LOCK]) && !await broken())) return REASONS2.ERESOLVE;
         return await broughtIn(u, before[LOCK]);
       } catch (e) {
         const code2 = e.stderr?.includes(noGit) ? "EALLOWGIT" : codeOf(e);

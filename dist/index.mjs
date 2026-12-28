@@ -373585,7 +373585,7 @@ async function isDone(env, repo, path2, pr) {
   if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return false;
   const dir2 = lockDir(repo, path2);
   const { packages } = readLockfile(dir2);
-  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && (isMajorRun(env) || !isMajor(p.version, to)) && compare(p.version, to) < 0));
   if (missing) return false;
   const lock = lockPath(repo, dir2);
   const files2 = await get(env, `/pulls/${pr.number}/files?per_page=100`);

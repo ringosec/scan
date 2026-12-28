@@ -14,7 +14,7 @@ const pull = (over = {}) => ({
 });
 
 // `open`: the open pulls GitHub answers with, or a status code. `files`: what the PR changes.
-async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], files = ['package-lock.json'] } = {}) {
+async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], files = ['package-lock.json'], major } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'ringosec-stale-'));
   const before = process.exitCode;
   const methods = new Set();
@@ -42,6 +42,7 @@ async function plan(t, { alpha = ['1.0.1', '2.1.0'], open = [pull()], files = ['
     await runFix({
       RINGOSEC_MODE: 'plan', RINGOSEC_PLAN_FILE: join(dir, 'plan.json'), GITHUB_WORKSPACE: dir, INPUT_PATH: '.',
       GITHUB_REPOSITORY: 'acme/app', GITHUB_REF_NAME: 'main', GITHUB_TOKEN: 't', GITHUB_STEP_SUMMARY: join(dir, 'summary'),
+      ...(major && { RINGOSEC_MAJOR: 'true' }),
     });
     const failed = process.exitCode !== before;
     return { failed, log: logged.join('\n'), summary: readFileSync(join(dir, 'summary'), 'utf8'), methods: [...methods] };
@@ -79,6 +80,21 @@ for (const [name, setup] of Object.entries({
     assert.doesNotMatch(r.log + r.summary, /no longer needed|not checked/);
   });
 }
+
+// A major PR is for the copies on the old major, which the weekly PR leaves alone.
+const MAJOR = { major: true, open: [pull({ body: '<!-- ringosec alpha@2.0.3 -->' })] };
+
+test('says nothing about a major PR while a copy is still on the old major', async (t) => {
+  const r = await plan(t, { ...MAJOR, alpha: ['1.0.1', '2.1.0'] });
+  assert.equal(r.failed, false, r.log);
+  assert.doesNotMatch(r.log + r.summary, /no longer needed|not checked/);
+});
+
+test('says that a major PR is no longer needed once its upgrade is in', async (t) => {
+  const r = await plan(t, { ...MAJOR, alpha: ['2.0.3', '2.1.0'] });
+  assert.equal(r.failed, false, r.log);
+  assert.equal(r.summary.split(LINE).length, 2, r.summary);
+});
 
 test('a failed lookup does not fail the run, and says the PR was not checked', async (t) => {
   const r = await plan(t, { open: 502 });

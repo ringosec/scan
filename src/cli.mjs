@@ -10,7 +10,7 @@ import { LOCKS, RELOCK, chooseLocks, cleanFixes, lookupAdvisories, parseJson, pr
 import { rootAbove } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
 import { init, leaveDryRun, lockFolders, originBranch } from './init.mjs';
-import { changedLockFolders, newPackages } from './new-packages.mjs';
+import { changedLockFolders, needsCommit, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
 import { hasWeeklyFix, heldBack, skippedText } from './summary.mjs';
 import { PACKAGE, wereWeHit } from './were-we-hit.mjs';
@@ -386,6 +386,8 @@ async function main() {
   if (command === 'new' && !rest.length) {
     if (values.base === '' || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] [--base <ref>]');
     const usual = values.base === undefined ? originBranch(resolve(path)) : undefined;
+    // Without a repository or a commit, naming a branch cannot help: say that first.
+    if (values.base === undefined && !usual) needsCommit(resolve(path));
     // Never a guess: a branch compared with itself would say that nothing is new.
     if (values.base === undefined && !usual) throw new Error('git does not know the default branch of origin here. Name the branch to compare with, for example `--base origin/main`');
     // The full name, because a local branch can be called origin/main too.

@@ -94,14 +94,26 @@ async function age({ name, version }, registry, waits = [1000, 3000]) {
  * A package from git, or from a URL on a host that is not a registry, has `at` (never to be printed or sent) and no age;
  * one from git has no `host` and no `version` either, and is not looked up for advisories.
  */
+// The lockfiles here that cannot be read and that the branch changes; one that only moved here with its folder is the same.
+function unreadChanges(dir, base, files, from) {
+  if (!files.length) return [];
+  const git = gitIn(dir), start = branchStart(dir, base);
+  const changed = git('diff', '--name-only', '--relative', '-z', start, '--', ...files).split('\0').filter(Boolean);
+  if (from === undefined) return changed;
+  return changed.filter((f) => {
+    try { return git('rev-parse', `${start}:${from === '.' ? '' : `${from}/`}${f}`) !== git('hash-object', '--', f); } catch { return true; /* not there before */ }
+  });
+}
+
 export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org', note = {}) {
-  const { read } = chooseLocks(dir);
+  const { read, ignored } = chooseLocks(dir);
   // A URL on a registry is that registry's file, so its age by name is the right one.
   const own = new Set([registry, 'https://registry.npmjs.org', 'https://registry.yarnpkg.com'].map((u) => URL.canParse(u) && new URL(u).host));
   const here = { own, found: [] }, there = { own, found: [] };
   const now = readLockfiles(dir, read, undefined, here).packages; // first: it says which lockfile cannot be read
   const before = lockedAt(dir, base, read, there);
   note.movedFrom = there.movedFrom;
+  note.unread = unreadChanges(dir, base, ignored.filter((f) => !LOCKS.includes(f)), there.movedFrom);
   const hosted = there.found.filter((p) => p.host); // the base's own packages too, as far as their versions go
   const names = new Set([...before, ...there.found].map((p) => p.name)), versions = new Set([...before, ...hosted].map((p) => `${p.name}@${p.version}`));
   const moved = now.filter((p) => !versions.has(`${p.name}@${p.version}`));

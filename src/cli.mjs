@@ -400,11 +400,12 @@ async function main() {
     if (note.movedFrom !== undefined) console.error(safe(`This branch moved the lockfile here from ${note.movedFrom === '.' ? 'the top folder' : note.movedFrom}: compared with the one there`));
     const [other, ...more] = changedBelow(resolve(path), values.base);
     if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, values.base)}\``));
+    if (note.unread.length) console.error(`Not checked: ${note.unread.join(' and ')} changed on this branch, and it cannot be read`);
     const noAge = added.filter((p) => p.ageError);
     if (noAge.length) console.error(safe(`Age not checked for ${plural(noAge.length, 'package')}: the npm registry did not answer (${noAge[0].ageError})${/^status /.test(noAge[0].ageError) ? '' : proxyHint()}`));
     const unread = added.flatMap((p) => p.unread ?? []);
     if (unread.length) console.error(safe(`Details not read for ${advisoryCount(new Set(unread.map((u) => u.id)).size)}: ${unread[0].error}`));
-    process.exitCode = noAge.length || unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
+    process.exitCode = noAge.length || unread.length || note.unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
   if (command === 'were-we-hit' && !rest.length) {

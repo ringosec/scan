@@ -267599,8 +267599,8 @@ ${newComment.split("\n").map((c) => ` * ${c}`).join("\n")}
         }
         function chooseOverlappingClassLike(span, node2, result2) {
           var _a2, _b, _c;
-          const overlaps = (n) => textRangeIntersectsWithTextSpan(n, span);
-          if (((_a2 = node2.modifiers) == null ? void 0 : _a2.some(overlaps)) || node2.name && overlaps(node2.name) || ((_b = node2.typeParameters) == null ? void 0 : _b.some(overlaps)) || ((_c = node2.heritageClauses) == null ? void 0 : _c.some(overlaps))) {
+          const overlaps2 = (n) => textRangeIntersectsWithTextSpan(n, span);
+          if (((_a2 = node2.modifiers) == null ? void 0 : _a2.some(overlaps2)) || node2.name && overlaps2(node2.name) || ((_b = node2.typeParameters) == null ? void 0 : _b.some(overlaps2)) || ((_c = node2.heritageClauses) == null ? void 0 : _c.some(overlaps2))) {
             addSourceElement(node2, result2);
             return true;
           }
@@ -346297,7 +346297,7 @@ var require_module_resolver = __commonJS({
     var SOURCE_EXTENSIONS = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"];
     var TS_FOR_JS = { ".js": [".ts", ".tsx"], ".jsx": [".tsx"], ".mjs": [".mts"], ".cjs": [".cts"] };
     var UNKNOWN = { kind: "unknown" };
-    var DYNAMIC = { kind: "dynamic" };
+    var DYNAMIC2 = { kind: "dynamic" };
     function isFile(file) {
       try {
         return fs2.statSync(file).isFile();
@@ -346386,7 +346386,7 @@ var require_module_resolver = __commonJS({
       if (def.type === "Variable" && def.parent.kind === "const" && def.node.id.type === "Identifier" && def.node.init) {
         return { kind: "value", node: def.node.init, site };
       }
-      return DYNAMIC;
+      return DYNAMIC2;
     }
     function resolveExport(file, name, options) {
       const { depth } = options;
@@ -346400,7 +346400,7 @@ var require_module_resolver = __commonJS({
           if (name !== "default") continue;
           const declaration2 = statement.declaration;
           if (declaration2.type === "Identifier") return resolveIdentifier(declaration2, site, next);
-          return declaration2.type.endsWith("Declaration") ? DYNAMIC : { kind: "value", node: declaration2, site };
+          return declaration2.type.endsWith("Declaration") ? DYNAMIC2 : { kind: "value", node: declaration2, site };
         }
         if (statement.type === "ExportAllDeclaration") {
           const target = resolveRelative(file, statement.source.value);
@@ -346417,10 +346417,10 @@ var require_module_resolver = __commonJS({
         if (declaration?.type === "VariableDeclaration") {
           for (const declarator of declaration.declarations) {
             if (declarator.id.type !== "Identifier" || declarator.id.name !== name) continue;
-            return declaration.kind === "const" && declarator.init ? { kind: "value", node: declarator.init, site } : DYNAMIC;
+            return declaration.kind === "const" && declarator.init ? { kind: "value", node: declarator.init, site } : DYNAMIC2;
           }
         } else if (declaration && "id" in declaration && declaration.id?.type === "Identifier" && declaration.id.name === name) {
-          return DYNAMIC;
+          return DYNAMIC2;
         }
         for (const spec of statement.specifiers) {
           if (specName(spec.exported) !== name) continue;
@@ -346440,7 +346440,7 @@ var require_module_resolver = __commonJS({
       }
       if (unwrapped.type === "MemberExpression") {
         const key = (0, eslint_devkit_1.propertyName)(unwrapped);
-        if (key === null) return DYNAMIC;
+        if (key === null) return DYNAMIC2;
         const base = resolveValue(unwrapped.object, site, next);
         if (base.kind === "namespace") {
           const found = resolveExport(base.file, key, next) ?? UNKNOWN;
@@ -346448,11 +346448,11 @@ var require_module_resolver = __commonJS({
         }
         if (base.kind !== "value") return base;
         const object = unwrapTypeOnly(base.node);
-        if (object.type !== "ObjectExpression") return DYNAMIC;
-        let value = DYNAMIC;
+        if (object.type !== "ObjectExpression") return DYNAMIC2;
+        let value = DYNAMIC2;
         for (const prop of object.properties) {
           if (prop.type === "SpreadElement") {
-            value = DYNAMIC;
+            value = DYNAMIC2;
             continue;
           }
           if (prop.computed) continue;
@@ -375754,14 +375754,18 @@ var SAME_MISTAKE = [
   ...SQL_RULES
 ];
 var PER_PIECE = "secure-coding/no-improper-sanitization";
+var CHILD = "node-security/detect-child-process";
+var DYNAMIC = "node-security/no-dynamic-command-string";
 var cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
 var endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || (a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column;
-var samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
+var overlaps = (a, b) => a.line === b.line && !endsBefore(a, b) && !endsBefore(b, a);
+var samePlace = (a, b) => cwe(a) && cwe(a) === cwe(b) && overlaps(a, b);
 function mergeSame(messages2) {
   const rank2 = (m) => SAME_MISTAKE.indexOf(m.ruleId);
-  const only = (m, rule) => messages2.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
+  const only = (m, rule, same = samePlace) => messages2.filter((x) => x.ruleId === rule && same(m, x)).length === 1;
+  const inShell = (m) => m.ruleId === CHILD && messages2.some((k) => k.ruleId === DYNAMIC && overlaps(m, k) && only(m, DYNAMIC, overlaps) && only(k, CHILD, overlaps));
   const repeated = (m, i) => m.ruleId === PER_PIECE && messages2.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
-  return messages2.filter((m, i) => !repeated(m, i) && !messages2.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+  return messages2.filter((m, i) => !repeated(m, i) && !inShell(m) && !messages2.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });

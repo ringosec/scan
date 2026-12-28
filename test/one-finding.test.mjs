@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import * as engine from '../src/engine.mjs';
 
 const { mergeSame, scan } = engine;
-const HEAD = "import { exec } from 'node:child_process';\nimport fs from 'node:fs';\n";
+const HEAD = "import { exec, execFile, spawn, spawnSync } from 'node:child_process';\nimport fs from 'node:fs';\n";
 async function rulesOf(line) {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'one-finding-')));
   try {
@@ -40,6 +40,23 @@ test('a finding without a partner stays', async () => {
   assert.deepEqual(await rulesOf('export const a = (req) => { eval(req.query.x); };'), ['node-security/detect-eval-with-expression']);
 });
 
+const DYNAMIC = 'node-security/no-dynamic-command-string';
+for (const [name, call] of [
+  ['spawn sh', "spawn('sh', ['-c', `ls ${req.query.d}`]);"],
+  ['spawnSync bash', "spawnSync('bash', ['-c', 'ls ' + req.query.d]);"],
+  ['execFile sh', "execFile('sh', ['-c', `ls ${req.query.d}`]);"],
+]) test(`${name} with a built command is one finding, the one that says to leave out the shell`, async () => {
+  assert.deepEqual(await rulesOf(`export const a = (req) => { ${call} };`), [DYNAMIC]);
+});
+
+test('two shell calls on one line stay two findings', async () => {
+  assert.deepEqual(await rulesOf("export const a = (req) => { spawn('sh', ['-c', `ls ${req.query.d}`]); spawn('sh', ['-c', `rm ${req.query.e}`]); };"), [DYNAMIC, DYNAMIC]);
+});
+
+test('a program run without a shell keeps its finding', async () => {
+  assert.deepEqual(await rulesOf("export const a = (req) => { spawn('ls', [req.query.d]); };"), ['node-security/detect-child-process']);
+});
+
 const at = (ruleId, column, endColumn, message = '🔒 CWE-78 | x', line = 1) => ({ ruleId, line, column, endLine: line, endColumn, message });
 const SHELL = 'node-security/no-shell-injection', CHILD = 'node-security/detect-child-process';
 test('only one certain pair is merged', () => {
@@ -52,4 +69,9 @@ test('only one certain pair is merged', () => {
   assert.equal(mergeSame([at(CHILD, 1, 10), at(SHELL, 10, 20)]).length, 2);
   assert.equal(mergeSame([at(CHILD, 1, 30), at(CHILD, 1, 30)]).length, 2);
   assert.equal(mergeSame([at('a/one', 1, 30), at('b/two', 1, 30)]).length, 2);
+  // Only this pair is merged across two CWE numbers, and only when the code overlaps.
+  assert.deepEqual(mergeSame([at(CHILD, 1, 30), at(DYNAMIC, 6, 29, '🔒 CWE-77 | x')]).map((m) => m.ruleId), [DYNAMIC]);
+  assert.equal(mergeSame([at(CHILD, 1, 10), at(DYNAMIC, 10, 20, '🔒 CWE-77 | x')]).length, 2);
+  assert.equal(mergeSame([at(CHILD, 1, 40), at(DYNAMIC, 6, 39, '🔒 CWE-77 | x'), at(CHILD, 15, 35)]).length, 3);
+  assert.equal(mergeSame([at(SHELL, 1, 30), at(DYNAMIC, 6, 29, '🔒 CWE-77 | x')]).length, 2);
 });

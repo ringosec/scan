@@ -115,15 +115,19 @@ const SAME_MISTAKE = [
 // This rule reports every piece of markup around a value, so one value can come back several times with the same words.
 // ponytail: decided per line, so two separate res.send calls on one line become one finding; compare the calls if that matters.
 const PER_PIECE = 'secure-coding/no-improper-sanitization';
+// A command built for `sh -c` breaks both rules, under two CWE numbers. Only the second says what helps: leave out the shell.
+const CHILD = 'node-security/detect-child-process', DYNAMIC = 'node-security/no-dynamic-command-string';
 const cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
 const endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || ((a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column);
-const samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
+const overlaps = (a, b) => a.line === b.line && !endsBefore(a, b) && !endsBefore(b, a);
+const samePlace = (a, b) => cwe(a) && cwe(a) === cwe(b) && overlaps(a, b);
 export function mergeSame(messages) {
   const rank = (m) => SAME_MISTAKE.indexOf(m.ruleId);
   // One call inside another gives two candidates: then it is not certain which belongs to which, and all stay.
-  const only = (m, rule) => messages.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
+  const only = (m, rule, same = samePlace) => messages.filter((x) => x.ruleId === rule && same(m, x)).length === 1;
+  const inShell = (m) => m.ruleId === CHILD && messages.some((k) => k.ruleId === DYNAMIC && overlaps(m, k) && only(m, DYNAMIC, overlaps) && only(k, CHILD, overlaps));
   const repeated = (m, i) => m.ruleId === PER_PIECE && messages.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
-  return messages.filter((m, i) => !repeated(m, i) && !messages.some((k) => rank(k) >= 0 && rank(k) < rank(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+  return messages.filter((m, i) => !repeated(m, i) && !inShell(m) && !messages.some((k) => rank(k) >= 0 && rank(k) < rank(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
 
 async function lint(cwd, overrideConfig, files) {

@@ -13,7 +13,8 @@ const on = Object.keys(severity).filter((rule) => !['off', 0].includes([severity
 // Every case is linted, tracked by git yet or not, so the list is read from disk and not from listFiles().
 const dir = join(root, 'bench/cases');
 const files = readdirSync(dir, { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => f.split('\\').join('/'));
-const result = await scan(dir, files);
+// One thread: the bench tests change a rule in this process, and a worker would load the unchanged one.
+const result = await scan(dir, files, 1);
 
 const failures = [];
 const fail = (what, why) => failures.push(`FAIL ${what}: ${why}`);

@@ -371639,13 +371639,15 @@ var SAME_MISTAKE = [
   "node-security/detect-non-literal-fs-filename",
   "node-security/no-arbitrary-file-access"
 ];
+var PER_PIECE = "secure-coding/no-improper-sanitization";
 var cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
 var endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || (a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column;
 var samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
 function mergeSame(messages) {
   const rank2 = (m) => SAME_MISTAKE.indexOf(m.ruleId);
   const only = (m, rule) => messages.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
-  return messages.filter((m) => !messages.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+  const repeated = (m, i) => m.ruleId === PER_PIECE && messages.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
+  return messages.filter((m, i) => !repeated(m, i) && !messages.some((k) => rank2(k) >= 0 && rank2(k) < rank2(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
 async function lint(cwd, overrideConfig, files2) {
   const eslint = new import_eslint.ESLint({ cwd, overrideConfigFile: true, overrideConfig, errorOnUnmatchedPattern: false });

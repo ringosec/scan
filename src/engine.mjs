@@ -110,6 +110,9 @@ const SAME_MISTAKE = [
   'mcp-sdk-security/no-code-injection-in-tool', 'node-security/detect-eval-with-expression',
   'node-security/detect-non-literal-fs-filename', 'node-security/no-arbitrary-file-access',
 ];
+// This rule reports every piece of markup around a value, so one value can come back several times with the same words.
+// ponytail: decided per line, so two separate res.send calls on one line become one finding; compare the calls if that matters.
+const PER_PIECE = 'secure-coding/no-improper-sanitization';
 const cwe = (m) => /\bCWE-\d+/.exec(m.message)?.[0];
 const endsBefore = (a, b) => (a.endLine ?? a.line) < b.line || ((a.endLine ?? a.line) === b.line && (a.endColumn ?? a.column + 1) <= b.column);
 const samePlace = (a, b) => a.line === b.line && cwe(a) && cwe(a) === cwe(b) && !endsBefore(a, b) && !endsBefore(b, a);
@@ -117,7 +120,8 @@ export function mergeSame(messages) {
   const rank = (m) => SAME_MISTAKE.indexOf(m.ruleId);
   // One call inside another gives two candidates: then it is not certain which belongs to which, and all stay.
   const only = (m, rule) => messages.filter((x) => x.ruleId === rule && samePlace(m, x)).length === 1;
-  return messages.filter((m) => !messages.some((k) => rank(k) >= 0 && rank(k) < rank(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
+  const repeated = (m, i) => m.ruleId === PER_PIECE && messages.findIndex((x) => x.ruleId === m.ruleId && x.line === m.line && x.message === m.message) < i;
+  return messages.filter((m, i) => !repeated(m, i) && !messages.some((k) => rank(k) >= 0 && rank(k) < rank(m) && samePlace(m, k) && only(m, k.ruleId) && only(k, m.ruleId)));
 }
 
 async function lint(cwd, overrideConfig, files) {

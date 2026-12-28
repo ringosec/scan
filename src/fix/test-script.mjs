@@ -26,9 +26,10 @@ export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(s
 export const usable = (script) => !!script && typeof script === 'string' && !provesNothing(script);
 
 const extra = (scripts, name) => scripts[`pre${name}`] || scripts[`post${name}`];
+const RUN = /^\s*npm run (?:(?:-s|--silent) )?([\w:.-]+)\s*$/;
 // The script `npm test` comes down to: its own, or the one it names when it is only one `npm run`. One step, in doubt its own.
 function testName(scripts) {
-  const name = /^\s*npm run (?:(?:-s|--silent) )?([\w:.-]+)\s*$/.exec(scripts?.test)?.[1];
+  const name = RUN.exec(scripts?.test)?.[1];
   return name && typeof scripts[name] === 'string' && !extra(scripts, 'test') && !extra(scripts, name) ? name : 'test';
 }
 
@@ -46,10 +47,12 @@ export function testScript(scripts) {
 }
 
 // Linters and type checks, by name: they never run the project. Plain words and quoted text only, so nothing else hides in one.
-const LINTER = /^\s*(?:npx[ \t]+)?(?:(?:eslint|standard|xo|biome[ \t]+(?:check|lint))|prettier(?=[^]*[ \t](?:--check|-c)(?:[ \t]|$))(?![^]*[ \t](?:--write|-w)(?:[ \t]|$))|tsc(?=[^]*[ \t]--noEmit(?:[ \t]+(?!false)|$)))(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*\s*$/;
+// Plain NAME=value words may come first, but not NODE_OPTIONS, which can load a file of the project.
+const LINTER = /^\s*(?:(?:npx[ \t]+)?cross-env[ \t]+)?(?:(?!NODE_OPTIONS=)\w+=[\w.,:\/@%+-]*[ \t]+)*(?:npx[ \t]+)?(?:(?:eslint|standard|xo|biome[ \t]+(?:check|lint))|prettier(?=[^]*[ \t](?:--check|-c)(?:[ \t]|$))(?![^]*[ \t](?:--write|-w)(?:[ \t]|$))|tsc(?=[^]*[ \t]--noEmit(?:[ \t]+(?!false)|$)))(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*\s*$/;
 
-// Is `npm test` only linters, joined by && or one `npm run` away? In doubt it is a real test script.
+// Is `npm test` only linters, joined by &&, each one directly or one `npm run` away? In doubt it is a real test script.
 export function lintOnly(scripts) {
-  const name = testName(scripts);
-  return typeof scripts?.[name] === 'string' && !extra(scripts, name) && scripts[name].split('&&').every((part) => LINTER.test(part));
+  const linters = (script) => typeof script === 'string' && script.split('&&').every((part) => LINTER.test(part));
+  const named = (name) => !!name && !extra(scripts, name) && linters(scripts[name]);
+  return typeof scripts?.test === 'string' && !extra(scripts, 'test') && scripts.test.split('&&').every((part) => LINTER.test(part) || named(RUN.exec(part)?.[1]));
 }

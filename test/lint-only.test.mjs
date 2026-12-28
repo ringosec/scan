@@ -24,6 +24,14 @@ test('only linters and type checks are recognized; in doubt it is a real test sc
   for (const s of [undefined, null, {}, { test: null }, { test: 1 }, { test: ['eslint .'] }]) assert.equal(lintOnly(s), false);
 });
 
+test('each part joined by && may be one npm run away, and plain NAME=value words may come before a linter', () => {
+  const only = (script, more) => lintOnly({ test: script, lint: 'eslint .', types: 'tsc --noEmit', deep: 'npm run lint', ...more });
+  for (const s of ['npm run lint && npm run types', 'npm run -s lint && tsc --noEmit', 'cross-env CI=1 eslint .', 'CI=1 npx eslint .', 'npx cross-env A=b C= standard']) assert.equal(only(s), true, s);
+  for (const s of ['npm run lint && node --test', 'npm run lint && npm run deep', 'npm run lint && npm run nope', 'npm run lint; npm run types', 'npm run test', 'vitest run',
+    'cross-env CI=1 node test.js', 'NODE_OPTIONS=--import=./test.mjs eslint .', 'A=$(node test.js) eslint .']) assert.equal(only(s), false, s);
+  for (const name of ['pretest', 'posttest', 'pretypes', 'posttypes']) assert.equal(only('npm run lint && npm run types', { [name]: 'node test.js' }), false, name);
+});
+
 test('one npm run step is followed, not two, and pre and post scripts make it a real one', () => {
   assert.equal(lintOnly({ test: 'npm run lint', lint: 'eslint .' }), true);
   assert.equal(lintOnly({ test: 'npm run lint', lint: 'npm run js', js: 'eslint .' }), false);

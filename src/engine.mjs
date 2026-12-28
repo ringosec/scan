@@ -185,7 +185,7 @@ export async function scan(dir, files = listFiles(dir).files) {
   const inTests = (r) => TEST_FILE.test(path(r).split('\\').join('/'));
   const reachable = (r) => (m) => !inTests(r) && (!NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r.source ?? ''));
   const reported = (r, messages) => messages.filter((m) => m.ruleId && own(m)).filter(reachable(r));
-  const toFinding = (r) => (m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
+  const toFinding = (r) => (m) => ({ file: r.filePath.slice(dir.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message, m.ruleId) });
   const findings = results.flatMap((r) => mergeSame(reported(r, r.messages)).map(toFinding(r)));
   // Before merging: the bench checks each rule on its own.
   const everyRule = results.flatMap((r) => reported(r, r.messages).map(toFinding(r)));

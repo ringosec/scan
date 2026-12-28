@@ -1,5 +1,6 @@
 // ringosec/scan: lint the checked-out repo, report findings as annotations and SARIF.
 // The scan makes no network request. Code never leaves the runner.
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, existsSync, statSync, writeFileSync } from 'node:fs';
 import { join, relative, resolve, sep } from 'node:path';
 import { LOCKS } from './advisories.mjs';
@@ -16,6 +17,16 @@ if (process.env.RINGOSEC_MODE) {
   await runFix();
   await new Promise((done) => process.stdout.write('', done));
   process.exit();
+}
+
+// The files a pull request changes, or the reason git cannot tell. GitHub's merge commit has the base as its first parent;
+// any other checked out commit would hide changed files, so only that one counts.
+function changedFiles(dir) {
+  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 28 });
+  if (git('rev-parse', 'HEAD').trim() !== process.env.GITHUB_SHA) return { why: 'the workflow checked out another commit than the pull request\'s merge' };
+  try { git('rev-parse', '--verify', '-q', 'HEAD^1^{commit}'); }
+  catch { return { why: 'actions/checkout needs `fetch-depth: 2`' }; }
+  return { changed: new Set(git('diff', '--name-only', '--no-renames', '--relative', '--diff-filter=d', '-z', 'HEAD^1', '--', '.').split('\0')) };
 }
 
 const input = (name, dflt) => process.env[`INPUT_${name.toUpperCase()}`]?.trim() || dflt;
@@ -47,7 +58,9 @@ try {
   process.exit(1);
 }
 const { files, skipped, folders, other, submodules } = inCheckout;
-const r = await scan(dir, files);
+const { changed, why } = input('changed-only', 'false') === 'true' && process.env.GITHUB_EVENT_NAME === 'pull_request' ? changedFiles(dir) : {};
+if (why) console.log(`ringosec: changed-only: all files were scanned, ${why}`);
+const r = await scan(dir, changed ? files.filter((f) => changed.has(f)) : files);
 const findings = r.findings
   .map((f) => ({ ...f, file: relative(root, join(dir, f.file)).split('\\').join('/') }))
   .sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
@@ -89,7 +102,7 @@ if (LOCKS.some((f) => existsSync(join(dir, f)))) {
     if (up) noteFor(resolve(dir, up));
   }
 }
-const held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));
+const held = heldBack(changed ? 1 : r.linted, r.suppressed, other, submodules.map(safe));
 // An unparsed or crashed file's path, from the repo root like a finding's.
 const fromRoot = (file) => relative(root, join(dir, file)).split('\\').join('/');
 const unchecked = [
@@ -97,7 +110,7 @@ const unchecked = [
   uncheckedNote(r.crashes.map((x) => fromRoot(x.file)), 'crashed a rule'),
 ].filter(Boolean);
 if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped || held.length || unchecked.length)) {
-  const notes = [...unchecked, ...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...heldBack(r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
+  const notes = [...unchecked, ...(skipped ? [skippedText(skipped, folders.map((f) => cell(f)))] : []), ...heldBack(changed ? 1 : r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, summaryNote, notes));
 }
 
@@ -110,6 +123,6 @@ for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(f
 if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc(f.message)}`);
 if (!r.mcpRules) console.log('MCP rules skipped: no tracked file mentions MCP');
-console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
+console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s)${changed ? ' this pull request changes' : ''}, ${r.ms} ms`);
 if (note) console.log(note);
 if (failOn === 'finding' && findings.length) process.exit(1);

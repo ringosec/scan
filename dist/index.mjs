@@ -73788,7 +73788,7 @@ var require_commonjs4 = __commonJS({
               continue;
             const c = [...parts];
             let ok = true;
-            let changed2 = false;
+            let changed3 = false;
             for (const i of s) {
               const p = parts[i];
               if (p === "*")
@@ -73798,9 +73798,9 @@ var require_commonjs4 = __commonJS({
                 break;
               }
               c[i] = "*";
-              changed2 = true;
+              changed3 = true;
             }
-            if (ok && changed2 && keys.has(c.join("/")))
+            if (ok && changed3 && keys.has(c.join("/")))
               return false;
           }
           return true;
@@ -97945,8 +97945,8 @@ var require_lint_result_cache = __commonJS({
           return null;
         }
         const hashOfConfig = this.#hashOfConfigFor(config2);
-        const changed2 = fileDescriptor.changed || fileDescriptor.meta.data.hashOfConfig !== hashOfConfig;
-        if (changed2) {
+        const changed3 = fileDescriptor.changed || fileDescriptor.meta.data.hashOfConfig !== hashOfConfig;
+        if (changed3) {
           debug2("Cache entry not found or no longer valid: %s", filePath);
           return null;
         }
@@ -120594,8 +120594,8 @@ ${lanes.join("\n")}
           const newResolution = newResolutions[i];
           const entry = names[i];
           const oldResolution = getOldResolution(entry);
-          const changed2 = oldResolution ? !newResolution || !comparer(oldResolution, newResolution) : newResolution;
-          if (changed2) {
+          const changed3 = oldResolution ? !newResolution || !comparer(oldResolution, newResolution) : newResolution;
+          if (changed3) {
             return true;
           }
         }
@@ -183575,10 +183575,10 @@ ${lanes.join("\n")}
           const origin = type.origin;
           const types = origin && origin.flags & 134217728 ? origin.types : type.types;
           let mappedTypes;
-          let changed2 = false;
+          let changed3 = false;
           for (const t of types) {
             const mapped = t.flags & 134217728 ? mapType(t, mapper, noReductions) : mapper(t);
-            changed2 || (changed2 = t !== mapped);
+            changed3 || (changed3 = t !== mapped);
             if (mapped) {
               if (!mappedTypes) {
                 mappedTypes = [mapped];
@@ -183587,7 +183587,7 @@ ${lanes.join("\n")}
               }
             }
           }
-          return changed2 ? mappedTypes && getUnionType(
+          return changed3 ? mappedTypes && getUnionType(
             mappedTypes,
             noReductions ? 0 : 1
             /* Literal */
@@ -304671,12 +304671,12 @@ ${options.prefix}` : "\n" : options.prefix
           const hasAddedorRemovedFiles = this.hasAddedorRemovedFiles;
           this.hasAddedorRemovedFiles = false;
           this.hasAddedOrRemovedSymlinks = false;
-          const changedFiles = this.resolutionCache.finishRecordingFilesWithChangedResolutions() || emptyArray2;
-          for (const file of changedFiles) {
+          const changedFiles2 = this.resolutionCache.finishRecordingFilesWithChangedResolutions() || emptyArray2;
+          for (const file of changedFiles2) {
             this.cachedUnresolvedImportsPerFile.delete(file);
           }
           if (this.languageServiceEnabled && this.projectService.serverMode === 0 && !this.isOrphan()) {
-            if (hasNewProgram || changedFiles.length) {
+            if (hasNewProgram || changedFiles2.length) {
               this.lastCachedUnresolvedImportsList = getUnresolvedImports(this.program, this.cachedUnresolvedImportsPerFile);
             }
             this.enqueueInstallTypingsForProject(hasAddedorRemovedFiles);
@@ -309623,7 +309623,7 @@ Dynamic files must always be opened with service's current directory or service 
           return files2;
         }
         /** @internal */
-        applyChangesInOpenFiles(openFiles, changedFiles, closedFiles) {
+        applyChangesInOpenFiles(openFiles, changedFiles2, closedFiles) {
           let existingOpenScriptInfos;
           let openScriptInfos;
           let assignOrphanScriptInfosToInferredProject = false;
@@ -309644,8 +309644,8 @@ Dynamic files must always be opened with service's current directory or service 
               (openScriptInfos || (openScriptInfos = [])).push(info);
             }
           }
-          if (changedFiles) {
-            for (const file of changedFiles) {
+          if (changedFiles2) {
+            for (const file of changedFiles2) {
               const scriptInfo = this.getScriptInfo(file.fileName);
               Debug.assert(!!scriptInfo);
               this.applyChangesToFile(scriptInfo, file.changes);
@@ -335185,12 +335185,12 @@ var require_parse2 = __commonJS({
     };
     var normalizeSimpleBranch = (branch) => {
       let value = branch.trim();
-      let changed2 = true;
-      while (changed2 === true) {
-        changed2 = false;
+      let changed3 = true;
+      while (changed3 === true) {
+        changed3 = false;
         if (/^@\([^\\()[\]{}|]+\)$/.test(value)) {
           value = value.slice(2, -1);
-          changed2 = true;
+          changed3 = true;
         }
       }
       if (!isPlainBranch(value)) {
@@ -340622,23 +340622,23 @@ var require_dependency_analysis = __commonJS({
       if (!options.enabled || !cache.sccComputed) {
         return files2;
       }
-      const changedFiles = [];
+      const changedFiles2 = [];
       for (const file of files2) {
         const cachedHash = cache.fileHashes.get(file);
         const currentHash = getFileHash(file);
         if (!cachedHash || cachedHash !== currentHash) {
-          changedFiles.push(file);
+          changedFiles2.push(file);
         }
       }
-      if (changedFiles.length > 0) {
+      if (changedFiles2.length > 0) {
         const affectedSCCIndices = /* @__PURE__ */ new Set();
-        for (const file of changedFiles) {
+        for (const file of changedFiles2) {
           const sccIndex = cache.sccIndex.get(file);
           if (sccIndex !== void 0) {
             affectedSCCIndices.add(sccIndex);
           }
         }
-        const affectedFiles = new Set(changedFiles);
+        const affectedFiles = new Set(changedFiles2);
         for (const scc of cache.sccs) {
           const sccIndex = cache.sccIndex.get(scc.files[0]);
           if (sccIndex !== void 0 && affectedSCCIndices.has(sccIndex)) {
@@ -340650,7 +340650,7 @@ var require_dependency_analysis = __commonJS({
         }
         for (const [file, imports] of cache.dependencies) {
           for (const imp of imports) {
-            if (changedFiles.includes(imp.path)) {
+            if (changedFiles2.includes(imp.path)) {
               affectedFiles.add(file);
               cache.nonCyclicFiles.delete(file);
               break;
@@ -375303,6 +375303,7 @@ var require_src13 = __commonJS({
 });
 
 // src/index.mjs
+import { execFileSync as execFileSync6 } from "node:child_process";
 import { appendFileSync as appendFileSync2, existsSync as existsSync5, statSync as statSync2, writeFileSync as writeFileSync4 } from "node:fs";
 import { join as join9, relative as relative4, resolve as resolve4, sep as sep5 } from "node:path";
 
@@ -376173,10 +376174,10 @@ function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* 
   for (const v of verdicts.toSorted(weakestFirst)) judged.set(key(v.pkg, v.version, v.rule), v);
   const byLine = /* @__PURE__ */ new Map();
   for (const a of advisories) {
-    const { verdict, why, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
+    const { verdict, why: why2, file = null, line: line2 = null, evidence: evidence2 = null } = judged.get(key(a.package, a.version, a.id)) ?? NO_VERDICT;
     if (verdict === "unreachable") continue;
     const severity = a.id.startsWith("MAL-") ? "MALWARE" : a.severity;
-    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why, file, line: line2, evidence: evidence2 };
+    const taken = { id: a.id, version: a.version, severity, fixed: a.fixed, summary: a.summary, verdict, why: why2, file, line: line2, evidence: evidence2 };
     const [[first, minor]] = parseVersion(a.version);
     const group = key(a.package, first, first === 0 ? minor : null);
     const entry = byLine.get(group) ?? { name: a.package, direct: false, advisories: [] };
@@ -376192,8 +376193,8 @@ function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = /* 
     const open3 = partly ? all.filter((a) => !fixable(a)) : [];
     const from = [...new Set(taken.map((a) => a.version))].sort(compare);
     const to = taken.some((a) => !a.fixed && a.severity === "MALWARE") ? null : taken.flatMap((a) => a.fixed ?? []).sort(compare).at(-1) ?? null;
-    const { verdict, why, severity } = headline(taken);
-    return { name, from, to, verdict, severity, direct, why, advisories: taken, ...open3.length && { open: open3 } };
+    const { verdict, why: why2, severity } = headline(taken);
+    return { name, from, to, verdict, severity, direct, why: why2, advisories: taken, ...open3.length && { open: open3 } };
   }).sort((a, b) => rank(VERDICT, a.verdict) - rank(VERDICT, b.verdict) || rank(SEVERITY, a.severity) - rank(SEVERITY, b.severity) || Number(b.direct) - Number(a.direct) || order2(a.name, b.name) || compare(a.from[0], b.from[0]));
   const skip = blocked(closed);
   const crosses = (p) => p.from.some((v) => isMajor(v, p.to));
@@ -376402,9 +376403,9 @@ function check(upgrades, run2, max) {
   const { command = "npm ci && npm test", baseSha, branch = "ringosec/fix", folder, files: files2 = [] } = run2;
   const linked = upgrades.some((u) => u.advisories.slice(0, max).some((a) => place2(a, run2)?.startsWith("[")));
   const shown = asRun(command);
-  const changed2 = files2.map((f) => folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f);
+  const changed3 = files2.map((f) => folder && f.startsWith(`${folder}/`) ? f.slice(folder.length + 1) : f);
   const usual = ["package.json", "package-lock.json"];
-  const paths = changed2.every((f) => usual.includes(f)) ? usual : changed2.map(shellWord);
+  const paths = changed3.every((f) => usual.includes(f)) ? usual : changed3.map(shellWord);
   const diff = /^[0-9a-f]{7,64}$/.test(baseSha) && `git diff ${baseSha} -- ${paths.join(" ")}`;
   const commands = [
     `git fetch origin ${branch} && git checkout FETCH_HEAD`,
@@ -376483,11 +376484,11 @@ function malwareLines(warnings) {
   return [
     [warnings.filter((p) => !p.to), "and has no fixed version", "Remove it"],
     [warnings.filter((p) => p.to), "and only a major version (or 0.x minor) change fixes it", "Upgrade it by hand or remove it"]
-  ].flatMap(([malware, why, action]) => {
+  ].flatMap(([malware, why2, action]) => {
     const found = malware.flatMap((p) => p.from.map((v) => `${p.name}@${v}${p.to ? ` (fixed in ${p.to})` : ""}`));
     if (!found.length) return [];
     const more = found.length > 10 ? ` and ${found.length - 10} more` : "";
-    return [`Known malware is installed ${why}: ${found.slice(0, 10).join(", ")}${more}. ${action}, then change every password, token and key that the computers it was installed on could read.`];
+    return [`Known malware is installed ${why2}: ${found.slice(0, 10).join(", ")}${more}. ${action}, then change every password, token and key that the computers it was installed on could read.`];
   });
 }
 
@@ -377382,9 +377383,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       if (now2.filter((c) => compare(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
       const entries = overridesOf(manifest.overrides, name);
-      const reachedWith = (changed3, value) => {
+      const reachedWith = (changed4, value) => {
         const copy = structuredClone(manifest);
-        for (const { path: path3 } of changed3) path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)] = value;
+        for (const { path: path3 } of changed4) path3.slice(0, -1).reduce((o, k) => o[k], copy.overrides)[path3.at(-1)] = value;
         put({ "package.json": JSON.stringify(copy), [LOCK]: lock });
         return reached().catch((e) => {
           if (Object.hasOwn(REASONS2, codeOf(e))) return false;
@@ -377500,9 +377501,9 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       const brought = [...reasons.keys()].filter((u) => inPlace(packages, u));
       for (const u of brought) reasons.delete(u);
       const applied = list.filter((u) => !reasons.has(u)), failed = [...reasons];
-      return { applied, failed, files: changed2(current()), steps: brought.length ? [] : steps, short };
+      return { applied, failed, files: changed3(current()), steps: brought.length ? [] : steps, short };
     }
-    const changed2 = (state) => Object.fromEntries(Object.entries(state).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join4(project.prefix, file).split(sep).join("/"), content]));
+    const changed3 = (state) => Object.fromEntries(Object.entries(state).filter(([file, content]) => content !== project.files[file]).map(([file, content]) => [join4(project.prefix, file).split(sep).join("/"), content]));
     let clean2;
     async function installs() {
       if (clean2 === void 0) {
@@ -377545,7 +377546,7 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
     if (many) {
       for (const { last, state } of whole.steps) {
         const includes = all.slice(0, all.indexOf(last) + 1).map((u) => u.name);
-        if (includes.length > 1 && includes.length < all.length - 1) keep({ includes, files: changed2(state) });
+        if (includes.length > 1 && includes.length < all.length - 1) keep({ includes, files: changed3(state) });
       }
     }
     let late = false;
@@ -377737,8 +377738,8 @@ async function planFix({
   listed = named2(otherMajor(listed, kept));
   const changes = (files2) => Object.keys(files2).length > 0;
   if (!changes(out.group)) {
-    const why = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
-    return nothing(why.length && why.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : `every upgrade could not be resolved; each is listed with its reason${cut2 ? `; ${cut2}` : ""}`);
+    const why2 = [...stuck.values(), ...out.dropped.map((d) => d.reason)];
+    return nothing(why2.length && why2.every((r2) => r2 === REFUSED) ? "the npm registry asks for a login, and the weekly fix gets no secret; it cannot update the listed packages" : `every upgrade could not be resolved; each is listed with its reason${cut2 ? `; ${cut2}` : ""}`);
   }
   const leaveOneOut = out.leaveOneOut.filter((s) => changes(s.files)).map(({ without, includes, files: files2 }) => ({ without, includes, files: files2 }));
   const before = (list) => list.map((p) => ({ ...p, before: versionsOf(packages, p.name) }));
@@ -377905,7 +377906,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, cov
     if (failed2 === 0) return tests;
     return failed2 === sets.length ? "npm ci failed" : "npm ci or the tests failed";
   };
-  const why = (u) => {
+  const why2 = (u) => {
     if (!set.without) {
       const added = tried?.find((s) => {
         const names = s ? leaveOneOut[s - 1]?.includes : upgrades.map((p) => p.name);
@@ -377921,7 +377922,7 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, cov
     const sets = tried?.filter((s) => !s || leaveOneOut[s - 1]?.includes.includes(u.name)) ?? [];
     return u.patched && broken && sets.length && sets.every((s) => broken.includes(s)) ? ` ${patchNote(u.patched)}.` : "";
   };
-  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) + patch(u) }));
+  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why2(u) + patch(u) }));
   const kept = upgrades.filter(has);
   return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered, approved }, set.files);
 }
@@ -378645,9 +378646,9 @@ function heldBack(files2, suppressed, other2 = {}, submodules2 = []) {
     submodules2.length && `${submodules2.length} submodule${submodules2.length === 1 ? " was" : "s were"} not checked: ${submodules2.slice(0, 10).join(", ")}${more}`
   ].filter(Boolean);
 }
-function uncheckedNote(names, why) {
+function uncheckedNote(names, why2) {
   const more = names.length > 10 ? ` and ${names.length - 10} more` : "";
-  return names.length && `${names.length} file(s) ${why} and were not checked: ${names.slice(0, 10).map((n) => cell(n)).join(", ")}${more}`;
+  return names.length && `${names.length} file(s) ${why2} and were not checked: ${names.slice(0, 10).map((n) => cell(n)).join(", ")}${more}`;
 }
 function scanSummary(findings2, note2, notes2 = []) {
   if (!findings2.length) return `${["### ringosec: 0 findings", ...notes2, note2].filter(Boolean).join("\n\n")}
@@ -378680,6 +378681,16 @@ if (process.env.RINGOSEC_MODE) {
   await new Promise((done) => process.stdout.write("", done));
   process.exit();
 }
+function changedFiles(dir2) {
+  const git = (...args) => execFileSync6("git", ["-C", dir2, ...args], { encoding: "utf8", stdio: "pipe", maxBuffer: 1 << 28 });
+  if (git("rev-parse", "HEAD").trim() !== process.env.GITHUB_SHA) return { why: "the workflow checked out another commit than the pull request's merge" };
+  try {
+    git("rev-parse", "--verify", "-q", "HEAD^1^{commit}");
+  } catch {
+    return { why: "actions/checkout needs `fetch-depth: 2`" };
+  }
+  return { changed: new Set(git("diff", "--name-only", "--no-renames", "--relative", "--diff-filter=d", "-z", "HEAD^1", "--", ".").split("\0")) };
+}
 var input = (name, dflt) => process.env[`INPUT_${name.toUpperCase()}`]?.trim() || dflt;
 var root = process.env.GITHUB_WORKSPACE || process.cwd();
 var dir = resolve4(root, input("path", "."));
@@ -378703,7 +378714,9 @@ try {
   process.exit(1);
 }
 var { files, skipped: skipped2, folders, other, submodules } = inCheckout;
-var r = await scan(dir, files);
+var { changed: changed2, why } = input("changed-only", "false") === "true" && process.env.GITHUB_EVENT_NAME === "pull_request" ? changedFiles(dir) : {};
+if (why) console.log(`ringosec: changed-only: all files were scanned, ${why}`);
+var r = await scan(dir, changed2 ? files.filter((f) => changed2.has(f)) : files);
 var findings = r.findings.map((f) => ({ ...f, file: relative4(root, join9(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 var sarifPath = join9(root, "ringosec.sarif");
 writeFileSync4(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) })), r.rules));
@@ -378743,14 +378756,14 @@ if (LOCKS.some((f) => existsSync5(join9(dir, f)))) {
     if (up) noteFor(resolve4(dir, up));
   }
 }
-var held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));
+var held = heldBack(changed2 ? 1 : r.linted, r.suppressed, other, submodules.map(safe));
 var fromRoot = (file) => relative4(root, join9(dir, file)).split("\\").join("/");
 var unchecked = [
   uncheckedNote(r.unparsed.map((x) => `${fromRoot(x.file)}:${x.line}`), "could not be parsed"),
   uncheckedNote(r.crashes.map((x) => fromRoot(x.file)), "crashed a rule")
 ].filter(Boolean);
 if (process.env.GITHUB_STEP_SUMMARY && (findings.length || note || skipped2 || held.length || unchecked.length)) {
-  const notes2 = [...unchecked, ...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...heldBack(r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
+  const notes2 = [...unchecked, ...skipped2 ? [skippedText(skipped2, folders.map((f) => cell(f)))] : [], ...heldBack(changed2 ? 1 : r.linted, r.suppressed, other, submodules.map((f) => cell(safe(f))))];
   appendFileSync2(process.env.GITHUB_STEP_SUMMARY, scanSummary(findings, summaryNote, notes2));
 }
 if (r.parseErrors) console.log(`::warning title=ringosec::${r.parseErrors} file(s) could not be parsed and were not checked`);
@@ -378761,7 +378774,7 @@ for (const x of r.unparsed.slice(0, 10)) console.log(`::warning file=${escProp(f
 if (r.parseErrors > 10) console.log(`ringosec: and ${r.parseErrors - 10} more that could not be parsed`);
 for (const f of findings) console.log(`::warning file=${escProp(f.file)},line=${f.line},title=${escProp(f.rule)}::${esc2(f.message)}`);
 if (!r.mcpRules) console.log("MCP rules skipped: no tracked file mentions MCP");
-console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s), ${r.ms} ms`);
+console.log(`ringosec: ${findings.length} finding(s) in ${r.linted} file(s)${changed2 ? " this pull request changes" : ""}, ${r.ms} ms`);
 if (note) console.log(note);
 if (failOn === "finding" && findings.length) process.exit(1);
 /*! Bundled license information:

@@ -6,6 +6,12 @@
 |---|---|---|
 | `path` | `.` | Folder to scan |
 | `fail-on` | `none` | `finding` fails the step when there are findings |
+| `changed-only` | `false` | `true` scans only the files a pull request changes. Any other run scans everything |
+
+`changed-only` makes the scan of a pull request faster, and `fail-on: finding` then fails only for the files
+it changes. Set `fetch-depth: 2` on `actions/checkout`, so git can tell which files those are. When it cannot, all
+files are scanned and the log says why. Also run the scan on pushes to your main branch: a changed file can turn
+a line in another file into a finding.
 
 ## Code scanning (optional)
 

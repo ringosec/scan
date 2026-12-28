@@ -11,6 +11,9 @@ inputs:
   fail-on:
     description: "none (default) or finding: fail the step when there are findings."
     default: none
+  changed-only:
+    description: "true: on a pull request, scan only the files it changes. Needs fetch-depth: 2 on actions/checkout."
+    default: "false"
 outputs:
   sarif:
     description: Path to the SARIF file, for github/codeql-action/upload-sarif.

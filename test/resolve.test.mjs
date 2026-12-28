@@ -166,6 +166,30 @@ test('too new and targets with their own advisory are skipped', async () => {
   assert.match(why['good@9.9.9'], /not published/);
 });
 
+test('transitive: a copy on another major, with its own dependencies, stays where it was', { timeout: 180_000 }, async () => {
+  publish('om-leaf', '1.0.0');
+  publish('om', '1.0.0');
+  publish('om', '2.0.0', { dependencies: { 'om-leaf': '^1.0.0' } });
+  publish('om-parent', '1.0.0', { dependencies: { om: '^1.0.0' } });
+  const dir = await repo({ 'package.json': { name: 'app', version: '1.0.0', dependencies: { om: '^2.0.0', 'om-parent': '^1.0.0' } } });
+  publish('om-leaf', '1.5.0');
+  publish('om-new', '1.0.0');
+  publish('om', '1.0.1');
+  publish('om', '2.5.0', { dependencies: { 'om-new': '^1.0.0' } });
+  const deep = 'node_modules/om-parent/node_modules/om';
+  const was = readFileSync(join(dir, 'package-lock.json'), 'utf8');
+  assert.equal(version({ 'package-lock.json': was }, deep), '1.0.0');
+
+  const out = await resolve(dir, [transitive('om', '1.0.1')]);
+  assert.deepEqual(out.dropped, []);
+  // Only the old copy differs from the project's own lockfile.
+  const [before, now] = [was, out.group['package-lock.json']].map((l) => JSON.parse(l).packages);
+  assert.equal(now[deep].version, '1.0.1');
+  delete before[deep];
+  delete now[deep];
+  assert.deepEqual(now, before);
+});
+
 test('a target with its own advisory moves to the next fixed version on the same major, unless closed', async () => {
   const names = ['chain', 'jump', 'loop', 'shut'];
   for (const name of names) publish(name, '1.0.0');

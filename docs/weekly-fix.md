@@ -3,8 +3,8 @@
 ## Weekly fix PR
 
 One pull request with dependency upgrades that have advisories, opened only if your tests pass with
-them. **It has opened a real PR on one of our own repos.** `ringosec init --fix` writes this file,
-`.github/workflows/ringosec-fix.yml`. You can also add it by hand:
+them. **It has opened real PRs, and they were merged. So far only on our own repos.**
+`ringosec init --fix` writes this file, `.github/workflows/ringosec-fix.yml`. You can also add it by hand:
 
 ```yaml
 # Written by `ringosec init --fix`. Every Monday: upgrade dependencies that have advisories, run your

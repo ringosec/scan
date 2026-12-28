@@ -40,6 +40,9 @@ outputs:
   touched:
     description: 'One letter per upgrade in the plan: r (the tests loaded it), n (they did not) or u (unknown), or none.'
     value: ${{ steps.try.outputs.touched }}
+  lint-only:
+    description: 'true if npm test only runs linters or type checks, else false.'
+    value: ${{ steps.try.outputs.lint-only }}
   node:
     value: ${{ steps.try.outputs.node }}
   log:

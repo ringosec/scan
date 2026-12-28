@@ -73,8 +73,8 @@ async function code(dir) {
       .map(({ file, line, rule, message }) => ({ file: file.split('\\').join('/'), line, rule, message }))
       .sort((a, b) => order(a.file, b.file) || a.line - b.line || order(a.rule, b.rule) || order(a.message, b.message));
     const result = { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, unparsed: r.unparsed, crashes: r.crashes, findings, ...(Object.keys(other).length && { otherFiles: other }), ...(submodules.length && { submodules }) };
-    // For the text report only: not enumerable, so --json keeps its shape.
-    return Object.defineProperties(result, { folders: { value: folders }, suppressed: { value: r.suppressed } });
+    // For the text report and the SARIF file only: not enumerable, so --json keeps its shape.
+    return Object.defineProperties(result, { folders: { value: folders }, suppressed: { value: r.suppressed }, rules: { value: r.rules } });
   } catch (e) {
     const why = e.stderr !== undefined || e.syscall ? `git could not list the files (is ${dir} a git repository?)` : e.message.split('\n')[0];
     return { ran: false, error: why };
@@ -280,7 +280,7 @@ function writeSarif(file, dir, c, d) {
   }
   const prefix = execFileSync('git', ['rev-parse', '--show-prefix'], { cwd: dir, encoding: 'utf8', stdio: 'pipe' }).replace(/\n$/, '');
   const findings = c.findings.map((f) => ({ ...f, file: toUri(prefix + f.file), message: plain(f.message) }));
-  const sarif = toSarif(findings, advisorySarif(d.advisories, dir, chooseLocks(dir).read, prefix));
+  const sarif = toSarif(findings, c.rules, advisorySarif(d.advisories, dir, chooseLocks(dir).read, prefix));
   try {
     writeFileSync(file, sarif);
     return true;

@@ -22,6 +22,29 @@ test('init --fix with lockfileVersion 1: names the command that rewrites it, wri
   assert.ok(!existsSync(join(dir, '.github')));
 });
 
+test('init --fix with a package-lock.json that is not JSON: the same next step, but not without a package.json', () => {
+  const run = (files) => {
+    const dir = mkdtempSync(join(tmpdir(), 'init-broken-lock-'));
+    made.push(dir);
+    execFileSync('git', ['init', '-q'], { cwd: dir });
+    for (const [name, text] of Object.entries(files)) writeFileSync(join(dir, name), text);
+    const r = spawnSync('node', [resolve('src/cli.mjs'), 'init', '--fix', dir], { encoding: 'utf8' });
+    assert.equal(r.status, 2, r.stdout);
+    assert.match(r.stdout, /No file was written/);
+    assert.ok(!existsSync(join(dir, '.github')));
+    return r.stdout;
+  };
+  const pkg = { 'package.json': '{"scripts":{"test":"node --test"}}' };
+  const broken = { 'package-lock.json': '{\n<<<<<<< HEAD\n"lockfileVersion":3\n=======\n"lockfileVersion":3\n>>>>>>> b\n}' };
+  const STEP = /run `npm install --package-lock-only` next to package\.json, then `ringosec init --fix` again\./;
+  const out = run({ ...pkg, ...broken });
+  assert.match(out, /package-lock\.json is not valid JSON/);
+  assert.match(out, STEP);
+  assert.doesNotMatch(run(broken), /package-lock-only/);
+  assert.doesNotMatch(run({ ...pkg, 'pnpm-lock.yaml': 'lockfileVersion: 5' }), /package-lock-only/);
+  assert.doesNotMatch(run({ ...pkg, 'yarn.lock': 'zebra' }), /package-lock-only/);
+});
+
 test('the docs say init --fix writes the GitHub workflow only and GitLab is set up by hand', () => {
   const readme = readFileSync('docs/commands.md', 'utf8');
   assert.doesNotMatch(readme, /weekly fix runs on GitHub only/);

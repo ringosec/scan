@@ -17,10 +17,15 @@ const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[
 // whole script: one that also runs something else, or is in doubt, is a real one.
 export const CHANGED = /^\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s"'&|;#]+)*\s+(?:-o|--onlyChanged(?:=true)?|--changedSince(?:=[^\s"'&|;#]+)?)(?!\s+false)|nx\s+affected(?!(?:\s+[^\s"'&|;#]+)*\s+--all(?![\w-]))|turbo(?:\s+[^\s"'&|;#]+)*\s+--affected(?:=true)?(?=\s|$)|lerna\s+run(?:\s+[^\s"'&|;#]+)*\s+--since(?:=[^\s"'&|;#]+)?(?=\s|$)|vitest(?=(?:\s+[^\s"'&|;#]+)*\s+(?:run|--run)(?:\s|$))(?:\s+[^\s"'&|;#]+)*\s+--changed(?:=(?!false)[^\s"'&|;#]+)?)(?:\s+[^\s"'&|;#]+)*\s*$/;
 
-export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(script) || MASKED.test(script) || CHANGED.test(script);
+// A pipe and `;` end with the exit code of the last command: a test runner that fails before one is not seen. Only runners
+// and last commands we know: `| tap-spec` and `; node check.js` may well report the failure. Not with $ or `set -`, which can keep it.
+const WORDS = String.raw`(?:[ \t]+(?:"[^"\`$\\]*"|'[^']*'|\d?>&\d|[^\s"'\`$\\&|;<>()#]+))*`;
+const HIDING = new RegExp(String.raw`^(?![^]*(?:\$|\bset -))(?:[^"'\`\\#|;()]*?&&)?\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:node(?:[ \t]+-[^\s"'&|;]+)*[ \t]+--test|(?:jest|vitest|mocha|ava|tap)(?=[\s|;]))${WORDS}\s*(?:\|\s*(?:tee|cat|grep|sed|head|tail|sort|pino-pretty)|;\s*(?:echo|cat|cp|mv|rm|rimraf|eslint|prettier|standard|tsc|docker|docker-compose|pkill))(?=\s|$)${WORDS}\s*;?\s*$`);
+
+export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(script) || MASKED.test(script) || CHANGED.test(script) || HIDING.test(script);
 export const usable = (script) => !!script && typeof script === 'string' && !provesNothing(script);
 
-// Why `npm test` proves nothing: watch, changed, passes or none; '' for a real one. And one of five fixed names to use
+// Why `npm test` proves nothing: watch, changed, passes, hidden or none; '' for a real one. And one of five fixed names to use
 // instead, its own tests first. Never text from package.json, which is untrusted. Throws on a test script that is no text.
 export function testScript(scripts) {
   const test = scripts?.test;
@@ -28,6 +33,20 @@ export function testScript(scripts) {
   if (test && WATCHING.test(test)) why = 'watch';
   else if (test && CHANGED.test(test)) why = 'changed';
   else if (test && MASKED.test(test) && !NOTHING.test(test)) why = 'passes'; // one that runs nothing has its own reason
+  else if (test && HIDING.test(test)) why = 'hidden';
   else if (test && !test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(test))) why = '';
   return { why, other: ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => usable(scripts?.[name])) };
+}
+
+// Linters and type checks, by name: they never run the project. Plain words and quoted text only, so nothing else hides in one.
+const LINTER = /^\s*(?:npx[ \t]+)?(?:(?:eslint|standard|xo|biome[ \t]+(?:check|lint))|prettier(?=[^]*[ \t](?:--check|-c)(?:[ \t]|$))(?![^]*[ \t](?:--write|-w)(?:[ \t]|$))|tsc(?=[^]*[ \t]--noEmit(?:[ \t]+(?!false)|$)))(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*\s*$/;
+
+// Is `npm test` only linters, joined by && or one `npm run` away? In doubt it is a real test script.
+export function lintOnly(scripts) {
+  let name = 'test';
+  const step = /^\s*npm run ([\w:.-]+)\s*$/.exec(scripts?.test);
+  const extra = (n) => scripts[`pre${n}`] || scripts[`post${n}`];
+  if (!scripts || extra(name)) return false;
+  if (step) name = step[1];
+  return typeof scripts[name] === 'string' && !extra(name) && scripts[name].split('&&').every((part) => LINTER.test(part));
 }

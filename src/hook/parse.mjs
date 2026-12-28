@@ -374,6 +374,36 @@ function classify(tool, args) {
   return null;
 }
 
+// Project tools that install the npm packages named after one of their own commands. Their docs and source take the word as
+// the package name; `astro add` turns short names into others, so it is not here. nx and ng add one package.
+const FRAMEWORK_ADD = { expo: 'install', nx: 'add', ng: 'add', '@angular/cli': 'add' };
+const RUNS_A_BIN = { npx: [], bunx: [], npm: ['exec', 'x'], pnpm: ['exec', 'dlx', 'run'], yarn: ['exec', 'dlx', 'run'], bun: ['x', 'run'] };
+
+// The packages such a tool is asked to install, started directly or through a package manager.
+function frameworkAdds(tool, args) {
+  let i = 0, program = tool;
+  if (Object.hasOwn(RUNS_A_BIN, tool)) {
+    const flags = () => {
+      for (; args[i]?.startsWith('-'); i++) {
+        if (args[i] === '--') { i++; break; }
+        if (['-p', '--package'].includes(args[i]) || takesValue(tool, args[i], args[i + 1]) || DIR_FLAGS[tool].includes(args[i])) i++;
+      }
+    };
+    flags();
+    if (tool === 'yarn' && args[i] === 'workspace') { i += 2; flags(); }
+    if (RUNS_A_BIN[tool].includes(args[i])) { i++; flags(); }
+    else if (tool === 'npm') return []; // the others also run a bin without a verb
+    program = (args[i++] ?? '').replace(/(.)@.*$/, '$1');
+  }
+  if (!Object.hasOwn(FRAMEWORK_ADD, program) || args[i] !== FRAMEWORK_ADD[program]) return [];
+  const names = [];
+  for (i++; i < args.length && args[i] !== '--'; i++) { // after `--` come the package manager's own flags
+    if (args[i] === '--registry') i++;
+    else if (!args[i].startsWith('-')) names.push(args[i]);
+  }
+  return program === 'expo' ? names : names.slice(0, 1);
+}
+
 // The npm package a word of a deno command names, or null: a script, a URL and `jsr:` are not npm's. Its version may be
 // followed by a path, `npm:cowsay@1.5.0/cowthink`. `bare`: a name without `npm:` counts too.
 function denoSpec(word, bare) {
@@ -448,6 +478,7 @@ export function parse(command, cwd = process.cwd()) {
       }
       if (tool === 'yarnpkg') tool = 'yarn';
       if (tool === 'pnpx') { tool = 'pnpm'; args = ['dlx', ...args]; }
+      frameworkAdds(tool, args).forEach((word) => take(word));
       if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
       const action = classify(tool, args);
       if (!action) continue;

@@ -174,6 +174,32 @@ test('a huge selection stays under the size limit and keeps the marker', async (
   inert(body);
 });
 
+test('very many upgrades still give a body that GitHub takes, and the marker names every package', async () => {
+  const warnings = Array.from({ length: 8 }, (_, i) => ({ ...entry(`example-bad-${i}`, ['1.0.0'], null, [advisory({ id: `MAL-2026-${i}` })]), reason: 'malware-no-fix' }));
+  const sized = (n) => ({
+    upgrades: Array.from({ length: n }, (_, i) => entry(`example-${i}`, ['1.0.0'], '1.0.1', [1, 2, 3].map((k) => advisory({ id: `GHSA-${i}-${k}`, version: '1.0.0', fixed: '1.0.1' })))),
+    listed: SELECTION.listed, warnings,
+  });
+  for (const run of [RUN, { ...RUN, projectUrl: 'https://gitlab.com/acme/shop' }]) {
+    for (const n of [150, 400]) {
+      const { body } = await render(sized(n), run);
+      assert.ok(body.length <= 60_000, `${n}: ${body.length}`);
+      assert.equal(body.trimEnd().split('\n').at(-1), `<!-- ringosec ${sized(n).upgrades.map((p) => `${p.name}@1.0.1`).join(' ')} -->`);
+      const rows = body.match(/^\| `example-\d+` /gm).length;
+      const missing = Number(/^- and (\d+) more upgrades/m.exec(body)?.[1] ?? 0);
+      assert.equal(rows + missing, n);
+      if (n === 150) assert.equal(rows, n, 'the table is only cut when it has to be');
+      assert.equal(body.match(/details of each package are left out/g)?.length, 1);
+      assert.doesNotMatch(body, /^### |file:line link above/m);
+      assert.match(body, /^## Test run$/m);
+      assert.match(body, run.projectUrl ? /^## Not in this merge request$/m : /^## Not in this PR$/m);
+      assert.equal(body.match(/\*\*Warning:\*\*/g).length, 8, 'every malware warning');
+      inert(body);
+    }
+  }
+  assert.doesNotMatch((await render(sized(3))).body, /are left out|more upgrades/);
+});
+
 test('the marker blocks the same upgrades once the PR is closed', async () => {
   const input = {
     advisories: [{ package: '@scope/a', version: '1.0.0', id: 'GHSA-1', severity: 'HIGH', fixed: '1.0.1', relation: 'direct', summary: NASTY }],

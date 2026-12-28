@@ -80251,7 +80251,7 @@ var require_compile = __commonJS({
       var compilation = this._compilations[c.index];
       if (c.compiling) return compilation.callValidate = callValidate;
       var formats = this._formats;
-      var RULES = this.RULES;
+      var RULES2 = this.RULES;
       try {
         var v = localCompile(schema, root2, localRefs, baseId);
         compilation.validate = v;
@@ -80290,7 +80290,7 @@ var require_compile = __commonJS({
           errSchemaPath: "#",
           errorPath: '""',
           MissingRefError: errorClasses.MissingRef,
-          RULES,
+          RULES: RULES2,
           validate: validateGenerator,
           util,
           resolve: resolve5,
@@ -80323,7 +80323,7 @@ var require_compile = __commonJS({
           );
           validate = makeValidate(
             self2,
-            RULES,
+            RULES2,
             formats,
             root2,
             refVal,
@@ -83221,7 +83221,7 @@ var require_rules2 = __commonJS({
     var ruleModules = require_dotjs();
     var toHash = require_util().toHash;
     module.exports = function rules() {
-      var RULES = [
+      var RULES2 = [
         {
           type: "number",
           rules: [
@@ -83273,9 +83273,9 @@ var require_rules2 = __commonJS({
         "else"
       ];
       var TYPES = ["number", "integer", "string", "array", "object", "boolean", "null"];
-      RULES.all = toHash(ALL);
-      RULES.types = toHash(TYPES);
-      RULES.forEach(function(group) {
+      RULES2.all = toHash(ALL);
+      RULES2.types = toHash(TYPES);
+      RULES2.forEach(function(group) {
         group.rules = group.rules.map(function(keyword) {
           var implKeywords;
           if (typeof keyword == "object") {
@@ -83284,26 +83284,26 @@ var require_rules2 = __commonJS({
             keyword = key;
             implKeywords.forEach(function(k) {
               ALL.push(k);
-              RULES.all[k] = true;
+              RULES2.all[k] = true;
             });
           }
           ALL.push(keyword);
-          var rule = RULES.all[keyword] = {
+          var rule = RULES2.all[keyword] = {
             keyword,
             code: ruleModules[keyword],
             implements: implKeywords
           };
           return rule;
         });
-        RULES.all.$comment = {
+        RULES2.all.$comment = {
           keyword: "$comment",
           code: ruleModules.$comment
         };
-        if (group.type) RULES.types[group.type] = group;
+        if (group.type) RULES2.types[group.type] = group;
       });
-      RULES.keywords = toHash(ALL.concat(KEYWORDS));
-      RULES.custom = {};
-      return RULES;
+      RULES2.keywords = toHash(ALL.concat(KEYWORDS));
+      RULES2.custom = {};
+      return RULES2;
     };
   }
 });
@@ -83879,8 +83879,8 @@ var require_keyword2 = __commonJS({
       validate: validateKeyword
     };
     function addKeyword(keyword, definition) {
-      var RULES = this.RULES;
-      if (RULES.keywords[keyword])
+      var RULES2 = this.RULES;
+      if (RULES2.keywords[keyword])
         throw new Error("Keyword " + keyword + " is already defined");
       if (!IDENTIFIER.test(keyword))
         throw new Error("Keyword " + keyword + " is not a valid identifier");
@@ -83906,11 +83906,11 @@ var require_keyword2 = __commonJS({
           definition.validateSchema = this.compile(metaSchema, true);
         }
       }
-      RULES.keywords[keyword] = RULES.all[keyword] = true;
+      RULES2.keywords[keyword] = RULES2.all[keyword] = true;
       function _addRule(keyword2, dataType2, definition2) {
         var ruleGroup;
-        for (var i2 = 0; i2 < RULES.length; i2++) {
-          var rg = RULES[i2];
+        for (var i2 = 0; i2 < RULES2.length; i2++) {
+          var rg = RULES2[i2];
           if (rg.type == dataType2) {
             ruleGroup = rg;
             break;
@@ -83918,7 +83918,7 @@ var require_keyword2 = __commonJS({
         }
         if (!ruleGroup) {
           ruleGroup = { type: dataType2, rules: [] };
-          RULES.push(ruleGroup);
+          RULES2.push(ruleGroup);
         }
         var rule = {
           keyword: keyword2,
@@ -83928,7 +83928,7 @@ var require_keyword2 = __commonJS({
           implements: definition2.implements
         };
         ruleGroup.rules.push(rule);
-        RULES.custom[keyword2] = rule;
+        RULES2.custom[keyword2] = rule;
       }
       return this;
     }
@@ -83937,12 +83937,12 @@ var require_keyword2 = __commonJS({
       return rule ? rule.definition : this.RULES.keywords[keyword] || false;
     }
     function removeKeyword(keyword) {
-      var RULES = this.RULES;
-      delete RULES.keywords[keyword];
-      delete RULES.all[keyword];
-      delete RULES.custom[keyword];
-      for (var i = 0; i < RULES.length; i++) {
-        var rules = RULES[i].rules;
+      var RULES2 = this.RULES;
+      delete RULES2.keywords[keyword];
+      delete RULES2.all[keyword];
+      delete RULES2.custom[keyword];
+      for (var i = 0; i < RULES2.length; i++) {
+        var rules = RULES2[i].rules;
         for (var j = 0; j < rules.length; j++) {
           if (rules[j].keyword == keyword) {
             rules.splice(j, 1);
@@ -363768,7 +363768,7 @@ var require_char_classes = __commonJS({
     exports.maxChar = maxChar;
     var range = (max, lo, hi) => char_set_1.CharSet.of(max, [[lo, hi]]);
     var DIGIT = [[48, 57]];
-    var WORD = [[48, 57], [65, 90], [95, 95], [97, 122]];
+    var WORD2 = [[48, 57], [65, 90], [95, 95], [97, 122]];
     var SPACE = [[9, 13], [32, 32], [160, 160], [5760, 5760], [8192, 8202], [8232, 8233], [8239, 8239], [8287, 8287], [12288, 12288], [65279, 65279]];
     var LINE_TERMINATOR = [[10, 10], [13, 13], [8232, 8233]];
     var folds = [void 0, void 0];
@@ -363850,7 +363850,7 @@ var require_char_classes = __commonJS({
       const slot = width(flags) * 2 + (flags.ignoreCase ? 1 : 0);
       let set = wordSets[slot];
       if (set === void 0) {
-        set = char_set_1.CharSet.of((0, exports.maxChar)(flags), WORD);
+        set = char_set_1.CharSet.of((0, exports.maxChar)(flags), WORD2);
         if (slot === 3) set = caseClosure(set, true);
         wordSets[slot] = set;
       }
@@ -371527,6 +371527,12 @@ var configWithoutMcp = [
   import_eslint_plugin_secure_coding.default.configs.recommended
 ];
 var config = [...configWithoutMcp, import_eslint_plugin_mcp_sdk_security.default.configs.recommended];
+var RULES = new Map(config.flatMap((c) => Object.entries(c.plugins ?? {})).flatMap(([plugin, { rules }]) => Object.entries(rules).map(([name, rule]) => [`${plugin}/${name}`, rule.meta])));
+function aboutRule(id) {
+  const { docs, messages } = RULES.get(id);
+  const scores = new Set(Object.values(messages).map((m) => / CVSS:([\d.]+) \|/.exec(m)?.[1]).filter(Boolean));
+  return { description: docs.description, cwe: docs.cwe, url: docs.url, cvss: docs.cvss ?? (scores.size === 1 ? Number([...scores][0]) : void 0) };
+}
 var mentionsMcp = (dir2) => {
   const r2 = spawnSync2("git", ["grep", "-qiF", "-e", "mcp", "-e", "modelcontextprotocol", "--", ":/"], { cwd: dir2, encoding: "utf8" });
   return r2.status !== 1 || r2.stderr !== "";
@@ -371653,7 +371659,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   for (const f of findings2) byRule[f.rule] = (byRule[f.rule] ?? 0) + 1;
   const linted = results.length;
   if (files2.length && !linted) throw new Error(`scan linted 0 of ${files2.length} files in ${dir2}`);
-  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
+  return { linted, suppressed, ts: files2.filter((f) => /\.(c|m)?tsx?$/.test(f)).length, findings: findings2, everyRule, byRule, rules: Object.fromEntries(Object.keys(byRule).map((id) => [id, aboutRule(id)])), mcpRules, parseErrors: notParsed.length, unparsed: notParsed, crashes, ms: Math.round(performance.now() - t0) };
 }
 
 // src/fix/action.mjs
@@ -371886,7 +371892,7 @@ function loadedLine(touched = {}, upgrades) {
     unknown.length && `Not known for ${list(unknown)}.`
   ].filter(Boolean).join(" ");
 }
-function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, log, projectUrl }, upgrades) {
+function testRun({ command = "npm ci && npm test", node: node2, baseSha, baseExit, exit, runUrl, flaky, touched, lintOnly: lintOnly2, log, projectUrl }, upgrades) {
   const loaded = loadedLine(touched, upgrades);
   const status = (n) => Number.isInteger(n) ? `exit ${n}` : "exit not recorded";
   const ours = projectUrl ? String(runUrl).startsWith(`${projectUrl}/-/`) && /^[\w./:-]+$/.test(runUrl) : /^https:\/\/github\.com\/[\w./-]+$/.test(runUrl);
@@ -371897,6 +371903,7 @@ Ran` : code(shown);
   return [
     "## Test run",
     `${ran}${node2 ? ` on Node ${code(node2, 30)}` : ""}. Base${baseSha ? ` ${code(baseSha, 64)}` : ""}: ${status(baseExit)}. With these upgrades: ${status(exit)}.${AGAIN.has(flaky) ? ` ${AGAIN.get(flaky)}, the tests failed once and passed when run again.` : ""}${url}`,
+    ...lintOnly2 ? ["The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works."] : [],
     ...loaded ? [loaded] : [],
     lastLines(log) || "No test output was captured.",
     `This ran in your runner, next to the new packages' code. ${projectUrl ? "Your own CI is a second check:" : "If your CI runs on pull requests, it is a second check:"}`,
@@ -371925,19 +371932,21 @@ function check(upgrades, run2, max) {
 ${fence(commands, "sh")}
 Open each ${linked ? "file:line link above; open each " : ""}advisory link for the fixed version.`;
 }
-function render({ upgrades, listed, warnings, added, removed, unapproved }, run2, advisories, others) {
+function render({ upgrades, listed, warnings, added, removed, unapproved }, run2, advisories, others, rows = upgrades.length) {
   const plain2 = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it2 = run2.projectUrl ? "merge request" : "PR";
   const table = upgrades.length && [
     "## Upgrades",
     `| Package | From \u2192 to | ${plain2 ? "Severity" : "Verdict"} | Advisory |`,
     "|---|---|---|---|",
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain2 ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...upgrades.slice(0, rows).map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ", ")} \u2192 ${cell(p.now ?? p.to)} | ${plain2 ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
     ...plain2 ? [
       "",
       "Every upgrade is unsure: Ringo does not check yet whether your code reaches an advisory.",
       `If you close this ${it2} without merging it, the same versions are not offered again.`
-    ] : []
+    ] : [],
+    ...rows < upgrades.length ? ["", `- and ${upgrades.length - rows} more upgrades`] : [],
+    ...advisories ? [] : ["", `The details of each package are left out, because this ${it2} has too many upgrades to show them.`]
   ].join("\n");
   const also = listed.filter((p) => p.fixed);
   const alsoFixed = also.length && [
@@ -371946,18 +371955,19 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run2
     ...also.length > others ? [`- and ${also.length - others} more packages`] : []
   ].join("\n");
   const rest = [...mostSerious(warnings), ...mostSerious(listed.filter((p) => !p.fixed))];
-  const hidden = worstOf(rest.slice(others));
+  const shown = advisories ? others : Math.max(others, Math.min(warnings.length, 50));
+  const hidden = worstOf(rest.slice(shown));
   const notHere = rest.length && [
     `## Not in this ${it2}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
-    ...rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ""}`] : []
+    ...rest.slice(0, shown).map((p) => skipped(p, run2, plain2, upgrades.length > 0)),
+    ...rest.length > shown ? [`- and ${rest.length - shown} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ""}`] : []
   ].join("\n");
   const canTryMajor = upgrades.length && !run2.projectUrl && !run2.major && listed.some((p) => p.reason === "major" && p.direct);
   const marker = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to)).map((p) => `${p.name}@${p.to}`);
   const installed2 = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? "")).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
-    ...upgrades.map((p) => evidence(p, run2, advisories, plain2)),
+    ...advisories ? upgrades.map((p) => evidence(p, run2, advisories, plain2)) : [],
     alsoFixed,
     newPackages({ added, removed }, it2, Math.min(20, others)),
     notApproved(unapproved),
@@ -371974,9 +371984,12 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run2
 function prBody(selection, run2 = {}) {
   const n = selection.upgrades.length;
   let body;
-  for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
-    body = (run2.major ? MAJOR_NOTE : "") + render(selection, run2, advisories, others);
-    if (body.length <= LIMIT) break;
+  const fits = (...size) => {
+    body = (run2.major ? MAJOR_NOTE : "") + render(selection, run2, ...size);
+    return body.length <= LIMIT;
+  };
+  if (![[10, 30], [5, 20], [2, 10], [1, 5]].some((size) => fits(...size))) {
+    for (let rows = n; !fits(0, 5, rows) && rows > 0; ) rows = Math.floor(rows * 0.9);
   }
   return { title: `${selection.devOnly ? "chore(deps-dev)" : "fix(deps)"}: upgrade ${n} ${n === 1 ? "package" : "packages"} with known advisories${run2.major ? " to a new major version" : ""}`, body };
 }
@@ -372842,7 +372855,26 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         const same = sameLine(packagesNow(), name, target).filter((c) => !c.inside);
         return same.length > 0 && same.every((c) => compare(c.version, target) >= 0);
       };
-      if (await reached()) return null;
+      const refilled = async () => {
+        const next = json(lock, LOCK);
+        const copies = Object.entries(next.packages).filter(([key, e]) => key.includes("node_modules/") && nameAt(key, e) === name && e.version);
+        const others = copies.filter(([, e]) => line(e.version) !== line(target));
+        const gone = sameLine(next.packages, name, target).filter((c) => !c.inside && compare(c.version, target) < 0).map((c) => c.key);
+        if (!others.length || !gone.length) return false;
+        next.packages = Object.fromEntries(Object.entries(next.packages).filter(([key]) => !gone.some((at) => key === at || key.startsWith(`${at}/`))));
+        put({ [LOCK]: JSON.stringify(next, null, 2) });
+        try {
+          await npm(["install", ...resolving]);
+          const got = packagesNow();
+          const same = sameLine(got, name, target).filter((c) => !c.inside);
+          if (same.length && same.every((c) => compare(c.version, target) >= 0) && others.every(([key, e]) => got[key]?.version === e.version)) return true;
+        } catch (e) {
+          if (!Object.hasOwn(REASONS2, codeOf(e))) throw e;
+        }
+        put({ ...Object.fromEntries(kept), [LOCK]: lock });
+        return false;
+      };
+      if (await refilled() || await reached()) return null;
       const now2 = sameLine(packagesNow(), name, target);
       if (now2.filter((c) => compare(c.version, target) < 0).length < old.length && now2.every((c) => !packages[c.key]?.version || compare(c.version, packages[c.key].version) >= 0)) return null;
       const manifest = json(kept.find(([f]) => f === "package.json")[1], "package.json");
@@ -373583,7 +373615,7 @@ async function isDone(env, repo, path2, pr) {
   if (!targets.length || targets.some(([name, to]) => !name || !/^\d+\.\d+\.\d+/.test(to))) return false;
   const dir2 = lockDir(repo, path2);
   const { packages } = readLockfile(dir2);
-  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && (isMajorRun(env) || !isMajor(p.version, to)) && compare(p.version, to) < 0));
   if (missing) return false;
   const lock = lockPath(repo, dir2);
   const files2 = await get(env, `/pulls/${pr.number}/files?per_page=100`);
@@ -373742,6 +373774,7 @@ async function open2(env) {
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
     touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
+    lintOnly: env.RINGOSEC_LINT_ONLY === "true",
     log: env.RINGOSEC_LOG
   });
   if (env.RINGOSEC_DRY_RUN !== "false") {
@@ -373805,11 +373838,18 @@ var result = (ruleId, level, text, uri, startLine) => ({
   message: { text },
   locations: [{ physicalLocation: { artifactLocation: { uri }, region: { startLine } } }]
 });
-var toSarif = (findings2, extra = { rules: [], results: [] }) => JSON.stringify({
+var codeRule = ([id, { description, cwe: cwe2, url, cvss }]) => ({
+  id,
+  shortDescription: { text: description },
+  help: { text: `${description}. What to do: ${url}` },
+  helpUri: url,
+  properties: { tags: ["security", `external/cwe/cwe-${cwe2.slice(4).padStart(3, "0")}`], ...cvss && { "security-severity": cvss.toFixed(1) } }
+});
+var toSarif = (findings2, about, extra = { rules: [], results: [] }) => JSON.stringify({
   version: "2.1.0",
   $schema: "https://json.schemastore.org/sarif-2.1.0.json",
   runs: [{
-    tool: { driver: { name: "ringosec", informationUri: "https://ringosec.com", rules: [...[...new Set(findings2.map((f) => f.rule))].map((id) => ({ id })), ...extra.rules] } },
+    tool: { driver: { name: "ringosec", informationUri: "https://ringosec.com", rules: [...Object.entries(about).map(codeRule), ...extra.rules] } },
     results: [...findings2.map((f) => result(f.rule, "warning", f.message, f.file, f.line)), ...extra.results]
   }]
 }, null, 2);
@@ -373819,6 +373859,12 @@ var toUri = (path2) => encodeURI(path2).replace(/[?#]/g, encodeURIComponent);
 // src/init.mjs
 import { execFileSync as execFileSync5, spawnSync as spawnSync3 } from "node:child_process";
 import { dirname as dirname3, join as join7, posix as posix2, relative as relative3, sep as sep4 } from "node:path";
+
+// src/fix/test-script.mjs
+var WORDS = String.raw`(?:[ \t]+(?:"[^"\`$\\]*"|'[^']*'|\d?>&\d|[^\s"'\`$\\&|;<>()#]+))*`;
+var HIDING = new RegExp(String.raw`^(?![^]*(?:\$|\bset -))(?:[^"'\`\\#|;()]*?&&)?\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:node(?:[ \t]+-[^\s"'&|;]+)*[ \t]+--test|(?:jest|vitest|mocha|ava|tap)(?=[\s|;]))${WORDS}\s*(?:\|\s*(?:tee|cat|grep|sed|head|tail|sort|pino-pretty)|;\s*(?:echo|cat|cp|mv|rm|rimraf|eslint|prettier|standard|tsc|docker|docker-compose|pkill))(?=\s|$)${WORDS}\s*;?\s*$`);
+
+// src/init.mjs
 var RINGO = "5b40b5de7db7d4a64437c12a99470bd6e461a5fa";
 var allow = (list) => `If your organization limits which actions may run, an organization owner has to allow these first
 (organization Settings > Actions > General > Policies):
@@ -374001,6 +374047,12 @@ function lockFolders2(dir2, names = LOCKS) {
     }
   });
 }
+var FLAG = "--(?:rm|init|interactive|tty|privileged|read-only|publish-all|no-healthcheck|oom-kill-disable|quiet)|-[itPq]+";
+var WORD = `(?:"[^"]*"|'[^']*'|[^\\s"'])+`;
+var DETACHED = new RegExp(`^(?:sudo )?docker (?:container )?run(?: (?:(?:${FLAG})(?= )|(?!(?:${FLAG}) )-[\\w-]+(?:=${WORD}| (?!-)${WORD})))*? (?:--detach|-[itPq]*d[itPq]*p?)(?= |$)`);
+var NO_DATABASE = " The weekly test job has no database or secrets: tests that need\nthem will stop every fix PR. `test-command:` under `with:` can name a command that runs without them.\n\n";
+var SERVICES = `Your CI runs the tests with \`services:\`.${NO_DATABASE}`;
+var ACTION = `Your CI starts a database with an action before the tests.${NO_DATABASE}`;
 var PROJECT = ["package.json", "npm-shrinkwrap.json", ...LOCKS];
 var shell = (s) => /^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 
@@ -374108,7 +374160,7 @@ var { files, skipped: skipped2, folders, other, submodules } = inCheckout;
 var r = await scan(dir, files);
 var findings = r.findings.map((f) => ({ ...f, file: relative4(root, join9(dir, f.file)).split("\\").join("/") })).sort((a, b) => a.file.localeCompare(b.file) || a.line - b.line || a.rule.localeCompare(b.rule));
 var sarifPath = join9(root, "ringosec.sarif");
-writeFileSync4(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) }))));
+writeFileSync4(sarifPath, toSarif(findings.map((f) => ({ ...f, file: toUri(f.file), message: plain(f.message) })), r.rules));
 if (process.env.GITHUB_OUTPUT) appendFileSync2(process.env.GITHUB_OUTPUT, `sarif=${sarifPath}
 findings=${findings.length}
 `);

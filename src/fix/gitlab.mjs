@@ -307,6 +307,7 @@ async function open(env) {
     runUrl: env.CI_JOB_URL,
     flaky: tried.flaky,
     touched: touchedFrom(tried.touched, chosen.upgrades),
+    lintOnly: tried['lint-only'] === 'true',
     log: tried.log,
   });
   // GitLab runs a line that starts with `/merge` as a command. New versions skip code blocks; do not rely on it.

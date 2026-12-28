@@ -94,8 +94,8 @@ async function isDone(env, repo, path, pr) {
 
   const dir = lockDir(repo, path);
   const { packages } = readLockfile(dir);
-  // A copy on another major is not what this upgrade was for.
-  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && !isMajor(p.version, to) && compare(p.version, to) < 0));
+  // A copy on another major is not what a weekly upgrade was for. It is what a major one was for.
+  const missing = targets.some(([name, to]) => packages.some((p) => p.name === name && (isMajorRun(env) || !isMajor(p.version, to)) && compare(p.version, to) < 0));
   if (missing) return false;
   // A PR made for another folder says nothing about this lockfile.
   const lock = lockPath(repo, dir);
@@ -259,6 +259,7 @@ async function open(env) {
     runUrl: `${env.GITHUB_SERVER_URL}/${repo}/actions/runs/${env.GITHUB_RUN_ID}`,
     flaky: env.RINGOSEC_FLAKY,
     touched: touchedFrom(env.RINGOSEC_TOUCHED, chosen.upgrades),
+    lintOnly: env.RINGOSEC_LINT_ONLY === 'true',
     log: env.RINGOSEC_LOG,
   });
 

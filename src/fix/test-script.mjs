@@ -1,13 +1,15 @@
 // Does a package.json script prove anything? One copy of the rules, for init.mjs and try/try.sh. No imports:
 // try.sh loads this file as it is, before any package runs.
 
-// A script of only echo, true, : or exit 0 tests nothing. Anything else, a pipe or $(...) included, may be a real one.
-const NOTHING = /^\s*(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$/;
+// A script of only echo, true, : or exit 0 tests nothing, and nothing runs after `exit 0`. Anything else, a pipe or $(...) included, may be a real one.
+const NOTHING = /^\s*(?:exit 0\s*(?:&&|;)|(?:(?:echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()]+))*|true|:|exit 0)[ \t]*(?:&&|;|$)\s*)+$)/;
 
 // A script that ends by throwing the result away passes with every test broken: `|| true` and its like, `; exit 0`,
 // `|| echo` with plain text. The part before has its quotes paired and no comment, so the end is outside both. In
 // doubt it is a real script, as with an earlier `exit 1` or `set -e`, which does end it when a test fails.
-const MASKED = /^(?![^]*\b(?:exit [^0]|set -))(?:[^"'\\#]|\\[^]|"(?:[^"\\]|\\[^])*"|'[^']*')*?(?:(?:\|\||;)\s*(?:true|:|exit 0)|\|\|\s*echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*)\s*(?:;\s*)?$/;
+const MASKED = /^(?![^]*\b(?:exit [^0]|set -))(?:[^"'\\#]|\\[^]|"(?:[^"\\]|\\[^])*"|'[^']*')*?(?:(?:\|\||;)\s*(?:true|:|exit 0|\(\s*(?:true|:|exit 0)\s*\)|\{\s+(?:true|:|exit 0)\s*;\s*\}|node -e 0)|\|\|\s*echo(?:[ \t]+(?:"[^"`$\\]*"|'[^']*'|[^\s"'`$\\&|;<>()#]+))*)\s*(?:;\s*)?$/;
+// Also when one pair of brackets holds the whole script. `jest && (lint || true)` still fails with jest.
+const masked = (script) => MASKED.test(script.replace(/^\s*\(([^()]*)\)\s*(?:;\s*)?$/, '$1'));
 
 // Watch mode never ends, also with CI set. Only a tool started directly, in the foreground, with the flag on: `node
 // build.js --watch` passes the flag to a script of its own, and a wrong match would stop a setup that works.
@@ -22,7 +24,7 @@ export const CHANGED = /^\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:jest(?:\s+[^\s
 const WORDS = String.raw`(?:[ \t]+(?:"[^"\`$\\]*"|'[^']*'|\d?>&\d|[^\s"'\`$\\&|;<>()#]+))*`;
 const HIDING = new RegExp(String.raw`^(?![^]*(?:\$|\bset -))(?:[^"'\`\\#|;()]*?&&)?\s*(?:\w+=[^\s"'&|;#]+\s+)*(?:npx\s+)?(?:node(?:[ \t]+-[^\s"'&|;]+)*[ \t]+--test|(?:jest|vitest|mocha|ava|tap)(?=[\s|;]))${WORDS}\s*(?:\|\s*(?:tee|cat|grep|sed|head|tail|sort|pino-pretty)|;\s*(?:echo|cat|cp|mv|rm|rimraf|eslint|prettier|standard|tsc|docker|docker-compose|pkill))(?=\s|$)${WORDS}\s*;?\s*$`);
 
-export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(script) || MASKED.test(script) || CHANGED.test(script) || HIDING.test(script);
+export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(script) || masked(script) || CHANGED.test(script) || HIDING.test(script);
 export const usable = (script) => !!script && typeof script === 'string' && !provesNothing(script);
 
 const extra = (scripts, name) => scripts[`pre${name}`] || scripts[`post${name}`];
@@ -40,7 +42,7 @@ export function testScript(scripts) {
   let why = 'none';
   if (test && WATCHING.test(test)) why = 'watch';
   else if (test && CHANGED.test(test)) why = 'changed';
-  else if (test && MASKED.test(test) && !NOTHING.test(test)) why = 'passes'; // one that runs nothing has its own reason
+  else if (test && masked(test) && !NOTHING.test(test)) why = 'passes'; // one that runs nothing has its own reason
   else if (test && HIDING.test(test)) why = 'hidden';
   else if (test && !test.includes('no test specified') && (scripts.pretest || scripts.posttest || !NOTHING.test(test))) why = '';
   return { why, other: ['test:unit', 'test:ci', 'build', 'typecheck', 'check'].find((name) => usable(scripts?.[name])) };

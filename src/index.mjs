@@ -5,7 +5,7 @@ import { join, relative, resolve, sep } from 'node:path';
 import { LOCKS } from './advisories.mjs';
 import { listFiles, scan } from './engine.mjs';
 import { runFix } from './fix/action.mjs';
-import { weeklyFixReads } from './fix/plan.mjs';
+import { rootAbove, weeklyFixReads } from './fix/plan.mjs';
 import { cell } from './fix/body.mjs';
 import { plain, toSarif, toUri } from './sarif.mjs';
 import { lockFolders, shell } from './init.mjs';
@@ -62,10 +62,14 @@ const named = folders.map(safe);
 let note = '', summaryNote = '';
 const inLog = (c) => `\`${c}\``, inSummary = (c) => cell(c, 200);
 const folderArgument = (path) => shell(safe(path.startsWith('-') ? `./${path}` : path));
-if (LOCKS.some((f) => existsSync(join(dir, f)))) {
-  const path = relative(root, dir).split('\\').join('/');
-  const offer = weeklyFixReads(dir, path || '.') && !hasWeeklyFix(root);
+const noteFor = (locked) => {
+  const path = relative(root, locked).split('\\').join('/');
+  if (path.split('/')[0] === '..') return; // above the checkout
+  const offer = weeklyFixReads(locked, path || '.') && !hasWeeklyFix(root);
   [note, summaryNote] = [inLog, inSummary].map((code) => dependencyNote(offer, path && folderArgument(path), code));
+};
+if (LOCKS.some((f) => existsSync(join(dir, f)))) {
+  noteFor(dir);
 } else {
   const unread = UNREAD.filter((f) => existsSync(join(dir, f)));
   const locked = lockFolders(dir, [...LOCKS, ...UNREAD]);
@@ -80,6 +84,9 @@ if (LOCKS.some((f) => existsSync(join(dir, f)))) {
     };
     note = folderNote(parts, (f) => f, inLog);
     summaryNote = folderNote(parts, (f) => cell(f), inSummary);
+  } else {
+    const up = rootAbove(dir); // a workspace folder: its lockfile is above it
+    if (up) noteFor(resolve(dir, up));
   }
 }
 const held = heldBack(r.linted, r.suppressed, other, submodules.map(safe));

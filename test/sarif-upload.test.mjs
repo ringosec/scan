@@ -83,7 +83,7 @@ test('init again: turning on fail-on is your setting; a missing condition is sho
   assert.equal(mine.code, 0, mine.out);
   assert.match(mine.out, /only your own settings or comments differ/);
 
-  writeFileSync(join(dir, SCAN), text.replace(/^ +if: .*\n/m, ''));
+  writeFileSync(join(dir, SCAN), text.replace(/^ +if: \$\{\{ !cancelled\(\).*\n/m, ''));
   const old = init(dir);
   assert.equal(old.code, 2);
   assert.match(old.out, /^\+ +if: \$\{\{ !cancelled\(\)/m);

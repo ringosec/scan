@@ -24,8 +24,8 @@ function repo(t, files) {
   git('add', '-A'); git('commit', '-qm', 'x');
   return { dir, git, write };
 }
-const done = (dir, args = [], env = {}) => new Promise((end) => {
-  const child = spawn('node', [resolve('src/cli.mjs'), 'done', '.', '--base', 'main', ...args], { cwd: dir, env: { ...process.env, ...env } });
+const done = (dir, args = [], env = {}, path = '.') => new Promise((end) => {
+  const child = spawn('node', [resolve('src/cli.mjs'), 'done', path, '--base', 'main', ...args], { cwd: dir, env: { ...process.env, ...env } });
   let out = '';
   child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
   child.on('close', (code) => end({ code, out }));
@@ -164,4 +164,49 @@ test('needs a person: a test that was there is weaker, or the snapshots or the s
   write({ 'a.mjs': FIXED, 'a.test.mjs': `// more\n\n${TESTS.replace('() =>', '()  =>')}test('three', () => equal(add(0, 0), 0));\n`, 'b.test.mjs': TESTS, 'b.snap': 'y = 1;\n' });
   const more = await answer();
   assert.equal(more.verdict, 'done', more.why);
+});
+
+test('inside a folder of the repo: the right file names, and never done when something outside it changed', async (t) => {
+  const TWO = 'export const run = (x) => eval(x);\nexport const more = (y) => eval(y + 1);\n';
+  const { dir, write, git } = repo(t, { 'a/app.js': TWO, 'a/package.json': pkg(PASS), 'b/other.js': FIXED, 'b/b.test.mjs': 'test();\n', 'package-lock.json': lock('1.0.0') });
+  const at = join(dir, 'a');
+  write({ 'a/app.js': `${FIXED}${TWO.split('\n')[1]}\n` });
+  for (const r of [await done(at), await done(dir, [], {}, 'a')]) {
+    assert.equal(r.code, 0, r.out);
+    assert.match(r.out, /^Done: 1 finding gone/);
+    assert.match(r.out, /^ {2}gone: app\.js:1 /m);
+  }
+  // A changed file, one git does not track, a weaker test and a lockfile at the top.
+  for (const [file, text] of [['b/other.js', EVAL], ['new.js', EVAL], ['b/b.test.mjs', ''], ['package-lock.json', lock('1.0.1')]]) {
+    write({ [file]: text });
+    const r = await done(at);
+    assert.equal(r.code, 3, `${file}: ${r.out}`);
+    assert.ok(r.out.includes(file), r.out);
+    assert.match(r.out, /^Next: run `ringosec done` at the top of the repo/m);
+    git('checkout', '-q', 'b', 'package-lock.json'); git('clean', '-qfd');
+  }
+  write({ 'a/app.js': FIXED, 'b/1.js': '', 'b/2.js': '', 'b/3.js': '', 'b/4.js': '' });
+  assert.match((await done(at)).out, /b\/1\.js, b\/2\.js, b\/3\.js and 1 more/);
+  // Not done still wins, and a folder without changes points to the top.
+  write({ 'a/package.json': pkg(FAIL) });
+  assert.match((await done(at)).out, /^Not done: the tests fail/);
+  git('checkout', '-q', 'a');
+  assert.match((await done(at)).out, /^Not done: no finding is gone\nNext: .*b\/1\.js.*top of the repo/);
+});
+
+test('tests that fail are not blamed on the fix: the next step names the start commit and a person', async (t) => {
+  const { dir, write, git } = repo(t, { 'a.mjs': EVAL, 'package.json': pkg(FAIL) });
+  write({ 'a.mjs': FIXED });
+  const r = await done(dir);
+  assert.equal(r.code, 1, r.out);
+  const next = r.out.split('\n').find((l) => l.startsWith('Next: '));
+  assert.ok(next.includes(git('rev-parse', '--short=12', 'main')), next);
+  assert.match(next, /ask a person/);
+});
+
+test('a path that is not there, such as a branch name, is named', async (t) => {
+  const { dir } = repo(t, start);
+  const r = await done(dir, [], {}, 'nosuch');
+  assert.equal(r.code, 2, r.out);
+  assert.equal(r.out, 'ringosec: there is no folder nosuch. To name a branch, use --base\n');
 });

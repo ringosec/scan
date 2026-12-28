@@ -182,6 +182,16 @@ function changedBelow(dir, base) {
   return lockFolders(dir).filter((o) => changed.has(o.folder));
 }
 
+/** What is wrong with the folder someone named, or ''. */
+function notFolder(dir, path) {
+  const at = statSync(dir, { throwIfNoEntry: false });
+  return at?.isDirectory() ? '' : at ? `${path} is not a folder` : `there is no folder ${path}`;
+}
+function needsFolder(dir, path) {
+  const why = notFolder(dir, path);
+  if (why) throw new Error(`${why}. To name a branch, use --base`);
+}
+
 /** For `new` in a folder with no lockfile: the same error, with the folder to run it on when there is one. */
 function withFolder(e, dir, base) {
   if (!e.message.startsWith('no package-lock.json')) return e;
@@ -389,6 +399,7 @@ async function main() {
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
     if (values.base === '' || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] [--base <ref>]');
+    needsFolder(resolve(path), path);
     const usual = values.base === undefined ? originBranch(resolve(path)) : undefined;
     // Without a repository or a commit, naming a branch cannot help: say that first.
     if (values.base === undefined && !usual) needsCommit(resolve(path));
@@ -415,6 +426,7 @@ async function main() {
   if (command === 'done' && !rest.length) {
     if (values.base === '' || values.test === '' || values.sarif !== undefined || values.fix || values.org !== undefined || values.package) throw wrong('expected: done [path] [--base <ref>] [--test <command>] [--json]');
     const dir = resolve(path);
+    needsFolder(dir, path);
     const usual = values.base === undefined ? originBranch(dir) : undefined;
     if (values.base === undefined && !usual) needsCommit(dir);
     if (values.base === undefined && !usual) throw new Error('git does not know the default branch of origin here. Name the branch to compare with, for example `--base origin/main`');
@@ -452,10 +464,10 @@ async function main() {
   if (values.base) throw wrong('--base goes with new: ringosec new [path] [--base <ref>]');
   if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');
   const dir = resolve(path);
-  const at = statSync(dir, { throwIfNoEntry: false });
+  const why = notFolder(dir, path);
   // With --json the answer stays JSON, with the reason in it.
-  if (!at?.isDirectory() && !values.json) {
-    console.error(`ringosec: ${at ? `${safe(path)} is not a folder` : `there is no folder ${safe(path)}`}`);
+  if (why && !values.json) {
+    console.error(`ringosec: ${safe(why)}`);
     process.exitCode = 2;
     return;
   }

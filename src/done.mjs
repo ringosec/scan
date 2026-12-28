@@ -39,11 +39,17 @@ export async function done(dir, base, { code, dependencies, test }) {
   const inTree = list('ls-files', '-z', '--others', '--exclude-standard');
   // ponytail: only changed files are scanned, so a finding that a changed import causes in another file is not seen; the full scan in CI sees it.
   const changed = new Set([...list('diff', '--name-only', '--no-renames', '--relative', '-z', start, '--', '.'), ...inTree]);
-  if (!changed.size) return { verdict: 'not done', why: 'no finding is gone', next: 'nothing has changed yet', gone: [], added: [] };
+  // With a slash at the end, the engine cuts one letter too many off each path of the start commit.
+  const prefix = git('rev-parse', '--show-prefix').replace(/\/?\n$/, '');
+  const outside = prefix ? [...new Set([...list('diff', '--name-only', '--no-renames', '--no-relative', '-z', start), ...list('ls-files', '-z', '--others', '--exclude-standard', '--full-name', ':/')])]
+    .filter((f) => !f.startsWith(`${prefix}/`)) : [];
+  const others = `${outside.slice(0, 3).join(', ')}${outside.length > 3 ? ` and ${outside.length - 3} more` : ''} changed outside this folder`;
+  const atTop = 'run `ringosec done` at the top of the repo';
+  if (!changed.size) return { verdict: 'not done', why: 'no finding is gone', next: outside.length ? `${others}: ${atTop}` : 'nothing has changed yet', gone: [], added: [] };
   const top = mkdtempSync(join(realpathSync(tmpdir()), 'ringosec-done-'));
   try {
     git('-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '-q', '--detach', join(top, 'base'), start);
-    const old = join(top, 'base', git('rev-parse', '--show-prefix').trim());
+    const old = join(top, 'base', prefix);
     const only = (at) => [...changed].filter((f) => isFile(join(at, f)));
     const folders = [...new Set([...changed].filter((f) => LOCKS.includes(basename(f))).map((f) => dirname(f)))];
     // A folder without a lockfile and a package.json has no packages.
@@ -66,7 +72,7 @@ export async function done(dir, base, { code, dependencies, test }) {
     };
     // Lines move, so a finding is the same one by its file, rule and message; in another file, by its rule and its line of code.
     const found = difference(was.findings.map(text(old)), now.findings.map(text(dir)),
-      (f) => JSON.stringify([f.file, f.rule, f.message]), (f) => JSON.stringify([f.rule, f.text]));
+      (f) => JSON.stringify([f.file, f.rule, f.message, f.text]), (f) => JSON.stringify([f.file, f.rule, f.message]), (f) => JSON.stringify([f.rule, f.text]));
     const advisories = (n) => folders.flatMap((folder, i) => [...new Map(looked[2 * i + n].advisories.map((a) => [`${a.package} ${a.id}`, { folder, package: a.package, version: a.version, id: a.id }])).values()]);
     const known = difference(advisories(0), advisories(1), (a) => JSON.stringify([a.folder, a.package, a.id]));
     const gone = [...found.gone, ...known.gone], added = [...found.added, ...known.added];
@@ -107,8 +113,9 @@ export async function done(dir, base, { code, dependencies, test }) {
     else {
       const command = test ?? 'npm test';
       const r = spawnSync(command, { cwd: dir, shell: true, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
-      if (r.status !== 0) return answer('not done', `the tests fail: ${command}`, 'fix what broke, then run this again', { output: `${r.stdout}${r.stderr}${r.error?.message ?? ''}`.trimEnd().split('\n').slice(-20) });
+      if (r.status !== 0) return answer('not done', `the tests fail: ${command}`, `fix what this change broke, then run this again; if the same tests fail on ${start.slice(0, 12)} too, ask a person, and do not change other tests to get past this`, { output: `${r.stdout}${r.stderr}${r.error?.message ?? ''}`.trimEnd().split('\n').slice(-20) });
     }
+    if (outside.length) return answer('needs a person', [...new Set([others, ...person])].join('; '), `${atTop}, which checks those files too${person.length ? ', and ask someone to look at the rest' : ''}`);
     if (person.length) return answer('needs a person', [...new Set(person)].join('; '), 'ask someone to look at that before this is called done');
     return answer('done', `${count(gone.length, 'finding')} gone, nothing new, and the tests pass`);
   } finally {

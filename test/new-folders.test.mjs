@@ -92,3 +92,9 @@ test('a workspace member with no lockfile names the root whose lockfile covers i
   assert.match(member.stderr, /\. Run `ringosec new \. --base main`: the lockfile there covers this workspace\n$/);
   assert.doesNotMatch((await run('packages/other')).stderr, /Run `/, 'a folder the root does not cover gets no command');
 });
+
+test('a path that is not there, such as a branch name, is named', async () => {
+  const r = await run('nosuch');
+  assert.equal(r.status, 2, r.stderr);
+  assert.equal(r.stderr, 'ringosec: there is no folder nosuch. To name a branch, use --base\n');
+});

@@ -105,8 +105,8 @@ Or install the `ringosec` command: `npm install -g --allow-git=all github:ringos
 `ringosec done` answers one question for a coding agent, or for you: is this security fix finished? It compares the files you changed with the commit your branch started from, also before you commit, and then runs `npm test`. The first line is the answer:
 
 - `Done` (exit code 0): a finding is gone, nothing is new and the tests pass.
-- `Not done` (1): what is still wrong, and the next step.
-- `Needs a person` (3): the finding is gone, but in a way someone should look at, such as a comment that turns the rule off, a test that was removed, skipped or changed, a changed snapshot or test runner setting, or no test script to run. Adding tests is fine.
+- `Not done` (1): what is still wrong, and the next step. Failing tests always give this answer, also when they failed before your change; if they did, ask a person.
+- `Needs a person` (3): the finding is gone, but in a way someone should look at, such as a comment that turns the rule off, a test that was removed, skipped or changed, a changed snapshot or test runner setting, or no test script to run. Adding tests is fine. Inside a folder of the repo it is also the answer when a file outside that folder changed: run it at the top of the repo.
 - `Not checked` (2): a check could not run, so there is no answer.
 
 `--base <ref>` names the branch to compare with, `--test "<command>"` runs another test command and `--json` prints the answer as JSON. It scans only the files you changed. `npm test` runs the code of the project, as when you start it yourself.

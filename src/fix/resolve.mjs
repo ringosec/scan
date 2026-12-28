@@ -487,9 +487,38 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       return null;
     }
 
+    // npm refuses to change a direct dependency that also has an override (EOVERRIDE). When both lines allow the target
+    // as written, only the lockfile has to move: set both to the target, install, and put package.json back.
+    async function besideOverride({ name, target }, declared, before) {
+      const packages = json(before[LOCK], LOCK).packages;
+      const manifest = json(before['package.json'], 'package.json');
+      const entries = overridesOf(manifest.overrides, name).filter(({ path }) => path.length === 1 || (path.length === 2 && path[1] === '.'));
+      const root = declared.find((d) => d.file === 'package.json');
+      if (!root || !entries.length) return REASONS.EOVERRIDE;
+      for (const { file, spec } of declared) {
+        if (spec === target || (RANGE.test(spec) && !VERSION.test(spec) && await allows(name, spec, target))) continue;
+        if (file !== 'package.json') return `${file} asks for "${spec}", which does not allow ${target}`;
+        const named = entries.map(({ path, value }) => `${path.map((k) => `"${k}"`).join(' > ')}: ${JSON.stringify(value)}`).join(', ');
+        return `package.json asks for "${spec}" and has the override ${named}; both lines would need to allow ${target}`;
+      }
+      for (const s of SECTIONS) if (manifest[s]?.[name] !== undefined) manifest[s][name] = target;
+      for (const { path } of entries) path.slice(0, -1).reduce((o, k) => o[k], manifest.overrides)[path.at(-1)] = target;
+      for (const files of [{ ...before, 'package.json': JSON.stringify(manifest) }, { 'package.json': before['package.json'] }]) {
+        put(files);
+        await npm(['install', ...resolving]);
+      }
+      put(Object.fromEntries(manifests.map((f) => [f, before[f]])));
+      // The override also covers copies that other packages asked for: none may get older or change its major.
+      const now = packagesNow();
+      const worse = Object.entries(packages).some(([key, e]) => key.includes('node_modules/') && key !== `node_modules/${name}` && e.version && nameAt(key, e) === name
+        && now[key]?.version && (line(now[key].version) !== line(e.version) || compare(now[key].version, e.version) < 0));
+      return worse ? REASONS.EOVERRIDE : null;
+    }
+
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
+      const before = current();
       const installed = (file, from) => {
         const at = dirname(file) === '.' ? '' : `${dirname(file)}/`;
         return (from[`${at}node_modules/${name}`] ?? from[`node_modules/${name}`])?.version;
@@ -527,24 +556,30 @@ export async function resolveUpgrades({ repo, path = '.', upgrades, registry, ca
       // Other styles (^7, 7.x, latest, >=7.3.7 <8) stay as written: pin the target, put package.json back
       // and let npm say whether the lockfile may keep it.
       const restore = {};
-      for (const { file, spec, manifest } of declared) {
-        // A major needs a new range: ^7 or 7.x becomes ^8.0.0, unless what is written allows the target already.
-        const moves = major && !STYLE.test(spec) && RANGE.test(spec) && !await allows(name, spec, target);
-        const style = moves ? '^' : STYLE.exec(spec)?.[1];
-        const text = readFileSync(join(work, file), 'utf8');
-        const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== undefined);
-        // `npm install name@version` moves the entry into one section, or rewrites a lone peer range:
-        // package.json is then written from the original instead.
-        if (sections.length > 1 || sections[0] === 'peerDependencies') {
-          for (const s of sections) if (s !== 'peerDependencies') manifest[s][name] = moves ? `^${target}` : restyled(manifest[s][name], target);
-          restore[file] = formatted(manifest, text);
-        } else if (!moves && !STYLE.test(spec)) restore[file] = text;
-        const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
-        await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
-      }
-      if (Object.keys(restore).length) {
-        put(restore);
-        await npm(['install', ...resolving]);
+      try {
+        for (const { file, spec, manifest } of declared) {
+          // A major needs a new range: ^7 or 7.x becomes ^8.0.0, unless what is written allows the target already.
+          const moves = major && !STYLE.test(spec) && RANGE.test(spec) && !await allows(name, spec, target);
+          const style = moves ? '^' : STYLE.exec(spec)?.[1];
+          const text = readFileSync(join(work, file), 'utf8');
+          const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== undefined);
+          // `npm install name@version` moves the entry into one section, or rewrites a lone peer range:
+          // package.json is then written from the original instead.
+          if (sections.length > 1 || sections[0] === 'peerDependencies') {
+            for (const s of sections) if (s !== 'peerDependencies') manifest[s][name] = moves ? `^${target}` : restyled(manifest[s][name], target);
+            restore[file] = formatted(manifest, text);
+          } else if (!moves && !STYLE.test(spec)) restore[file] = text;
+          const workspace = dirname(file) === '.' ? [] : [`--workspace=${dirname(file)}`];
+          await npm(['install', `${name}@${target}`, ...(style ? [`--save-prefix=${style}`] : ['--save-exact']), '--save=true', ...workspace, ...resolving]);
+        }
+        if (Object.keys(restore).length) {
+          put(restore);
+          await npm(['install', ...resolving]);
+        }
+      } catch (e) {
+        if (codeOf(e) !== 'EOVERRIDE') throw e;
+        const reason = await besideOverride({ name, target }, declared, before);
+        if (reason) return reason;
       }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed(file, updated) === target);

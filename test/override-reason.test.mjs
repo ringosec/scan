@@ -135,3 +135,52 @@ test('the parent is the cause: its reason stays, also next to an override that i
   assert.deepEqual(await blocked('far', { 'far-other': { 'far-leaf': '6.3.0' } }, '6.3.0'),
     [`${PARENT}: far-parent 1.0.0 (in your package.json) asks for far-leaf 6.3.0`]);
 });
+
+// A direct dependency that also has an override: npm refuses to change the one line without the other (EOVERRIDE).
+// <p>-leaf is on 6.3.0; 6.3.1 (the target) and the newer 6.4.0 come out after the lockfile is written.
+async function direct(p, range, overrides, more = {}) {
+  publish(`${p}-leaf`, '5.0.0');
+  publish(`${p}-leaf`, '6.3.0');
+  publish(`${p}-old`, '1.0.0', { dependencies: { [`${p}-leaf`]: '^5.0.0' } });
+  const manifest = { name: 'app', version: '1.0.0', dependencies: { [`${p}-leaf`]: range, ...more }, overrides };
+  const dir = await repo({ 'package.json': manifest });
+  publish(`${p}-leaf`, '5.1.0');
+  publish(`${p}-leaf`, '6.3.1');
+  publish(`${p}-leaf`, '6.4.0');
+  const out = await run(dir, [{ name: `${p}-leaf`, target: '6.3.1', direct: true }]);
+  const lock = out.group['package-lock.json'] && JSON.parse(out.group['package-lock.json']).packages;
+  return { out, reasons: out.dropped.map((d) => d.reason), manifest, version: (at) => lock?.[at]?.version };
+}
+
+for (const [what, p, overrides] of [
+  ['the same range', 'same', { 'same-leaf': '^6.0.0' }],
+  ['the same range in the "." form', 'samedot', { 'samedot-leaf': { '.': '^6.0.0' } }],
+]) {
+  test(`an override with ${what} that allows the target: only the lockfile changes, to exactly the target`, { timeout: 180_000 }, async () => {
+    const { out, reasons, version } = await direct(p, '^6.0.0', overrides);
+    assert.deepEqual(reasons, []);
+    assert.deepEqual(Object.keys(out.group), ['package-lock.json']);
+    assert.equal(version(`node_modules/${p}-leaf`), '6.3.1');
+  });
+}
+
+test('an override for one major: the copy on another major stays where it is', { timeout: 180_000 }, async () => {
+  const { out, reasons, version } = await direct('two6', '^6.0.0', { 'two6-leaf@^6': '^6.0.0' }, { 'two6-old': '^1.0.0' });
+  assert.deepEqual(reasons, []);
+  assert.deepEqual(Object.keys(out.group), ['package-lock.json']);
+  assert.equal(version('node_modules/two6-leaf'), '6.3.1');
+  assert.equal(version('node_modules/two6-old/node_modules/two6-leaf'), '5.0.0');
+});
+
+test('an override that does not allow the target: both lines are named, and nothing changes', { timeout: 180_000 }, async () => {
+  const { out, reasons } = await direct('exact', '6.3.0', { 'exact-leaf': '6.3.0' });
+  assert.deepEqual(out.group, {});
+  assert.deepEqual(reasons, ['package.json asks for "6.3.0" and has the override "exact-leaf": "6.3.0"; both lines would need to allow 6.3.1']);
+});
+
+test('an override that points at the dependency ("$name") still moves with it', { timeout: 180_000 }, async () => {
+  const { out, reasons, manifest, version } = await direct('ref', '^6.0.0', { 'ref-leaf': '$ref-leaf' });
+  assert.deepEqual(reasons, []);
+  assert.deepEqual(JSON.parse(out.group['package.json']), { ...manifest, dependencies: { 'ref-leaf': '^6.3.1' } });
+  assert.equal(version('node_modules/ref-leaf'), '6.3.1');
+});

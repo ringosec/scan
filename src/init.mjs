@@ -419,6 +419,9 @@ const SETUP = {
   force: /^npm (ci|i|install)( (?!-- )\S+)* (--force|-f)( |$)/,
   // A package other than npm itself: a pinned npm is no tool the tests call.
   global: /^(?:sudo )?npm (?=(?:[^;|&]* )?(?:-g|--global)(?: |$))(?:(?:-g|--global) )?(?:i|install|add) (?:[^;|&]* )?['"]?(?!npm(?![\w.-])|\S*:\/\/)[\w@]/,
+  identity: /^git config (?:set )?(?:--replace-all )?--global (?:--replace-all )?user\.(?:name|email) \S/,
+  // Only a newer pip is no package the tests call.
+  python: /^(?:sudo )?(?:pip3?|python3? -m pip) install (?!(?:-\S+ )*pip(?:[=<>~!]\S*)?(?: -\S+)*$)\S/,
   server: /^(?:nohup )?(?:(?:npm|pnpm|yarn) (?:start|run (?!build|test|lint|codegen|generate)[\w:.-]+)|node (?!-)[\w./-]+)(?:\s[^;|]*)?&$/,
   waits: /^(?:[^;|]*& *)?(?:(?:npx|pnpx|yarn|pnpm exec|pnpm dlx)(?: -y| --yes)? )?wait-on /,
 };
@@ -533,6 +536,8 @@ const APT = 'Your CI installs system packages before the tests. The weekly test 
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const CONTAINER = 'Your CI starts a container with `docker run` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with the same command. The job runs the tests more than once and containers stay up in\nbetween, so remove the old one first with `docker rm -f`.\n\n';
 const GLOBAL = 'Your CI installs a tool globally before the tests. The weekly test job does not. If the tests need it, add it to\ndevDependencies and commit that.\n\n';
+const IDENTITY = 'Your CI sets a git name or email before the tests. The weekly test job has none, and git refuses to commit without them.\nIf the tests commit, start `test-command:` under `with:` with\n`git config --global user.name ci && git config --global user.email ci@example.com`.\n\n';
+const PYTHON = 'Your CI installs Python packages before the tests. The weekly test job does not. If the tests need them, give it a\n`test-command:` under `with:` that runs only the tests that do not.\n\n';
 const SERVER = 'Your CI starts a server before the tests. The weekly test job does not. If the tests need it, `test-command:` under\n`with:` has to start it, wait until it answers and stop it after the tests: the job runs them more than once.';
 const ELSEWHERE = 'Your CI runs the tests on Windows or macOS only. The weekly test job runs on ubuntu-latest: tests that need the other\nsystem will stop every fix PR.\n\n';
 const INSIDE = 'Your CI runs the tests inside a `container:`. The weekly test job runs without it: tests that need something from\nthat image will stop every fix PR.\n\n';
@@ -582,7 +587,7 @@ function ciHints(root) {
   const playwright = runs.some((f) => RUNS_PLAYWRIGHT.test(f.bare)) || RUNS_PLAYWRIGHT.test(scripts?.[name]);
   const starts = OWN_SERVER.test(scripts?.[name]) || (playwright && ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].some((e) => read(`playwright.config.${e}`).includes('webServer')));
   const server = !starts && (setup('server') || (setup('waits') && !setup('compose') && !setup('container')));
-  return `${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('global') ? GLOBAL : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${server ? `${SERVER}${line ? ' The line below is not enough on its own.' : ''}\n\n` : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  return `${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('global') ? GLOBAL : ''}${setup('identity') ? IDENTITY : ''}${setup('python') ? PYTHON : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${server ? `${SERVER}${line ? ' The line below is not enough on its own.' : ''}\n\n` : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

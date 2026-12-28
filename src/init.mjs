@@ -397,6 +397,10 @@ const DETACHED = new RegExp(`^(?:sudo )?docker (?:container )?run(?: (?:(?:${FLA
 // Actions that start a database, each looked up in its own repository.
 const DATABASE = /^['"]?(?:supercharge\/(?:mongodb|redis)-github-action|harmon758\/postgresql-action|ankane\/setup-(?:postgres|mysql|mariadb|mongodb|elasticsearch)|ikalnytskyi\/action-setup-postgres|shogo82148\/actions-setup-(?:mysql|redis)|mirromutth\/mysql-action|getong\/(?:mariadb|redis)-action|elastic\/elastic-github-actions\/elasticsearch)@/i;
 const COPIES_ENV = /^cp(?: -[nfv]+)* (?:\.\/)?((?!-)[\w.-]+) (?:\.\/)?\.env$/;
+// Actions that install a program ubuntu-latest does not have (its software list, 27 Dec 2026), and a script that starts with it.
+const TOOL = /^['"]?(?:oven-sh\/setup-(bun)|denoland\/setup-(deno)|(pnpm)\/action-setup)@/i;
+const STARTS = { bun: /^bunx?(?: |$)/, deno: /^deno(?: |$)/, pnpm: /^pn(?:pm|px)(?: |$)/ };
+const TOOL_TESTS = /^(?:bun(?: run)?|deno(?: task)?) test(?: |$)/; // CI may run the tests with the tool itself
 const SETUP = {
   container: DETACHED,
   apt: /^(sudo )?apt(-get)?( -\S+)* install( |$)/,
@@ -435,7 +439,7 @@ function actionSteps(root, uses) {
 
 /** How the repository's own CI runs its tests: found is { script, steps before it, setup before it, services, env, node: its one plain Node major }; pushOnly when no workflow names pull_request. Symlinks are not followed. */
 function ciNeeds(root) {
-  const found = [];
+  const found = [], tools = new Set(); // tools: installed by an action before the tests
   let pushOnly = true, tests = false, unread = false;
   try {
     const top = realpathSync(root);
@@ -451,10 +455,12 @@ function ciNeeds(root) {
         if (/(?<!la)test|jest|mocha/i.test(text)) tests = true; // `latest` is not one
         if (text.includes('working-directory')) unread = true; // plainJobs leaves those jobs out
         for (const job of plainJobs(text)) {
-          const before = [], setup = [], nodes = [];
+          const before = [], setup = [], nodes = [], own = [];
           for (const { run, env, node, uses } of job.steps.flatMap((s) => actionSteps(top, s.uses) ?? [s])) {
             if (/^['"]?\.\//.test(uses)) unread = true; // an action not read here: it may test
             if (DATABASE.test(uses)) setup.push('database');
+            const tool = uses?.match(TOOL)?.slice(1).find(Boolean);
+            if (tool) own.push(tool.toLowerCase());
             if (node !== undefined) nodes.push(node.match(NODE)?.[2]);
             for (const whole of run.join('\n').replace(/\\\n/g, ' ').split('\n').flatMap((l) => l.replace(/(^|\s)#.*/, '').split('&&')).map((c) => c.trim())) {
               const bare = whole.replace(VARIABLES, '');
@@ -464,6 +470,7 @@ function ciNeeds(root) {
               if (known) before.push(known);
               setup.push(...Object.keys(SETUP).filter((k) => SETUP[k].test(command)));
               const script = TESTS.test(command) || (RUNNERS.test(command) && !CHANGED.test(command)) ? 'test' : command.match(NAMED_TESTS)?.[1];
+              if (script || TOOL_TESTS.test(command)) own.forEach((t) => tools.add(t));
               if (!script && /(?<!la)test|jest|mocha/i.test(command)) unread = true;
               if (script) found.push({ script, bare, steps: [...before], setup: [...setup], services: job.services, system: job.system, container: job.container, env: job.env || env || bare !== whole, node: nodes.length === 1 ? nodes[0] : undefined });
             }
@@ -472,7 +479,7 @@ function ciNeeds(root) {
       } catch { pushOnly = false; tests = unread = true; } // one unreadable file says nothing
     }
   } catch {} // no workflows folder
-  return { found, tests, unread, pushOnly: pushOnly && found.length > 0 };
+  return { found, tools, tests, unread, pushOnly: pushOnly && found.length > 0 };
 }
 
 /** The workspaces of a project: folder, name, test script, and whether that script is a real one. */
@@ -527,6 +534,7 @@ const APT = 'Your CI installs system packages before the tests. The weekly test 
 const COMPOSE = 'Your CI starts `docker compose` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with `docker compose down -v && docker compose up -d --wait`: the job runs the tests more\nthan once, and containers stay up in between.\n\n';
 const CONTAINER = 'Your CI starts a container with `docker run` before the tests. The weekly test job does not. If the tests need it, start\n`test-command:` under `with:` with the same command. The job runs the tests more than once and containers stay up in\nbetween, so remove the old one first with `docker rm -f`.\n\n';
 const SERVER = 'Your CI starts a server before the tests. The weekly test job does not. If the tests need it, `test-command:` under\n`with:` has to start it, wait until it answers and stop it after the tests: the job runs them more than once.';
+const needsTool = (tool) => `The test script starts with ${tool}, which your CI installs. The weekly test job does not have it: it has Node and\nwhat GitHub's ubuntu-latest image brings. Set \`test-command:\` under \`with:\` to a command that needs no other program.\n\n`;
 const ELSEWHERE = 'Your CI runs the tests on Windows or macOS only. The weekly test job runs on ubuntu-latest: tests that need the other\nsystem will stop every fix PR.\n\n';
 const INSIDE = 'Your CI runs the tests inside a `container:`. The weekly test job runs without it: tests that need something from\nthat image will stop every fix PR.\n\n';
 const PEERS = 'Your CI installs with `--legacy-peer-deps`. The weekly test job runs plain `npm ci`. Add `legacy-peer-deps=true` to\n.npmrc and commit it.\n\n';
@@ -536,7 +544,7 @@ const quoted = (commands) => commands.map((c) => `\`${c}\``).join(' and ');
 const addLine = (commands) => `Add this line under \`with:\` in the file:\n\n  test-command: ${commands.join(' && ')}\n\n`;
 
 function ciHints(root) {
-  const { found, unread, pushOnly } = ciNeeds(root);
+  const { found, tools, unread, pushOnly } = ciNeeds(root);
   let manifest;
   try { manifest = parseJson(readFileSync(join(root, 'package.json'), 'utf8')); } catch {}
   const scripts = manifest?.scripts;
@@ -560,6 +568,8 @@ function ciHints(root) {
       line = `${ci}The tests run \`playwright test\`, and the weekly test job has no browsers. ${addLine([...first, install, run])}`;
     }
   }
+  // Not when npm ci installs it: a script finds the project's own packages first.
+  const needs = has(name) && [...tools].find((t) => STARTS[t].test(scripts[name].trim().replace(VARIABLES, '')) && !manifest.dependencies?.[t] && !manifest.devDependencies?.[t]);
   const setup = (kind) => runs.some((f) => f.setup.includes(kind));
   const read = (name) => { try { return readFileSync(join(root, name), 'utf8'); } catch { return ''; } };
   const npmrc = read('.npmrc');
@@ -575,7 +585,7 @@ function ciHints(root) {
   const playwright = runs.some((f) => RUNS_PLAYWRIGHT.test(f.bare)) || RUNS_PLAYWRIGHT.test(scripts?.[name]);
   const starts = OWN_SERVER.test(scripts?.[name]) || (playwright && ['ts', 'js', 'mts', 'mjs', 'cts', 'cjs'].some((e) => read(`playwright.config.${e}`).includes('webServer')));
   const server = !starts && (setup('server') || (setup('waits') && !setup('compose') && !setup('container')));
-  return `${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${server ? `${SERVER}${line ? ' The line below is not enough on its own.' : ''}\n\n` : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
+  return `${needs ? needsTool(needs) : ''}${every('system') ? ELSEWHERE : every('container') ? INSIDE : ''}${peers || ''}${setup('apt') ? APT : ''}${setup('compose') ? COMPOSE : ''}${setup('container') ? CONTAINER : ''}${server ? `${SERVER}${line ? ' The line below is not enough on its own.' : ''}\n\n` : ''}${runs.some((f) => f.services) ? SERVICES : setup('database') ? ACTION : ''}${runs.some((f) => f.env) ? ENV : ''}${pushOnly ? PUSH_ONLY : ''}${major && !other && runs.every((f) => f.node) && !named ? nodeHint(major) : ''}${line}`;
 }
 
 const PRIVATE = 'This project installs packages that need a login. The weekly test job gets no secret, so it cannot open a fix PR here yet.\n\n';

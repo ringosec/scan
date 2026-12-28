@@ -289,6 +289,12 @@ fi
 [ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
+# The shell's code for a program it cannot find. npm passes it on. Its name comes from the repo, so it is not repeated.
+if [ "$base" = 127 ]; then
+  has="Node and what GitHub's ubuntu-latest image brings"
+  [ -z "${RINGOSEC_GITLAB:-}" ] || has='only what the image input brings'
+  finish none '' "no PR: the tests fail on the base commit (exit 127) with Node $version. A program they start is not installed in the test job, which has $has. Set test-command to a command that needs no other program${missing:+. $missing}$unapproved" 127 ''
+fi
 [ "$base" = 0 ] || finish none '' "no PR: the tests fail on the base commit (exit $base) with Node $version. Check the test-command input${build_first:-;} $node_from${missing:+. $missing}$unapproved" "$base" ''
 ! no_tests || finish none '' 'no PR: the test command says it ran no tests, so it cannot check an upgrade. Set test-command to the command that runs your tests' 0 ''
 rc= tried=0 broken=0 best=

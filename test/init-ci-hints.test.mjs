@@ -602,3 +602,29 @@ test('a server started before the tests: said, and nothing of theirs is printed'
   assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm start &\n      ${WAIT}\n`)).out, SERVER);
   assert.doesNotMatch(fix(repo(ci({ steps: ['- run: docker compose up -d', WAIT, TEST] }))).out, SERVER);
 });
+
+test('a tool only CI installs, and the test script starts with it: said', () => {
+  const NEEDS = (tool) => `The test script starts with ${tool}, which your CI installs. The weekly test job does not have it:`;
+  const pkg = (test, more = {}) => ({ ...PKG, 'package.json': JSON.stringify({ scripts: { test }, ...more }) });
+  const BUN = '- uses: oven-sh/setup-bun@v2', TEST = '- run: npm test';
+  for (const [steps, files, tool] of [
+    [[BUN, TEST], pkg('bun test'), 'bun'],
+    [[BUN, '- run: bun test'], pkg('bun test'), 'bun'],
+    [[BUN, '- run: bun run test'], pkg('NODE_ENV=zebra bunx zebra'), 'bun'],
+    [['- uses: denoland/setup-deno@v2', '- run: deno task test'], pkg('deno test -A'), 'deno'],
+    [['- uses: pnpm/action-setup@v4', TEST], pkg('pnpm run zebra'), 'pnpm'],
+    [[BUN, TEST], pkg('node --test')],
+    [[BUN, TEST], pkg('bunyan zebra')],
+    [[TEST], pkg('bun test')],
+    [[TEST, BUN], pkg('bun test')],
+    [['- uses: denoland/setup-deno@v2', TEST], pkg('bun test')],
+    [['- uses: zebra/setup-bun@v2', TEST], pkg('bun test')],
+    [[BUN, TEST], pkg('bun test', { devDependencies: { bun: '^1.0.0' } })], // npm ci installs it
+  ]) {
+    const { out, file } = fix(repo(ci({ steps }), files));
+    if (tool) assert.ok(out.includes(NEEDS(tool)), `${steps}\n${out}`);
+    else assert.doesNotMatch(out, /The test script starts with/, `${steps}\n${out}`);
+    assert.doesNotMatch(out, /zebra/);
+    assert.equal(file, plain().file);
+  }
+});

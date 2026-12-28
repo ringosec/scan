@@ -103,6 +103,12 @@ test('the tests fail on the base commit: names test-command', () => {
   assert.doesNotMatch(said, /private/);
 });
 
+test('a program the tests start is missing (exit 127): says so, without its name', () => {
+  const said = reason('exit 0', 'zebra-runner test');
+  assert.match(said, /tests fail on the base commit \(exit 127\) with Node v[\d.]+\. A program they start is not installed in the test job, which has Node and what GitHub's ubuntu-latest image brings\. Set test-command to a command that needs no other program/);
+  assert.doesNotMatch(said.split('\n')[0], /zebra|Check the test-command/);
+});
+
 test('one dropped download is retried and costs no PR', () => {
   assert.match(reason('[ $n != 2 ]', 'true', 1), /tests pass with file set 0/);
 });

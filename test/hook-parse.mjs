@@ -352,3 +352,28 @@ test('npm pkg set: a dependency it writes is read', () => {
   is(`npm pkg set --json 'optionalDependencies.bad="1.0.0"'`, ['bad@1.0.0']);
   for (const c of ['npm pkg set name=x scripts.test=vitest', 'npm pkg get dependencies.bad', 'npm pkg delete dependencies.bad', 'npm pkg set dependencies.a.b=1']) is(c, []);
 });
+
+test('expo install, nx add and ng add: the package they install is read too', () => {
+  for (const c of ['expo install bad', 'nx add bad', 'ng add bad', 'yarn expo install bad', 'yarn run nx add bad', 'yarn workspace web expo install bad', 'pnpm exec expo install bad',
+    'pnpm expo install bad', 'pnpm --filter web exec ng add bad', 'bun expo install bad', 'CI=1 sudo nx add bad', 'cd sub && ng add bad', 'nvm exec 20 expo install bad',
+    'bash -c "nx add bad"', 'ng add --skip-confirmation bad', 'ng add bad --theme custom', 'nx add bad --verbose']) is(c, ['bad']);
+  for (const [c, tool] of [['npx expo install bad', 'expo'], ['npx.cmd expo install bad', 'expo'], ['bunx expo install bad', 'expo'], ['bun x nx add bad', 'nx'], ['npx nx add bad', 'nx'],
+    ['npx -y ng add bad', 'ng'], ['npm exec -- expo install bad', 'expo'], ['npm exec nx add bad', 'nx'], ['pnpm dlx nx add bad', 'nx'], ['pnpx nx add bad', 'nx'], ['yarn dlx nx add bad', 'nx'],
+    ['npx expo@latest install bad', 'expo@latest'], ['npx -p @angular/cli ng add bad', '@angular/cli'], ['npx @angular/cli@20 add bad', '@angular/cli@20']]) is(c, ['bad', tool]);
+  is('npx expo install a@1.0.0 @s/b', ['a@1.0.0', '@s/b', 'expo']);
+  is('ng add @s/bad@^2', ['@s/bad@^2']);
+  is('ng add --registry https://r.example bad', ['bad']);
+  is('npx expo install bad -- --tag next', ['bad', 'expo']);
+});
+
+test('expo, nx and ng without a package to add stay as they were', () => {
+  for (const c of ['expo install', 'expo install --check', 'expo start', 'nx build', 'nx build add', 'nx run web:add bad', 'ng add', 'ng generate add bad', 'npm run expo install bad', 'echo expo install bad']) {
+    is(c, []);
+    assert.equal(parse(c, root).variable, undefined, c);
+  }
+  is('npx expo install', ['expo']);
+  is('npx expo install --check', ['expo']);
+  is('npx nx build', ['nx']);
+  is('npx other expo install bad', ['other']);
+  assert.equal(parse('expo install $PKG', root).variable, true);
+});

@@ -921,6 +921,39 @@ function classify(tool, args) {
   if (tool === "bun" && sub === "x") return { kind: "run", args: rest, local: true };
   return null;
 }
+var FRAMEWORK_ADD = { expo: "install", nx: "add", ng: "add", "@angular/cli": "add" };
+var RUNS_A_BIN = { npx: [], bunx: [], npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec", "dlx", "run"], bun: ["x", "run"] };
+function frameworkAdds(tool, args) {
+  let i = 0, program = tool;
+  if (Object.hasOwn(RUNS_A_BIN, tool)) {
+    const flags = () => {
+      for (; args[i]?.startsWith("-"); i++) {
+        if (args[i] === "--") {
+          i++;
+          break;
+        }
+        if (["-p", "--package"].includes(args[i]) || takesValue(tool, args[i], args[i + 1]) || DIR_FLAGS[tool].includes(args[i])) i++;
+      }
+    };
+    flags();
+    if (tool === "yarn" && args[i] === "workspace") {
+      i += 2;
+      flags();
+    }
+    if (RUNS_A_BIN[tool].includes(args[i])) {
+      i++;
+      flags();
+    } else if (tool === "npm") return [];
+    program = (args[i++] ?? "").replace(/(.)@.*$/, "$1");
+  }
+  if (!Object.hasOwn(FRAMEWORK_ADD, program) || args[i] !== FRAMEWORK_ADD[program]) return [];
+  const names = [];
+  for (i++; i < args.length && args[i] !== "--"; i++) {
+    if (args[i] === "--registry") i++;
+    else if (!args[i].startsWith("-")) names.push(args[i]);
+  }
+  return program === "expo" ? names : names.slice(0, 1);
+}
 function denoSpec(word, bare) {
   const [, alias = "", prefix, name, version = ""] = /^([^:]+@)?(npm:)?\/?((?:@[^/@]+\/)?[^/@:]+)(@[^/:]*)?(?:\/.*)?$/.exec(word) ?? [];
   return name && (prefix || bare && !alias && !/^\.|\.[cm]?[jt]sx?$/.test(name)) ? `${name}${version}` : null;
@@ -1012,6 +1045,7 @@ function parse(command, cwd = process.cwd()) {
         tool = "pnpm";
         args = ["dlx", ...args];
       }
+      frameworkAdds(tool, args).forEach((word) => take(word));
       if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
       const action = classify(tool, args);
       if (!action) continue;

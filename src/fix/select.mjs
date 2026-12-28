@@ -1,8 +1,8 @@
 // Picks what goes into the weekly fix PR and what is only listed. Pure: no network, no files.
 import { compare, parseVersion } from '../advisories.mjs';
 
-// Same line as ^target: the same major, or the same minor for 0.x.
-export const line = (v) => v.split('.').slice(0, v.startsWith('0.') ? 2 : 1).join('.');
+// Same line as ^target: the same major, the same minor for 0.x, or the same release for 0.0.x.
+export const line = (v) => v.split(/[.+-]/).slice(0, v.startsWith('0.0.') ? 3 : v.startsWith('0.') ? 2 : 1).join('.');
 
 export { compare };
 
@@ -16,7 +16,7 @@ export const severityRank = (v) => rank(SEVERITY, v);
 
 export const isMajor = (from, to) => {
   const [a] = parseVersion(from), [b] = parseVersion(to);
-  return a[0] !== b[0] || (a[0] === 0 && a[1] !== b[1]);
+  return a[0] !== b[0] || (a[0] === 0 && (a[1] !== b[1] || (a[1] === 0 && a[2] !== b[2])));
 };
 
 // The `name@target` pairs of closed, unmerged PRs. Ours is the last marker of a body.

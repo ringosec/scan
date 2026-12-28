@@ -8,7 +8,7 @@ import { chooseLocks, coversWorkspace, lookupAdvisories, parseJson, readLockfile
 import { patchNote, VERSION } from './body.mjs';
 import { allows, lowest } from './node-range.mjs';
 import { rowKey } from './past.mjs';
-import { LATE, lockFolder, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
+import { LATE, lockFolder, noShrinkwrap, olderCopies, REFUSED, resolveUpgrades } from './resolve.mjs';
 import { blocked, compare, headline, isMajor, select } from './select.mjs';
 
 const LOCK = 'package-lock.json';
@@ -24,7 +24,7 @@ export function lockDir(repo, path, { anyLock = false } = {}) {
   const dir = inside(resolve(top, path)) ? lockFolder(top, path) : null;
   const lock = dir && join(dir, LOCK);
   if (!dir || (existsSync(lock) && !inside(realpathSync(lock)))) throw new Error(`the lockfile at "${path}" is outside the repo`);
-  if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path}")`);
+  if (existsSync(join(dir, 'npm-shrinkwrap.json'))) throw new Error(noShrinkwrap(path));
   // An old package-lock.json does not count when package.json names another package manager.
   const { read, ignored, named, instead } = chooseLocks(dir);
   const other = instead ?? (!read.includes('package-lock.json') && read[0]);

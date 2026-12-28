@@ -375641,7 +375641,9 @@ import { basename, join as join2 } from "node:path";
 
 // src/message.mjs
 var RULE_MESSAGE = /^\S+ (CWE-\d+)(?: OWASP:\S+)?(?: CVSS:[\d.]+)? \| (.+) \| \w+(?: \[[^\]\n]*\])?(\n\s*Fix: .+) \| (\S+)$/s;
-var plainFinding = (message) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, fix, link) => `${wrong}${fix} | ${cwe2} | ${link}`);
+var EVAL_RULE = "node-security/detect-eval-with-expression";
+var EVAL_ADVICE = "This call runs a string as code: whoever controls the string controls this program\n   Fix: Remove it. Read data with JSON.parse(), and a property with obj[key]";
+var plainFinding = (message, rule) => message.replace(RULE_MESSAGE, (_, cwe2, wrong, fix, link) => `${rule === EVAL_RULE && cwe2 === "CWE-95" ? EVAL_ADVICE : wrong + fix} | ${cwe2} | ${link}`);
 
 // src/checkout.mjs
 import { execFileSync, spawnSync } from "node:child_process";
@@ -375822,7 +375824,7 @@ async function scan(dir2, files2 = listFiles(dir2).files) {
   const inTests = (r2) => TEST_FILE.test(path2(r2).split("\\").join("/"));
   const reachable = (r2) => (m) => !inTests(r2) && (!NEEDS_ATTACKER.has(m.ruleId) || !isLocalScript(r2.source ?? ""));
   const reported = (r2, messages2) => messages2.filter((m) => m.ruleId && own(m)).filter(reachable(r2));
-  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message) });
+  const toFinding = (r2) => (m) => ({ file: r2.filePath.slice(dir2.length + 1), line: m.line, rule: m.ruleId, message: plainFinding(m.message, m.ruleId) });
   const findings2 = results.flatMap((r2) => mergeSame(reported(r2, r2.messages)).map(toFinding(r2)));
   const everyRule = results.flatMap((r2) => reported(r2, r2.messages).map(toFinding(r2)));
   const suppressed = results.reduce((n, r2) => n + mergeSame(reported(r2, r2.suppressedMessages)).length, 0);
@@ -375913,6 +375915,8 @@ var TRY_MAJOR = "To try a major upgrade in a pull request of its own, see [Major
 var VERDICTS = ["reachable", "unsure"];
 var NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+var plainNames = (names) => names.map((name) => name.replace(/[^\w@/.~-]/g, "?").slice(0, 100)).join(", ");
+var patchNote = (names) => names.length ? `patches/ holds a patch for ${plainNames(names)}, made for another version. Delete it if the new version has the fix, or make it again with: npx patch-package ${plainNames(names).replaceAll(",", "")}` : "";
 var MAJOR_NOTE = "**This is a major upgrade (or a 0.x minor one): it may break code that your tests do not cover. Read the package's changelog before you merge.**\n\n";
 var REASONS = {
   "no-fix": "no fixed version is published.",
@@ -376504,7 +376508,7 @@ async function pastFailures({ api, repo, token, name, branch, sha, testCommand, 
 // src/fix/plan.mjs
 import { execFileSync as execFileSync4 } from "node:child_process";
 import { createHash as createHash3 } from "node:crypto";
-import { existsSync as existsSync4, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
+import { existsSync as existsSync4, readdirSync as readdirSync2, readFileSync as readFileSync4, realpathSync as realpathSync2 } from "node:fs";
 import { join as join5, resolve as resolve2, sep as sep2 } from "node:path";
 
 // src/fix/node-range.mjs
@@ -376559,6 +376563,7 @@ var LATER_TRIES = 3;
 var MAX_HOPS = 5;
 var LOCK = "package-lock.json";
 var SHRINKWRAP = "npm-shrinkwrap.json";
+var noShrinkwrap = (path2) => `${SHRINKWRAP} is not supported (at "${path2}"): the weekly fix works only with ${LOCK}. \`ringosec scan\` reads ${SHRINKWRAP} and lists the advisories, to upgrade by hand`;
 var SECTIONS = ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"];
 var NAME2 = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 var VERSION2 = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -376659,7 +376664,7 @@ function readProject(repo, path2) {
   if (wanted !== top && !wanted.startsWith(top + sep)) throw new Error(`path "${path2}" is outside the repo`);
   const has = (dir3, file) => existsSync3(join4(dir3, file));
   const dir2 = lockFolder(top, path2);
-  if (has(dir2, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path2}")`);
+  if (has(dir2, SHRINKWRAP)) throw new Error(noShrinkwrap(path2));
   if (!has(dir2, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path2}"`);
   const prefix = relative(top, dir2);
   const read = (file) => readInside(top, join4(prefix, file));
@@ -377270,7 +377275,7 @@ function lockDir(repo, path2, { anyLock = false } = {}) {
   const dir2 = inside(resolve2(top, path2)) ? lockFolder(top, path2) : null;
   const lock = dir2 && join5(dir2, LOCK2);
   if (!dir2 || existsSync4(lock) && !inside(realpathSync2(lock))) throw new Error(`the lockfile at "${path2}" is outside the repo`);
-  if (existsSync4(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(`npm-shrinkwrap.json is not supported (at "${path2}")`);
+  if (existsSync4(join5(dir2, "npm-shrinkwrap.json"))) throw new Error(noShrinkwrap(path2));
   const { read, ignored, named: named2, instead } = chooseLocks(dir2);
   const other2 = instead ?? (!read.includes("package-lock.json") && read[0]);
   if (other2) throw new Error(`the weekly fix is npm only for now, and "${path2}" has a ${other2}`);
@@ -377433,7 +377438,7 @@ async function planFix({
   const had = [...namesIn(parseJson(readFileSync4(join5(dir2, LOCK2), "utf8")).packages).keys()];
   const covered = await stillCovered([out.group, ...leaveOneOut.map((s) => s.files)], [...kept, ...listed], advisories, (list) => lookup(list, osv));
   const approved = approvals(dir2);
-  const plan2 = { ...major && { major }, group: out.group, leaveOneOut, upgrades: before(withNode(dir2, kept)), listed: before(listed), warnings: before(warnings), had, covered, ...approved.length && { approved } };
+  const plan2 = { ...major && { major }, group: out.group, leaveOneOut, upgrades: before(withPatches(dir2, withNode(dir2, kept))), listed: before(listed), warnings: before(warnings), had, covered, ...approved.length && { approved } };
   const text = JSON.stringify(plan2);
   return { plan: plan2, text, sha256: createHash3("sha256").update(text).digest("hex"), ...cut2 && { late: cut2 } };
 }
@@ -377467,6 +377472,23 @@ function withNode(dir2, upgrades) {
   if (!oldest) return upgrades;
   const packages = installed(parseJson(readFileSync4(join5(dir2, LOCK2), "utf8")).packages);
   return upgrades.map((u) => packages.every((p) => p.name !== u.name || !u.from.includes(p.version) || allows(p.engines, oldest)) ? { ...u, statesNode: states } : u);
+}
+function withPatches(dir2, upgrades) {
+  let files2;
+  try {
+    files2 = readdirSync2(join5(dir2, "patches"));
+  } catch {
+    return upgrades;
+  }
+  const patches = files2.filter((f) => f.endsWith(".patch")).map((f) => f.replace(/(\.dev)?\.patch$/, "").split("++").at(-1));
+  const outdated = ({ name, to }) => {
+    const start = `${name.replace("/", "+")}+`;
+    return patches.some((p) => p.startsWith(start) && /^\d/.test(p.slice(start.length)) && p.slice(start.length).split("+")[0] !== to);
+  };
+  return upgrades.map((u) => {
+    const patched = [u, ...u.along ?? []].filter(outdated).map((p) => p.name);
+    return patched.length ? { ...u, patched } : u;
+  });
 }
 function approvals(dir2) {
   const file = join5(dir2, "package.json");
@@ -377588,7 +377610,11 @@ function selectionFor({ upgrades, listed, warnings, leaveOneOut, group, had, cov
     }
     return u.name === set.without ? `left out: ${what([0], "the tests did not pass")} with every upgrade together.` : `left out: it does not resolve without ${set.without}.`;
   };
-  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) }));
+  const patch = (u) => {
+    const sets = tried?.filter((s) => !s || leaveOneOut[s - 1]?.includes.includes(u.name)) ?? [];
+    return u.patched && broken && sets.length && sets.every((s) => broken.includes(s)) ? ` ${patchNote(u.patched)}.` : "";
+  };
+  const out = upgrades.filter((u) => !has(u)).map((u) => ({ ...u, reason: why(u) + patch(u) }));
   const kept = upgrades.filter(has);
   return asInstalled({ upgrades: kept, listed: [...otherMajor(listed, kept), ...out], warnings, had, covered, approved }, set.files);
 }
@@ -378270,13 +378296,13 @@ var PROJECT = ["package.json", ...LOCKS];
 var shell = (s) => /^[\w./][\w./-]*$/.test(s) ? s : `'${s.replaceAll("'", "'\\''")}'`;
 
 // src/summary.mjs
-import { readdirSync as readdirSync2, readFileSync as readFileSync6 } from "node:fs";
+import { readdirSync as readdirSync3, readFileSync as readFileSync6 } from "node:fs";
 import { join as join8 } from "node:path";
 var LIMIT2 = 9e5;
 function hasWeeklyFix(root2) {
   const dir2 = join8(root2, ".github/workflows");
   try {
-    return readdirSync2(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync6(join8(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
+    return readdirSync3(dir2, { withFileTypes: true }).some((f) => f.isFile() && /\.ya?ml$/.test(f.name) && readFileSync6(join8(dir2, f.name), "utf8").includes("ringosec/scan/.github/workflows/fix.yml"));
   } catch {
     return false;
   }

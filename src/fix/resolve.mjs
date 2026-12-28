@@ -15,6 +15,7 @@ const LATER_TRIES = 3; // higher versions tried when the target brings in a pack
 const MAX_HOPS = 5; // fixed versions tried past a target that has its own advisory
 const LOCK = 'package-lock.json';
 const SHRINKWRAP = 'npm-shrinkwrap.json';
+export const noShrinkwrap = (path) => `${SHRINKWRAP} is not supported (at "${path}"): the weekly fix works only with ${LOCK}. \`ringosec scan\` reads ${SHRINKWRAP} and lists the advisories, to upgrade by hand`;
 const SECTIONS = ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'];
 const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
@@ -153,7 +154,7 @@ export function readProject(repo, path) {
   const has = (dir, file) => existsSync(join(dir, file));
   const dir = lockFolder(top, path);
   // npm prefers a shrinkwrap over package-lock.json, and the fix PR may only write package-lock.json.
-  if (has(dir, SHRINKWRAP)) throw new Error(`${SHRINKWRAP} is not supported (at "${path}")`);
+  if (has(dir, SHRINKWRAP)) throw new Error(noShrinkwrap(path));
   if (!has(dir, LOCK)) throw new Error(`no ${LOCK} lockfile at "${path}"`);
   const prefix = relative(top, dir);
   const read = (file) => readInside(top, join(prefix, file));

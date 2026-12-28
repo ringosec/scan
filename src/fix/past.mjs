@@ -10,7 +10,8 @@ import { askGitHub } from './open.mjs';
 
 const MAX_BYTES = 1_000_000;
 const RUNS = 13; // a quarter of weekly runs; the files expire after 90 days
-const FAILED = new Set(['tests failed', 'npm ci failed']);
+// 'npm ci failed' is no verdict: no test ran, and the registry may have been down.
+const FAILED = 'tests failed';
 
 const isVersion = (v) => typeof v === 'string' && VERSION.test(v);
 const row = (u) => typeof u?.name === 'string' && NAME.test(u.name) && isVersion(u.to)
@@ -80,9 +81,9 @@ export async function pastFailures({ api, repo, token, name, branch, sha, testCo
     const saved = await download(id).catch(() => undefined);
     if (saved?.schemaVersion !== 1 || saved.testCommand !== testCommand || !Array.isArray(saved.upgrades)) continue;
     for (const u of saved.upgrades) {
-      if (!row(u) || (u.result !== 'passed' && !FAILED.has(u.result)) || verdicts.has(rowKey(u))) continue;
+      if (!row(u) || (u.result !== 'passed' && u.result !== FAILED) || verdicts.has(rowKey(u))) continue;
       verdicts.set(rowKey(u), u);
     }
   }
-  return [...verdicts.values()].filter((u) => FAILED.has(u.result)).map(({ name: n, from, to }) => ({ name: n, from, to }));
+  return [...verdicts.values()].filter((u) => u.result === FAILED).map(({ name: n, from, to }) => ({ name: n, from, to }));
 }

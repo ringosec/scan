@@ -138,12 +138,17 @@ const A = 'a'.repeat(40);
 const B = 'b'.repeat(40);
 
 test('a failure on the same code is read, and the token stays with the API', async () => {
-  const hub = await github([{ sha: A, text: saved([failedRow(), failedRow({ name: 'inst', result: 'npm ci failed' })]) }]);
-  assert.deepEqual(await hub.read(), [
-    { name: 'bad', from: ['1.0.0'], to: '1.0.1' },
-    { name: 'inst', from: ['1.0.0'], to: '1.0.1' },
-  ]);
+  const hub = await github([{ sha: A, text: saved([failedRow()]) }]);
+  assert.deepEqual(await hub.read(), [once('bad')]);
   assert.equal(hub.asked.find((a) => a.url.startsWith('/blob/')).auth, undefined);
+});
+
+test('a failed install ran no tests: it is tried again, and an older verdict still counts', async () => {
+  const noInstall = { sha: A, text: saved([failedRow({ result: 'npm ci failed' })]) };
+  const older = (result) => ({ sha: B, text: saved([failedRow({ result })]) });
+  assert.deepEqual(await (await github([noInstall])).read(), []);
+  assert.deepEqual(await (await github([noInstall, older('passed')])).read(), []);
+  assert.deepEqual(await (await github([noInstall, older('tests failed')])).read(), [once('bad')]);
 });
 
 test('changed code is tried again, a change to Markdown only is not', async () => {

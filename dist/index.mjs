@@ -372287,7 +372287,7 @@ import { tmpdir } from "node:os";
 import { join as join3 } from "node:path";
 var MAX_BYTES = 1e6;
 var RUNS = 13;
-var FAILED = /* @__PURE__ */ new Set(["tests failed", "npm ci failed"]);
+var FAILED = "tests failed";
 var isVersion = (v) => typeof v === "string" && VERSION.test(v);
 var row = (u) => typeof u?.name === "string" && NAME.test(u.name) && isVersion(u.to) && Array.isArray(u.from) && u.from.length > 0 && u.from.every(isVersion);
 var rowKey = ({ name, from, to }) => JSON.stringify([name, [...from].sort(), to]);
@@ -372347,11 +372347,11 @@ async function pastFailures({ api, repo, token, name, branch, sha, testCommand, 
     const saved = await download(id).catch(() => void 0);
     if (saved?.schemaVersion !== 1 || saved.testCommand !== testCommand || !Array.isArray(saved.upgrades)) continue;
     for (const u of saved.upgrades) {
-      if (!row(u) || u.result !== "passed" && !FAILED.has(u.result) || verdicts.has(rowKey(u))) continue;
+      if (!row(u) || u.result !== "passed" && u.result !== FAILED || verdicts.has(rowKey(u))) continue;
       verdicts.set(rowKey(u), u);
     }
   }
-  return [...verdicts.values()].filter((u) => FAILED.has(u.result)).map(({ name: n, from, to }) => ({ name: n, from, to }));
+  return [...verdicts.values()].filter((u) => u.result === FAILED).map(({ name: n, from, to }) => ({ name: n, from, to }));
 }
 
 // src/fix/plan.mjs

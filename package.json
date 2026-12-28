@@ -18,10 +18,10 @@
     "eslint-plugin-knex-security": "^2.0.5",
     "eslint-plugin-mcp-sdk-security": "^2.4.3",
     "eslint-plugin-mysql-security": "^2.0.5",
-    "eslint-plugin-node-security": "^6.4.2",
+    "eslint-plugin-node-security": "^6.6.1",
     "eslint-plugin-postgresql-security": "^3.0.11",
     "eslint-plugin-prisma-security": "^2.0.5",
-    "eslint-plugin-secure-coding": "^6.5.15",
+    "eslint-plugin-secure-coding": "^6.7.0",
     "eslint-plugin-sequelize-security": "^2.0.5",
     "eslint-plugin-sqlite-security": "^2.0.5",
     "eslint-plugin-typeorm-security": "^2.0.5"

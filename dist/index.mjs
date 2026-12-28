@@ -355353,6 +355353,7 @@ var require_no_math_random_crypto = __commonJS({
     var provenance_1 = require_provenance();
     var eslint_devkit_1 = require_src2();
     var CSPRNG_CALLS = /* @__PURE__ */ new Set(["getRandomValues", "randomBytes", "randomUUID", "randomFillSync", "randomFill", "generateKey", "subtle"]);
+    var CRYPTO_KEY_MATERIAL_ARGUMENTS = { createHmac: [1], createCipheriv: [1, 2], createDecipheriv: [1, 2], createSecretKey: [0], pbkdf2: [0, 1], pbkdf2Sync: [0, 1], scrypt: [0, 1], scryptSync: [0, 1], hkdf: [1, 2], hkdfSync: [1, 2] };
     var CRYPTO_WORDS = ["token", "tokens", "key", "keys", "secret", "secrets", "password", "passwd", "salt", "iv", "nonce", "seed", "hash", "cipher", "auth", "session", "csrf", "otp", "pin", "code", "codes", "verify", "signature", "credential", "jwt", "encryption", "apikey", "passphrase", "mnemonic"];
     var DURATION_TAILS = /* @__PURE__ */ new Set(["delay", "timeout", "interval", "jitter", "backoff", "ms", "millis", "milliseconds", "seconds", "duration", "wait", "sleep", "ttl", "deadline", "elapsed", "latency", "budget"]);
     var QUANTITY_TAILS = /* @__PURE__ */ new Set(["count", "counts", "length", "size", "total", "limit", "quota", "offset", "index", "rank", "score", "percent", "ratio", "rate", "version", "page"]);
@@ -355596,6 +355597,14 @@ var require_no_math_random_crypto = __commonJS({
         const reads = variable.references.filter((ref) => ref.isRead());
         return reads.length > 0 && reads.every((ref) => isFileNameUse(ref.identifier));
       }
+      function isCryptoKeyMaterialArgument(call2, child) {
+        const position = call2.arguments.indexOf(child);
+        if (position === -1) return false;
+        const bound = (0, eslint_devkit_1.resolveModuleBinding)(call2.callee, sourceCode.getScope(call2));
+        if (bound?.module !== "crypto" || bound.path.length !== 1) return false;
+        const positions = CRYPTO_KEY_MATERIAL_ARGUMENTS[bound.path[0]];
+        return positions !== void 0 && positions.includes(position);
+      }
       function isCryptoContext(node2, followed = /* @__PURE__ */ new Set()) {
         let child = node2;
         let current = node2.parent;
@@ -355652,6 +355661,9 @@ var require_no_math_random_crypto = __commonJS({
             }
           }
           if (namesThisValue && current.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && isSecuritySlot(current, child)) {
+            return true;
+          }
+          if (current.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && isCryptoKeyMaterialArgument(current, child)) {
             return true;
           }
           if (current.type === eslint_devkit_1.AST_NODE_TYPES.ReturnStatement) {
@@ -357886,6 +357898,30 @@ var require_require_stream_error_handler = __commonJS({
       }
       let streamBindings;
       let pending;
+      function isEndedPassThrough(variable) {
+        const def = variable?.defs.length === 1 ? variable.defs[0] : void 0;
+        if (def?.type !== "Variable") return false;
+        const init = def.node.init;
+        if (init?.type !== eslint_devkit_1.AST_NODE_TYPES.NewExpression || init.arguments.length > 0 || (0, eslint_devkit_1.resolveModuleBinding)(init.callee, context.sourceCode.getScope(init))?.path.at(-1) !== "PassThrough") {
+          return false;
+        }
+        let ends = 0;
+        for (const reference of variable.references) {
+          if (reference.init) continue;
+          const member = reference.identifier.parent;
+          const call2 = member.parent;
+          if (member.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || call2.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression || call2.callee !== member) {
+            return false;
+          }
+          const method = (0, eslint_devkit_1.propertyName)(member);
+          if (method === "pipe") continue;
+          if (method !== "end" || call2.parent.type !== eslint_devkit_1.AST_NODE_TYPES.ExpressionStatement || call2.parent.parent !== def.parent.parent) {
+            return false;
+          }
+          ends += 1;
+        }
+        return ends === 1;
+      }
       function unhandledStream(node2) {
         if (constructsStreamHere(node2)) return handledNodes.has(node2) ? null : node2;
         if (node2.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier) return null;
@@ -357896,7 +357932,7 @@ var require_require_stream_error_handler = __commonJS({
           return null;
         }
         if (returned.has(bound)) return null;
-        return node2;
+        return isEndedPassThrough(bound) ? null : node2;
       }
       function constructsStreamHere(node2) {
         if (constructsStream(node2)) return true;
@@ -358664,7 +358700,7 @@ var require_src4 = __commonJS({
       return require_no_legacy_tls_version().noLegacyTlsVersion;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-node-security", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-node-security", version: "6.5.1" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-node-security", version: "6.6.1" }, rules: exports.rules };
     var recommendedRules = { "node-security/detect-child-process": "error", "node-security/detect-eval-with-expression": "error", "node-security/detect-non-literal-fs-filename": "warn", "node-security/no-unsafe-dynamic-require": "error", "node-security/no-buffer-overread": "warn", "node-security/no-deprecated-buffer": "error", "node-security/no-unsafe-buffer-alloc": "warn", "node-security/no-toctou-vulnerability": "error", "node-security/no-zip-slip": "error", "node-security/no-arbitrary-file-access": "error", "node-security/no-data-in-temp-storage": "error", "node-security/no-ssrf": "warn", "node-security/no-shell-injection": "error", "node-security/no-dynamic-command-string": "error", "node-security/no-env-injection": "error", "node-security/no-dynamic-algorithm-selection": "error", "node-security/no-timing-unsafe-compare": "warn", "node-security/detect-suspicious-dependencies": "warn", "node-security/require-dependency-integrity": "error", "node-security/no-weak-hash-algorithm": "error", "node-security/no-weak-cipher-algorithm": "error", "node-security/no-weak-dh-parameters": "error", "node-security/no-static-iv": "error", "node-security/no-ecb-mode": "error", "node-security/no-math-random-crypto": "error", "node-security/no-cryptojs": "error", "node-security/no-self-signed-certs": "error", "node-security/require-aead-tag-verification": "error", "node-security/no-unbounded-decompression": "error", "node-security/no-insecure-http-parser": "error", "node-security/require-stream-error-handler": "error" };
     exports.configs = { recommended: { plugins: { "node-security": exports.plugin }, rules: recommendedRules }, strict: { plugins: { "node-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`node-security/${ruleName}`, "error"])) } };
     exports.default = exports.plugin;
@@ -368644,6 +368680,13 @@ var require_no_hardcoded_credentials = __commonJS({
       }
       return NONE;
     }
+    var MNEMONIC_MODULES = /* @__PURE__ */ new Set(["ethers", "viem/accounts", "tronweb"]);
+    var MNEMONIC_IMPORTERS = /* @__PURE__ */ new Set(["fromPhrase", "fromMnemonic", "mnemonicToAccount"]);
+    function isMnemonicPhraseArgument(call2, scope) {
+      const bound = (0, eslint_devkit_1.resolveModuleBinding)(call2.callee, scope);
+      if (bound === void 0 || !MNEMONIC_MODULES.has(bound.module)) return false;
+      return MNEMONIC_IMPORTERS.has(bound.path[bound.path.length - 1] ?? "");
+    }
     var SESSION_PACKAGES = /* @__PURE__ */ new Set(["express-session", "cookie-session", "@fastify/session", "fastify-session"]);
     var REGISTERED_SESSION_PACKAGES = /* @__PURE__ */ new Set(["@fastify/session", "fastify-session"]);
     var DEFAULT_KNOWN_SESSION_SECRETS = ["keyboard cat", "secret", "changeme", "change-me", "change_me", "your-secret-key", "your_secret_key", "your-secret", "yoursecret", "mysecret", "my-secret", "supersecret", "super-secret", "shhhhh", "session secret", "secret key"];
@@ -368893,6 +368936,13 @@ var require_no_hardcoded_credentials = __commonJS({
         loadedVendors = null;
       }, Literal(node2) {
         checkStringLiteral(node2, node2.parent);
+      }, CallExpression(node2) {
+        if (isTestFile) return;
+        const phrase = node2.arguments[0];
+        if (phrase === void 0 || !isMnemonicPhraseArgument(node2, context.sourceCode.getScope(node2))) return;
+        const value = (0, eslint_devkit_1.staticString)(phrase);
+        if (value === null || value === "") return;
+        context.report({ node: phrase, messageId: "useEnvironmentVariable", data: { credentialType: "blockchain mnemonic", envVarName: "WALLET_MNEMONIC" } });
       }, TemplateLiteral(node2) {
         if (isTestFile) return;
         if (node2.expressions.length === 0) {
@@ -370260,7 +370310,7 @@ var require_no_unguarded_uri_decode = __commonJS({
     exports.noUnguardedUriDecode = void 0;
     var eslint_devkit_1 = require_src2();
     var DECODERS = /* @__PURE__ */ new Set(["decodeURIComponent", "decodeURI"]);
-    var REQUEST_ROOTS = /* @__PURE__ */ new Set(["req", "request", "ctx"]);
+    var DEFAULT_REQUEST_NAMES = ["req", "request", "ctx"];
     var REQUEST_INPUTS = /* @__PURE__ */ new Set(["url", "originalUrl", "path", "baseUrl", "params", "query", "headers", "cookies", "querystring", "search", "hash"]);
     var DOCUMENT_INPUTS = /* @__PURE__ */ new Set(["URL", "documentURI", "cookie", "referrer", "location"]);
     var TEXT_PRESERVING_METHODS = /* @__PURE__ */ new Set(["split", "slice", "substring", "substr", "replace", "replaceAll", "trim", "trimStart", "trimEnd", "toLowerCase", "toUpperCase", "at", "concat", "join", "pop", "shift"]);
@@ -370285,7 +370335,8 @@ var require_no_unguarded_uri_decode = __commonJS({
       }
       return { root: current, first: names[0] ?? null, second: names[1] ?? null };
     }
-    exports.noUnguardedUriDecode = (0, eslint_devkit_1.createRule)({ name: "no-unguarded-uri-decode", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-secure-coding/docs/rules/no-unguarded-uri-decode.md", description: "Disallow decodeURIComponent/decodeURI on request input outside a try/catch", cwe: "CWE-248", cvss: 5.3 }, messages: { unguardedDecode: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Unguarded URI decode", cwe: "CWE-248", cvss: 5.3, description: '{{decoder}} throws URIError on a malformed escape such as "p%ss", and this argument is request or location input. Any client can send one and turn this call into a 500 or, outside an error boundary, a crash.', severity: "MEDIUM", fix: "Wrap the call in try/catch and answer 400, or fall back to the raw value.", documentationLink: "https://cwe.mitre.org/data/definitions/248.html" }), malformedLiteral: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Malformed URI literal", cwe: "CWE-248", cvss: 5.3, description: '{{decoder}} throws URIError on this literal every time it runs: it holds a "%" that does not start a valid escape.', severity: "MEDIUM", fix: 'Fix the escape (a literal "%" is written "%25"), or remove the decode.', documentationLink: "https://cwe.mitre.org/data/definitions/248.html" }) }, schema: [] }, defaultOptions: [], createOnce(context) {
+    exports.noUnguardedUriDecode = (0, eslint_devkit_1.createRule)({ name: "no-unguarded-uri-decode", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "problem", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-secure-coding/docs/rules/no-unguarded-uri-decode.md", description: "Disallow decodeURIComponent/decodeURI on request input outside a try/catch", cwe: "CWE-248", cvss: 5.3 }, messages: { unguardedDecode: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Unguarded URI decode", cwe: "CWE-248", cvss: 5.3, description: '{{decoder}} throws URIError on a malformed escape such as "p%ss", and this argument is request or location input. Any client can send one and turn this call into a 500 or, outside an error boundary, a crash.', severity: "MEDIUM", fix: "Wrap the call in try/catch and answer 400, or fall back to the raw value.", documentationLink: "https://cwe.mitre.org/data/definitions/248.html" }), malformedLiteral: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Malformed URI literal", cwe: "CWE-248", cvss: 5.3, description: '{{decoder}} throws URIError on this literal every time it runs: it holds a "%" that does not start a valid escape.', severity: "MEDIUM", fix: 'Fix the escape (a literal "%" is written "%25"), or remove the decode.', documentationLink: "https://cwe.mitre.org/data/definitions/248.html" }) }, schema: [{ type: "object", properties: { requestNames: { type: "array", items: { type: "string" }, default: DEFAULT_REQUEST_NAMES, description: "Names of the inbound request object, matched exactly. Replaces the default." } }, additionalProperties: false }] }, defaultOptions: [{}], createOnce(context) {
+      let requestRoots;
       function resolve5(node2) {
         let scope = context.sourceCode.getScope(node2);
         while (scope) {
@@ -370316,8 +370367,8 @@ var require_no_unguarded_uri_decode = __commonJS({
         if (root2.name === "document" && isGlobal(root2)) {
           return first !== null && DOCUMENT_INPUTS.has(first);
         }
-        if (!REQUEST_ROOTS.has(root2.name) || isGlobal(root2)) return false;
-        if (root2.name === "ctx" && (first === "request" || first === "req")) {
+        if (!requestRoots.has(root2.name) || isGlobal(root2)) return false;
+        if (root2.name !== "req" && root2.name !== "request" && (first === "request" || first === "req")) {
           return REQUEST_INPUTS.has(second ?? "");
         }
         return REQUEST_INPUTS.has(first ?? "");
@@ -370335,7 +370386,7 @@ var require_no_unguarded_uri_decode = __commonJS({
             }
             const method = (0, eslint_devkit_1.propertyName)(node2.callee) ?? "";
             const receiver = node2.callee.object;
-            if (REQUEST_GETTERS.has(method) && receiver.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && REQUEST_ROOTS.has(receiver.name) && !isGlobal(receiver)) {
+            if (REQUEST_GETTERS.has(method) && receiver.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && requestRoots.has(receiver.name) && !isGlobal(receiver)) {
               return true;
             }
             return TEXT_PRESERVING_METHODS.has(method) && carriesInput(receiver, seen);
@@ -370380,7 +370431,9 @@ var require_no_unguarded_uri_decode = __commonJS({
         }
         return false;
       }
-      return { CallExpression(node2) {
+      return { before() {
+        requestRoots = new Set(context.options[0]?.requestNames ?? DEFAULT_REQUEST_NAMES);
+      }, CallExpression(node2) {
         const callee = node2.callee;
         if (callee.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier || !DECODERS.has(callee.name) || !isGlobal(callee)) {
           return;
@@ -370964,7 +371017,7 @@ var require_src5 = __commonJS({
       return require_no_disabled_template_escaping().noDisabledTemplateEscaping;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-secure-coding", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-secure-coding", version: "6.5.15" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-secure-coding", version: "6.7.0" }, rules: exports.rules };
     var recommendedRules = { "secure-coding/no-graphql-injection": "warn", "secure-coding/no-xxe-injection": "error", "secure-coding/no-xpath-injection": "error", "secure-coding/no-ldap-injection": "error", "secure-coding/no-sql-injection": "error", "secure-coding/no-log-injection": "error", "secure-coding/no-fail-open-auth": "error", "secure-coding/no-homoglyph-identifiers": "error", "secure-coding/no-unsafe-deserialization": "warn", "secure-coding/no-redos-vulnerable-regex": "error", "secure-coding/no-unsafe-regex-construction": "error", "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-template-injection": "error", "secure-coding/no-improper-sanitization": "error", "secure-coding/no-privilege-escalation": "warn", "secure-coding/no-weak-password-recovery": "warn", "secure-coding/no-sensitive-data-exposure": "warn", "secure-coding/no-unlimited-resource-allocation": "warn" };
     exports.configs = { flagship: { plugins: { "secure-coding": exports.plugin }, rules: { "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-redos-vulnerable-regex": "error" } }, recommended: { plugins: { "secure-coding": exports.plugin }, rules: recommendedRules }, "recommended-strict": { plugins: { "secure-coding": exports.plugin }, rules: Object.fromEntries(Object.keys(recommendedRules).map((rule) => [rule, "error"])) }, strict: { plugins: { "secure-coding": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`secure-coding/${ruleName}`, "error"])) }, "owasp-top-10": { plugins: { "secure-coding": exports.plugin }, rules: { "secure-coding/no-privilege-escalation": "warn", "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-sensitive-data-exposure": "warn", "secure-coding/no-graphql-injection": "error", "secure-coding/no-xxe-injection": "error", "secure-coding/no-xpath-injection": "error", "secure-coding/no-ldap-injection": "error", "secure-coding/no-weak-password-recovery": "error", "secure-coding/no-unsafe-deserialization": "error" } } };
     exports.default = exports.plugin;

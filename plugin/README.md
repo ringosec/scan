@@ -85,7 +85,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 ## What it does not catch
 
 - Installs inside a script, a Makefile, `npm run`, a git hook, `eval`, `xargs`, `docker`, `$(…)` or backticks; a script piped to a shell (`cat x | bash`); a `-c` string or a script fed with `<<` that holds `$` or a backtick, or one inside another; a package name held in a variable (warned, not checked).
-- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, and `npm audit fix`.
+- Installs behind `devbox run` or `nix-shell --run`, in a command string (`mise exec -c`, `doppler run --command`, `watch 'npm i x'`), through `ni` or `nlx`, and `npm audit fix`. `volta install` and `mise use npm:` are read, but not the tools `mise exec` installs by itself or those in `mise.toml`.
 - Deno: `jsr:` and URL packages, imports inside a script, `deno create`, and a bare `deno install` (`deno.lock` is not read).
 - MCP servers added with `claude mcp add-json` or written into `.mcp.json` or Codex's `config.toml`.
 - Packages added by a project tool's own command, such as `astro add` or `storybook add`. Only `expo install`, `nx add` and `ng add` are read. What their install scripts and generators add on top is not.

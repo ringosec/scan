@@ -975,7 +975,33 @@ function classify(tool, args) {
   return null;
 }
 var FRAMEWORK_ADD = { expo: "install", nx: "add", ng: "add", "@angular/cli": "add" };
+var MANAGER_ADD = {
+  volta: { run: ["install"], values: [] },
+  mise: { run: ["use", "u", "install", "i"], values: [
+    "-C",
+    "--cd",
+    "-E",
+    "-e",
+    "--env",
+    "-j",
+    "--jobs",
+    "-p",
+    "--path",
+    "--minimum-release-age",
+    "--remove",
+    "--postinstall",
+    "--tool-option",
+    "--shared"
+  ] }
+};
 var RUNS_A_BIN = { npx: [], bunx: [], npm: ["exec", "x"], pnpm: ["exec", "dlx", "run"], yarn: ["exec", "dlx", "run"], bun: ["x", "run"] };
+function managerAdds(tool, args) {
+  if (!Object.hasOwn(MANAGER_ADD, tool)) return [];
+  const { run, values } = MANAGER_ADD[tool];
+  const [verb, ...names] = args.filter((word, i) => !word.startsWith("-") && !values.includes(args[i - 1]));
+  if (!run.includes(verb)) return [];
+  return tool === "volta" ? names.filter((name) => !/^(node|npm|pnpm|yarn)(@|$)/.test(name)) : names.filter((name) => name.startsWith("npm:")).map((name) => name.replace(/^([^[]*)\[.*\]/, "$1"));
+}
 function frameworkAdds(tool, args) {
   let i = 0, program = tool;
   if (Object.hasOwn(RUNS_A_BIN, tool)) {
@@ -1098,7 +1124,7 @@ function parse(command, cwd = process.cwd()) {
         tool = "pnpm";
         args = ["dlx", ...args];
       }
-      frameworkAdds(tool, args).forEach((word) => take(word));
+      [...frameworkAdds(tool, args), ...managerAdds(tool, args)].forEach((word) => take(word));
       if (!Object.hasOwn(VALUE_FLAGS, tool)) continue;
       const action = classify(tool, args);
       if (!action) continue;

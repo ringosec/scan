@@ -288,6 +288,19 @@ test('mise, asdf, direnv, doppler, op and dotenv are read through', () => {
     'dotenv -- echo npm i bad']) is(c, []);
 });
 
+test('volta install and mise use npm: install the npm packages they name', () => {
+  for (const c of ['volta install bad', 'volta install node@22 bad yarn', 'volta --quiet install bad', 'mise use npm:bad', 'mise use -g npm:bad',
+    'mise u node@22 npm:bad', 'mise install npm:bad', 'mise i -f npm:bad', 'mise -C sub use -j 2 -p mise.toml npm:bad', 'mise use --postinstall "echo hi" npm:bad',
+    'sudo volta install bad', 'cd sub && mise use npm:bad']) is(c, ['bad']);
+  is('volta install bad@1.0.0', ['bad@1.0.0']);
+  is('mise use npm:@s/bad@1', ['@s/bad@1']);
+  is('mise use "npm:bad[os=linux]@1.0.0"', ['bad@1.0.0']);
+  for (const c of ['volta install node@22 yarn', 'volta install npm pnpm@9', 'volta list', 'volta uninstall x', 'volta pin node@22', 'mise use node@22', 'mise use cargo:ripgrep',
+    'mise use --remove npm:x', 'mise ls npm:x', 'mise uninstall npm:x']) is(c, []);
+  assert.equal(parse('mise use npm:github:o/r', root).other, 1);
+  assert.equal(parse('volta install $X', root).variable, true);
+});
+
 test('stdbuf, setsid, caffeinate and watch before a command', () => {
   for (const c of ['stdbuf -oL npm i bad', 'stdbuf -o L npm i bad', 'stdbuf --output=L --error L npm i bad', 'setsid npm i bad', 'setsid -w npm i bad',
     'caffeinate npm i bad', 'caffeinate -dims -t 60 npm i bad', 'watch npm i bad', 'watch -n 5 npm i bad', 'watch -n5 --color npm i bad']) is(c, ['bad']);

@@ -51,6 +51,19 @@ console.log(label(upgrades));
 for (const { includes = [] } of leaveOneOut) console.log(label(upgrades.filter((u) => includes.includes(u.name))));
 ' "$PLAN_FILE")
 
+# The same lines with the packages of each set that have a patch for another version (see withPatches in src/fix/plan.mjs),
+# and before them what to do about all of them. Read before any package runs.
+patches=$(node -e '
+const { upgrades = [], leaveOneOut } = JSON.parse(require("fs").readFileSync(process.argv[2]));
+import(require("url").pathToFileURL(process.argv[1])).then(({ patchNote, plainNames }) => {
+  const names = (list) => [...new Set(list.flatMap((u) => u.patched ?? []))];
+  console.log(patchNote(names(upgrades)));
+  console.log(plainNames(names(upgrades)));
+  for (const { includes = [] } of leaveOneOut) console.log(plainNames(names(upgrades.filter((u) => includes.includes(u.name)))));
+});
+' "$(dirname "$0")/../src/fix/body.mjs" "$PLAN_FILE") || patches=
+patch_note=$(head -n 1 <<<"$patches")
+
 # The order to try the sets in, as three lines of numbers. `row`: sets that each hold the one before and more. `but`: for each
 # set of the row, and then for the full set, the one with every upgrade but the one added there (0: none). `rest`: the others,
 # largest first. A plan with few upgrades has no row. Read before any package runs.
@@ -348,7 +361,7 @@ pass() {
 
 # try_set <set>: sets $rc, and $best if the tests pass.
 try_set() {
-  local what='tests failed'
+  local what='tests failed' patched
   [ $((limit - SECONDS)) -gt "$longest" ] || spent "$rc"
   attempt "$1" "$1"
   # Only the full set: a second run for each smaller one would use up the time.
@@ -366,7 +379,9 @@ try_set() {
     unapproved='. npm blocked install scripts of the new versions. If the tests need them, allow those versions in allowScripts in package.json'
   fi
   [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$1"; }
-  tries+="- $(sed -n "$(($1 + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
+  patched=
+  [ -e "$work/installed" ] || patched=$(sed -n "$(($1 + 2))p" <<<"$patches")
+  tries+="- $(sed -n "$(($1 + 1))p" <<<"$labels"): $what (exit $rc)${patched:+, patches/ holds a patch for another version of \`$patched\`}"$'\n'
 }
 
 case $'\n'$sets$'\n' in *$'\n0\n'*) try_set 0 ;; esac
@@ -387,6 +402,6 @@ for n in $rest; do
   [ -z "$best" ] || pass
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
-if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi
+if [ "$broken" = "$tried" ]; then finish none '' "no PR: npm ci fails with every candidate set of upgrades${patch_note:+. $patch_note}" 0 "$rc"; fi
 [ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)$unapproved" 0 "$rc"
 finish none '' "no PR: the tests fail with every candidate set of upgrades$unapproved" 0 "$rc"

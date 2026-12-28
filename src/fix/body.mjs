@@ -10,6 +10,11 @@ const TRY_MAJOR = 'To try a major upgrade in a pull request of its own, see [Maj
 const VERDICTS = ['reachable', 'unsure'];
 export const NAME = /^(@[A-Za-z0-9~-][\w.~-]*\/)?[A-Za-z0-9~-][\w.~-]*$/;
 export const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$/;
+// For plain text and the lines of try.sh, where no code span protects a name: other characters become `?`.
+export const plainNames = (names) => names.map((name) => name.replace(/[^\w@/.~-]/g, '?').slice(0, 100)).join(', ');
+// What to do about patch-package patches made for another version, or '' without one.
+export const patchNote = (names) => (names.length
+  ? `patches/ holds a patch for ${plainNames(names)}, made for another version. Delete it if the new version has the fix, or make it again with: npx patch-package ${plainNames(names).replaceAll(',', '')}` : '');
 const MAJOR_NOTE = '**This is a major upgrade (or a 0.x minor one): it may break code that your tests do not cover. Read the package\'s changelog before you merge.**\n\n';
 const REASONS = {
   'no-fix': 'no fixed version is published.',

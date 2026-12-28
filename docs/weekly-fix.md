@@ -50,6 +50,8 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
   PR is opened.
 - `package-lock.json` must match `package.json`. If it does not, no PR is opened, and the run says which packages differ.
+- If you use `patch-package`, a patch made for the old version can make `npm ci` fail with the new one. That upgrade is left out, and
+  the run or the PR names the patch to delete or make again. Ringo never changes your patches. The commit pinned above does not say why yet.
 - Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
 - npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades unless you
   [turn them on](#major-upgrades), only versions at least 7 days old, or older when `min-release-age` in your `.npmrc` asks for more days. Every upgrade is marked unsure: nothing says your code reaches the advisory.

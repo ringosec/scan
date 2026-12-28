@@ -81,6 +81,15 @@ test('the limit names its number and when the package comes, unless no pull requ
   assert.doesNotMatch(none, /after this one/);
 });
 
+test('the major pull request says it takes one upgrade, not that a limit was passed', () => {
+  const listed = [{ name: 'other', from: ['1.0.0'], to: '2.0.0', severity: 'HIGH', reason: 'cap', cap: 1, advisories: [] }];
+  const text = (upgrades) => prBody({ upgrades, listed, warnings: [] }, { major: true }).body;
+  const { upgrades } = plan;
+  assert.match(text(upgrades.slice(0, 1)), /^- `other` .*: one major upgrade per pull request; a later run takes it after this one is merged\./m);
+  assert.match(text([]), /^- `other` .*: one major upgrade per pull request\./m);
+  for (const body of [text(upgrades.slice(0, 1)), text([])]) assert.doesNotMatch(body, /over the limit/);
+});
+
 test('odd names and versions are escaped', () => {
   const text = prBody({ upgrades: [], warnings: [], listed: [{
     name: 'a`b\n## x <!-- y', from: ['1.0.0'], to: '1.0.1', advisories: [], reason: 'cap', now: ['2`\n- z'], fixed: true,

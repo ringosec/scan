@@ -353403,6 +353403,192 @@ var require_no_data_in_temp_storage = __commonJS({
   }
 });
 
+// node_modules/eslint-plugin-node-security/src/rules/no-ssrf/guards.js
+var require_guards2 = __commonJS({
+  "node_modules/eslint-plugin-node-security/src/rules/no-ssrf/guards.js"(exports) {
+    "use strict";
+    Object.defineProperty(exports, "__esModule", { value: true });
+    exports.makeIsGuarded = makeIsGuarded;
+    exports.isEncodedBehindFixedOrigin = isEncodedBehindFixedOrigin;
+    var eslint_devkit_1 = require_src2();
+    var provenance_1 = require_provenance();
+    var VALIDATION_FUNCTION_NAMES = /* @__PURE__ */ new Set(["validateUrl", "validateURL", "isValidUrl", "isSafeUrl", "isAllowed", "isValidURL", "checkUrl", "checkURL", "sanitizeUrl", "sanitizeURL"]);
+    var CHECK_METHODS = /* @__PURE__ */ new Set(["includes", "has", "startsWith", "test", "some"]);
+    var HOST_PROPERTIES = /* @__PURE__ */ new Set(["hostname", "host", "origin"]);
+    var CONVERSIONS = /* @__PURE__ */ new Set(["String", "Boolean", "Number", "parseInt", "parseFloat", "encodeURI", "encodeURIComponent", "decodeURIComponent"]);
+    var FIXED_ORIGIN = /^https?:\/\/[^/?#\\]+[/?#]/i;
+    var FUNCTION_TYPES = /* @__PURE__ */ new Set([eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration, eslint_devkit_1.AST_NODE_TYPES.FunctionExpression, eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression]);
+    var EXIT_TYPES = /* @__PURE__ */ new Set([eslint_devkit_1.AST_NODE_TYPES.ReturnStatement, eslint_devkit_1.AST_NODE_TYPES.ThrowStatement, eslint_devkit_1.AST_NODE_TYPES.ContinueStatement, eslint_devkit_1.AST_NODE_TYPES.BreakStatement]);
+    function childNodes(node2) {
+      return Object.entries(node2).filter(([key]) => key !== "parent").flatMap(([, value]) => Array.isArray(value) ? value : [value]).filter((value) => typeof value?.type === "string" && value !== null);
+    }
+    function containsInFlow(node2, found) {
+      if (FUNCTION_TYPES.has(node2.type)) return false;
+      return found(node2) || childNodes(node2).some((child) => containsInFlow(child, found));
+    }
+    function destructuredPath(name) {
+      const path2 = [];
+      let current = name.parent;
+      while (current && current.type !== eslint_devkit_1.AST_NODE_TYPES.VariableDeclarator) {
+        if (current.type === eslint_devkit_1.AST_NODE_TYPES.Property) {
+          path2.unshift((0, eslint_devkit_1.objectKeyName)(current) ?? `[${current.range[0]}]`);
+        }
+        current = current.parent;
+      }
+      return path2;
+    }
+    function makeIsGuarded(sourceCode, carries) {
+      const ids = /* @__PURE__ */ new Map();
+      const keys = (node2, anyCall, depth = 0) => {
+        if (depth > 8) return [];
+        const bare = (0, eslint_devkit_1.unwrapTypeSyntax)(node2);
+        const next = (child) => keys(child, anyCall, depth + 1);
+        const parts = (children) => {
+          const untrusted = anyCall ? children.filter(carries) : [];
+          return (untrusted.length > 0 ? untrusted : children).flatMap(next);
+        };
+        switch (bare.type) {
+          case eslint_devkit_1.AST_NODE_TYPES.Identifier: {
+            if ((0, provenance_1.constLiteralOf)(sourceCode, bare) !== void 0) return [];
+            const variable = (0, provenance_1.findVariable)(sourceCode, bare);
+            if (!variable) return [bare.name];
+            if (!ids.has(variable)) ids.set(variable, ids.size);
+            const own = `#${ids.get(variable)}`;
+            const init = (0, provenance_1.bindingInit)(sourceCode, bare);
+            if (init === void 0) return [own];
+            const path2 = destructuredPath(variable.defs[0].name);
+            return [own, ...next(init).map((key) => [key, ...path2].join("."))];
+          }
+          case eslint_devkit_1.AST_NODE_TYPES.MemberExpression: {
+            const name = (0, eslint_devkit_1.propertyName)(bare);
+            const object = next(bare.object);
+            return name === null ? object : object.map((key) => `${key}.${name}`);
+          }
+          case eslint_devkit_1.AST_NODE_TYPES.CallExpression:
+          case eslint_devkit_1.AST_NODE_TYPES.NewExpression: {
+            const { callee } = bare;
+            const method = callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression ? (0, eslint_devkit_1.propertyName)(callee) : null;
+            const converts = anyCall || method === "parse" || callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && (callee.name === "URL" || CONVERSIONS.has(callee.name));
+            return [...converts ? parts(bare.arguments) : [], ...callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression ? next(callee.object) : []];
+          }
+          case eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral:
+            return parts(bare.expressions);
+          case eslint_devkit_1.AST_NODE_TYPES.BinaryExpression:
+            return parts([bare.left, bare.right]);
+          default:
+            return parts(childNodes(bare));
+        }
+      };
+      const readsHost = (node2) => {
+        const bare = (0, eslint_devkit_1.unwrapTypeSyntax)(node2);
+        if (bare.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
+          return HOST_PROPERTIES.has((0, eslint_devkit_1.propertyName)(bare) ?? "");
+        }
+        if (bare.type !== eslint_devkit_1.AST_NODE_TYPES.Identifier) return false;
+        const variable = (0, provenance_1.findVariable)(sourceCode, bare);
+        const init = (0, provenance_1.bindingInit)(sourceCode, bare);
+        if (!variable || init === void 0) return false;
+        const taken = destructuredPath(variable.defs[0].name).at(-1);
+        return taken === void 0 ? readsHost(init) : HOST_PROPERTIES.has(taken);
+      };
+      return (call2, url) => {
+        const value = new Set(keys(url, true));
+        const mentions = (node2) => {
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier || node2.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
+            const own = keys(node2, false);
+            const isOfValue = (key) => key.split(".").some((_, i, path2) => value.has(path2.slice(0, i + 1).join(".")));
+            if (own.some(isOfValue)) return true;
+          }
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
+            return mentions(node2.object) || node2.computed && mentions(node2.property);
+          }
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Property) return mentions(node2.value);
+          return childNodes(node2).some(mentions);
+        };
+        const checks = (node2, exits, depth = 0) => {
+          if (depth > 8) return false;
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
+            const init = (0, provenance_1.bindingInit)(sourceCode, node2);
+            return init !== void 0 && checks(init, exits, depth + 1);
+          }
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression) {
+            const { callee } = node2;
+            if (callee.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
+              const converts = callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && CONVERSIONS.has(callee.name);
+              if (!converts && node2.arguments.some(mentions)) return true;
+            } else {
+              const method = (0, eslint_devkit_1.propertyName)(callee) ?? "";
+              if (VALIDATION_FUNCTION_NAMES.has(method) && node2.arguments.some(mentions) || CHECK_METHODS.has(method) && (mentions(callee.object) || node2.arguments.some(mentions))) {
+                return true;
+              }
+            }
+          }
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && (exits ? ["===", "==", "!==", "!="] : ["===", "=="]).includes(node2.operator) && [node2.left, node2.right].some((side) => readsHost(side) && mentions(side))) {
+            return true;
+          }
+          return childNodes(node2).some((child) => checks(child, exits, depth));
+        };
+        const leaves = (branch) => branch !== null && containsInFlow(branch, (node2) => EXIT_TYPES.has(node2.type));
+        const isGuardStatement = (node2) => {
+          if (node2.type === eslint_devkit_1.AST_NODE_TYPES.IfStatement) {
+            return (leaves(node2.consequent) || leaves(node2.alternate)) && checks(node2.test, true);
+          }
+          if (node2.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression) return false;
+          const { callee } = node2;
+          if (callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && VALIDATION_FUNCTION_NAMES.has(callee.name)) {
+            return node2.arguments.some(mentions);
+          }
+          const receiver = callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression ? callee.object : callee;
+          return ["assert", "node:assert"].some((mod) => (0, eslint_devkit_1.isModuleBinding)(receiver, sourceCode.getScope(node2), mod)) && node2.arguments.some((argument) => checks(argument, true));
+        };
+        let current = call2;
+        while (current.parent && !FUNCTION_TYPES.has(current.type)) {
+          const parent = current.parent;
+          if (parent.type === eslint_devkit_1.AST_NODE_TYPES.BlockStatement || parent.type === eslint_devkit_1.AST_NODE_TYPES.Program) {
+            const body = parent.body;
+            const index = body.indexOf(current);
+            const before = body.slice(Math.max(0, index - 10), index);
+            if (before.some((s) => containsInFlow(s, isGuardStatement))) {
+              return true;
+            }
+          }
+          if (parent.type === eslint_devkit_1.AST_NODE_TYPES.IfStatement || parent.type === eslint_devkit_1.AST_NODE_TYPES.ConditionalExpression) {
+            if (checks(parent.test, parent.alternate === current)) return true;
+          }
+          current = parent;
+        }
+        return false;
+      };
+    }
+    function isEncodedBehindFixedOrigin(sourceCode, node2, carries) {
+      const flatten = (part) => {
+        switch (part.type) {
+          case eslint_devkit_1.AST_NODE_TYPES.Literal:
+            return [String(part.value)];
+          case eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral:
+            return part.quasis.flatMap((quasi, index) => [String(quasi.value.cooked), ...index < part.expressions.length ? flatten(part.expressions[index]) : []]);
+          case eslint_devkit_1.AST_NODE_TYPES.BinaryExpression:
+            return part.operator === "+" ? [...flatten(part.left), ...flatten(part.right)] : [part];
+          case eslint_devkit_1.AST_NODE_TYPES.Identifier: {
+            const literal = (0, provenance_1.constLiteralOf)(sourceCode, part);
+            return literal ? flatten(literal) : [part];
+          }
+          default:
+            return [part];
+        }
+      };
+      const isEncoded = (part) => {
+        const value = part.type === eslint_devkit_1.AST_NODE_TYPES.Identifier ? (0, provenance_1.bindingInit)(sourceCode, part) ?? part : part;
+        return value.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && value.callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && value.callee.name === "encodeURIComponent" && !(0, provenance_1.findVariable)(sourceCode, value.callee)?.defs.length;
+      };
+      const parts = flatten(node2);
+      const firstDynamic = parts.findIndex((part) => typeof part !== "string");
+      if (firstDynamic === -1) return false;
+      return FIXED_ORIGIN.test(parts.slice(0, firstDynamic).join("")) && parts.slice(firstDynamic).every((part) => typeof part === "string" || isEncoded(part) || !carries(part));
+    }
+  }
+});
+
 // node_modules/eslint-plugin-node-security/src/rules/no-ssrf/index.js
 var require_no_ssrf = __commonJS({
   "node_modules/eslint-plugin-node-security/src/rules/no-ssrf/index.js"(exports) {
@@ -353411,10 +353597,10 @@ var require_no_ssrf = __commonJS({
     exports.noSsrf = void 0;
     var eslint_devkit_1 = require_src2();
     var provenance_1 = require_provenance();
+    var guards_1 = require_guards2();
     var HTTP_CLIENT_FUNCTIONS = /* @__PURE__ */ new Set(["fetch", "got", "nodeFetch", "undici"]);
     var HTTP_CLIENT_METHODS = /* @__PURE__ */ new Set(["get", "post", "put", "patch", "delete", "head", "options", "request"]);
     var HTTP_CLIENT_MODULES = ["axios", "got", "superagent", "request", "http", "https", "node:http", "node:https", "undici", "needle"];
-    var VALIDATION_FUNCTION_NAMES = /* @__PURE__ */ new Set(["validateUrl", "validateURL", "isValidUrl", "isSafeUrl", "isAllowed", "isValidURL", "checkUrl", "checkURL", "sanitizeUrl", "sanitizeURL"]);
     var USER_INPUT_SUBSTRINGS = ["url", "endpoint", "uri", "href", "link", "target", "dest", "source", "host", "user", "input", "param"];
     function isUserInputParamName(name) {
       const lower = name.toLowerCase();
@@ -353430,6 +353616,7 @@ var require_no_ssrf = __commonJS({
       return current.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && REQUEST_ROOT_NAMES.has(current.name.toLowerCase());
     }
     function makeCarriesUntrustedUrl(sourceCode, reportUnresolvedUrls) {
+      const isEncoded = (node2) => (0, guards_1.isEncodedBehindFixedOrigin)(sourceCode, node2, (part) => carries(part, 0));
       const carries = (node2, depth) => {
         if (depth > 6) return false;
         const bare = (0, eslint_devkit_1.unwrapTypeSyntax)(node2);
@@ -353443,12 +353630,12 @@ var require_no_ssrf = __commonJS({
           case eslint_devkit_1.AST_NODE_TYPES.MemberExpression:
             return isRequestSourced(node2, sourceCode) || carries(node2.object, depth + 1);
           case eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral:
-            return node2.expressions.some((expression) => carries(expression, depth + 1));
+            return !isEncoded(node2) && node2.expressions.some((expression) => carries(expression, depth + 1));
           case eslint_devkit_1.AST_NODE_TYPES.CallExpression:
           case eslint_devkit_1.AST_NODE_TYPES.NewExpression:
             return node2.arguments.some((argument) => carries(argument, depth + 1));
           case eslint_devkit_1.AST_NODE_TYPES.BinaryExpression:
-            return carries(node2.left, depth + 1) || carries(node2.right, depth + 1);
+            return !isEncoded(node2) && (carries(node2.left, depth + 1) || carries(node2.right, depth + 1));
           case eslint_devkit_1.AST_NODE_TYPES.ObjectExpression:
             return node2.properties.some((property) => property.type === eslint_devkit_1.AST_NODE_TYPES.Property && carries(property.value, depth + 1));
           default:
@@ -353457,71 +353644,14 @@ var require_no_ssrf = __commonJS({
       };
       return (node2) => carries(node2, 0);
     }
-    function nodeContainsValidation(node2) {
-      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression && node2.callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && node2.callee.name === "URL") {
-        return true;
-      }
-      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && node2.callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && VALIDATION_FUNCTION_NAMES.has(node2.callee.name)) {
-        return true;
-      }
-      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && node2.callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
-        const method = (0, eslint_devkit_1.propertyName)(node2.callee);
-        if (method === "includes" || method === "has" || method === "startsWith" || method === "test" || method === "some") {
-          return true;
-        }
-      }
-      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && (node2.operator === "===" || node2.operator === "==") && (node2.left.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && ((0, eslint_devkit_1.propertyName)(node2.left) === "hostname" || (0, eslint_devkit_1.propertyName)(node2.left) === "host") || node2.right.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && ((0, eslint_devkit_1.propertyName)(node2.right) === "hostname" || (0, eslint_devkit_1.propertyName)(node2.right) === "host"))) {
-        return true;
-      }
-      if (node2.type === eslint_devkit_1.AST_NODE_TYPES.ThrowStatement) {
-        return true;
-      }
-      const SKIP_KEYS = /* @__PURE__ */ new Set(["parent", "range", "loc", "tokens", "comments", "start", "end"]);
-      for (const key of Object.keys(node2)) {
-        if (SKIP_KEYS.has(key)) continue;
-        const value = node2[key];
-        if (value && typeof value === "object" && "type" in value) {
-          if (nodeContainsValidation(value)) return true;
-        }
-        if (Array.isArray(value)) {
-          for (const item of value) {
-            if (item && typeof item === "object" && "type" in item) {
-              if (nodeContainsValidation(item)) return true;
-            }
-          }
-        }
-      }
-      return false;
-    }
-    function hasValidationBefore(node2) {
-      let current = node2;
-      while (current) {
-        const parent = current.parent;
-        if (!parent) break;
-        if (parent.type === eslint_devkit_1.AST_NODE_TYPES.BlockStatement || parent.type === eslint_devkit_1.AST_NODE_TYPES.Program) {
-          const body = parent.body;
-          const idx = body.indexOf(current);
-          for (let i = idx - 1; i >= 0 && i >= idx - 10; i--) {
-            if (nodeContainsValidation(body[i])) {
-              return true;
-            }
-          }
-        }
-        if (parent.type === eslint_devkit_1.AST_NODE_TYPES.IfStatement || parent.type === eslint_devkit_1.AST_NODE_TYPES.ConditionalExpression) {
-          if (nodeContainsValidation(parent.test)) {
-            return true;
-          }
-        }
-        current = parent;
-      }
-      return false;
-    }
     exports.noSsrf = (0, eslint_devkit_1.createRule)({ name: "no-ssrf", meta: { interop: { runtimes: ["eslint", "oxlint"] }, type: "suggestion", docs: { url: "https://github.com/ofri-peretz/eslint/blob/main/packages/eslint-plugin-node-security/docs/rules/no-ssrf.md", description: "Flags HTTP calls whose URL is read off a request object (heuristic)", cwe: "CWE-918", cvss: 9.1 }, messages: { ssrfVulnerability: (0, eslint_devkit_1.formatLLMMessage)({ icon: eslint_devkit_1.MessageIcons.SECURITY, issueName: "Possible SSRF \u2014 heuristic (CWE-918)", cwe: "CWE-918", description: "HTTP call whose URL argument name suggests user input. This is a naming heuristic, not data-flow analysis \u2014 review whether the URL could originate from an untrusted source at runtime.", severity: "LOW", fix: "If the URL comes from user input, validate it against an allowlist of permitted hosts before making the request.", documentationLink: "https://cheatsheetseries.owasp.org/cheatsheets/Server_Side_Request_Forgery_Prevention_Cheat_Sheet.html" }) }, schema: [{ type: "object", properties: { allowInTests: { type: "boolean", default: true }, reportUnresolvedUrls: { type: "boolean", default: false, description: "Report a URL argument that is a user-input-named identifier with no traceable request source. Restores the pre-inversion naming heuristic." } }, additionalProperties: false }] }, defaultOptions: [{ allowInTests: true }], createOnce(context, currentOptions) {
       let carriesUntrustedUrl;
+      let isGuarded;
       return { before() {
         const [options = {}] = currentOptions();
         const { allowInTests = true, reportUnresolvedUrls = false } = options || {};
         carriesUntrustedUrl = makeCarriesUntrustedUrl(context.sourceCode, reportUnresolvedUrls);
+        isGuarded = (0, guards_1.makeIsGuarded)(context.sourceCode, carriesUntrustedUrl);
         const filename = context.filename;
         const isTestFile = allowInTests && (0, eslint_devkit_1.isTestFilePath)(filename);
         if (isTestFile) return false;
@@ -353537,10 +353667,10 @@ var require_no_ssrf = __commonJS({
         if (!isHttpCall) return;
         const urlArg = node2.arguments[0];
         if (!urlArg) return;
-        if (hasValidationBefore(node2)) {
+        if (!carriesUntrustedUrl(urlArg)) {
           return;
         }
-        if (!carriesUntrustedUrl(urlArg)) {
+        if (isGuarded(node2, urlArg)) {
           return;
         }
         context.report({ node: node2, messageId: "ssrfVulnerability" });
@@ -358700,7 +358830,7 @@ var require_src4 = __commonJS({
       return require_no_legacy_tls_version().noLegacyTlsVersion;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-node-security", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-node-security", version: "6.6.1" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-node-security", version: "6.6.2" }, rules: exports.rules };
     var recommendedRules = { "node-security/detect-child-process": "error", "node-security/detect-eval-with-expression": "error", "node-security/detect-non-literal-fs-filename": "warn", "node-security/no-unsafe-dynamic-require": "error", "node-security/no-buffer-overread": "warn", "node-security/no-deprecated-buffer": "error", "node-security/no-unsafe-buffer-alloc": "warn", "node-security/no-toctou-vulnerability": "error", "node-security/no-zip-slip": "error", "node-security/no-arbitrary-file-access": "error", "node-security/no-data-in-temp-storage": "error", "node-security/no-ssrf": "warn", "node-security/no-shell-injection": "error", "node-security/no-dynamic-command-string": "error", "node-security/no-env-injection": "error", "node-security/no-dynamic-algorithm-selection": "error", "node-security/no-timing-unsafe-compare": "warn", "node-security/detect-suspicious-dependencies": "warn", "node-security/require-dependency-integrity": "error", "node-security/no-weak-hash-algorithm": "error", "node-security/no-weak-cipher-algorithm": "error", "node-security/no-weak-dh-parameters": "error", "node-security/no-static-iv": "error", "node-security/no-ecb-mode": "error", "node-security/no-math-random-crypto": "error", "node-security/no-cryptojs": "error", "node-security/no-self-signed-certs": "error", "node-security/require-aead-tag-verification": "error", "node-security/no-unbounded-decompression": "error", "node-security/no-insecure-http-parser": "error", "node-security/require-stream-error-handler": "error" };
     exports.configs = { recommended: { plugins: { "node-security": exports.plugin }, rules: recommendedRules }, strict: { plugins: { "node-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`node-security/${ruleName}`, "error"])) } };
     exports.default = exports.plugin;
@@ -367315,6 +367445,123 @@ var require_no_improper_sanitization = __commonJS({
           return false;
         }
       };
+      const soleDefinition = (id) => {
+        let scope = sourceCode.getScope(id);
+        while (scope) {
+          const variable = scope.set.get(id.name);
+          if (variable) {
+            return variable.defs.length === 1 ? variable.defs[0] : void 0;
+          }
+          scope = scope.upper;
+        }
+        return void 0;
+      };
+      const isLocalEscaper = (callee) => {
+        const definition = soleDefinition(callee)?.node;
+        const fn = definition?.type === eslint_devkit_1.AST_NODE_TYPES.VariableDeclarator ? definition.init : definition;
+        if (fn?.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionDeclaration && fn?.type !== eslint_devkit_1.AST_NODE_TYPES.FunctionExpression && fn?.type !== eslint_devkit_1.AST_NODE_TYPES.ArrowFunctionExpression) {
+          return false;
+        }
+        const writesEntity = (node2) => node2.type === eslint_devkit_1.AST_NODE_TYPES.Literal && (node2.value === "&lt;" || "regex" in node2 && node2.regex.flags.includes("g") && /^\[(?!\^)[^\]]*<[^\]]*\]$/.test(node2.regex.pattern) && node2.parent.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && node2.parent.callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && (0, eslint_devkit_1.propertyName)(node2.parent.callee) === "replace") || Object.entries(node2).some(([key, child]) => key !== "parent" && (Array.isArray(child) ? child : [child]).some((item) => typeof item?.type === "string" && writesEntity(item)));
+        return writesEntity(fn.body);
+      };
+      const sanitizerNames = () => /* @__PURE__ */ new Set([...safeSanitizers, ...trustedSanitizers, "escapeHtml", "escapeHTML", "htmlEscape"]);
+      const calleeName = (callee) => {
+        if (callee.type === "Identifier") return callee.name;
+        if (callee.type === "MemberExpression" && callee.object.type === "Identifier" && callee.property.type === "Identifier") {
+          return `${callee.object.name}.${callee.property.name}`;
+        }
+        return void 0;
+      };
+      const resolving = /* @__PURE__ */ new Set();
+      const isSafeText = (expr) => {
+        if (expr.type === "Literal") {
+          if (expr.value === null || typeof expr.value === "number" || typeof expr.value === "boolean" || typeof expr.value === "bigint") {
+            return true;
+          }
+          return typeof expr.value === "string";
+        }
+        if (expr.type === "TemplateLiteral") {
+          return expr.expressions.every((inner) => isSafeText(inner));
+        }
+        if (expr.type === "Identifier") {
+          const init = constInitializer(expr);
+          if (init === void 0 || resolving.has(init)) return false;
+          resolving.add(init);
+          const safe2 = isSafeText(init);
+          resolving.delete(init);
+          return safe2;
+        }
+        if (expr.type === "UnaryExpression") return true;
+        if (expr.type === "BinaryExpression") {
+          return expr.operator !== "+" || isSafeText(expr.left) && isSafeText(expr.right);
+        }
+        if (expr.type === "ConditionalExpression") {
+          return isSafeText(expr.consequent) && isSafeText(expr.alternate);
+        }
+        if (expr.type === "LogicalExpression") {
+          return isSafeText(expr.left) && isSafeText(expr.right);
+        }
+        if (expr.type === "TaggedTemplateExpression") {
+          return expr.tag.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(expr.tag) === "raw" ? isSafeText(expr.quasi) : true;
+        }
+        if (expr.type === "ObjectExpression") {
+          return expr.properties.every((property) => property.type === "Property" && isSafeText(property.value));
+        }
+        if (expr.type === eslint_devkit_1.AST_NODE_TYPES.TSSatisfiesExpression || expr.type === eslint_devkit_1.AST_NODE_TYPES.TSAsExpression || expr.type === eslint_devkit_1.AST_NODE_TYPES.TSNonNullExpression || expr.type === eslint_devkit_1.AST_NODE_TYPES.TSTypeAssertion) {
+          return isSafeText(expr.expression);
+        }
+        if (expr.type === eslint_devkit_1.AST_NODE_TYPES.ArrayExpression) {
+          return expr.elements.every((element) => element === null || isSafeText(element));
+        }
+        if (expr.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(expr) === "length") {
+          return true;
+        }
+        if (expr.type === "CallExpression") {
+          const callee = expr.callee;
+          if (callee.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(callee) === "join" && callee.object.type === "ArrayExpression") {
+            return isSafeText(callee.object);
+          }
+          if (callee.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(callee) === "join" && callee.object.type === "CallExpression" && callee.object.callee.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(callee.object.callee) === "map") {
+            const [callback] = callee.object.arguments;
+            return callback?.type === "ArrowFunctionExpression" && callback.body.type !== "BlockStatement" && isSafeText(callback.body);
+          }
+          if (callee.type === "Identifier" && (0, eslint_devkit_1.namesOneOf)(callee.name, ["Number", "parseInt", "parseFloat"])) {
+            return true;
+          }
+          if (callee.type === "Identifier" && isLocalEscaper(callee)) {
+            return true;
+          }
+          const name = calleeName(callee);
+          return name !== void 0 && sanitizerNames().has(name);
+        }
+        return false;
+      };
+      const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?=[\s/>]|$)/i;
+      const responseCall = (template) => {
+        let current = template;
+        let parent = current.parent;
+        while (parent.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && parent.operator === "+" || parent.type === eslint_devkit_1.AST_NODE_TYPES.ConditionalExpression && parent.test !== current || parent.type === eslint_devkit_1.AST_NODE_TYPES.LogicalExpression || parent.type === eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral || parent.type === eslint_devkit_1.AST_NODE_TYPES.TSAsExpression || parent.type === eslint_devkit_1.AST_NODE_TYPES.TSNonNullExpression) {
+          current = parent;
+          parent = current.parent;
+        }
+        if (parent.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression || parent.arguments[0] !== current || parent.callee.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || !(0, eslint_devkit_1.namesOneOf)((0, eslint_devkit_1.propertyName)(parent.callee), ["send", "write", "end"])) {
+          return void 0;
+        }
+        let receiver = parent.callee;
+        for (; ; ) {
+          if (receiver.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
+            receiver = receiver.object;
+          } else if (receiver.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression) {
+            receiver = receiver.callee;
+          } else {
+            break;
+          }
+        }
+        return receiver.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && soleDefinition(receiver)?.type === "Parameter" ? parent : void 0;
+      };
+      const reportedTemplates = /* @__PURE__ */ new WeakSet();
+      const reportedLiterals = /* @__PURE__ */ new WeakSet();
       return { before() {
         const options = context.options[0] || {};
         ({ safeSanitizers = ["DOMPurify.sanitize", "he.encode", "encodeURIComponent", "encodeURI", "escape"], dangerousChars = ["<", ">", '"', "'", "&"], trustedSanitizers = [], trustedAnnotations = [], strictMode = false } = options);
@@ -367369,6 +367616,16 @@ var require_no_improper_sanitization = __commonJS({
             }
           }
         }
+      }, TemplateLiteral(node2) {
+        if (!node2.quasis.some((quasi) => HTML_TAG.test(quasi.value.raw))) {
+          return;
+        }
+        const call2 = responseCall(node2);
+        if (call2 === void 0 || reportedTemplates.has(call2) || reportedLiterals.has(call2) || isSafeText(node2) || safetyChecker.isSafe(node2, context)) {
+          return;
+        }
+        reportedTemplates.add(call2);
+        context.report({ node: node2, messageId: "unsafeReplaceSanitization", data: { filePath: filename, line: String(node2.loc.start.line) } });
       }, Literal(node2) {
         if (typeof node2.value !== "string") {
           return;
@@ -367411,6 +367668,9 @@ var require_no_improper_sanitization = __commonJS({
           }
           current = current.parent;
         }
+        if (sinkCall !== void 0 && reportedTemplates.has(sinkCall)) {
+          return;
+        }
         if (isInDangerousContext) {
           const carriesDangerousMarkup = /<script[\s>]|<\/script>|\son\w+\s*=|javascript:/i.test(text);
           if (!carriesDangerousMarkup && (crossedConstructor || sinkCall !== void 0 && isJsonValue(node2, sinkCall))) {
@@ -367445,74 +367705,6 @@ var require_no_improper_sanitization = __commonJS({
             }
             return void 0;
           };
-          const sanitizerNames = /* @__PURE__ */ new Set([...safeSanitizers, ...trustedSanitizers, "escapeHtml", "escapeHTML", "htmlEscape"]);
-          const calleeName = (callee) => {
-            if (callee.type === "Identifier") return callee.name;
-            if (callee.type === "MemberExpression" && callee.object.type === "Identifier" && callee.property.type === "Identifier") {
-              return `${callee.object.name}.${callee.property.name}`;
-            }
-            return void 0;
-          };
-          const resolving = /* @__PURE__ */ new Set();
-          const constInitializer2 = (identifier) => {
-            let scope = sourceCode.getScope(identifier);
-            while (scope) {
-              const variable = scope.set.get(identifier.name);
-              if (variable) {
-                const def = variable.defs[0];
-                if (variable.defs.length === 1 && def.type === "Variable" && def.parent.kind === "const" && def.node.id.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && def.node.init && !resolving.has(def.node.init)) {
-                  return def.node.init;
-                }
-                return void 0;
-              }
-              scope = scope.upper;
-            }
-            return void 0;
-          };
-          const isSafeText = (expr) => {
-            if (expr.type === "Literal") {
-              if (expr.value === null || typeof expr.value === "number" || typeof expr.value === "boolean" || typeof expr.value === "bigint") {
-                return true;
-              }
-              return typeof expr.value === "string";
-            }
-            if (expr.type === "TemplateLiteral") {
-              return expr.expressions.every((inner) => isSafeText(inner));
-            }
-            if (expr.type === "Identifier") {
-              const init = constInitializer2(expr);
-              if (init === void 0) return false;
-              resolving.add(init);
-              const safe2 = isSafeText(init);
-              resolving.delete(init);
-              return safe2;
-            }
-            if (expr.type === "UnaryExpression") return true;
-            if (expr.type === "BinaryExpression") {
-              return expr.operator !== "+" || isSafeText(expr.left) && isSafeText(expr.right);
-            }
-            if (expr.type === "ObjectExpression") {
-              return expr.properties.every((property) => property.type === "Property" && isSafeText(property.value));
-            }
-            if (expr.type === eslint_devkit_1.AST_NODE_TYPES.TSSatisfiesExpression || expr.type === eslint_devkit_1.AST_NODE_TYPES.TSAsExpression || expr.type === eslint_devkit_1.AST_NODE_TYPES.TSNonNullExpression || expr.type === eslint_devkit_1.AST_NODE_TYPES.TSTypeAssertion) {
-              return isSafeText(expr.expression);
-            }
-            if (expr.type === eslint_devkit_1.AST_NODE_TYPES.ArrayExpression) {
-              return expr.elements.every((element) => element === null || isSafeText(element));
-            }
-            if (expr.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(expr) === "length") {
-              return true;
-            }
-            if (expr.type === "CallExpression") {
-              const callee = expr.callee;
-              if (callee.type === "MemberExpression" && (0, eslint_devkit_1.propertyName)(callee) === "join" && callee.object.type === "ArrayExpression") {
-                return isSafeText(callee.object);
-              }
-              const name = calleeName(callee);
-              return name !== void 0 && sanitizerNames.has(name);
-            }
-            return false;
-          };
           const argument = enclosingArgument(node2);
           const isBareLiteral = argument !== void 0 && isSafeText(argument);
           const hasDangerousMarkup = /<script[\s>]|<\/script>|\son\w+\s*=|javascript:/i.test(text);
@@ -367525,6 +367717,7 @@ var require_no_improper_sanitization = __commonJS({
             if (safetyChecker.isSafe(node2, context)) {
               return;
             }
+            if (sinkCall !== void 0) reportedLiterals.add(sinkCall);
             context.report({ node: node2, messageId: "unsafeReplaceSanitization", data: { filePath: filename, line: String(node2.loc?.start.line ?? 0) } });
           }
         }
@@ -371017,7 +371210,7 @@ var require_src5 = __commonJS({
       return require_no_disabled_template_escaping().noDisabledTemplateEscaping;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-secure-coding", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-secure-coding", version: "6.7.0" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-secure-coding", version: "6.8.0" }, rules: exports.rules };
     var recommendedRules = { "secure-coding/no-graphql-injection": "warn", "secure-coding/no-xxe-injection": "error", "secure-coding/no-xpath-injection": "error", "secure-coding/no-ldap-injection": "error", "secure-coding/no-sql-injection": "error", "secure-coding/no-log-injection": "error", "secure-coding/no-fail-open-auth": "error", "secure-coding/no-homoglyph-identifiers": "error", "secure-coding/no-unsafe-deserialization": "warn", "secure-coding/no-redos-vulnerable-regex": "error", "secure-coding/no-unsafe-regex-construction": "error", "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-template-injection": "error", "secure-coding/no-improper-sanitization": "error", "secure-coding/no-privilege-escalation": "warn", "secure-coding/no-weak-password-recovery": "warn", "secure-coding/no-sensitive-data-exposure": "warn", "secure-coding/no-unlimited-resource-allocation": "warn" };
     exports.configs = { flagship: { plugins: { "secure-coding": exports.plugin }, rules: { "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-redos-vulnerable-regex": "error" } }, recommended: { plugins: { "secure-coding": exports.plugin }, rules: recommendedRules }, "recommended-strict": { plugins: { "secure-coding": exports.plugin }, rules: Object.fromEntries(Object.keys(recommendedRules).map((rule) => [rule, "error"])) }, strict: { plugins: { "secure-coding": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`secure-coding/${ruleName}`, "error"])) }, "owasp-top-10": { plugins: { "secure-coding": exports.plugin }, rules: { "secure-coding/no-privilege-escalation": "warn", "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-sensitive-data-exposure": "warn", "secure-coding/no-graphql-injection": "error", "secure-coding/no-xxe-injection": "error", "secure-coding/no-xpath-injection": "error", "secure-coding/no-ldap-injection": "error", "secure-coding/no-weak-password-recovery": "error", "secure-coding/no-unsafe-deserialization": "error" } } };
     exports.default = exports.plugin;

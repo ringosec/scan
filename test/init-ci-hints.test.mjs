@@ -602,3 +602,48 @@ test('a server started before the tests: said, and nothing of theirs is printed'
   assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm start &\n      ${WAIT}\n`)).out, SERVER);
   assert.doesNotMatch(fix(repo(ci({ steps: ['- run: docker compose up -d', WAIT, TEST] }))).out, SERVER);
 });
+
+test('a Puppeteer browser that CI installs before the tests goes into the suggested command', () => {
+  const line = (step) => fix(repo(ci({ steps: [`- run: ${step}`, '- run: npm test'] }))).out;
+  for (const step of ['npx puppeteer browsers install', 'npx puppeteer browsers install chrome', 'npx puppeteer browsers install chrome-headless-shell', 'npx puppeteer browsers install firefox'])
+    assert.ok(line(step).includes(`\n  test-command: ${step} && npm test\n`), step);
+  for (const step of ['npx puppeteer browsers install zebra', 'npx puppeteer browsers install chrome@117', 'npx puppeteer browsers install chrome --path zebra', 'npx puppeteer browsers list'])
+    assert.doesNotMatch(line(step), /test-command: npx|puppeteer|zebra/, step);
+  assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npx puppeteer browsers install chrome\n`)).out, /puppeteer/);
+});
+
+test('a tool that CI installs globally before the tests is said once, without its name', () => {
+  const GLOBAL = /Your CI installs a tool globally before the tests\./g;
+  const said = (...steps) => fix(repo(ci({ steps: [...steps.map((s) => `- run: ${s}`), '- run: npm test'] }))).out;
+  for (const step of ['npm install -g zebra typescript', 'npm i -g @zebra/cli@2', 'npm install zebra --global', 'npm -g install zebra', 'sudo npm install -g npm@11 zebra', "npm i -g 'zebra@^2'"]) {
+    const out = said(step, 'npm i -g zebra-two');
+    assert.equal(out.match(GLOBAL)?.length, 1, step);
+    assert.equal(said(step).match(GLOBAL)?.length, 1, step);
+    assert.doesNotMatch(out, /zebra/);
+  }
+  for (const step of ['npm install -g npm@11', 'npm install -g npm', "npm i -g 'npm@^11'", 'npm install -g npm@11; echo done', 'npm install -g npm@11 --registry https://registry.npmjs.org', 'npm install -g .', 'npm install zebra', 'npm ci'])
+    assert.doesNotMatch(said(step), GLOBAL, step);
+  assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: npm install -g zebra\n`)).out, GLOBAL);
+});
+
+test('a git name that CI sets, and Python packages it installs, before the tests are each said once, without their names', () => {
+  const said = (...steps) => fix(repo(ci({ steps: [...steps.map((s) => `- run: ${s}`), '- run: npm test'] }))).out;
+  const GIT = /Your CI sets a git name or email before the tests\./g;
+  const PYTHON = /Your CI installs Python packages before the tests\./g;
+  for (const [hint, steps] of [
+    [GIT, ['git config --global user.name zebra', 'git config --global user.email "zebra@example.com"', "git config --global --replace-all user.name 'Zebra Bot'", 'git config set --global user.name zebra']],
+    [PYTHON, ['pip install -r zebra.txt', 'pip3 install zebra', 'python -m pip install zebra==1.2', 'python3 -m pip install --user zebra', 'sudo pip install zebra', 'pip install --upgrade pip zebra']],
+  ]) {
+    for (const step of steps) {
+      const out = said(step, steps[0]);
+      assert.equal(out.match(hint)?.length, 1, step);
+      assert.equal(said(step).match(hint)?.length, 1, step);
+      assert.doesNotMatch(out, /zebra/i);
+    }
+    assert.doesNotMatch(fix(repo(`${ci()}  zebra:\n    runs-on: ubuntu-latest\n    steps:\n      - run: ${steps[0]}\n`)).out, hint);
+  }
+  for (const step of ['git config --global core.autocrlf false', 'git config --global user.signingkey zebra', 'git config --global user.name', 'git config --global --unset user.name', 'pip install --upgrade pip', 'python -m pip install -U pip==24.0', 'pip install pip --upgrade', 'pip --version', 'python zebra.py', 'npm ci']) {
+    assert.doesNotMatch(said(step), GIT, step);
+    assert.doesNotMatch(said(step), PYTHON, step);
+  }
+});

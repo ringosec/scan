@@ -40,6 +40,40 @@ function movedFrom(top, prefix, start) {
   return from.size === 1 ? [...from][0] : undefined;
 }
 
+// The base's package-lock.json in the form the reader knows. Only here is lockfileVersion 1 read, so that a branch that
+// upgrades it can be compared: it keeps an alias, a git or file address and a URL in "version".
+function upgraded(lock) {
+  if (lock?.lockfileVersion !== 1) return lock;
+  const root = {}, packages = { '': { dependencies: root } };
+  const add = (from, dependencies) => {
+    for (const [name, entry] of Object.entries(dependencies ?? {})) {
+      const key = `${from}node_modules/${name}`, version = String(entry.version);
+      const alias = /^npm:(.+)@([^@]+)$/.exec(version);
+      if (alias) packages[key] = { name: alias[1], version: alias[2] };
+      else packages[key] = /^(git|file:|https?:)/.test(version) ? { version, resolved: version } : { version, resolved: entry.resolved };
+      if (!from && /^https?:/.test(version)) root[name] = version;
+      add(`${key}/`, entry.dependencies);
+    }
+  };
+  add('', lock.dependencies);
+  return { lockfileVersion: 3, packages };
+}
+
+// The text of the base's lockfile; for a package-lock.json that is not JSON, of the newest one before it that is.
+function baseText(git, start, path, other) {
+  const at = (commit) => git('show', `${commit}:${path}`);
+  const text = at(start);
+  if (basename(path) !== 'package-lock.json') return text;
+  const parsed = (t) => { try { return JSON.stringify(upgraded(JSON.parse(t.replace(/^\uFEFF/, '')))); } catch (e) { if (e instanceof SyntaxError) return; throw e; } };
+  const now = parsed(text);
+  if (now !== undefined) return now;
+  for (const commit of git('log', '--first-parent', '--diff-filter=d', '--format=%H', start, '--', `:(literal)${path}`).split('\n').filter(Boolean)) {
+    const then = parsed(at(commit));
+    if (then !== undefined) { other.lastGood = commit.slice(0, 7); return then; }
+  }
+  return text; // the reader says what is wrong with it
+}
+
 function lockedAt(dir, base, now, other) {
   let git = gitIn(dir), at = './';
   const start = branchStart(dir, base);
@@ -54,7 +88,7 @@ function lockedAt(dir, base, now, other) {
       at = folder === '.' ? '' : `${folder}/`; tree = `${start}:${at}`;
       there = LOCKS.filter((f) => git('ls-tree', '--name-only', tree, '--', f).trim());
     }
-    for (const f of there) writeFileSync(join(tmp, f), git('show', `${start}:${at}${f}`));
+    for (const f of there) writeFileSync(join(tmp, f), baseText(git, start, `${at}${f}`, other));
     if (there.includes('yarn.lock')) {
       // yarn.lock does not say which packages are the project's own, so the reader needs every package.json too.
       const input = execFileSync('git', ['-C', dir, 'archive', tree, '--', ':(glob)**/package.json'], { stdio: 'pipe', maxBuffer: 1 << 29 });
@@ -113,6 +147,7 @@ export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM
   const now = readLockfiles(dir, read, undefined, here).packages; // first: it says which lockfile cannot be read
   const before = lockedAt(dir, base, read, there);
   note.movedFrom = there.movedFrom;
+  note.lastGood = there.lastGood;
   note.unread = unreadChanges(dir, base, ignored.filter((f) => !LOCKS.includes(f)), there.movedFrom);
   const hosted = there.found.filter((p) => p.host); // the base's own packages too, as far as their versions go
   const names = new Set([...before, ...there.found].map((p) => p.name)), versions = new Set([...before, ...hosted].map((p) => `${p.name}@${p.version}`));

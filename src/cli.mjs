@@ -398,6 +398,7 @@ async function main() {
     const added = await newPackages(resolve(path), values.base, undefined, note).catch((e) => { throw withFolder(e, resolve(path), values.base); });
     if (added.length) console.log(newReport(added));
     if (note.movedFrom !== undefined) console.error(safe(`This branch moved the lockfile here from ${note.movedFrom === '.' ? 'the top folder' : note.movedFrom}: compared with the one there`));
+    if (note.lastGood) console.error(safe(`The lockfile at "${values.base}" is not valid JSON: compared with the one at ${note.lastGood}, the last that can be read`));
     const [other, ...more] = changedBelow(resolve(path), values.base);
     if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, values.base)}\``));
     if (note.unread.length) console.error(`Not checked: ${note.unread.join(' and ')} changed on this branch, and it cannot be read`);

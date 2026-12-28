@@ -17,7 +17,7 @@ const own = ({ pretest, test, posttest }) => JSON.stringify([pretest, test, post
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** What only `before` has and what only `after` has: each key takes out one pair, the exact keys first. */
-function compare(before, after, ...keys) {
+function difference(before, after, ...keys) {
   for (const key of keys) {
     const left = [...after];
     before = before.filter((b) => { const i = left.findIndex((a) => key(a) === key(b)); if (i >= 0) left.splice(i, 1); return i < 0; });
@@ -62,10 +62,10 @@ export async function done(dir, base, { code, dependencies, test }) {
       return { ...f, text: (lines.get(path)[f.line - 1] ?? '').trim() };
     };
     // Lines move, so a finding is the same one by its file, rule and message; in another file, by its rule and its line of code.
-    const found = compare(was.findings.map(text(old)), now.findings.map(text(dir)),
+    const found = difference(was.findings.map(text(old)), now.findings.map(text(dir)),
       (f) => JSON.stringify([f.file, f.rule, f.message]), (f) => JSON.stringify([f.rule, f.text]));
     const advisories = (n) => folders.flatMap((folder, i) => [...new Map(looked[2 * i + n].advisories.map((a) => [`${a.package} ${a.id}`, { folder, package: a.package, version: a.version, id: a.id }])).values()]);
-    const known = compare(advisories(0), advisories(1), (a) => JSON.stringify([a.folder, a.package, a.id]));
+    const known = difference(advisories(0), advisories(1), (a) => JSON.stringify([a.folder, a.package, a.id]));
     const gone = [...found.gone, ...known.gone], added = [...found.added, ...known.added];
     const answer = (verdict, why, next, more) => ({ verdict, why, next, gone, added, ...more });
 

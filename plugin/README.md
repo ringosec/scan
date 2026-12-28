@@ -94,7 +94,7 @@ Version ranges (`^`, `~`, `x`, `>=`, `<`, `||`, `1 - 2`) are checked at the vers
 - Dependencies of a newly added package. Only the named package is checked.
 - What an update changes besides the packages you named, including an update without names. `dedupe`, `yarn upgrade-interactive` without names, `yarn workspaces foreach`.
 - `yarn create` with a name that already starts with `create` (Yarn 1 and Yarn 4 run different packages), `bun c`, and the `bun create` names `react`, `next`, `elysia`, `elysia-buchta` and `stric`, which bun handles itself.
-- Names an agent writes into `package.json` in an editor, or with `npm pkg set --json dependencies={…}`, until a bare `npm install` runs: that checks the new names and ranges, the first 20 of them, `peerDependencies` and top-level `overrides` included. Nested overrides, and overrides that point to git, a URL or a folder, are not checked. With pnpm, Yarn and Bun they are not checked before the install.
+- Names an agent writes into `package.json` in an editor, or with `npm pkg set --json dependencies={…}`, until a bare `npm install`, `pnpm install` or `yarn` runs: that checks the new names and ranges, the first 20 of them. With npm that includes `peerDependencies` and top-level `overrides`, with pnpm `peerDependencies`. Nested overrides, overrides that point to git, a URL or a folder, pnpm overrides and Yarn `resolutions` are not checked. With Bun none of these names are checked before the install.
 - Installs you type yourself, and other ecosystems.
 - Private registries. Names are looked up on the public npm registry only.
 

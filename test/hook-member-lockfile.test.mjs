@@ -52,7 +52,13 @@ for (const [command, file, lock] of TOOLS) {
     assert.equal(await run(command, 'packages/web', { [file]: lock(PLANTED), [`packages/web/${file}`]: lock('fine') }, 'fine'), null);
   });
   test(`${command} does not look above the top of the repository`, async () => {
-    unchecked(await run(command, 'packages/web', { [file]: lock(PLANTED), 'packages/web/.git/HEAD': '' }));
+    // The folder names no package itself, so only the lockfile above can block.
+    const files = { [file]: lock(PLANTED), 'packages/web/package.json': '{"name":"web"}' };
+    denied(await run(command, 'packages/web', files));
+    unchecked(await run(command, 'packages/web', { ...files, 'packages/web/.git/HEAD': '' }));
+  });
+  if (file !== 'package-lock.json') test(`${command} at the top of a repository without a lockfile checks its own package.json`, async () => {
+    denied(await run(command, 'packages/web', { [file]: lock('fine'), 'packages/web/.git/HEAD': '' }));
   });
 }
 

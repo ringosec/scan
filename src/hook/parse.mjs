@@ -511,8 +511,10 @@ export function parse(command, cwd = process.cwd()) {
       else if ((action.kind === 'lock' || action.bare) && !global && !info) {
         const lockTool = tool === 'npx' ? 'npm' : tool;
         const key = `${lockTool}:${where}`;
-        // Unlike `npm ci`, a bare `npm install` also adds what package.json names and the lockfile does not have yet.
-        const edited = (lockTool === 'npm' && action.bare) || locks.get(key)?.edited;
+        // Unlike `npm ci`, a bare `npm install` also adds what package.json names and the lockfile does not have yet. So do pnpm
+        // and Yarn, unless a flag makes them stop at such a lockfile.
+        const frozen = ['--frozen-lockfile', '--immutable'].some((f) => flags.has(f) && flags.get(f) !== 'false');
+        const edited = (lockTool === 'npm' ? action.bare : lockTool !== 'bun' && !frozen) || locks.get(key)?.edited;
         locks.set(key, { tool: lockTool, dir: where, ...(edited && { edited }) });
       }
     }

@@ -91,6 +91,51 @@ function directKeys(packages) {
 
 const sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
 
+// The names and ranges one package.json asks for. A name in two fields counts once, and optional peers are not installed.
+function asks(pkg, peers) {
+  const own = Object.entries(peers ? pkg.peerDependencies ?? {} : {}).filter(([name]) => !pkg.peerDependenciesMeta?.[name]?.optional);
+  return Object.entries({ ...Object.fromEntries(own), ...pkg.devDependencies, ...pkg.dependencies, ...pkg.optionalDependencies })
+    .filter(([, range]) => typeof range === 'string');
+}
+
+// What each folder's package.json asks for that pnpm-lock.yaml does not list for it. readPnpm has accepted the file already.
+function freshPnpm(dir) {
+  const plain = (s) => (s ?? '').replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
+  const lines = fs.readFileSync(join(dir, 'pnpm-lock.yaml'), 'utf8').split(/\r?\n/);
+  const folders = new Map(), forced = new Set();
+  let section, folder, name, peers = false;
+  for (const line of lines.slice(lines.lastIndexOf('---') + 1)) {
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/s.exec(line) ?? [];
+    if (indent === '') section = key;
+    else if (section === 'settings' && key === 'autoInstallPeers') peers = value === 'true';
+    // pnpm writes the range of an override in place of the one in package.json. `a>b` is about a's own packages only.
+    else if (section === 'overrides' && key && !/[^ |@]>/.test(plain(key))) forced.add(`${plain(key).replace(/(?!^)@.*$/s, '')}@${plain(value)}`);
+    else if (section === 'importers' && indent?.length === 2) folders.set(plain(key), folder = new Map());
+    else if (section === 'importers' && indent?.length === 6) name = plain(key);
+    else if (section === 'importers' && indent?.length === 8 && key === 'specifier') folder?.set(name, plain(value));
+  }
+  return [...folders].flatMap(([at, had]) => {
+    let pkg;
+    try { pkg = readJson(join(dir, at, 'package.json')); } catch { return []; }
+    // An override to "-" removes the package.
+    return asks(pkg, peers).filter(([name, range]) => had.get(name) !== range && !forced.has(`${name}@${had.get(name) ?? '-'}`));
+  });
+}
+
+/** The "name@range" that package.json, here and in every workspace, asks for and dir's pnpm-lock.yaml or yarn.lock does not have.
+ * Without a lockfile that is every name; with one that cannot be read, none. */
+export function unlocked(dir, file) {
+  let fresh = [];
+  try {
+    if (!fs.existsSync(join(dir, file))) fresh = asks(readJson(join(dir, 'package.json')), file === 'pnpm-lock.yaml');
+    else {
+      readLockfile(dir, { file, fresh });
+      if (file === 'pnpm-lock.yaml') fresh = freshPnpm(dir);
+    }
+  } catch { return []; }
+  return fresh.map(([name, range]) => `${name}@${range}`);
+}
+
 // ponytail: reads the fixed layout pnpm writes, not any YAML. Anything else is an error, never a shorter list.
 function readPnpm(dir, via) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
@@ -108,7 +153,7 @@ function readPnpm(dir, via) {
   let section, group, name, entry, needs;
   for (const line of doc) {
     if (!line.trim()) continue;
-    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line) ?? [];
+    const [, indent, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/s.exec(line) ?? [];
     if (!indent) {
       // A conflict marker or other foreign text starts at the margin.
       if (key === undefined && !/^ /.test(line)) throw bad(`unexpected line "${line.slice(0, 60)}"`);
@@ -239,7 +284,7 @@ export function coversWorkspace(dir, folder) {
 const GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
 
 // ponytail: reads the fixed layout Yarn writes (1, and 2 and later), like readPnpm.
-function readYarn(dir, via) {
+function readYarn(dir, via, fresh) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => { try { return s.startsWith('"') ? JSON.parse(s) : s; } catch { throw bad(`unexpected text ${s.slice(0, 60)}`); } };
   const text = fs.readFileSync(join(dir, 'yarn.lock'), 'utf8').replace(/\r\n/g, '\n').replace(/^\? (.+)\n:/gm, '$1:');
@@ -285,7 +330,19 @@ function readYarn(dir, via) {
     return others;
   };
   for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
-  const direct = new Set(wanted.flatMap(find));
+  // With `fresh`, what package.json asks for and no entry has is put there. Without it, that is a file that does not match.
+  let started = wanted;
+  if (fresh) {
+    const asked = mine.flatMap((m) => asks(m));
+    for (const need of asked.filter(([name]) => !names.has(name))) {
+      try { find(need); } catch {
+        // Yarn 2 and later repeats what each workspace asked for in its own entry.
+        if (!own.some((e) => e.needs.some(([name, range]) => name === need[0] && [need[1], `npm:${need[1]}`].includes(range)))) fresh.push(need);
+      }
+    }
+    if (!berry) started = asked.filter((need) => !fresh.includes(need));
+  }
+  const direct = new Set(started.flatMap(find));
 
   const skipped = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
   const found = new Map(), ids = new Map();
@@ -321,10 +378,10 @@ export const RELOCK = 'run `npm install --package-lock-only` next to package.jso
 /** The lockfiles `readLockfile` can read, in the order it picks them. */
 export const LOCKS = ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'];
 
-/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. A `via` Map is filled as `bringIn` says. */
-export function readLockfile(dir, { pnpm = false, file = 'package-lock.json', via } = {}) {
+/** The packages in dir's package-lock.json; with `pnpm`, in its pnpm-lock.yaml or yarn.lock when there is no package-lock.json. `file` names the one lockfile to read. A `via` Map is filled as `bringIn` says. With a `fresh` array, a yarn.lock may miss what package.json asks for: that is put there. */
+export function readLockfile(dir, { pnpm = false, file = 'package-lock.json', via, fresh } = {}) {
   if (file === 'pnpm-lock.yaml') return readPnpm(dir, via);
-  if (file === 'yarn.lock') return readYarn(dir, via);
+  if (file === 'yarn.lock') return readYarn(dir, via, fresh);
   if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'pnpm-lock.yaml'))) return readPnpm(dir, via);
   if (pnpm && !fs.existsSync(join(dir, 'package-lock.json')) && fs.existsSync(join(dir, 'yarn.lock'))) return readYarn(dir, via);
   const packages = readLock(dir, file, pnpm ? EITHER : ONLY);

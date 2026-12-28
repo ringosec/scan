@@ -219,7 +219,9 @@ test('a flag with a value before or after the command does not hide the install'
   for (const [c, tool] of [['yarn --network-timeout 600000', 'yarn'], ['yarn --cache-folder .yc install', 'yarn'], ['yarn --mutex network install', 'yarn'],
     ['pnpm --store-dir .s install', 'pnpm'], ['pnpm --store-dir=.s install', 'pnpm'], ['bun --cache-dir .c install', 'bun'],
     ['npm --color always ci', 'npm']]) {
-    assert.deepEqual(parse(c, root), { packages: [], locks: [{ tool, dir: root }], other: 0 }, c);
+    // pnpm and Yarn also install what package.json names and the lockfile does not have yet.
+    const edited = tool === 'pnpm' || tool === 'yarn';
+    assert.deepEqual(parse(c, root), { packages: [], locks: [{ tool, dir: root, ...(edited && { edited }) }], other: 0 }, c);
   }
 });
 

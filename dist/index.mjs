@@ -371055,6 +371055,10 @@ function directKeys(packages) {
   return direct;
 }
 var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
+function asks(pkg, peers) {
+  const own = Object.entries(peers ? pkg.peerDependencies ?? {} : {}).filter(([name]) => !pkg.peerDependenciesMeta?.[name]?.optional);
+  return Object.entries({ ...Object.fromEntries(own), ...pkg.devDependencies, ...pkg.dependencies, ...pkg.optionalDependencies }).filter(([, range]) => typeof range === "string");
+}
 function readPnpm(dir2, via) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
@@ -371069,7 +371073,7 @@ function readPnpm(dir2, via) {
   let section, group, name, entry, needs;
   for (const line2 of doc) {
     if (!line2.trim()) continue;
-    const [, indent2, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/.exec(line2) ?? [];
+    const [, indent2, key, value] = /^( *)('(?:[^']|'')+'|[^\s'].*?):(?: +(.*))?$/s.exec(line2) ?? [];
     if (!indent2) {
       if (key === void 0 && !/^ /.test(line2)) throw bad(`unexpected line "${line2.slice(0, 60)}"`);
       if (key !== void 0) section = key;
@@ -371182,7 +371186,7 @@ function manifests(dir2) {
   return [root2, ...workspaceFiles(dir2, root2).map((p) => readJson(join(dir2, p)))];
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
-function readYarn(dir2, via) {
+function readYarn(dir2, via, fresh) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => {
     try {
@@ -371235,7 +371239,19 @@ function readYarn(dir2, via) {
     return others;
   };
   for (const e of entries) if (!own.includes(e)) e.needs.forEach(find);
-  const direct = new Set(wanted.flatMap(find));
+  let started = wanted;
+  if (fresh) {
+    const asked = mine.flatMap((m) => asks(m));
+    for (const need2 of asked.filter(([name]) => !names.has(name))) {
+      try {
+        find(need2);
+      } catch {
+        if (!own.some((e) => e.needs.some(([name, range]) => name === need2[0] && [need2[1], `npm:${need2[1]}`].includes(range)))) fresh.push(need2);
+      }
+    }
+    if (!berry) started = asked.filter((need2) => !fresh.includes(need2));
+  }
+  const direct = new Set(started.flatMap(find));
   const skipped3 = { workspace: berry ? own.length - 1 : names.size, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map(), ids = /* @__PURE__ */ new Map();
   for (const e of entries) {
@@ -371271,9 +371287,9 @@ function readYarn(dir2, via) {
   return { packages: sorted(found), skipped: skipped3 };
 }
 var LOCKS = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
-function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = {}) {
+function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via, fresh } = {}) {
   if (file === "pnpm-lock.yaml") return readPnpm(dir2, via);
-  if (file === "yarn.lock") return readYarn(dir2, via);
+  if (file === "yarn.lock") return readYarn(dir2, via, fresh);
   if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2, via);
   if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2, via);
   const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);

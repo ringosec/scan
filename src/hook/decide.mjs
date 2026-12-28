@@ -2,7 +2,7 @@
 // Output carries names, versions, ids and dates only: advisory and registry text is untrusted.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative, sep } from 'node:path';
-import { coversWorkspace, parseJson, proxyHint, readLockfile } from '../advisories.mjs';
+import { coversWorkspace, parseJson, proxyHint, readLockfile, unlocked } from '../advisories.mjs';
 import { isPackageName, readSpec } from './parse.mjs';
 import { exactVersion, fetchPackage, resolveVersion } from './registry.mjs';
 
@@ -46,9 +46,10 @@ function overrideSpecs(overrides, locked) {
     .filter((spec) => spec && spec !== 'other' && !versions[spec.name]?.[resolveVersion({ versions: versions[spec.name] ?? {} }, spec.spec)]);
 }
 
-// The names and ranges in package.json that the npm lockfile does not have, in this folder and every workspace folder.
-function editedSpecs(dir) {
-  const home = lockHome('npm', dir);
+// The names and ranges in package.json that the lockfile does not have, in this folder and every workspace folder.
+function editedSpecs({ tool, dir }) {
+  const home = lockHome(tool, dir);
+  if (tool !== 'npm') return [...new Set(unlocked(home, LOCK[tool][0]))].map(readSpec).filter(Boolean);
   let locked = {};
   try { locked = parseJson(readFileSync(join(home, lockName('npm', home)), 'utf8')).packages ?? {}; }
   catch { /* no readable lockfile: every name is new */ }
@@ -164,14 +165,14 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
   }
 
   // A lockfile is checked for malware only.
-  async function checkLock({ tool, dir }) {
+  async function checkLock({ tool, dir, edited }) {
     const skip = (text) => warn.push(['', `not checked: ${text}`]);
     if (!(tool in LOCK)) return skip(`the ${tool} lockfile (only npm, pnpm and Yarn lockfiles are read)`);
     if (dir === null) return skip('the lockfile (the folder is not written out in the command)');
     const home = lockHome(tool, dir);
     const file = lockName(tool, home);
     let all;
-    try { all = readLockfile(home, { file }).packages; }
+    try { all = readLockfile(home, { file, fresh: edited && [] }).packages; }
     catch { return skip(`the lockfile (no readable ${file}${LOCK[tool][1]})`); }
     const packages = all.filter((p) => isPackageName(p.name) && exactVersion(p.version) === p.version);
     const invalid = all.length - packages.length;
@@ -191,7 +192,7 @@ export async function decide(parsed, { lookup, registryUrl, signal = AbortSignal
 
   if (parsed.unnamed) warn.push(['', 'not checked: an update without package names changes many packages at once']);
   if (parsed.variable) warn.push(['', 'not checked: a package named through a variable']);
-  const edited = parsed.locks.filter((l) => l.edited && l.dir !== null).flatMap((l) => editedSpecs(l.dir));
+  const edited = parsed.locks.filter((l) => l.edited && l.dir !== null).flatMap(editedSpecs);
   const named = edited.filter((e) => e !== 'other');
   if (named.length > MAX_EDITED) warn.push(['', `not checked: ${named.length - MAX_EDITED} more of the new names in package.json`]);
   if (parsed.other || named.length < edited.length) warn.push(['', 'not checked: a git, URL, tarball, folder or workspace package (no registry lookup)']);

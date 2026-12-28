@@ -25,10 +25,17 @@ const HIDING = new RegExp(String.raw`^(?![^]*(?:\$|\bset -))(?:[^"'\`\\#|;()]*?&
 export const provesNothing = (script) => NOTHING.test(script) || WATCHING.test(script) || MASKED.test(script) || CHANGED.test(script) || HIDING.test(script);
 export const usable = (script) => !!script && typeof script === 'string' && !provesNothing(script);
 
+const extra = (scripts, name) => scripts[`pre${name}`] || scripts[`post${name}`];
+// The script `npm test` comes down to: its own, or the one it names when it is only one `npm run`. One step, in doubt its own.
+function testName(scripts) {
+  const name = /^\s*npm run (?:(?:-s|--silent) )?([\w:.-]+)\s*$/.exec(scripts?.test)?.[1];
+  return name && typeof scripts[name] === 'string' && !extra(scripts, 'test') && !extra(scripts, name) ? name : 'test';
+}
+
 // Why `npm test` proves nothing: watch, changed, passes, hidden or none; '' for a real one. And one of five fixed names to use
 // instead, its own tests first. Never text from package.json, which is untrusted. Throws on a test script that is no text.
 export function testScript(scripts) {
-  const test = scripts?.test;
+  const test = scripts?.[testName(scripts)];
   let why = 'none';
   if (test && WATCHING.test(test)) why = 'watch';
   else if (test && CHANGED.test(test)) why = 'changed';
@@ -43,10 +50,6 @@ const LINTER = /^\s*(?:npx[ \t]+)?(?:(?:eslint|standard|xo|biome[ \t]+(?:check|l
 
 // Is `npm test` only linters, joined by && or one `npm run` away? In doubt it is a real test script.
 export function lintOnly(scripts) {
-  let name = 'test';
-  const step = /^\s*npm run ([\w:.-]+)\s*$/.exec(scripts?.test);
-  const extra = (n) => scripts[`pre${n}`] || scripts[`post${n}`];
-  if (!scripts || extra(name)) return false;
-  if (step) name = step[1];
-  return typeof scripts[name] === 'string' && !extra(name) && scripts[name].split('&&').every((part) => LINTER.test(part));
+  const name = testName(scripts);
+  return typeof scripts?.[name] === 'string' && !extra(scripts, name) && scripts[name].split('&&').every((part) => LINTER.test(part));
 }

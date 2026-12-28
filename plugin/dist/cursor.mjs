@@ -959,7 +959,7 @@ function denoSpec(word, bare) {
   return name && (prefix || bare && !alias && !/^\.|\.[cm]?[jt]sx?$/.test(name)) ? `${name}${version}` : null;
 }
 function pkgSetSpec(word) {
-  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
+  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD|peerD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
   const name = dotted ?? bracketed;
   return name ? `${name}@${value.replace(/^"(.*)"$/, "$1")}` : null;
 }
@@ -1179,6 +1179,14 @@ function lockHome(tool, dir) {
     if (existsSync3(join3(at, ".git")) || dirname2(at) === at) return dir;
   }
 }
+function overrideSpecs(overrides, locked) {
+  const versions = /* @__PURE__ */ Object.create(null);
+  for (const [path, entry] of Object.entries(locked)) {
+    const name = entry?.name ?? path.split("node_modules/").at(-1);
+    if (entry?.version) (versions[name] ??= {})[entry.version] = {};
+  }
+  return Object.entries(overrides && typeof overrides === "object" ? overrides : {}).filter(([, range]) => typeof range === "string" && range).map(([key, range]) => readSpec(`${key.replace(/(?!^)@.*$/, "")}@${range}`)).filter((spec) => spec && spec !== "other" && !versions[spec.name]?.[resolveVersion({ versions: versions[spec.name] ?? {} }, spec.spec)]);
+}
 function editedSpecs(dir) {
   const home = lockHome("npm", dir);
   let locked = {};
@@ -1187,6 +1195,7 @@ function editedSpecs(dir) {
   } catch {
   }
   const specs = /* @__PURE__ */ new Set();
+  let overrides = [];
   for (const folder of /* @__PURE__ */ new Set(["", ...Object.keys(locked).filter((k) => !/(^|\/)node_modules\//.test(k))])) {
     let wanted;
     try {
@@ -1194,14 +1203,15 @@ function editedSpecs(dir) {
     } catch {
       continue;
     }
-    const fields = (from) => ["dependencies", "devDependencies", "optionalDependencies"].flatMap((f) => Object.entries(from?.[f] ?? {}));
+    if (!folder) overrides = overrideSpecs(wanted?.overrides, locked);
+    const fields = (from) => ["dependencies", "devDependencies", "optionalDependencies", "peerDependencies"].flatMap((f) => Object.entries(from?.[f] ?? {}).filter(([name]) => f !== "peerDependencies" || !from.peerDependenciesMeta?.[name]?.optional));
     const had = new Set(fields(locked[folder]).map(([name, range]) => `${name}@${range}`));
     for (const [name, range] of fields(wanted)) {
       const spec = `${name}@${range}`;
       if (typeof range === "string" && !had.has(spec) && !locked[`node_modules/${name}`]?.link) specs.add(spec);
     }
   }
-  return [...specs].map(readSpec).filter(Boolean);
+  return [...specs].map(readSpec).filter(Boolean).concat(overrides);
 }
 var within = (signal, promise) => new Promise((done, fail) => {
   const abort = () => fail(signal.reason);

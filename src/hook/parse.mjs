@@ -414,7 +414,7 @@ function denoSpec(word, bare) {
 // The package that one `key=value` of `npm pkg set` adds, or null. npm splits the key at its dots, so a name with a dot
 // stands in brackets. With --json the value is in quotes.
 function pkgSetSpec(word) {
-  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
+  const [, dotted, bracketed, value] = /^(?:d|devD|optionalD|peerD)ependencies(?:\.([^.[\]=]+)|\[([^\]]+)\])=(.*)$/.exec(word) ?? [];
   const name = dotted ?? bracketed;
   return name ? `${name}@${value.replace(/^"(.*)"$/, '$1')}` : null;
 }

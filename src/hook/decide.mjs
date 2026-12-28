@@ -32,6 +32,20 @@ function lockHome(tool, dir) {
   }
 }
 
+// Top-level overrides the lockfile does not follow yet: npm applies them to a tree it already locked, and the lockfile does not
+// say which ones it has. References (`$name`) and nested overrides are left out.
+function overrideSpecs(overrides, locked) {
+  const versions = Object.create(null); // names come from the lockfile: `__proto__` is only a name here
+  for (const [path, entry] of Object.entries(locked)) {
+    const name = entry?.name ?? path.split('node_modules/').at(-1);
+    if (entry?.version) (versions[name] ??= {})[entry.version] = {};
+  }
+  return Object.entries(overrides && typeof overrides === 'object' ? overrides : {})
+    .filter(([, range]) => typeof range === 'string' && range)
+    .map(([key, range]) => readSpec(`${key.replace(/(?!^)@.*$/, '')}@${range}`))
+    .filter((spec) => spec && spec !== 'other' && !versions[spec.name]?.[resolveVersion({ versions: versions[spec.name] ?? {} }, spec.spec)]);
+}
+
 // The names and ranges in package.json that the npm lockfile does not have, in this folder and every workspace folder.
 function editedSpecs(dir) {
   const home = lockHome('npm', dir);
@@ -39,17 +53,21 @@ function editedSpecs(dir) {
   try { locked = parseJson(readFileSync(join(home, lockName('npm', home)), 'utf8')).packages ?? {}; }
   catch { /* no readable lockfile: every name is new */ }
   const specs = new Set();
+  let overrides = [];
   for (const folder of new Set(['', ...Object.keys(locked).filter((k) => !/(^|\/)node_modules\//.test(k))])) {
     let wanted;
     try { wanted = parseJson(readFileSync(join(home, folder, 'package.json'), 'utf8')); } catch { continue; }
-    const fields = (from) => ['dependencies', 'devDependencies', 'optionalDependencies'].flatMap((f) => Object.entries(from?.[f] ?? {}));
+    if (!folder) overrides = overrideSpecs(wanted?.overrides, locked); // npm reads the root's only
+    // npm installs the project's own peers too, unless they are optional.
+    const fields = (from) => ['dependencies', 'devDependencies', 'optionalDependencies', 'peerDependencies'].flatMap((f) => Object.entries(from?.[f] ?? {})
+      .filter(([name]) => f !== 'peerDependencies' || !from.peerDependenciesMeta?.[name]?.optional));
     const had = new Set(fields(locked[folder]).map(([name, range]) => `${name}@${range}`));
     for (const [name, range] of fields(wanted)) {
       const spec = `${name}@${range}`;
       if (typeof range === 'string' && !had.has(spec) && !locked[`node_modules/${name}`]?.link) specs.add(spec);
     }
   }
-  return [...specs].map(readSpec).filter(Boolean);
+  return [...specs].map(readSpec).filter(Boolean).concat(overrides);
 }
 
 // The lookup may not watch the signal itself, so the deadline is enforced here.

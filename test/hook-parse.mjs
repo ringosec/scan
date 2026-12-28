@@ -348,6 +348,7 @@ test('deno: npm packages are read, scripts and jsr: are not', () => {
 test('npm pkg set: a dependency it writes is read', () => {
   is('npm pkg set dependencies.bad=1.0.0 && npm i', ['bad@1.0.0']);
   is('npm pkg set devDependencies.@s/bad=1.0.0', ['@s/bad@1.0.0']);
+  is('npm pkg set peerDependencies.bad=1.0.0', ['bad@1.0.0']);
   is("npm pkg set 'dependencies[bad.js]=1.0.0'", ['bad.js@1.0.0']);
   is(`npm pkg set --json 'optionalDependencies.bad="1.0.0"'`, ['bad@1.0.0']);
   for (const c of ['npm pkg set name=x scripts.test=vitest', 'npm pkg get dependencies.bad', 'npm pkg delete dependencies.bad', 'npm pkg set dependencies.a.b=1']) is(c, []);

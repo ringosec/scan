@@ -13,7 +13,8 @@ const masked = (script) => MASKED.test(script.replace(/^\s*\(([^()]*)\)\s*(?:;\s
 
 // Watch mode never ends, also with CI set. Only a tool started directly, in the foreground, with the flag on: `node
 // build.js --watch` passes the flag to a script of its own, and a wrong match would stop a setup that works.
-const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:node(?:\s+-[^\s"'&|;]+)*|jest(?:\s+[^\s"'&|;]+)*)\s+--watch(?:All)?(?:=true)?(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
+// Mocha 12 and Vitest 5 hang (measured); `ava --watch` and `vitest --ui` end by themselves in CI, so they are not here.
+const WATCHING = /(?:^|&&|;)\s*(?:\w+=[^\s"'&|;]*\s+)*(?:npx\s+)?(?:(?:node(?:\s+-[^\s"'&|;]+)*|jest(?:\s+[^\s"'&|;]+)*)\s+--watch(?:All)?(?:=true)?|mocha(?:\s+[^\s"'&|;]+)*\s+--watch(?:=true)?|vitest(?![^&|;]*\s(?:run|--run|list|related|bench|init)(?:\s|=|$))(?:\s+(?:watch|dev)|(?:\s+[^\s"'&|;]+)*\s+--watch(?:=true)?))(?=\s|$|;|&&)(?![^&|;]*(?:=false|&(?!&)))/;
 
 // Tests for changed files only: on the base commit nothing changed, so it passes without running any. Only when that is the
 // whole script: one that also runs something else, or is in doubt, is a real one.

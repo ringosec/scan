@@ -136,6 +136,16 @@ cannot be added safely, nothing is written and the job to paste is printed.
 A file without an extension is scanned when it sits in a `bin` folder or git marks it executable, and its first line
 is a `#!` naming `node`, `bun`, `deno` or `tsx`.
 
+`ringosec fix [path]` writes the same upgrades to `package.json` and `package-lock.json` on your machine,
+with no workflow. It installs nothing and runs no tests, so run `npm ci` and your tests after it. It stops
+if either file has uncommitted changes.
+
+`ringosec fix --alerts <file>` also upgrades what another scanner reported. The file is the output of
+`npm audit --json` (npm 7 and later) or Trivy's JSON (`--format json`). Where OSV has the same advisory, OSV's
+entry is used. The command says how many alerts it did not use, and a file it cannot read stops it with exit
+status 2, with nothing written.
+
+It needs a git repository (it scans tracked files) and a `package-lock.json` with lockfileVersion 2
 It needs a git repository (it scans tracked files) and a `package-lock.json` or `npm-shrinkwrap.json` with lockfileVersion 2
 or 3 (npm uses the shrinkwrap when both are there, and so does the scan), a `pnpm-lock.yaml` with lockfileVersion 9.0 (pnpm 9 and later), or a `yarn.lock`; other lockfiles are not read
 yet. When a folder has more than one, the scan reads the one that `packageManager` in `package.json` names, or all of them if it

@@ -47,18 +47,24 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
   activity. Turn it on again in the Actions tab (ringosec fix > Enable workflow):
   [GitHub's page](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows).
 - github.com only: GitHub Enterprise Server is not supported.
-- The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
+- The test job gets no secrets, so private packages are not reachable: if the install needs a token, no
   PR is opened.
 - `package-lock.json` must match `package.json`. If it does not, no PR is opened, and the run says which packages differ.
-- Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
-- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades unless you
+- Registry dependencies and linked folders inside the project only. With any other git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
+- npm with a `package-lock.json` v2 or v3 and no second lockfile unless `packageManager` names npm, or
+  pnpm 10.16 or later with the exact version in `packageManager` and no `pnpm-workspace.yaml` or
+  `.pnpmfile.cjs`. Yarn is not supported.
+- Install scripts run in the test job as your own settings allow: `npm ci` runs them, and pnpm runs
+  only those you approved.
+- No major upgrades unless you
   [turn them on](#major-upgrades), only versions at least 7 days old, or older when `min-release-age` in your `.npmrc` asks for more days. Every upgrade is marked unsure: nothing says your code reaches the advisory.
 - An upgrade that brings in a package with an advisory you did not have before is left out. The commit
   pinned above does not do that yet: check the packages the PR adds.
 - Each run that tests upgrades saves what it tried, and which upgrades passed or failed, as a small JSON file
   on its run page (Artifacts > `results-ringosec-plan`) for up to 90 days. It stays in your repository: nothing
   is sent to us. The commit pinned above does not do that yet.
-- Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci`).
+- Other inputs: `path` (default `.`) and `test-command` (default `npm test`, run after `npm ci` or
+  `pnpm install --frozen-lockfile`).
 - Every line of `test-command` must pass, and every part of a pipe, as in a workflow `run:` step. The
   commit pinned above does not do that yet: until the pin moves, join the commands with `&&` and use no pipe.
 - Your tests run on the Node version in `.nvmrc`, else `.node-version`, else `volta.node` in
@@ -73,6 +79,15 @@ It starts as a dry run: it prints the pull request and opens nothing. To have it
 - Use one job per lockfile. A member of an npm workspace shares the root's lockfile, and the plan covers
   all of it, so `npm ci` and `test-command` run in the root, not in `path`. Jobs for two members would
   share one branch. The commit pinned above does not do that yet: it tests in `path`.
+- `urgent: true` takes only malware and critical advisories, and adds them to the open PR without
+  removing what it has. For a daily run, add `{ cron: '43 5 * * *' }` to `schedule` and
+  `urgent: ${{ github.event.schedule == '43 5 * * *' }}` under `with`. Versions under 7 days old
+  still wait, also for malware.
+- To put a package off, add it to `.github/ringosec-not-now.json`:
+  `[{ "package": "lodash", "reason": "we remove it in January", "until": "2027-01-31" }]`. Until that
+  date the PR and the job summary list it with your reason; from that date it is proposed again. At
+  most 180 days, and malware is never put off. A mistake in the file stops the run and names the line.
+- The commit pinned above has no pnpm, `urgent` or not-now support yet.
 - Your tests run next to the new packages' code: a hostile package can fake a pass, and can read and
   send out your source during that job.
 - Package names and versions go to `api.osv.dev` and the npm registry.

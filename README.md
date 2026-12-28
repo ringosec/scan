@@ -50,11 +50,17 @@ What it needs:
 What it can't do:
 
 - github.com only: GitHub Enterprise Server is not supported.
-- The test job gets no secrets, so private packages are not reachable: if `npm ci` needs a token, no
+- The test job gets no secrets, so private packages are not reachable: if the install needs a token, no
   PR is opened.
-- Registry dependencies only. With a git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
-- npm with a `package-lock.json` v2 or v3, and no second lockfile unless `packageManager` names npm. No major upgrades unless you
-  [turn them on](docs/weekly-fix.md#major-upgrades), only versions at least 7 days old. Every upgrade is marked unsure: nothing says your code reaches the advisory.
+- Registry dependencies and linked folders inside the project only. With any other git or file dependency no PR can be opened, and `ringosec init --fix` writes no file.
+- npm with a `package-lock.json` v2 or v3 and no second lockfile unless `packageManager` names npm, or
+  pnpm 10.16 or later with the exact version in `packageManager` and no `pnpm-workspace.yaml` or
+  `.pnpmfile.cjs`. Yarn is not supported.
+  The commit pinned above does not have pnpm support yet.
+- Install scripts run in the test job as your own settings allow: `npm ci` runs them, and pnpm runs
+  only those you approved.
+- No major upgrades unless you [turn them on](docs/weekly-fix.md#major-upgrades), only versions at least 7 days old.
+  Every upgrade is marked unsure: nothing says your code reaches the advisory.
 
 Warnings:
 

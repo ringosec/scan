@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const run = (...args) => spawnSync('node', [resolve('src/cli.mjs'), ...args], { encoding: 'utf8' });
-const ALL = 'the commands are scan, new, were-we-hit and init';
+const ALL = 'the commands are scan, new, were-we-hit, fix and init';
 const HELP = 'ringosec --help shows them all\n';
 
 function answers(args, stderr) {
@@ -18,10 +18,6 @@ function answers(args, stderr) {
 test('an unknown command is answered in two lines', () => {
   answers(['scna'], `ringosec: unknown command "scna": ${ALL}\n${HELP}`);
   answers(['report', '--month', '12'], `ringosec: unknown command "report": ${ALL}\n${HELP}`);
-});
-
-test('fix points to the weekly fix', () => {
-  answers(['fix'], `ringosec: unknown command "fix": ${ALL}. For the weekly fix run \`ringosec init --fix\`\n${HELP}`);
 });
 
 test('control characters in the word are not printed', () => {

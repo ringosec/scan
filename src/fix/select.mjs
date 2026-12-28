@@ -28,6 +28,9 @@ export const headline = (taken) => ({
   verdict: taken[0].verdict, why: taken[0].why, severity: SEVERITY[Math.min(...taken.map((a) => rank(SEVERITY, a.severity) - 1))],
 });
 
+// The severities the daily urgent run acts on.
+export const isUrgent = (p) => ['MALWARE', 'CRITICAL'].includes(p.severity);
+
 /**
  * @param {object} input
  * @param {object[]} input.advisories as returned by lookupAdvisories
@@ -35,9 +38,12 @@ export const headline = (taken) => ({
  * @param {string[]} [input.closed] bodies (or bare markers) of earlier closed, unmerged PRs
  * @param {Map<string, string>} [input.stuck] `name@target` that did not resolve, to its reason: takes no slot
  * @param {boolean} [input.major] pick one major upgrade of a direct dependency instead; the rest is the weekly PR's
+ * @param {boolean} [input.urgent] take only malware and critical advisories, and the packages in `keep`
+ * @param {string[]} [input.keep] names in our open PR: they stay, on top of the cap
+ * @param {Map<string, {reason: string, until: string}>} [input.notNow] packages the repo put off: listed first, never malware
  * @returns {{upgrades: object[], listed: object[], warnings: object[]}}
  */
-export function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = new Map(), major = false }) {
+export function select({ advisories, verdicts, closed = [], cap = Infinity, stuck = new Map(), major = false, urgent = false, keep = [], notNow = new Map() }) {
   const key = (name, version, id) => JSON.stringify([name, version, id]);
   const judged = new Map();
   const weakestFirst = (a, b) => rank(VERDICT, b.verdict) - rank(VERDICT, a.verdict) || order(JSON.stringify(b), JSON.stringify(a));
@@ -78,21 +84,27 @@ export function select({ advisories, verdicts, closed = [], cap = Infinity, stuc
 
   const skip = blocked(closed);
   const crosses = (p) => p.from.some((v) => isMajor(v, p.to));
-  const out = { upgrades: [], listed: [], warnings: [] };
+  const out = { upgrades: [], listed: [], warnings: [] }, later = [];
   for (const p of packages) {
     const list = (reason) => out.listed.push({ ...p, reason });
     if (!p.to) {
       if (p.advisories.some((a) => !a.fixed && a.severity === 'MALWARE')) out.warnings.push({ ...p, reason: 'malware-no-fix' });
       else list('no-fix');
-    } else if (p.severity === 'MALWARE' && crosses(p)) out.warnings.push({ ...p, reason: 'malware-major' });
+    // An urgent run keeps what the open PR has: losing it would block the update. The weekly run drops it.
+    } else if (notNow.has(p.name) && p.severity !== 'MALWARE' && !keep.includes(p.name)) {
+      later.push({ ...p, reason: 'not-now', notNow: notNow.get(p.name) });
+    } else if (urgent && !isUrgent(p) && !keep.includes(p.name)) list('not-urgent');
+    else if (p.severity === 'MALWARE' && crosses(p)) out.warnings.push({ ...p, reason: 'malware-major' });
     else if (crosses(p) && !(major && p.direct)) list('major');
     else if (major && !crosses(p)) list('weekly');
     else if (skip.has(`${p.name}@${p.to}`)) list('closed');
     else if (stuck.has(`${p.name}@${p.to}`)) list(stuck.get(`${p.name}@${p.to}`));
     // If npm refuses the major we picked, plan.mjs selects again with it in `stuck`, and the other one gets the place.
     else if (out.upgrades.some((u) => u.name === p.name)) list('other-major');
-    else if (out.upgrades.length >= cap) out.listed.push({ ...p, reason: 'cap', cap });
+    else if (out.upgrades.length >= cap + keep.length) out.listed.push({ ...p, reason: 'cap', cap: cap + keep.length });
     else out.upgrades.push(p);
   }
+  // First, because a long list is cut off at its end.
+  out.listed.unshift(...later);
   return out;
 }

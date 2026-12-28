@@ -1,12 +1,14 @@
 #!/usr/bin/env node
 // ringosec scan [path]: code findings from the Action's engine, plus dependency advisories from OSV.
 // ringosec were-we-hit [path]: known malware in any earlier version of the lockfiles, from git history (were-we-hit.mjs).
+// ringosec fix [path] [--alerts <file>]: write the weekly fix's upgrades to package.json and package-lock.json (fix/command.mjs).
 // ringosec init [path] [--fix]: write the workflow that runs the scan, on GitHub and other CI, or the weekly fix (init.mjs).
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, sep } from 'node:path';
 import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, cleanFixes, lookupAdvisories, parseJson, proxyHint, readLockfiles } from './advisories.mjs';
+import { fix } from './fix/command.mjs';
 import { rootAbove } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
 import { init, leaveDryRun, lockFolders, originBranch } from './init.mjs';
@@ -19,6 +21,7 @@ import { wereWeHitOrg } from './were-we-hit-org.mjs';
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] [--base <ref>]
        ringosec were-we-hit [path | --org <name>] [--package <name@version>]...
+       ringosec fix [path] [--alerts <file>]
        ringosec init [path] [--fix]
 
 Checks a git repository for security findings in its JS/TS files, and the packages in
@@ -39,6 +42,11 @@ this machine, fetched ones included, for known malware, also when it is gone by 
 With --org it does this for every repo of a GitHub organization that your gh login can see, one
 temporary clone at a time.
 
+\`fix\` upgrades packages with known advisories in package.json and package-lock.json (npm only). It
+installs nothing and runs no tests: run npm ci and your tests after it. It stops if either file has
+uncommitted changes. npm asks your registry for versions.
+With --alerts it also upgrades what another scanner reported: a file from npm audit --json, or Trivy's JSON.
+
   --json          machine-readable output (schema/scan-v1.json)
   --sarif <file>  also write findings and advisories as SARIF 2.1.0, for GitHub's Security tab
   --version       the version of this command
@@ -53,8 +61,8 @@ a weekly pull request with dependency upgrades, dry run on.`;
 
 // The command itself was written wrong, so the usage helps. Any other error is its reason alone.
 const wrong = (message) => Object.assign(new Error(message), { usage: true });
-const COMMANDS = ['scan', 'new', 'were-we-hit', 'init'];
-const OPTIONS = { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
+const COMMANDS = ['scan', 'new', 'were-we-hit', 'fix', 'init'];
+const OPTIONS = { alerts: { type: 'string' }, base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
 // Read without complaint: which answer a mistake gets depends on the command.
 const typed = () => parseArgs({ allowPositionals: true, strict: false, options: OPTIONS });
 // One command's line of the usage, or all of it when there is no such command.
@@ -375,7 +383,7 @@ async function orgHits(org, wanted) {
 async function main() {
   const lenient = typed(), [word] = lenient.positionals;
   if (word !== undefined && !COMMANDS.includes(word) && !lenient.values.help && !lenient.values.version) {
-    console.error(`ringosec: unknown command "${safe(word)}": the commands are scan, new, were-we-hit and init${word === 'fix' ? '. For the weekly fix run `ringosec init --fix`' : ''}\nringosec --help shows them all`);
+    console.error(`ringosec: unknown command "${safe(word)}": the commands are scan, new, were-we-hit, fix and init\nringosec --help shows them all`);
     process.exitCode = 2;
     return;
   }
@@ -383,6 +391,7 @@ async function main() {
   if (values.help) return console.log(USAGE);
   if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
   const [command, path = '.', ...rest] = positionals;
+  if (values.alerts !== undefined && command !== 'fix') throw new Error('--alerts goes with fix: ringosec fix --alerts <file>');
   if (command === 'new' && !rest.length) {
     if (values.base === '' || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] [--base <ref>]');
     const usual = values.base === undefined ? originBranch(resolve(path)) : undefined;
@@ -422,7 +431,13 @@ async function main() {
   }
   if (values.org !== undefined) throw wrong('--org goes with were-we-hit: ringosec were-we-hit --org <name>');
   if (values.package !== undefined) throw wrong('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
-  if (command === undefined) throw wrong('no command: the commands are scan, new, were-we-hit and init');
+  if (command === undefined) throw wrong('no command: the commands are scan, new, were-we-hit, fix and init');
+  if (command === 'fix') {
+    if (rest.length || values.base || values.json || values.sarif !== undefined || values.fix) throw wrong('fix takes [path] [--alerts <file>]');
+    const { out, code: status } = await fix(resolve(path), { alerts: values.alerts });
+    process.exitCode = status;
+    return console.log(out.split('\n').map(safe).join('\n'));
+  }
   if (rest.length) throw wrong(`${command} takes one path`);
   if (values.base) throw wrong('--base goes with new: ringosec new [path] [--base <ref>]');
   if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');

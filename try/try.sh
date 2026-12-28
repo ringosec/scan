@@ -33,7 +33,7 @@ fs.writeFileSync(path.join(path.dirname(out), "test-dir"), under && under.split(
   const entries = Object.entries(files);
   for (const [name, content] of entries) {
     const parts = name.split("/");
-    if (!["package.json", "package-lock.json"].includes(parts.at(-1)) || parts.some((p) => ["", ".", "..", ".git", "node_modules"].includes(p))) die("unsafe path in the plan");
+    if (!["package.json", "package-lock.json", "pnpm-lock.yaml"].includes(parts.at(-1)) || parts.some((p) => ["", ".", "..", ".git", "node_modules"].includes(p))) die("unsafe path in the plan");
     fs.mkdirSync(path.join(out, `${n}`, path.dirname(name)), { recursive: true });
     fs.writeFileSync(path.join(out, `${n}`, name), content);
   }
@@ -86,6 +86,10 @@ console.log(JSON.stringify({
 missing=$(node -e '
 import(require("url").pathToFileURL(process.argv[1])).then((m) => process.stdout.write(m.notCheckedOut(".")));
 ' "$(dirname "$0")/../src/checkout.mjs") || missing=
+
+# The planner writes one kind of lockfile. pnpm runs only the install scripts that the repo's own settings allow.
+install='npm ci' installer='npm ci'
+if [ -n "$(find "$work/sets" -name pnpm-lock.yaml 2>/dev/null)" ]; then install='pnpm install --frozen-lockfile' installer='pnpm install'; fi
 
 version=$(node --version)
 echo "ringosec: Node $version"
@@ -210,7 +214,7 @@ out_of_time() { # what-happened base-exit exit
   finish none '' "no PR: out of time after $((SECONDS / 60)) min, $1. A shorter test-command helps" "$2" "$3"
 }
 
-# attempt <name> [set]: fresh copy and HOME, the set's files on top, npm ci (once more if it fails, a download can drop), tests. Sets $rc,
+# attempt <name> [set]: fresh copy and HOME, the set's files on top, install (once more if it fails, a download can drop), tests. Sets $rc,
 # and $late if the time ran out before it ended.
 attempt() {
   local copy=$work/repo home=$work/home start=$SECONDS stop pid
@@ -229,7 +233,7 @@ attempt() {
     unset GITHUB_OUTPUT GITHUB_ENV GITHUB_PATH GITHUB_STATE GITHUB_STEP_SUMMARY GITHUB_TOKEN GH_TOKEN \
       ACTIONS_RUNTIME_TOKEN ACTIONS_ID_TOKEN_REQUEST_TOKEN ACTIONS_ID_TOKEN_REQUEST_URL \
       PLAN_FILE PLAN_SHA256 TARGET_PATH TEST_COMMAND RESULTS_FILE
-    { npm ci || npm ci; } && : >"$work/installed" && ${record:+env "NODE_V8_COVERAGE=$record"} bash -eo pipefail -c "$command"
+    { $install || $install; } && : >"$work/installed" && ${record:+env "NODE_V8_COVERAGE=$record"} bash -eo pipefail -c "$command"
   ) </dev/null >"$log" 2>&1 &
   pid=$!
   set +m
@@ -288,7 +292,7 @@ if [ "$base" != 0 ] && [ ! -e "$work/installed" ] && grep -q '^npm [^ ]* `npm ci
   if [ -s "$work/unmatched" ]; then cp "$work/unmatched" "$log"; fi
   finish none '' "no PR: package-lock.json does not match package.json on the base commit (npm ci: exit $base). Run npm install and commit package-lock.json${missing:+. $missing}" "$base" ''
 fi
-[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: npm ci fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
+[ "$base" = 0 ] || [ -e "$work/installed" ] || finish none '' "no PR: $installer fails on the base commit (exit $base). If it needs a token, private packages are not reachable: the test job gets no secrets${missing:+. $missing}" "$base" ''
 node_from='.nvmrc or .node-version sets the Node version'
 [ -z "${RINGOSEC_GITLAB:-}" ] || node_from='Node comes from the image input'
 # The shell's code for a program it cannot find. npm passes it on. Its name comes from the repo, so it is not repeated.
@@ -365,7 +369,7 @@ try_set() {
   if [ -z "$unapproved" ] && [ -e "$work/installed" ] && blocked; then
     unapproved='. npm blocked install scripts of the new versions. If the tests need them, allow those versions in allowScripts in package.json'
   fi
-  [ -e "$work/installed" ] || { broken=$((broken + 1)); what='npm ci failed'; no_install+="${no_install:+,}$1"; }
+  [ -e "$work/installed" ] || { broken=$((broken + 1)); what="$installer failed"; no_install+="${no_install:+,}$1"; }
   tries+="- $(sed -n "$(($1 + 1))p" <<<"$labels"): $what (exit $rc)"$'\n'
 }
 
@@ -387,6 +391,6 @@ for n in $rest; do
   [ -z "$best" ] || pass
 done
 if [ -z "$sets" ]; then finish none '' 'no PR: the plan changes no file' 0 ''; fi
-if [ "$broken" = "$tried" ]; then finish none '' 'no PR: npm ci fails with every candidate set of upgrades' 0 "$rc"; fi
-[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed (npm ci failed on $broken of $tried)$unapproved" 0 "$rc"
+if [ "$broken" = "$tried" ]; then finish none '' "no PR: $installer fails with every candidate set of upgrades" 0 "$rc"; fi
+[ "$broken" = 0 ] || finish none '' "no PR: the tests fail with every candidate set of upgrades that installed ($installer failed on $broken of $tried)$unapproved" 0 "$rc"
 finish none '' "no PR: the tests fail with every candidate set of upgrades$unapproved" 0 "$rc"

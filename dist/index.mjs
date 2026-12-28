@@ -371042,12 +371042,20 @@ function bringIn(via, starts, needs, idOf) {
     }
   }
 }
+var declaredIn = (entry) => ({ ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies });
+var urlHost = (url) => {
+  try {
+    return /^https?:/i.test(url) ? new URL(url).host : "";
+  } catch {
+    return "";
+  }
+};
+var offRegistry = (other2, host) => Boolean(other2 && host && !other2.own.has(host));
 function directKeys(packages) {
   const direct = [];
   for (const [from, entry] of Object.entries(packages)) {
     if (from.includes("node_modules/")) continue;
-    const declared = { ...entry.dependencies, ...entry.devDependencies, ...entry.optionalDependencies, ...entry.peerDependencies };
-    for (const name of Object.keys(declared)) {
+    for (const name of Object.keys(declaredIn(entry))) {
       const key = resolveKey(packages, from, name);
       if (key !== void 0) direct.push([name, key]);
     }
@@ -371055,7 +371063,7 @@ function directKeys(packages) {
   return direct;
 }
 var sorted = (found) => [...found.values()].sort((a, b) => order(a.name, b.name) || order(a.version, b.version));
-function readPnpm(dir2, via) {
+function readPnpm(dir2, via, other2) {
   const bad = (what) => new Error(`malformed pnpm-lock.yaml: ${what}`);
   const unquote = (s) => s.replace(/^'(.*)'$/, (_, inner) => inner.replaceAll("''", "'"));
   const lines = fs.readFileSync(join(dir2, "pnpm-lock.yaml"), "utf8").split(/\r?\n/);
@@ -371114,6 +371122,7 @@ function readPnpm(dir2, via) {
     }
     if (/^(git|github:)|^https:\/\/codeload\.github\.com\//.test(at) || /[{ ](gitHosted: true|type: git)[,}]/.test(text)) {
       skipped3.git++;
+      other2?.found.push({ name: pkg, direct: direct.has(key), at });
       continue;
     }
     const version2 = /^\d/.test(at) ? at : unquote(/^ {4}version: *(.*)$/m.exec(text)?.[1] ?? "");
@@ -371121,7 +371130,11 @@ function readPnpm(dir2, via) {
       skipped3.noVersion++;
       continue;
     }
-    const id = `${pkg}@${version2}`;
+    const id = `${pkg}@${version2}`, host = urlHost(at);
+    if (offRegistry(other2, host)) {
+      other2.found.push({ name: pkg, version: version2, host, direct: direct.has(key), at });
+      continue;
+    }
     found.set(id, { name: pkg, version: version2, direct: direct.has(key) || found.get(id)?.direct === true });
     ids.set(key, id);
   }
@@ -371182,7 +371195,7 @@ function manifests(dir2) {
   return [root2, ...workspaceFiles(dir2, root2).map((p) => readJson(join(dir2, p)))];
 }
 var GIT = /^(git|github:|ssh:)|^https:\/\/codeload\.github\.com\/|\.git(#|$)/;
-function readYarn(dir2, via) {
+function readYarn(dir2, via, other2) {
   const bad = (what) => new Error(`malformed yarn.lock: ${what}`);
   const unquote = (s) => {
     try {
@@ -371255,6 +371268,12 @@ function readYarn(dir2, via) {
     }
     if (GIT.test(from)) {
       skipped3.git++;
+      other2?.found.push({ name, direct: direct.has(e), at: from });
+      continue;
+    }
+    const host = urlHost(berry ? from : /^@?[^@]+@(https?:.*)$/i.exec(e.key)?.[1]);
+    if (offRegistry(other2, host)) {
+      other2.found.push({ name, version: e.version, host, direct: direct.has(e), at: from });
       continue;
     }
     const id = `${name}@${e.version}`;
@@ -371271,11 +371290,11 @@ function readYarn(dir2, via) {
   return { packages: sorted(found), skipped: skipped3 };
 }
 var LOCKS = ["package-lock.json", "pnpm-lock.yaml", "yarn.lock"];
-function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = {}) {
-  if (file === "pnpm-lock.yaml") return readPnpm(dir2, via);
-  if (file === "yarn.lock") return readYarn(dir2, via);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2, via);
-  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2, via);
+function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via, other: other2 } = {}) {
+  if (file === "pnpm-lock.yaml") return readPnpm(dir2, via, other2);
+  if (file === "yarn.lock") return readYarn(dir2, via, other2);
+  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "pnpm-lock.yaml"))) return readPnpm(dir2, via, other2);
+  if (pnpm && !fs.existsSync(join(dir2, "package-lock.json")) && fs.existsSync(join(dir2, "yarn.lock"))) return readYarn(dir2, via, other2);
   const packages = readLock(dir2, file, pnpm ? EITHER : ONLY);
   for (const [key, entry] of Object.entries(packages)) {
     if (!isObject(entry) || ["version", "name", "resolved"].some((f) => entry[f] !== void 0 && typeof entry[f] !== "string")) {
@@ -371286,12 +371305,20 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = 
   const direct = new Set(starts.map(([, key]) => key));
   const skipped3 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   const found = /* @__PURE__ */ new Map();
+  const asked = /* @__PURE__ */ new Map();
+  if (other2) {
+    for (const [from, entry] of Object.entries(packages)) {
+      for (const [name, spec] of Object.entries(declaredIn(entry))) if (urlHost(spec)) asked.set(resolveKey(packages, from, name), urlHost(spec));
+    }
+  }
   for (const [key, entry] of Object.entries(packages)) {
     const at = key.lastIndexOf("node_modules/");
     if (entry.link) skipped3.workspace++;
     if (entry.link || at < 0) continue;
+    const name = entry.name ?? key.slice(at + "node_modules/".length);
     if (/^(git|github:)/.test(entry.resolved ?? "")) {
       skipped3.git++;
+      other2?.found.push({ name, direct: direct.has(key), at: entry.resolved });
       continue;
     }
     if (entry.resolved?.startsWith("file:")) {
@@ -371302,7 +371329,11 @@ function readLockfile(dir2, { pnpm = false, file = "package-lock.json", via } = 
       skipped3.noVersion++;
       continue;
     }
-    const name = entry.name ?? key.slice(at + "node_modules/".length);
+    const host = urlHost(entry.resolved);
+    if (asked.get(key) === host && offRegistry(other2, host)) {
+      other2.found.push({ name, version: entry.version, host, direct: direct.has(key), at: entry.resolved });
+      continue;
+    }
     const id = `${name}@${entry.version}`;
     found.set(id, { name, version: entry.version, direct: direct.has(key) || found.get(id)?.direct === true });
   }
@@ -371332,7 +371363,7 @@ function chooseLocks(dir2) {
   if (instead) return { read: [], ignored: [], named: named2, instead };
   return { read, ignored: [...there.filter((f) => !read.includes(f)), ...named2 || !there.length ? [] : [...bun, ...shrinkwrap]], named: named2 };
 }
-function readLockfiles(dir2, files2 = chooseLocks(dir2).read, via) {
+function readLockfiles(dir2, files2 = chooseLocks(dir2).read, via, other2) {
   if (!files2.length) {
     const { instead } = chooseLocks(dir2);
     if (instead) throw new Error(`${instead} is not supported; ${EITHER}`);
@@ -371340,7 +371371,7 @@ function readLockfiles(dir2, files2 = chooseLocks(dir2).read, via) {
   }
   const found = /* @__PURE__ */ new Map(), skipped3 = { workspace: 0, git: 0, file: 0, noVersion: 0 };
   for (const file of files2) {
-    const one = readLockfile(dir2, { pnpm: true, file, via });
+    const one = readLockfile(dir2, { pnpm: true, file, via, other: other2 });
     for (const k of Object.keys(skipped3)) skipped3[k] += one.skipped[k];
     for (const p of one.packages) {
       const id = `${p.name}@${p.version}`;

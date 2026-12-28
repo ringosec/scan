@@ -296,8 +296,9 @@ function newReport(added) {
     const list = added.filter((p) => p.changed === changed);
     if (list.length) out.push(plural(list.length, what));
     for (const p of list) {
-      const age = p.ageError ? 'age not checked' : p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
-      out.push(`  ${p.name}@${p.version}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
+      const age = p.at ? `from ${p.host ?? 'git'}  age not known`
+        : p.ageError ? 'age not checked' : p.days === null ? 'age unknown (not on registry.npmjs.org)' : `published ${plural(p.days, 'day')} ago`;
+      out.push(`  ${p.name}${p.version ? `@${p.version}` : ''}  ${p.direct ? 'direct' : 'transitive'}  ${age}`);
       const unread = new Set(p.unread?.map((u) => u.id));
       for (const a of p.advisories) out.push(`    ${a.severity}  ${a.id}  ${a.fixed ? `fixed in ${a.fixed}` : unread.has(a.id) ? 'details not read' : 'no fixed version'}  ${a.summary}`);
       for (const id of unread) if (!p.advisories.some((a) => a.id === id)) out.push(`    details not read  ${id}`);

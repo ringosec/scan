@@ -7,18 +7,23 @@ import { LOCKS, chooseLocks, inUse, lookupAdvisories, readLockfiles } from './ad
 
 const gitIn = (dir) => (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
 
+const hasCommit = (dir, name) => {
+  try { gitIn(dir)('rev-parse', '--verify', '-q', '--end-of-options', `${name}^{commit}`); return true; }
+  catch (e) {
+    if (e.status === 1) return false;
+    throw new Error(`git could not read this folder: ${(e.stderr || e.message).trim().split('\n')[0]}`);
+  }
+};
+/** Throws the reason when dir is in no git repository, or in one without a commit. */
+export function needsCommit(dir) {
+  if (!hasCommit(dir, 'HEAD')) throw new Error('there is no commit yet, so there is no branch to compare');
+}
+
 function branchStart(dir, base) {
   const git = gitIn(dir);
-  const has = (name) => {
-    try { git('rev-parse', '--verify', '-q', '--end-of-options', `${name}^{commit}`); return true; }
-    catch (e) {
-      if (e.status === 1) return false;
-      throw new Error(`git could not read this folder: ${(e.stderr || e.message).trim().split('\n')[0]}`);
-    }
-  };
   const inCi = 'In GitHub Actions, set `fetch-depth: 0` on actions/checkout';
-  if (!has('HEAD')) throw new Error('there is no commit yet, so there is no branch to compare');
-  if (!has(base)) throw new Error(`git does not know "${base}"; check the name, or run \`git fetch\`${process.env.GITHUB_ACTIONS ? `. ${inCi}` : ''}`);
+  needsCommit(dir);
+  if (!hasCommit(dir, base)) throw new Error(`git does not know "${base}"; check the name, or run \`git fetch\`${process.env.GITHUB_ACTIONS ? `. ${inCi}` : ''}`);
   try { return git('merge-base', '--end-of-options', base, 'HEAD').trim(); }
   catch { throw new Error(`git found no common commit for "${base}" and HEAD${git('rev-parse', '--is-shallow-repository').trim() === 'true' ? `. ${inCi}` : ''}`); }
 }

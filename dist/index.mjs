@@ -373911,6 +373911,7 @@ var SCAN = {
 name: ringosec
 on:
   pull_request:
+  merge_group: # so that a merge queue does not wait for this check
   push:
     branches: [main, master]
 concurrency:
@@ -373920,6 +373921,7 @@ permissions:
   contents: read
 jobs:
   scan:
+    if: github.event_name != 'merge_group' # scanned on the pull request; a skipped job counts as passed
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

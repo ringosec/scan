@@ -44,10 +44,13 @@ changed versions, name another folder, and list the packages when a package's ag
 
 ```yaml
 name: new packages
-on: pull_request
+on:
+  pull_request:
+  merge_group:
 permissions: { contents: read }
 jobs:
   new:
+    if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
@@ -64,6 +67,9 @@ jobs:
           fi
           if [ "$code" -gt 1 ]; then exit 1; fi
 ```
+
+In a merge queue the job is skipped, which GitHub counts as passed: the packages were checked on the pull
+request. So you can make this check required.
 
 The names and versions of added packages and changed versions go to `api.osv.dev`. The names of the packages
 it lists go to registry.npmjs.org.

@@ -43,6 +43,9 @@ outputs:
   lint-only:
     description: 'true if npm test only runs linters or type checks, else false.'
     value: ${{ steps.try.outputs.lint-only }}
+  snapshots:
+    description: 'true if npm test rewrites its snapshots, else false.'
+    value: ${{ steps.try.outputs.snapshots }}
   node:
     value: ${{ steps.try.outputs.node }}
   log:

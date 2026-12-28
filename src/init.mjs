@@ -6,7 +6,7 @@ import { dirname, join, posix, relative, sep } from 'node:path';
 import { LOCKS, parseJson, readLockfile, readLockfiles, RELOCK, workspaceFiles } from './advisories.mjs';
 import { lockDir } from './fix/plan.mjs';
 import { readProject } from './fix/resolve.mjs';
-import { CHANGED, lintOnly, provesNothing, testScript, usable } from './fix/test-script.mjs';
+import { CHANGED, lintOnly, onlyMarked, provesNothing, rewritesSnapshots, testScript, usable } from './fix/test-script.mjs';
 import { notCheckedOut } from './checkout.mjs';
 
 // Third parties and our Action are pinned by full commit SHA. Bump by hand, with the version comment.
@@ -433,14 +433,17 @@ const OWN_SERVER = /(?<![\w./-])(?:start-server-and-test|server-test|start-test)
 // One plain version. A matrix, an expression, lts/*, node and latest say nothing.
 const NODE = /^(['"]?)v?(\d{1,2})(?:\.(?:\d+|x)){0,2}\1\s*(?:#.*)?$/;
 
-// A linter as the test script: the weekly job works, but say what it proves. Not when the hints already name another command.
-function onlyLints(root, hints) {
+// A test script that proves less than it seems to: the weekly job works, but say so. Not when the hints already name another command.
+function weakTest(root, hints) {
   let scripts;
   try { scripts = parseJson(readFileSync(join(root, 'package.json'), 'utf8')).scripts; } catch { return ''; }
-  if (!lintOnly(scripts) || /^ +test-command: /m.test(hints)) return '';
-  const own = ['test:unit', 'test:ci'].find((name) => usable(scripts[name]));
-  return `The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works.
-Set test-command under \`with:\` in the file to one that runs your tests${own ? `. For example:\n\n  test-command: npm run ${own}` : ', if you have one.'}\n\n`;
+  if (/^ +test-command: /m.test(hints)) return '';
+  const says = lintOnly(scripts) ? 'The test script only runs a linter or a type check. It only proves that this command still passes, not that the project works.\nSet test-command under `with:` in the file to one that runs your tests'
+    : rewritesSnapshots(scripts) ? 'The test script rewrites its snapshots, so a changed snapshot does not fail.\nSet test-command under `with:` in the file to one that only compares them'
+      : onlyMarked(scripts) ? 'The test script only runs tests marked `only`, so the others cannot fail.\nSet test-command under `with:` in the file to one that runs all your tests' : '';
+  if (!says) return '';
+  const own = ['test:unit', 'test:ci'].find((name) => usable(scripts[name]) && !rewritesSnapshots({ test: scripts[name] }) && !onlyMarked({ test: scripts[name] }));
+  return `${says}${own ? `. For example:\n\n  test-command: npm run ${own}` : ', if you have one.'}\n\n`;
 }
 
 const LOCAL = /^(['"]?)(\.\/[^\s'"#]*)\1\s*(?:#.*)?$/;
@@ -912,7 +915,7 @@ export function init(dir, { fix = false, dry = false } = {}) {
   const missing = fix ? notCheckedOut(root, true) : '';
   const atTop = project === root || realpathSync(project) === realpathSync(root);
   const hints = fix && atTop ? ciHints(root) : '';
-  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project, atTop) + onlyLints(project, hints) + hints + otherBots(root) + (missing && `${missing}.\n\n`) : '');
+  const warn = note + (fix ? needsLogin(project) + engineRules(project, root) + noTest(project, atTop) + weakTest(project, hints) + hints + otherBots(root) + (missing && `${missing}.\n\n`) : '');
   const did = added ? `Added a job to ${file}:\n\n${added}` : `Wrote ${file}:\n\n${text}`;
   return { out: `${did}\n${warn}${next}`, code: 0 };
 }

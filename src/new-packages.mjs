@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { LOCKS, chooseLocks, lookupAdvisories, readLockfiles } from './advisories.mjs';
 
 const gitIn = (dir) => (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: 'pipe', maxBuffer: 1 << 29 });
@@ -29,16 +29,35 @@ export function changedLockFolders(dir, base) {
   return new Set(files.split('\0').filter(Boolean).map((f) => dirname(f)));
 }
 
+// The one folder this folder's lockfiles were moved from since the branch started; undefined when they are new, or a copy.
+function movedFrom(top, prefix, start) {
+  const out = gitIn(top)('diff', '-M', '--diff-filter=R', '--name-status', '-z', start, '--', ...LOCKS.map((f) => `:(glob)**/${f}`)).split('\0');
+  const from = new Set();
+  for (let i = 0; i + 2 < out.length; i += 3) {
+    const [old, now] = [out[i + 1], out[i + 2]];
+    if (LOCKS.some((f) => now === prefix + f && basename(old) === f)) from.add(dirname(old));
+  }
+  return from.size === 1 ? [...from][0] : undefined;
+}
+
 function lockedAt(dir, base, now, other) {
-  const git = gitIn(dir), start = branchStart(dir, base);
+  let git = gitIn(dir), at = './';
+  const start = branchStart(dir, base);
+  let tree = start, there = LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim());
   const tmp = mkdtempSync(join(tmpdir(), 'ringosec-base-'));
   try {
-    const there = LOCKS.filter((f) => git('ls-tree', '--name-only', start, '--', f).trim());
-    if (!there.length) return []; // the branch adds the lockfile, so every package is new
-    for (const f of there) writeFileSync(join(tmp, f), git('show', `${start}:./${f}`));
+    if (!there.length) {
+      const [top, prefix] = ['--show-toplevel', '--show-prefix'].map((flag) => git('rev-parse', flag).replace(/\n$/, ''));
+      const folder = movedFrom(top, prefix, start);
+      if (folder === undefined) return []; // the branch adds the lockfile, so every package is new
+      dir = top; git = gitIn(top); other.movedFrom = folder;
+      at = folder === '.' ? '' : `${folder}/`; tree = `${start}:${at}`;
+      there = LOCKS.filter((f) => git('ls-tree', '--name-only', tree, '--', f).trim());
+    }
+    for (const f of there) writeFileSync(join(tmp, f), git('show', `${start}:${at}${f}`));
     if (there.includes('yarn.lock')) {
       // yarn.lock does not say which packages are the project's own, so the reader needs every package.json too.
-      const input = execFileSync('git', ['-C', dir, 'archive', start, '--', ':(glob)**/package.json'], { stdio: 'pipe', maxBuffer: 1 << 29 });
+      const input = execFileSync('git', ['-C', dir, 'archive', tree, '--', ':(glob)**/package.json'], { stdio: 'pipe', maxBuffer: 1 << 29 });
       execFileSync('tar', ['-xf', '-', '-C', tmp], { input, stdio: 'pipe' });
     }
     const same = there.filter((f) => now.includes(f)); // a move to another package manager has none
@@ -75,13 +94,14 @@ async function age({ name, version }, registry, waits = [1000, 3000]) {
  * A package from git, or from a URL on a host that is not a registry, has `at` (never to be printed or sent) and no age;
  * one from git has no `host` and no `version` either, and is not looked up for advisories.
  */
-export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org') {
+export async function newPackages(dir, base, registry = process.env.RINGOSEC_NPM_URL || 'https://registry.npmjs.org', note = {}) {
   const { read } = chooseLocks(dir);
   // A URL on a registry is that registry's file, so its age by name is the right one.
   const own = new Set([registry, 'https://registry.npmjs.org', 'https://registry.yarnpkg.com'].map((u) => URL.canParse(u) && new URL(u).host));
   const here = { own, found: [] }, there = { own, found: [] };
   const now = readLockfiles(dir, read, undefined, here).packages; // first: it says which lockfile cannot be read
   const before = lockedAt(dir, base, read, there);
+  note.movedFrom = there.movedFrom;
   const hosted = there.found.filter((p) => p.host); // the base's own packages too, as far as their versions go
   const names = new Set([...before, ...there.found].map((p) => p.name)), versions = new Set([...before, ...hosted].map((p) => `${p.name}@${p.version}`));
   const moved = now.filter((p) => !versions.has(`${p.name}@${p.version}`));

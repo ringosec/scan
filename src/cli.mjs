@@ -394,8 +394,10 @@ async function main() {
   const [command, path = '.', ...rest] = positionals;
   if (command === 'new' && !rest.length) {
     if (!values.base || values.json || values.sarif !== undefined || values.fix) throw wrong('expected: new [path] --base <ref>');
-    const added = await newPackages(resolve(path), values.base).catch((e) => { throw withFolder(e, resolve(path), values.base); });
+    const note = {};
+    const added = await newPackages(resolve(path), values.base, undefined, note).catch((e) => { throw withFolder(e, resolve(path), values.base); });
     if (added.length) console.log(newReport(added));
+    if (note.movedFrom !== undefined) console.error(safe(`This branch moved the lockfile here from ${note.movedFrom === '.' ? 'the top folder' : note.movedFrom}: compared with the one there`));
     const [other, ...more] = changedBelow(resolve(path), values.base);
     if (other) console.error(safe(`Not checked: this branch also changes the lockfile in ${other.folder}${more.length ? ` and ${plural(more.length, 'more folder')}` : ''}. Run \`${newCommand(resolve(path), other.folder, values.base)}\``));
     const noAge = added.filter((p) => p.ageError);

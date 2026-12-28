@@ -106,7 +106,7 @@ Or install the `ringosec` command: `npm install -g --allow-git=all github:ringos
 
 - `Done` (exit code 0): a finding is gone, nothing is new and the tests pass.
 - `Not done` (1): what is still wrong, and the next step.
-- `Needs a person` (3): the finding is gone, but in a way someone should look at, such as a comment that turns the rule off, a removed or skipped test, or no test script to run.
+- `Needs a person` (3): the finding is gone, but in a way someone should look at, such as a comment that turns the rule off, a test that was removed, skipped or changed, a changed snapshot or test runner setting, or no test script to run. Adding tests is fine.
 - `Not checked` (2): a check could not run, so there is no answer.
 
 `--base <ref>` names the branch to compare with, `--test "<command>"` runs another test command and `--json` prints the answer as JSON. It scans only the files you changed. `npm test` runs the code of the project, as when you start it yourself.

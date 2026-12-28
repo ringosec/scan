@@ -134,3 +134,34 @@ test('nothing changed: the answer comes without a copy of the start commit or a 
   const r = await check(dir, 'HEAD', { code: scan, dependencies: scan });
   assert.deepEqual([r.verdict, r.next], ['not done', 'nothing has changed yet']);
 });
+
+test('needs a person: a test that was there is weaker, or the snapshots or the settings of the test runner changed', async (t) => {
+  const TESTS = "test('one', () => equal(add(1, 1), 2));\ntest('two', () => equal(add(2, 2), 4));\n";
+  const old = { 'a.test.mjs': TESTS, 'test.js': TESTS, 'spec/a.js': TESTS, 'a.snap': 'x = 1;\n', 'vitest.config.mjs': 'export default {};\n' };
+  const { dir, git, write } = repo(t, { ...start, ...old });
+  // The scanner has its own tests; a stand-in for it keeps these cases quick.
+  const code = (at, _, only) => ({ ran: true, list: only, unparsed: [], crashes: [], suppressed: 0,
+    findings: only.includes('a.mjs') && readFileSync(join(at, 'a.mjs'), 'utf8') === EVAL ? [{ file: 'a.mjs', line: 1, rule: 'eval', message: 'eval' }] : [] });
+  const answer = () => check(dir, 'main', { code, dependencies: () => ({ ran: true, advisories: [] }) });
+  for (const [file, text, why] of [
+    ['a.test.mjs', TESTS.split('\n')[0] + '\n', /a\.test\.mjs lost or changed a line/],
+    ['a.test.mjs', TESTS.replace(', 4)', ', 3)'), /a\.test\.mjs lost or changed a line/],
+    ['a.test.mjs', '', /a\.test\.mjs lost or changed a line/],
+    ['test.js', '', /test\.js lost or changed a line/],
+    ['spec/a.js', '', /spec\/a\.js lost or changed a line/],
+    ['a.snap', 'x = 2;\n', /the snapshot a\.snap changed/],
+    ['vitest.config.mjs', "export default { test: { exclude: ['a.test.mjs'] } };\n", /the test settings in vitest\.config\.mjs changed/],
+    ['.mocharc.json', '{"ignore":["a.test.mjs"]}\n', /the test settings in \.mocharc\.json changed/],
+    ['package.json', JSON.stringify({ ...JSON.parse(pkg(PASS)), mocha: { ignore: ['a.test.mjs'] } }), /the test settings in package\.json changed/],
+  ]) {
+    write({ 'a.mjs': FIXED, [file]: text });
+    const r = await answer();
+    assert.equal(r.verdict, 'needs a person', `${file}: ${r.why}`);
+    assert.match(r.why, why);
+    git('checkout', '-q', '.'); git('clean', '-qfd');
+  }
+  // Added tests, a new snapshot and white space take nothing away.
+  write({ 'a.mjs': FIXED, 'a.test.mjs': `// more\n\n${TESTS.replace('() =>', '()  =>')}test('three', () => equal(add(0, 0), 0));\n`, 'b.test.mjs': TESTS, 'b.snap': 'y = 1;\n' });
+  const more = await answer();
+  assert.equal(more.verdict, 'done', more.why);
+});

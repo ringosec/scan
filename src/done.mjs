@@ -8,11 +8,14 @@ import { LOCKS, parseJson } from './advisories.mjs';
 import { lintOnly, testScript } from './fix/test-script.mjs';
 import { branchStart } from './new-packages.mjs';
 
-const TEST = /(^|\/)(__tests__|tests?)\/.*\.[cm]?[jt]sx?$|\.(test|spec)\.[cm]?[jt]sx?$/;
+const TEST = /(^|\/)(__tests__|tests?|specs?)\/.*\.[cm]?[jt]sx?$|(^|[./])(test|spec)\.[cm]?[jt]sx?$/;
+const SNAPSHOT = /(^|\/)__snapshots__\/|\.snap(shot)?$/;
+const SETTINGS = /(^|\/)(vite(st)?\.(config|workspace)\.[^/]+|(jest|playwright|cypress|ava)\.config\.[^/]+|karma\.conf\.[^/]+|\.mocharc[^/]*|\.taprc|bunfig\.toml)$/;
 const OFF = /\b(?:describe|it|test)\.(?:skip|only|todo)\b|\bx(?:it|describe)\(/;
 const isFile = (path) => statSync(path, { throwIfNoEntry: false })?.isFile() ?? false;
 const read = (path) => { try { return readFileSync(path, 'utf8'); } catch { return ''; } };
-const scripts = (dir) => { try { return parseJson(read(join(dir, 'package.json'))).scripts ?? {}; } catch { return {}; } };
+const manifest = (dir) => { try { return parseJson(read(join(dir, 'package.json'))) ?? {}; } catch { return {}; } };
+const settings = ({ jest, mocha, ava, vitest, tap }) => JSON.stringify([jest, mocha, ava, vitest, tap]);
 const own = ({ pretest, test, posttest }) => JSON.stringify([pretest, test, posttest]);
 const count = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
@@ -85,13 +88,21 @@ export async function done(dir, base, { code, dependencies, test }) {
       }
     }
     const offs = (path) => read(path).split(new RegExp(OFF, 'g')).length;
-    for (const f of [...changed].filter((c) => TEST.test(c))) {
-      if (!isFile(join(dir, f))) person.push(`the test file ${f} is gone`);
+    // Files that lost or changed a line, white space aside. A file git cannot compare line by line shows "-" and counts too.
+    const lost = new Set(list('diff', '--numstat', '--no-ext-diff', '--no-textconv', '--minimal', '-w', '--ignore-blank-lines', '--no-renames', '--relative', '-z', start, '--', '.')
+      .map((row) => row.split('\t')).filter(([, minus]) => minus !== '0').map(([, , ...name]) => name.join('\t')));
+    for (const f of changed) {
+      if (SETTINGS.test(f)) person.push(`the test settings in ${f} changed`);
+      else if (SNAPSHOT.test(f)) { if (isFile(join(old, f))) person.push(`the snapshot ${f} changed`); }
+      else if (!TEST.test(f)) continue;
+      else if (!isFile(join(dir, f))) person.push(`the test file ${f} is gone`);
       else if (offs(join(dir, f)) > offs(join(old, f))) person.push(`${f} now leaves tests out`);
+      else if (lost.has(f)) person.push(`the test file ${f} lost or changed a line`);
     }
-    const script = scripts(dir);
+    const project = manifest(dir), before = manifest(old), script = project.scripts ?? {};
+    if (settings(project) !== settings(before)) person.push('the test settings in package.json changed');
     const usable = test !== undefined || (testScript(script).why === '' && !lintOnly(script));
-    if (test === undefined && own(script) !== own(scripts(old))) person.push('the test script in package.json is not the one the branch started from');
+    if (test === undefined && own(script) !== own(before.scripts ?? {})) person.push('the test script in package.json is not the one the branch started from');
     if (!usable) person.push('there is no test script that proves the project still works; name one with --test "<command>"');
     else {
       const command = test ?? 'npm test';

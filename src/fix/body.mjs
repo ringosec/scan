@@ -159,7 +159,7 @@ const mostSerious = (items) => {
 };
 
 // An item that is not upgraded. Ones dropped while resolving have no `from` or advisories.
-function skipped(p, { projectUrl }, plain, inPr) {
+function skipped(p, { projectUrl, major }, plain, inPr) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === 'closed' && Number.isInteger(p.heldBy?.number)) {
     // Not "reopen it": GitHub refuses that once the branch holds a newer PR's commit.
@@ -169,7 +169,7 @@ function skipped(p, { projectUrl }, plain, inPr) {
   if (['major', 'malware-major'].includes(p.reason) && p.advisories?.some((a) => !a.fixed)) reason += ' Some of these advisories have no fixed version yet.';
   // Without a pull request nothing can be merged first.
   if (p.reason === 'cap' && Number.isInteger(p.cap)) {
-    reason = `over the limit of ${p.cap} packages for one pull request${inPr ? '; a later run takes it after this one is merged' : ''}.`;
+    reason = `${major ? 'one major upgrade per' : `over the limit of ${p.cap} packages for one`} pull request${inPr ? '; a later run takes it after this one is merged' : ''}.`;
   }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ', ')}` : '';
   const to = p.to ?? p.target;

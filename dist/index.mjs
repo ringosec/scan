@@ -371875,7 +371875,7 @@ var mostSerious = (items) => {
   const key = (p) => `${severityRank(worstOf([p]))}${Object.hasOwn(REASONS, p.reason) ? 1 : 0}${JSON.stringify([p.name, p.from, p.to ?? p.target, p.reason])}`;
   return items.map((p) => [key(p), p]).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([, p]) => p);
 };
-function skipped(p, { projectUrl }, plain2, inPr) {
+function skipped(p, { projectUrl, major }, plain2, inPr) {
   let reason = Object.hasOwn(REASONS, p.reason) ? REASONS[p.reason] : code(p.reason, 600);
   if (p.reason === "closed" && Number.isInteger(p.heldBy?.number)) {
     const pr = `${projectUrl ? "!" : "#"}${p.heldBy.number}`;
@@ -371883,7 +371883,7 @@ function skipped(p, { projectUrl }, plain2, inPr) {
   }
   if (["major", "malware-major"].includes(p.reason) && p.advisories?.some((a) => !a.fixed)) reason += " Some of these advisories have no fixed version yet.";
   if (p.reason === "cap" && Number.isInteger(p.cap)) {
-    reason = `over the limit of ${p.cap} packages for one pull request${inPr ? "; a later run takes it after this one is merged" : ""}.`;
+    reason = `${major ? "one major upgrade per" : `over the limit of ${p.cap} packages for one`} pull request${inPr ? "; a later run takes it after this one is merged" : ""}.`;
   }
   const from = p.from?.length ? ` ${some(p.from, 3, (v) => code(v, 60), ", ")}` : "";
   const to = p.to ?? p.target;

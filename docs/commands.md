@@ -88,6 +88,10 @@ Two rules, slow regular expressions and check-then-use on files, leave out scrip
 starts with `#!` or exports nothing, and takes no requests. The scan reads the file's text to decide, so it can miss one
 that passes outside input along.
 
+SQL built from outside input is found in files that import the drivers and query builders for Postgres, MySQL and SQLite,
+or Sequelize, TypeORM, Knex, Drizzle or Prisma. A file that imports `mssql`, `oracledb`, `kysely` or
+`@planetscale/database` is not checked for it yet.
+
 Or install the `ringosec` command: `npm install -g --allow-git=all github:ringosec/scan`, then `ringosec scan [path]`.
 
 `ringosec new --base origin/main` lists the packages a branch adds to the lockfile, how old each version is, and any known advisory. Without `--base` it compares with the default branch of `origin` and says which one that is; where git does not know it, as in many CI checkouts, it asks for `--base`. It also lists, as a changed version, a package the branch moves to a version with a known advisory; a move to a version without one is not listed. A package from git, or from a file that `package.json` or the package that needs it asks for as a URL on a host other than a registry, is listed when the branch adds it or changes its address, as `from git` or `from <host>`, with `age not known`; one from git is not checked for advisories. It exits 1 when anything listed has an advisory, and prints nothing when there is nothing to list. The names and versions of added packages and changed versions go to OSV, those of files from a URL included, packages from git left out. The names of the listed packages, except those from git or from a URL, go to registry.npmjs.org.

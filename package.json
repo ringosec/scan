@@ -14,9 +14,17 @@
   "dependencies": {
     "@typescript-eslint/parser": "^8.75.0",
     "eslint": "^10.16.0",
+    "eslint-plugin-drizzle-security": "^2.0.5",
+    "eslint-plugin-knex-security": "^2.0.5",
     "eslint-plugin-mcp-sdk-security": "^2.4.3",
+    "eslint-plugin-mysql-security": "^2.0.5",
     "eslint-plugin-node-security": "^6.4.2",
-    "eslint-plugin-secure-coding": "^6.5.15"
+    "eslint-plugin-postgresql-security": "^3.0.11",
+    "eslint-plugin-prisma-security": "^2.0.5",
+    "eslint-plugin-secure-coding": "^6.5.15",
+    "eslint-plugin-sequelize-security": "^2.0.5",
+    "eslint-plugin-sqlite-security": "^2.0.5",
+    "eslint-plugin-typeorm-security": "^2.0.5"
   },
   "devDependencies": {
     "esbuild": "^0.25.0"

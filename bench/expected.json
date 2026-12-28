@@ -1,4 +1,6 @@
 {
+  "drizzle-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
+  "knex-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
   "mcp-sdk-security/no-code-injection-in-tool": { "found": 3, "missed": [], "false": [] },
   "mcp-sdk-security/no-command-injection-in-tool": { "found": 3, "missed": [], "false": [] },
   "mcp-sdk-security/no-credential-leak-in-tool": { "found": 2, "missed": ["vuln-2.js"], "false": [] },
@@ -15,6 +17,7 @@
   "mcp-sdk-security/no-unvalidated-tool-args": { "found": 1, "missed": ["vuln-1.js", "vuln-3.js"], "false": [] },
   "mcp-sdk-security/require-http-transport-hardening": { "found": 3, "missed": [], "false": [] },
   "mcp-sdk-security/require-tool-input-schema": { "found": 3, "missed": [], "false": [] },
+  "mysql-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
   "node-security/detect-child-process": { "found": 2, "missed": ["vuln-2.js"], "false": [] },
   "node-security/detect-eval-with-expression": { "found": 3, "missed": [], "false": [] },
   "node-security/detect-non-literal-fs-filename": { "found": 1, "missed": ["vuln-2.js", "vuln-3.js"], "false": [] },
@@ -46,6 +49,8 @@
   "node-security/require-aead-tag-verification": { "found": 3, "missed": [], "false": [] },
   "node-security/require-dependency-integrity": { "found": 3, "missed": [], "false": [] },
   "node-security/require-stream-error-handler": { "found": 2, "missed": ["vuln-3.js"], "false": [] },
+  "postgresql-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
+  "prisma-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
   "secure-coding/no-fail-open-auth": { "found": 1, "missed": ["vuln-1.js", "vuln-3.js"], "false": [] },
   "secure-coding/no-graphql-injection": { "found": 3, "missed": [], "false": [] },
   "secure-coding/no-hardcoded-credentials": { "found": 3, "missed": [], "false": [] },
@@ -63,5 +68,8 @@
   "secure-coding/no-unsafe-regex-construction": { "found": 2, "missed": ["vuln-2.js"], "false": ["safe-2.js"] },
   "secure-coding/no-weak-password-recovery": { "found": 2, "missed": ["vuln-3.js"], "false": ["safe-1.js"] },
   "secure-coding/no-xpath-injection": { "found": 3, "missed": [], "false": [] },
-  "secure-coding/no-xxe-injection": { "found": 3, "missed": [], "false": [] }
+  "secure-coding/no-xxe-injection": { "found": 3, "missed": [], "false": [] },
+  "sequelize-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
+  "sqlite-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] },
+  "typeorm-security/no-unsafe-query": { "found": 3, "missed": [], "false": [] }
 }

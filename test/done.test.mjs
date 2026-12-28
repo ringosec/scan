@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { test } from 'node:test';
 import { startStub } from './stub.mjs';
+import { done as check } from '../src/done.mjs';
 
 const EVAL = 'export const run = (x) => eval(x);\n';
 const FIXED = 'export const run = (x) => JSON.parse(x);\n';
@@ -125,4 +126,11 @@ test('an upgrade is done when its advisory is gone, not when it moves to another
   const { verdict, gone, added } = JSON.parse(r.out);
   assert.deepEqual([verdict, gone.length, added.length], ['done', 1, 0]);
   assert.equal((await done(dir, [], { RINGOSEC_OSV_URL: 'http://127.0.0.1:9' })).code, 2);
+});
+
+test('nothing changed: the answer comes without a copy of the start commit or a scan', async (t) => {
+  const { dir } = repo(t, { 'a.mjs': FIXED });
+  const scan = () => assert.fail('nothing to scan');
+  const r = await check(dir, 'HEAD', { code: scan, dependencies: scan });
+  assert.deepEqual([r.verdict, r.next], ['not done', 'nothing has changed yet']);
 });

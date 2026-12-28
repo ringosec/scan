@@ -36,6 +36,7 @@ export async function done(dir, base, { code, dependencies, test }) {
   const inTree = list('ls-files', '-z', '--others', '--exclude-standard');
   // ponytail: only changed files are scanned, so a finding that a changed import causes in another file is not seen; the full scan in CI sees it.
   const changed = new Set([...list('diff', '--name-only', '--no-renames', '--relative', '-z', start, '--', '.'), ...inTree]);
+  if (!changed.size) return { verdict: 'not done', why: 'no finding is gone', next: 'nothing has changed yet', gone: [], added: [] };
   const top = mkdtempSync(join(realpathSync(tmpdir()), 'ringosec-done-'));
   try {
     git('-c', 'core.hooksPath=/dev/null', 'worktree', 'add', '-q', '--detach', join(top, 'base'), start);
@@ -71,7 +72,7 @@ export async function done(dir, base, { code, dependencies, test }) {
     const broken = now.unparsed.find((u) => !was.unparsed.some((w) => w.file === u.file));
     if (broken) return answer('not done', `${broken.file} cannot be read: line ${broken.line}, ${broken.error}`, 'fix the syntax');
     if (added.length) return answer('not done', `this change adds ${count(added.length, 'finding')}`, 'fix what is new, below');
-    if (!gone.length) return answer('not done', 'no finding is gone', changed.size ? 'the change does not remove the finding; run `ringosec scan` to see it' : 'nothing has changed yet');
+    if (!gone.length) return answer('not done', 'no finding is gone', 'the change does not remove the finding; run `ringosec scan` to see it');
 
     const person = [];
     if (now.suppressed > was.suppressed) person.push('a comment turns a finding off instead of fixing it');

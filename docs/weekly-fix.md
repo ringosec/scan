@@ -110,7 +110,7 @@ include:
 ### Major upgrades
 
 Off by default, and only on GitHub. To try them, add a second job to the weekly fix file: a copy of the
-first with another name and `major: true` under `with:`. Each week it tries one major upgrade (or 0.x minor one) of a package in your
+first with another name and `major: true` under `with:`. Each week it tries one major upgrade (or 0.x minor one, or any 0.0.x one) of a package in your
 package.json that has an advisory, and opens it as a pull request of its own if your tests pass. Read the
 package's changelog before you merge: tests do not cover everything. The commit pinned above does not have
 this yet.

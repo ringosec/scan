@@ -133,6 +133,19 @@ test('on: one major only, and the weekly PR keeps the rest', T, async () => {
   assert.deepEqual(picked(await plan(dir)), ['minor-a@1.1.0']);
 });
 
+test('0.0.3 to 0.0.4 goes to the major job, 0.1.3 to 0.1.4 to the weekly one', T, async () => {
+  for (const [name, from, to] of [['zero-zero', '0.0.3', '0.0.4'], ['zero-one', '0.1.3', '0.1.4']]) {
+    publish(name, from); publish(name, to);
+    vulnerable(name, from, to);
+  }
+  const dir = await repo(app({ 'zero-zero': '^0.0.3', 'zero-one': '0.1.3' }));
+  const weekly = await plan(dir);
+  assert.deepEqual([picked(weekly), reason(weekly, 'zero-zero')], [['zero-one@0.1.4'], 'major']);
+  const major = await plan(dir, { major: true });
+  assert.deepEqual(picked(major), ['zero-zero@0.0.4']);
+  assert.equal(JSON.parse(major.plan.group['package.json']).dependencies['zero-zero'], '^0.0.4');
+});
+
 test('on: when the first cannot be installed, the next one is tried', T, async () => {
   for (const name of ['next-a', 'next-b']) { publish(name, '1.0.0'); vulnerable(name, '1.0.0', '2.0.0'); }
   publish('next-a', '2.0.0', { dependencies: { 'not-there': '1.0.0' } });

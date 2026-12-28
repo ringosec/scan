@@ -371693,7 +371693,7 @@ import { appendFileSync, mkdirSync as mkdirSync2, readFileSync as readFileSync5,
 import { dirname as dirname2, join as join6, relative as relative2, resolve as resolve3, sep as sep3 } from "node:path";
 
 // src/fix/select.mjs
-var line = (v) => v.split(".").slice(0, v.startsWith("0.") ? 2 : 1).join(".");
+var line = (v) => v.split(/[.+-]/).slice(0, v.startsWith("0.0.") ? 3 : v.startsWith("0.") ? 2 : 1).join(".");
 var SEVERITY = ["MALWARE", "CRITICAL", "HIGH", "MODERATE", "LOW", "UNKNOWN"];
 var VERDICT = ["reachable", "unsure", "unreachable"];
 var NO_VERDICT = { verdict: "unsure", why: "no reachability verdict" };
@@ -371702,7 +371702,7 @@ var rank = (list, v) => list.indexOf(v) + 1 || list.length;
 var severityRank = (v) => rank(SEVERITY, v);
 var isMajor = (from, to) => {
   const [a] = parseVersion(from), [b] = parseVersion(to);
-  return a[0] !== b[0] || a[0] === 0 && a[1] !== b[1];
+  return a[0] !== b[0] || a[0] === 0 && (a[1] !== b[1] || a[1] === 0 && a[2] !== b[2]);
 };
 var blocked = (bodies) => new Set(bodies.flatMap((body) => [...body.matchAll(/<!-- ringosec ([^\n]*?) -->/g)].at(-1)?.[1].split(" ") ?? []));
 var headline = (taken) => ({

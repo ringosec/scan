@@ -117,6 +117,19 @@ test('major and 0.x minor bumps are listed; 0.x patches and prerelease to releas
   assert.deepEqual(names(out.upgrades), ['pre', 'two-copies', 'zero-patch']);
 });
 
+test('below 0.1.0 every release is a major one, as in npm: ^0.0.3 allows only 0.0.3', async () => {
+  const { isMajor, line } = await import('../src/fix/select.mjs');
+  assert.deepEqual([['0.0.3', '0.0.4'], ['0.0.3', '0.1.0'], ['0.0.3-rc.1', '0.0.3'], ['0.1.3', '0.1.4'], ['0.10.3', '0.10.4'], ['1.0.3', '1.0.4']].map(([from, to]) => isMajor(from, to)),
+    [true, true, false, false, false, false]);
+  assert.deepEqual(['0.0.3', '0.0.3-rc.1', '0.1.3', '0.10.3', '1.0.3'].map(line), ['0.0.3', '0.0.3', '0.1', '0.10', '1']);
+
+  const hits = [hit('zero-zero', '0.0.3', '0.0.4'), hit('zero-one', '0.1.3', '0.1.4')];
+  const weekly = await run(hits);
+  assert.deepEqual([names(weekly.upgrades), reasons(weekly.listed)], [['zero-one'], { 'zero-zero': 'major' }]);
+  const major = await run(hits, { major: true });
+  assert.deepEqual([names(major.upgrades), reasons(major.listed)], [['zero-zero'], { 'zero-one': 'weekly' }]);
+});
+
 test('a closed marker blocks the same name@target only', async () => {
   const hits = [hit('@scope/a', '1.0.0', '1.0.1'), hit('b', '1.0.0', '1.0.2'), hit('c', '1.0.0', '1.0.10')];
   const out = await run(hits, { closed: ['text\n<!-- ringosec @scope/a@1.0.1 b@1.0.1 -->', '<!-- ringosec c@1.0.1 -->'] });

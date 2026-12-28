@@ -47,7 +47,7 @@ const init = (scripts) => {
   return r.stdout;
 };
 
-const NOTHING = ['echo "No tests yet"', "echo 'a; b' c", 'true', ':', 'exit 0', 'echo a && exit 0', 'echo a; true;'];
+const NOTHING = ['echo "No tests yet"', "echo 'a; b' c", 'true', ':', 'exit 0', 'echo a && exit 0', 'echo a; true;', 'exit 0 && jest', 'exit 0; jest'];
 const REAL = [
   'echo start && node --test', 'true && jest', 'echo a | tee log', 'echo $(jest)', 'echo "`jest`"', 'echo a & jest', 'echo a > log', 'exit 1', 'echo a || jest', 'echo a\njest', 'echoes',
 ];
@@ -82,9 +82,12 @@ const MASKED = [
   'jest || true', 'jest ||true', 'jest || :', 'jest || exit 0', 'jest; true', 'jest;:', 'jest; exit 0', 'jest || true;\n',
   'jest || echo "tests failed"', "jest || echo 'a; $x'", 'jest || echo tests failed', 'jest || echo', 'npm run lint && jest || true',
   'jest -t "a; b" || true', "jest -t 'it\\' || true", 'jest -t "say \\"no\\"" || true', '(jest) || true',
+  '(jest || true)', '(jest; exit 0);', 'jest || (exit 0)', 'jest || ( true )', 'jest || { true; }', 'jest || { exit 0; };', 'jest || node -e 0', 'jest; (exit 0)',
 ];
 const KEPT = [
-  'jest', 'jest || exit 1', 'a || true && jest', '(a || true); jest', '(jest || true)', 'jest || true | tee log', 'jest || echo x && exit 1',
+  'jest', 'jest || exit 1', 'a || true && jest', '(a || true); jest', 'jest || true | tee log',
+  '(jest)', '(cd app && jest)', 'jest && (lint || true)', '(a || true) && (jest)', '(set -e; jest; true)', '(jest || true) && jest', '(jest || exit 1; true)',
+  'jest || (echo failed; exit 1)', 'jest || (exit 1)', 'jest || { exit 1; }', 'jest || node report.js', 'jest || node -e x', 'jest && (exit 0)', 'jest && node -e 0', 'exit 0 & jest', 'exit 01; jest', 'jest || echo x && exit 1',
   'jest || echo $(cat x)', 'jest || echo "$CODE"', 'jest || echo x > log', 'jest || trueish', 'jest; exit $?', 'jest; exit 01',
   'jest "|| true"', "jest '; exit 0'", 'jest -t "x || echo " "y"', 'jest "a \\" || true', "jest 'a; true", 'jest \\|| true', 'find . -exec t {} \\; true',
   'jest # || true', 'jest & true', 'jest || exit 1; exit 0', 'set -e; jest; true',

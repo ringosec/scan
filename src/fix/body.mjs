@@ -257,7 +257,8 @@ function check(upgrades, run, max) {
   return `## Check it yourself\n${fence(commands, 'sh')}\nOpen each ${linked ? 'file:line link above; open each ' : ''}advisory link for the fixed version.`;
 }
 
-function render({ upgrades, listed, warnings, added, removed, unapproved }, run, advisories, others) {
+// 0 advisories leaves out the details of each package. `rows` is how many upgrades the table shows.
+function render({ upgrades, listed, warnings, added, removed, unapproved }, run, advisories, others, rows = upgrades.length) {
   // No upgrade has a verdict: show how serious each one is, and say the rest once.
   const plain = upgrades.every((p) => unjudged(p) && p.advisories.every(unjudged));
   const it = run.projectUrl ? 'merge request' : 'PR';
@@ -265,12 +266,14 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run,
     '## Upgrades',
     `| Package | From → to | ${plain ? 'Severity' : 'Verdict'} | Advisory |`,
     '|---|---|---|---|',
-    ...upgrades.map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.now ?? p.to)} | ${plain ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
+    ...upgrades.slice(0, rows).map((p) => `| ${cell(p.name)} | ${some(p.from, 3, cell, ', ')} → ${cell(p.now ?? p.to)} | ${plain ? severityOf(p.severity) : verdictOf(p.verdict)} | ${links(p.advisories)} |`),
     ...(plain ? [
       '',
       'Every upgrade is unsure: Ringo does not check yet whether your code reaches an advisory.',
       `If you close this ${it} without merging it, the same versions are not offered again.`,
     ] : []),
+    ...(rows < upgrades.length ? ['', `- and ${upgrades.length - rows} more upgrades`] : []),
+    ...(advisories ? [] : ['', `The details of each package are left out, because this ${it} has too many upgrades to show them.`]),
   ].join('\n');
   const also = listed.filter((p) => p.fixed);
   const alsoFixed = also.length && [
@@ -279,11 +282,13 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run,
     ...(also.length > others ? [`- and ${also.length - others} more packages`] : []),
   ].join('\n');
   const rest = [...mostSerious(warnings), ...mostSerious(listed.filter((p) => !p.fixed))];
-  const hidden = worstOf(rest.slice(others));
+  // The malware comes first. Without the details there is room for all of it, within reason.
+  const shown = advisories ? others : Math.max(others, Math.min(warnings.length, 50));
+  const hidden = worstOf(rest.slice(shown));
   const notHere = rest.length && [
     `## Not in this ${it}`,
-    ...rest.slice(0, others).map((p) => skipped(p, run, plain, upgrades.length > 0)),
-    ...(rest.length > others ? [`- and ${rest.length - others} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ''}`] : []),
+    ...rest.slice(0, shown).map((p) => skipped(p, run, plain, upgrades.length > 0)),
+    ...(rest.length > shown ? [`- and ${rest.length - shown} more packages${hidden ? `, the most serious ${severityOf(hidden)}` : ''}`] : []),
   ].join('\n');
   // Only in a weekly PR on GitHub: GitLab has no major upgrades, and the major PR is one.
   const canTryMajor = upgrades.length && !run.projectUrl && !run.major && listed.some((p) => p.reason === 'major' && p.direct);
@@ -293,7 +298,7 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run,
   const installed = upgrades.filter((p) => NAME.test(p.name) && VERSION.test(p.to) && VERSION.test(p.now ?? '')).map((p) => `${p.name}@${p.to}=${p.now}`);
   return `${[
     table,
-    ...upgrades.map((p) => evidence(p, run, advisories, plain)),
+    ...(advisories ? upgrades.map((p) => evidence(p, run, advisories, plain)) : []),
     alsoFixed,
     newPackages({ added, removed }, it, Math.min(20, others)),
     notApproved(unapproved),
@@ -331,10 +336,14 @@ function render({ upgrades, listed, warnings, added, removed, unapproved }, run,
 export function prBody(selection, run = {}) {
   const n = selection.upgrades.length;
   let body;
-  // Show less until it fits: fewer advisories per package first, then fewer listed packages.
-  for (const [advisories, others] of [[10, 30], [5, 20], [2, 10], [1, 5]]) {
-    body = (run.major ? MAJOR_NOTE : '') + render(selection, run, advisories, others);
-    if (body.length <= LIMIT) break;
+  const fits = (...size) => {
+    body = (run.major ? MAJOR_NOTE : '') + render(selection, run, ...size);
+    return body.length <= LIMIT;
+  };
+  // Show less until it fits: fewer advisories per package first, then fewer listed packages, then no details
+  // of each package, then fewer rows. The marker always names every package.
+  if (![[10, 30], [5, 20], [2, 10], [1, 5]].some((size) => fits(...size))) {
+    for (let rows = n; !fits(0, 5, rows) && rows > 0;) rows = Math.floor(rows * 0.9);
   }
   // `chore` for development tools only: semantic-release publishes a version for every `fix`.
   return { title: `${selection.devOnly ? 'chore(deps-dev)' : 'fix(deps)'}: upgrade ${n} ${n === 1 ? 'package' : 'packages'} with known advisories${run.major ? ' to a new major version' : ''}`, body };

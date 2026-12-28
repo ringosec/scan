@@ -126,8 +126,8 @@ test('init --fix prefers the project\'s own test script under another name, and 
 });
 
 // Watch mode never ends; the second list must never be stopped.
-const WATCHES = ['node --test --watch', 'node --watch --test test/', 'npx jest --watchAll', 'jest src --watch', 'NODE_ENV=test jest --watch --silent', 'npm run build && node --test --watch'];
-const ENDS = ['node --test', 'jest --watch=false', 'jest --watchAll=false', 'jest --watchAll --watchAll=false', 'node build.js --watch', 'jest --watchman=false', 'jest --watchPathIgnorePatterns x', 'echo --watch && node --test', 'node --watch server.js & node --test', 'ng test', 'react-scripts test'];
+const WATCHES = ['node --test --watch', 'node --watch --test test/', 'npx jest --watchAll', 'jest src --watch', 'NODE_ENV=test jest --watch --silent', 'npm run build && node --test --watch', 'mocha --watch', 'npx mocha test --watch --exit', 'vitest --watch', 'vitest src --watch', 'vitest watch', 'vitest dev', 'NODE_ENV=test npx vitest watch src'];
+const ENDS = ['node --test', 'mocha', 'mocha --watch=false', 'mocha --watch-files src', 'mocha watch', 'ava', 'ava --watch', 'vitest', 'vitest run', 'vitest --ui', 'vitest --watch=false', 'vitest watch --run', 'vitest run --watch', 'vitest run watch', 'vitest --config watch', 'vitest watch & node --test', 'jest --watch=false', 'jest --watchAll=false', 'jest --watchAll --watchAll=false', 'node build.js --watch', 'jest --watchman=false', 'jest --watchPathIgnorePatterns x', 'echo --watch && node --test', 'node --watch server.js & node --test', 'ng test', 'react-scripts test'];
 
 test('init --fix says when the test script never ends, and only then', () => {
   const warned = (test, more) => initFix({ 'package.json': JSON.stringify({ scripts: { test, ...more } }), 'package-lock.json': LOCK }).stdout;

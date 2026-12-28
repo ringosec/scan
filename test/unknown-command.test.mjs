@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 const run = (...args) => spawnSync('node', [resolve('src/cli.mjs'), ...args], { encoding: 'utf8' });
-const ALL = 'the commands are scan, new, were-we-hit and init';
+const ALL = 'the commands are scan, new, done, were-we-hit and init';
 const HELP = 'ringosec --help shows them all\n';
 
 function answers(args, stderr) {

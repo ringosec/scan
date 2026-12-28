@@ -19,7 +19,8 @@ export function needsCommit(dir) {
   if (!hasCommit(dir, 'HEAD')) throw new Error('there is no commit yet, so there is no branch to compare');
 }
 
-function branchStart(dir, base) {
+/** The commit the branch left base at. */
+export function branchStart(dir, base) {
   const git = gitIn(dir);
   const inCi = 'In GitHub Actions, set `fetch-depth: 0` on actions/checkout';
   needsCommit(dir);

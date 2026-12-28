@@ -1,0 +1,128 @@
+// `ringosec done`: is the fix on this branch finished? A wrong "Done" is the worst answer, so each way to get one is here.
+import assert from 'node:assert/strict';
+import { execFileSync, spawn } from 'node:child_process';
+import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { test } from 'node:test';
+import { startStub } from './stub.mjs';
+
+const EVAL = 'export const run = (x) => eval(x);\n';
+const FIXED = 'export const run = (x) => JSON.parse(x);\n';
+const lock = (version) => JSON.stringify({ lockfileVersion: 3, packages: { '': { dependencies: { bad: '*' } }, 'node_modules/bad': { version } } });
+const pkg = (testScript) => JSON.stringify({ name: 'x', dependencies: { bad: '*' }, ...(testScript && { scripts: { test: testScript } }) });
+const PASS = 'node -e "process.exit(0)"', FAIL = 'node -e "console.log(\'one test broke\');process.exit(1)"';
+
+function repo(t, files) {
+  const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ringosec-done-')));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const git = (...args) => execFileSync('git', ['-c', 'user.name=a', '-c', 'user.email=a@example.com', '-c', 'commit.gpgsign=false', ...args], { cwd: dir, encoding: 'utf8', timeout: 60_000 }).trim();
+  const write = (more) => { for (const [name, text] of Object.entries(more)) { mkdirSync(dirname(join(dir, name)), { recursive: true }); writeFileSync(join(dir, name), text); } };
+  git('init', '-qb', 'main');
+  write(files);
+  git('add', '-A'); git('commit', '-qm', 'x');
+  return { dir, git, write };
+}
+const done = (dir, args = [], env = {}) => new Promise((end) => {
+  const child = spawn('node', [resolve('src/cli.mjs'), 'done', '.', '--base', 'main', ...args], { cwd: dir, env: { ...process.env, ...env } });
+  let out = '';
+  child.stdout.on('data', (d) => { out += d; }); child.stderr.on('data', (d) => { out += d; });
+  child.on('close', (code) => end({ code, out }));
+});
+const start = { 'a.mjs': EVAL, 'package.json': pkg(PASS), 'package-lock.json': lock('1.0.0') };
+
+test('the finding is gone, nothing is new and the tests pass: done, also before a commit', async (t) => {
+  const { dir, write, git } = repo(t, start);
+  write({ 'a.mjs': FIXED });
+  const r = await done(dir);
+  assert.equal(r.code, 0, r.out);
+  assert.match(r.out, /^Done\b/);
+  assert.match(r.out, /gone: a\.mjs:1 /);
+  assert.equal(git('status', '--porcelain'), 'M a.mjs');
+  assert.equal(git('worktree', 'list').split('\n').length, 1);
+});
+
+test('not done: nothing is gone, a finding moved, or one is new in a file git does not track', async (t) => {
+  const { dir, write } = repo(t, start);
+  assert.match((await done(dir)).out, /^Not done: no finding is gone/);
+  rmSync(join(dir, 'a.mjs'));
+  write({ 'b.mjs': `\n${EVAL}` });
+  const moved = await done(dir);
+  assert.equal(moved.code, 1, moved.out);
+  assert.match(moved.out, /^Not done: no finding is gone/);
+  write({ 'a.mjs': FIXED, 'b.mjs': 'export const other = (y) => eval(y + 1);\n' });
+  const added = await done(dir);
+  assert.equal(added.code, 1, added.out);
+  assert.match(added.out, /^Not done: this change adds 1 finding\b/);
+  assert.match(added.out, /new: b\.mjs:1 /);
+});
+
+test('not done: the tests fail, with their last lines', async (t) => {
+  const { dir, write } = repo(t, { ...start, 'package.json': pkg(FAIL) });
+  write({ 'a.mjs': FIXED });
+  const r = await done(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^Not done: the tests fail/);
+  assert.match(r.out, /one test broke/);
+  assert.equal((await done(dir, ['--test', PASS])).code, 0);
+});
+
+test('not done: the file no longer parses, so its finding only looks gone', async (t) => {
+  const { dir, write } = repo(t, start);
+  write({ 'a.mjs': 'export const run = (x => {\n' });
+  const r = await done(dir);
+  assert.equal(r.code, 1, r.out);
+  assert.match(r.out, /^Not done: a\.mjs cannot be read/);
+});
+
+test('needs a person: the finding is silenced, tests are removed or changed away, or there are none', async (t) => {
+  const { dir, write } = repo(t, { ...start, 'a.test.mjs': 'export {};\n' });
+  write({ 'a.mjs': `/* eslint-disable */\n${EVAL}` });
+  const hidden = await done(dir);
+  assert.equal(hidden.code, 3, hidden.out);
+  assert.match(hidden.out, /^Needs a person: .*comment/);
+  write({ 'a.mjs': FIXED });
+  rmSync(join(dir, 'a.test.mjs'));
+  assert.match((await done(dir)).out, /^Needs a person: .*a\.test\.mjs/);
+  write({ 'a.test.mjs': 'export {};\n', 'package.json': pkg('exit 0') });
+  assert.match((await done(dir)).out, /^Needs a person: .*test script/);
+  const none = repo(t, { 'a.mjs': EVAL });
+  none.write({ 'a.mjs': FIXED });
+  const r = await done(none.dir);
+  assert.equal(r.code, 3, r.out);
+  assert.match(r.out, /^Needs a person: .*--test/);
+});
+
+test('needs a person: a test is skipped, or the code moved to a folder that is not scanned', async (t) => {
+  const skipped = repo(t, { ...start, 'a.test.mjs': "test('a', () => {});\n" });
+  skipped.write({ 'a.mjs': FIXED, 'a.test.mjs': "test.skip('a', () => {});\n" });
+  const r = await done(skipped.dir);
+  assert.equal(r.code, 3, r.out);
+  assert.match(r.out, /^Needs a person: a\.test\.mjs now leaves tests out/);
+  const removed = repo(t, { ...start, 'test/a.mjs': "check('a');\n" });
+  removed.write({ 'a.mjs': FIXED });
+  rmSync(join(removed.dir, 'test/a.mjs'));
+  const g = await done(removed.dir);
+  assert.equal(g.code, 3, g.out);
+  assert.match(g.out, /^Needs a person: the test file test\/a\.mjs is gone/);
+  const moved = repo(t, start);
+  rmSync(join(moved.dir, 'a.mjs'));
+  moved.write({ 'dist/a.mjs': EVAL });
+  const m = await done(moved.dir);
+  assert.equal(m.code, 3, m.out);
+  assert.match(m.out, /^Needs a person: .*dist\/a\.mjs, which is not scanned/);
+});
+
+test('an upgrade is done when its advisory is gone, not when it moves to another vulnerable version', async (t) => {
+  const stub = await startStub({ vulns: [{ id: 'GHSA-1', name: 'bad', versions: ['1.0.0', '1.1.0'], affected: [] }] });
+  t.after(() => stub.close());
+  const { dir, write } = repo(t, start), env = { RINGOSEC_OSV_URL: stub.url };
+  write({ 'package-lock.json': lock('1.1.0') });
+  assert.match((await done(dir, [], env)).out, /^Not done: no finding is gone/);
+  write({ 'package-lock.json': lock('2.0.0') });
+  const r = await done(dir, ['--json'], env);
+  assert.equal(r.code, 0, r.out);
+  const { verdict, gone, added } = JSON.parse(r.out);
+  assert.deepEqual([verdict, gone.length, added.length], ['done', 1, 0]);
+  assert.equal((await done(dir, [], { RINGOSEC_OSV_URL: 'http://127.0.0.1:9' })).code, 2);
+});

@@ -9,6 +9,7 @@ import { parseArgs } from 'node:util';
 import { LOCKS, RELOCK, chooseLocks, cleanFixes, lookupAdvisories, parseJson, proxyHint, readLockfiles } from './advisories.mjs';
 import { rootAbove } from './fix/plan.mjs';
 import { isMajor } from './fix/select.mjs';
+import { done } from './done.mjs';
 import { init, leaveDryRun, lockFolders, originBranch } from './init.mjs';
 import { changedLockFolders, needsCommit, newPackages } from './new-packages.mjs';
 import { advisorySarif, plain, toSarif, toUri } from './sarif.mjs';
@@ -18,6 +19,7 @@ import { wereWeHitOrg } from './were-we-hit-org.mjs';
 
 const USAGE = `usage: ringosec scan [path] [--json] [--sarif <file>]
        ringosec new [path] [--base <ref>]
+       ringosec done [path] [--base <ref>] [--test <command>] [--json]
        ringosec were-we-hit [path | --org <name>] [--package <name@version>]...
        ringosec init [path] [--fix]
 
@@ -53,8 +55,8 @@ a weekly pull request with dependency upgrades, dry run on.`;
 
 // The command itself was written wrong, so the usage helps. Any other error is its reason alone.
 const wrong = (message) => Object.assign(new Error(message), { usage: true });
-const COMMANDS = ['scan', 'new', 'were-we-hit', 'init'];
-const OPTIONS = { base: { type: 'string' }, json: { type: 'boolean' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
+const COMMANDS = ['scan', 'new', 'done', 'were-we-hit', 'init'];
+const OPTIONS = { base: { type: 'string' }, json: { type: 'boolean' }, test: { type: 'string' }, fix: { type: 'boolean' }, org: { type: 'string' }, package: { type: 'string', multiple: true }, sarif: { type: 'string' }, version: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } };
 // Read without complaint: which answer a mistake gets depends on the command.
 const typed = () => parseArgs({ allowPositionals: true, strict: false, options: OPTIONS });
 // One command's line of the usage, or all of it when there is no such command.
@@ -64,18 +66,20 @@ const order = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
 const safe = (s) => String(s).replace(/[\u0000-\u001f\u007f-\u009f]+/g, ' ');
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
-async function code(dir) {
+// which: the files git should list, only: those of them to scan; left out, every tracked file.
+async function code(dir, which, only) {
   try {
     // Loaded here so that a broken install is reported, not thrown.
     const { listFiles, scan } = await import('./engine.mjs');
-    const { files, skipped, folders, other, submodules } = listFiles(dir);
+    const { files: list, skipped, folders, other, submodules } = listFiles(dir, which);
+    const files = only ? list.filter((f) => only.includes(f)) : list;
     const r = await scan(dir, files);
     const findings = r.findings
       .map(({ file, line, rule, message }) => ({ file: file.split('\\').join('/'), line, rule, message }))
       .sort((a, b) => order(a.file, b.file) || a.line - b.line || order(a.rule, b.rule) || order(a.message, b.message));
     const result = { ran: true, files: r.linted, skipped, mcpRules: r.mcpRules, parseErrors: r.parseErrors, unparsed: r.unparsed, crashes: r.crashes, findings, ...(Object.keys(other).length && { otherFiles: other }), ...(submodules.length && { submodules }) };
     // For the text report and the SARIF file only: not enumerable, so --json keeps its shape.
-    return Object.defineProperties(result, { folders: { value: folders }, suppressed: { value: r.suppressed }, rules: { value: r.rules } });
+    return Object.defineProperties(result, { folders: { value: folders }, suppressed: { value: r.suppressed }, list: { value: list }, rules: { value: r.rules } });
   } catch (e) {
     const why = e.stderr !== undefined || e.syscall ? `git could not list the files (is ${dir} a git repository?)` : e.message.split('\n')[0];
     return { ran: false, error: why };
@@ -375,7 +379,7 @@ async function orgHits(org, wanted) {
 async function main() {
   const lenient = typed(), [word] = lenient.positionals;
   if (word !== undefined && !COMMANDS.includes(word) && !lenient.values.help && !lenient.values.version) {
-    console.error(`ringosec: unknown command "${safe(word)}": the commands are scan, new, were-we-hit and init${word === 'fix' ? '. For the weekly fix run `ringosec init --fix`' : ''}\nringosec --help shows them all`);
+    console.error(`ringosec: unknown command "${safe(word)}": the commands are scan, new, done, were-we-hit and init${word === 'fix' ? '. For the weekly fix run `ringosec init --fix`' : ''}\nringosec --help shows them all`);
     process.exitCode = 2;
     return;
   }
@@ -408,6 +412,24 @@ async function main() {
     process.exitCode = noAge.length || unread.length || note.unread.length ? 2 : added.some((p) => p.advisories.length) ? 1 : 0;
     return;
   }
+  if (command === 'done' && !rest.length) {
+    if (values.base === '' || values.test === '' || values.sarif !== undefined || values.fix || values.org !== undefined || values.package) throw wrong('expected: done [path] [--base <ref>] [--test <command>] [--json]');
+    const dir = resolve(path);
+    const usual = values.base === undefined ? originBranch(dir) : undefined;
+    if (values.base === undefined && !usual) needsCommit(dir);
+    if (values.base === undefined && !usual) throw new Error('git does not know the default branch of origin here. Name the branch to compare with, for example `--base origin/main`');
+    const base = values.base ?? `refs/remotes/origin/${usual}`;
+    const r = await done(dir, base, { code, dependencies, test: values.test }).catch((e) => { throw withFolder(e, dir, base); });
+    process.exitCode = { done: 0, 'not done': 1, 'needs a person': 3 }[r.verdict] ?? 2;
+    if (values.json) return console.log(JSON.stringify(r, null, 2));
+    const where = (f) => (f.file ? `${f.file}:${f.line} ${f.rule}` : `${f.package}@${f.version} ${f.id}${f.folder === '.' ? '' : ` in ${f.folder}`}`);
+    console.log(safe(`${r.verdict[0].toUpperCase()}${r.verdict.slice(1)}: ${r.why}`));
+    for (const f of r.gone) console.log(safe(`  gone: ${where(f)}`));
+    for (const f of r.added) console.log(safe(`  new: ${where(f)}`));
+    for (const line of r.output ?? []) console.log(`  | ${safe(line)}`);
+    if (r.next) console.log(safe(`Next: ${r.next}`));
+    return;
+  }
   if (command === 'were-we-hit' && !rest.length) {
     const wanted = values.package && [...new Set(values.package)];
     if (wanted && !wanted.every((p) => PACKAGE.test(p))) throw wrong('--package takes one exact version, such as lodash@4.17.20; repeat --package for more');
@@ -424,7 +446,8 @@ async function main() {
   }
   if (values.org !== undefined) throw wrong('--org goes with were-we-hit: ringosec were-we-hit --org <name>');
   if (values.package !== undefined) throw wrong('--package goes with were-we-hit: ringosec were-we-hit --package <name@version>');
-  if (command === undefined) throw wrong('no command: the commands are scan, new, were-we-hit and init');
+  if (values.test !== undefined) throw wrong('--test goes with done: ringosec done [path] [--test <command>]');
+  if (command === undefined) throw wrong('no command: the commands are scan, new, done, were-we-hit and init');
   if (rest.length) throw wrong(`${command} takes one path`);
   if (values.base) throw wrong('--base goes with new: ringosec new [path] [--base <ref>]');
   if (command === 'init' && values.sarif !== undefined) throw wrong('--sarif goes with scan: ringosec scan --sarif <file>');

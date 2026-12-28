@@ -87,7 +87,7 @@ test('--version prints the version in package.json', () => {
 });
 
 test('the usage error names every command', () => {
-  assert.match(run(repo(PKG), 'scna').err, /^ringosec: unknown command "scna": the commands are scan, new, were-we-hit and init\n/);
+  assert.match(run(repo(PKG), 'scna').err, /^ringosec: unknown command "scna": the commands are scan, new, done, were-we-hit and init\n/);
 });
 
 test('only a command written wrong prints the usage', () => {

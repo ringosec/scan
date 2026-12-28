@@ -372772,9 +372772,33 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
       alongWith.set(first, [...moves].map(([name, to]) => ({ name, from: at(name), to })));
       return null;
     }
+    async function besideOverride({ name, target }, declared, before) {
+      const packages = json(before[LOCK], LOCK).packages;
+      const manifest = json(before["package.json"], "package.json");
+      const entries = overridesOf(manifest.overrides, name).filter(({ path: path3 }) => path3.length === 1 || path3.length === 2 && path3[1] === ".");
+      const root2 = declared.find((d) => d.file === "package.json");
+      if (!root2 || !entries.length) return REASONS2.EOVERRIDE;
+      for (const { file, spec } of declared) {
+        if (spec === target || RANGE.test(spec) && !VERSION2.test(spec) && await allows2(name, spec, target)) continue;
+        if (file !== "package.json") return `${file} asks for "${spec}", which does not allow ${target}`;
+        const named2 = entries.map(({ path: path3, value }) => `${path3.map((k) => `"${k}"`).join(" > ")}: ${JSON.stringify(value)}`).join(", ");
+        return `package.json asks for "${spec}" and has the override ${named2}; both lines would need to allow ${target}`;
+      }
+      for (const s of SECTIONS) if (manifest[s]?.[name] !== void 0) manifest[s][name] = target;
+      for (const { path: path3 } of entries) path3.slice(0, -1).reduce((o, k) => o[k], manifest.overrides)[path3.at(-1)] = target;
+      for (const files2 of [{ ...before, "package.json": JSON.stringify(manifest) }, { "package.json": before["package.json"] }]) {
+        put(files2);
+        await npm(["install", ...resolving]);
+      }
+      put(Object.fromEntries(manifests2.map((f) => [f, before[f]])));
+      const now2 = packagesNow();
+      const worse = Object.entries(packages).some(([key, e]) => key.includes("node_modules/") && key !== `node_modules/${name}` && e.version && nameAt(key, e) === name && now2[key]?.version && (line(now2[key].version) !== line(e.version) || compare(now2[key].version, e.version) < 0));
+      return worse ? REASONS2.EOVERRIDE : null;
+    }
     async function addDirect({ name, target }) {
       const declared = [];
       const packages = packagesNow();
+      const before = current();
       const installed2 = (file, from2) => {
         const at = dirname(file) === "." ? "" : `${dirname(file)}/`;
         return (from2[`${at}node_modules/${name}`] ?? from2[`node_modules/${name}`])?.version;
@@ -372804,21 +372828,27 @@ async function resolveUpgrades({ repo, path: path2 = ".", upgrades, registry, ca
         if (!others.length) kept = { peerRange: range };
       }
       const restore = {};
-      for (const { file, spec, manifest } of declared) {
-        const moves = major && !STYLE.test(spec) && RANGE.test(spec) && !await allows2(name, spec, target);
-        const style = moves ? "^" : STYLE.exec(spec)?.[1];
-        const text = readFileSync3(join4(work, file), "utf8");
-        const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== void 0);
-        if (sections.length > 1 || sections[0] === "peerDependencies") {
-          for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = moves ? `^${target}` : restyled(manifest[s][name], target);
-          restore[file] = formatted(manifest, text);
-        } else if (!moves && !STYLE.test(spec)) restore[file] = text;
-        const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
-        await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
-      }
-      if (Object.keys(restore).length) {
-        put(restore);
-        await npm(["install", ...resolving]);
+      try {
+        for (const { file, spec, manifest } of declared) {
+          const moves = major && !STYLE.test(spec) && RANGE.test(spec) && !await allows2(name, spec, target);
+          const style = moves ? "^" : STYLE.exec(spec)?.[1];
+          const text = readFileSync3(join4(work, file), "utf8");
+          const sections = SECTIONS.filter((s) => manifest[s]?.[name] !== void 0);
+          if (sections.length > 1 || sections[0] === "peerDependencies") {
+            for (const s of sections) if (s !== "peerDependencies") manifest[s][name] = moves ? `^${target}` : restyled(manifest[s][name], target);
+            restore[file] = formatted(manifest, text);
+          } else if (!moves && !STYLE.test(spec)) restore[file] = text;
+          const workspace = dirname(file) === "." ? [] : [`--workspace=${dirname(file)}`];
+          await npm(["install", `${name}@${target}`, ...style ? [`--save-prefix=${style}`] : ["--save-exact"], "--save=true", ...workspace, ...resolving]);
+        }
+        if (Object.keys(restore).length) {
+          put(restore);
+          await npm(["install", ...resolving]);
+        }
+      } catch (e) {
+        if (codeOf(e) !== "EOVERRIDE") throw e;
+        const reason = await besideOverride({ name, target }, declared, before);
+        if (reason) return reason;
       }
       const updated = packagesNow();
       const got = declared.every(({ file }) => installed2(file, updated) === target);

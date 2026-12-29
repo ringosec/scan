@@ -509,7 +509,7 @@ function ciNeeds(root) {
 }
 
 /** The workspaces of a project: folder, name, test script, and whether that script is a real one. */
-const membersOf = (root, manifest) => workspaceFiles(root, manifest).map((file) => {
+export const membersOf = (root, manifest) => workspaceFiles(root, manifest).map((file) => {
   const { name, scripts } = parseJson(readFileSync(join(root, file), 'utf8'));
   const test = scripts?.test;
   return { folder: dirname(file), name, test, tests: typeof test === 'string' && !test.includes('no test specified') && !provesNothing(test) };

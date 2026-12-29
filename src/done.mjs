@@ -7,6 +7,7 @@ import { basename, dirname, join } from 'node:path';
 import { LOCKS, parseJson } from './advisories.mjs';
 import { lintOnly, testScript } from './fix/test-script.mjs';
 import { branchStart } from './new-packages.mjs';
+import { leftOut, notInstalled } from './tested.mjs';
 
 const TEST = /(^|\/)(__tests__|tests?|specs?)\/.*\.[cm]?[jt]sx?$|(^|[./])(test|spec)\.[cm]?[jt]sx?$/;
 const SNAPSHOT = /(^|\/)__snapshots__\/|\.snap(shot)?$/;
@@ -83,6 +84,9 @@ export async function done(dir, base, { code, dependencies, test }) {
     if (added.length) return answer('not done', `this change adds ${count(added.length, 'finding')}`, 'fix what is new, below');
     if (!gone.length) return answer('not done', 'no finding is gone', 'the change does not remove the finding; run `ringosec scan` to see it');
 
+    const stale = notInstalled(old, dir, [...changed].filter((f) => LOCKS.includes(basename(f))), join(top, 'installed'));
+    if (stale) return answer('not done', stale.why, stale.next);
+
     const person = [];
     if (now.suppressed > was.suppressed) person.push('a comment turns a finding off instead of fixing it');
     const scanned = new Set(now.list);
@@ -111,6 +115,8 @@ export async function done(dir, base, { code, dependencies, test }) {
     if (test === undefined && own(script) !== own(before.scripts ?? {})) person.push('the test script in package.json is not the one the branch started from');
     if (!usable) person.push('there is no test script that proves the project still works; name one with --test "<command>"');
     else {
+      const missed = test === undefined && leftOut(dir, [...changed]);
+      if (missed) person.push(missed);
       const command = test ?? 'npm test';
       const r = spawnSync(command, { cwd: dir, shell: true, encoding: 'utf8', maxBuffer: 1 << 28, stdio: ['ignore', 'pipe', 'pipe'] });
       if (r.status !== 0) return answer('not done', `the tests fail: ${command}`, `fix what this change broke, then run this again; if the same tests fail on ${start.slice(0, 12)} too, ask a person, and do not change other tests to get past this`, { output: `${r.stdout}${r.stderr}${r.error?.message ?? ''}`.trimEnd().split('\n').slice(-20) });

@@ -210,3 +210,81 @@ test('a path that is not there, such as a branch name, is named', async (t) => {
   assert.equal(r.code, 2, r.out);
   assert.equal(r.out, 'ringosec: there is no folder nosuch. To name a branch, use --base\n');
 });
+
+// The scanner and the advisory lookup have their own tests; stand-ins keep the cases below quick.
+const EASY = {
+  code: (at, _, only) => ({ ran: true, list: only, unparsed: [], crashes: [], suppressed: 0,
+    findings: only.filter((f) => f.endsWith('.js') && readFileSync(join(at, f), 'utf8') === EVAL).map((file) => ({ file, line: 1, rule: 'eval', message: 'eval' })) }),
+  dependencies: (at) => ({ ran: true, advisories: ['package-lock.json', 'pnpm-lock.yaml', 'yarn.lock'].some((f) => { try { return /1\.0\.0/.test(readFileSync(join(at, f), 'utf8')); } catch { return false; } }) ? [{ package: 'bad', version: '1.0.0', id: 'GHSA-1' }] : [] }),
+};
+const has = (version) => JSON.stringify({ name: 'bad', version });
+
+test('not done: the lockfile has the fixed version, but the tests would run on another one', async (t) => {
+  const { dir, write } = repo(t, { ...start, '.gitignore': 'node_modules\n' });
+  const answer = () => check(dir, 'main', EASY);
+  write({ 'package-lock.json': lock('2.0.0'), 'node_modules/bad/package.json': has('1.0.0') });
+  const old = await answer();
+  assert.equal(old.verdict, 'not done', old.why);
+  assert.match(old.why, /bad.* 2\.0\.0.* 1\.0\.0/);
+  assert.match(old.next, /`npm install`/);
+  write({ 'node_modules/bad/package.json': has('2.0.0') });
+  assert.equal((await answer()).verdict, 'done');
+  rmSync(join(dir, 'node_modules/bad'), { recursive: true });
+  const missing = await answer();
+  assert.equal(missing.verdict, 'not done', missing.why);
+  assert.match(missing.why, /bad.* 2\.0\.0.*not installed/);
+  // One for another platform is not there, and that is right.
+  const entries = JSON.parse(lock('2.0.0'));
+  entries.packages['node_modules/bad'].optional = true;
+  write({ 'package-lock.json': JSON.stringify(entries) });
+  assert.equal((await answer()).verdict, 'done');
+  // The lockfile dropped the package, but it is still there for the tests.
+  write({ 'package-lock.json': JSON.stringify({ lockfileVersion: 3, packages: { '': {} } }), 'node_modules/bad/package.json': has('1.0.0') });
+  assert.match((await answer()).why, /bad 1\.0\.0 is still installed/);
+});
+
+test('not done: the same with yarn, also for a copy inside another package, and with pnpm', async (t) => {
+  const yarn = (v) => `# yarn lockfile v1\n\n\nbad@*:\n  version "${v}"\n  resolved "https://registry.yarnpkg.com/bad/-/bad-${v}.tgz#00"\n`;
+  const y = repo(t, { 'package.json': pkg(PASS), 'yarn.lock': yarn('1.0.0'), '.gitignore': 'node_modules\n' });
+  y.write({ 'yarn.lock': yarn('2.0.0') });
+  assert.equal((await check(y.dir, 'main', EASY)).verdict, 'done', 'without node_modules there is nothing to compare');
+  y.write({ 'node_modules/bad/package.json': has('2.0.0'), 'node_modules/@s/other/node_modules/bad/package.json': has('1.0.0') });
+  const nested = await check(y.dir, 'main', EASY);
+  assert.equal(nested.verdict, 'not done', nested.why);
+  assert.match(nested.why, /bad 1\.0\.0 is still installed/);
+  assert.match(nested.next, /`yarn install`/);
+  y.write({ 'node_modules/@s/other/node_modules/bad/package.json': has('2.0.0') });
+  assert.equal((await check(y.dir, 'main', EASY)).verdict, 'done');
+
+  const pnpm = (v) => `lockfileVersion: '9.0'\n\nimporters:\n\n  .:\n    dependencies:\n      bad:\n        specifier: '*'\n        version: ${v}\n\npackages:\n\n  bad@${v}:\n    resolution: {integrity: sha512-x}\n\nsnapshots:\n\n  bad@${v}: {}\n`;
+  const p = repo(t, { 'package.json': pkg(PASS), 'pnpm-lock.yaml': pnpm('1.0.0'), '.gitignore': 'node_modules\n' });
+  p.write({ 'pnpm-lock.yaml': pnpm('2.0.0'), 'node_modules/.pnpm/lock.yaml': pnpm('1.0.0') });
+  const stale = await check(p.dir, 'main', EASY);
+  assert.equal(stale.verdict, 'not done', stale.why);
+  assert.match(stale.next, /`pnpm install`/);
+  p.write({ 'node_modules/.pnpm/lock.yaml': pnpm('2.0.0') });
+  assert.equal((await check(p.dir, 'main', EASY)).verdict, 'done');
+});
+
+test('needs a person: npm test leaves out the tests of the workspace that changed', async (t) => {
+  const root = (script, more) => JSON.stringify({ name: 'x', workspaces: ['packages/*'], scripts: { test: script, ...more } });
+  const answer = async (script, { more, member = PASS, ...options } = {}) => {
+    const { dir, write } = repo(t, { 'package.json': root(script, more), 'packages/a/package.json': JSON.stringify({ name: '@x/a', ...(member && { scripts: { test: member } }) }), 'packages/a/b.js': EVAL, 'packages/b/package.json': '{"name":"@x/b"}' });
+    write({ 'packages/a/b.js': FIXED });
+    return check(dir, 'main', { ...EASY, ...options });
+  };
+  // Each script ends well without a tool installed: the check reads it, and `true ||` keeps it from running.
+  for (const script of [PASS, 'true || node --test root.test.mjs', 'true || eslint packages/a && true', 'true || npm test -w packages/b', 'true || turbo run test --filter=@x/b', "true || node --test 'test/**/*.mjs'"]) {
+    const r = await answer(script);
+    assert.equal(r.verdict, 'needs a person', `${script}: ${r.why}`);
+    assert.match(r.why, /packages\/a/);
+    assert.match(r.why, /--test "npm test && npm test -w packages\/a"/);
+  }
+  for (const script of ['npm test --workspaces --if-present', 'true || npm test -w @x/a', 'true || turbo run test', 'true || pnpm -r test', 'true || vitest run --coverage', "true || node --test 'packages/*/*.test.mjs'", 'cd packages/a && npm test']) {
+    const r = await answer(script);
+    assert.equal(r.verdict, 'done', `${script}: ${r.why}`);
+  }
+  assert.equal((await answer('npm run test:all', { more: { 'test:all': 'npm test --workspaces --if-present' } })).verdict, 'done');
+  assert.equal((await answer(PASS, { member: '' })).verdict, 'done', 'a workspace without tests of its own');
+  assert.equal((await answer(PASS, { test: PASS })).verdict, 'done', '--test is trusted');
+});

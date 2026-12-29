@@ -353437,6 +353437,19 @@ var require_guards2 = __commonJS({
       }
       return path2;
     }
+    function isParsedUrl(sourceCode, node2, depth = 0) {
+      if (depth > 8) return false;
+      const bare = (0, eslint_devkit_1.unwrapTypeSyntax)(node2);
+      if (bare.type === eslint_devkit_1.AST_NODE_TYPES.Identifier) {
+        const init = (0, provenance_1.bindingInit)(sourceCode, bare);
+        const name = (0, provenance_1.findVariable)(sourceCode, bare)?.defs[0]?.name;
+        return init !== void 0 && name !== void 0 && destructuredPath(name).length === 0 && isParsedUrl(sourceCode, init, depth + 1);
+      }
+      if (bare.type === eslint_devkit_1.AST_NODE_TYPES.NewExpression) {
+        return bare.callee.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && bare.callee.name === "URL";
+      }
+      return bare.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && bare.callee.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression && bare.callee.object.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && bare.callee.object.name === "URL" && (0, eslint_devkit_1.propertyName)(bare.callee) === "parse";
+    }
     function makeIsGuarded(sourceCode, carries) {
       const ids = /* @__PURE__ */ new Map();
       const keys = (node2, anyCall, depth = 0) => {
@@ -353457,12 +353470,16 @@ var require_guards2 = __commonJS({
             const init = (0, provenance_1.bindingInit)(sourceCode, bare);
             if (init === void 0) return [own];
             const path2 = destructuredPath(variable.defs[0].name);
+            if (path2.join(".") === "href" && isParsedUrl(sourceCode, init)) {
+              return [own, ...next(init)];
+            }
             return [own, ...next(init).map((key) => [key, ...path2].join("."))];
           }
           case eslint_devkit_1.AST_NODE_TYPES.MemberExpression: {
             const name = (0, eslint_devkit_1.propertyName)(bare);
             const object = next(bare.object);
-            return name === null ? object : object.map((key) => `${key}.${name}`);
+            const whole = name === null || name === "href" && isParsedUrl(sourceCode, bare.object);
+            return whole ? object : object.map((key) => `${key}.${name}`);
           }
           case eslint_devkit_1.AST_NODE_TYPES.CallExpression:
           case eslint_devkit_1.AST_NODE_TYPES.NewExpression: {
@@ -358830,7 +358847,7 @@ var require_src4 = __commonJS({
       return require_no_legacy_tls_version().noLegacyTlsVersion;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-node-security", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-node-security", version: "6.6.2" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-node-security", version: "6.6.3" }, rules: exports.rules };
     var recommendedRules = { "node-security/detect-child-process": "error", "node-security/detect-eval-with-expression": "error", "node-security/detect-non-literal-fs-filename": "warn", "node-security/no-unsafe-dynamic-require": "error", "node-security/no-buffer-overread": "warn", "node-security/no-deprecated-buffer": "error", "node-security/no-unsafe-buffer-alloc": "warn", "node-security/no-toctou-vulnerability": "error", "node-security/no-zip-slip": "error", "node-security/no-arbitrary-file-access": "error", "node-security/no-data-in-temp-storage": "error", "node-security/no-ssrf": "warn", "node-security/no-shell-injection": "error", "node-security/no-dynamic-command-string": "error", "node-security/no-env-injection": "error", "node-security/no-dynamic-algorithm-selection": "error", "node-security/no-timing-unsafe-compare": "warn", "node-security/detect-suspicious-dependencies": "warn", "node-security/require-dependency-integrity": "error", "node-security/no-weak-hash-algorithm": "error", "node-security/no-weak-cipher-algorithm": "error", "node-security/no-weak-dh-parameters": "error", "node-security/no-static-iv": "error", "node-security/no-ecb-mode": "error", "node-security/no-math-random-crypto": "error", "node-security/no-cryptojs": "error", "node-security/no-self-signed-certs": "error", "node-security/require-aead-tag-verification": "error", "node-security/no-unbounded-decompression": "error", "node-security/no-insecure-http-parser": "error", "node-security/require-stream-error-handler": "error" };
     exports.configs = { recommended: { plugins: { "node-security": exports.plugin }, rules: recommendedRules }, strict: { plugins: { "node-security": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`node-security/${ruleName}`, "error"])) } };
     exports.default = exports.plugin;
@@ -367445,17 +367462,18 @@ var require_no_improper_sanitization = __commonJS({
           return false;
         }
       };
-      const soleDefinition = (id) => {
+      const soleVariable = (id) => {
         let scope = sourceCode.getScope(id);
         while (scope) {
           const variable = scope.set.get(id.name);
           if (variable) {
-            return variable.defs.length === 1 ? variable.defs[0] : void 0;
+            return variable.defs.length === 1 ? variable : void 0;
           }
           scope = scope.upper;
         }
         return void 0;
       };
+      const soleDefinition = (id) => soleVariable(id)?.defs[0];
       const isLocalEscaper = (callee) => {
         const definition = soleDefinition(callee)?.node;
         const fn = definition?.type === eslint_devkit_1.AST_NODE_TYPES.VariableDeclarator ? definition.init : definition;
@@ -367538,17 +367556,11 @@ var require_no_improper_sanitization = __commonJS({
         return false;
       };
       const HTML_TAG = /<\/?[a-z][a-z0-9-]*(?=[\s/>]|$)/i;
-      const responseCall = (template) => {
-        let current = template;
-        let parent = current.parent;
-        while (parent.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && parent.operator === "+" || parent.type === eslint_devkit_1.AST_NODE_TYPES.ConditionalExpression && parent.test !== current || parent.type === eslint_devkit_1.AST_NODE_TYPES.LogicalExpression || parent.type === eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral || parent.type === eslint_devkit_1.AST_NODE_TYPES.TSAsExpression || parent.type === eslint_devkit_1.AST_NODE_TYPES.TSNonNullExpression) {
-          current = parent;
-          parent = current.parent;
+      const isResponseCall = (call2) => {
+        if (call2.callee.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || !(0, eslint_devkit_1.namesOneOf)((0, eslint_devkit_1.propertyName)(call2.callee), ["send", "write", "end"])) {
+          return false;
         }
-        if (parent.type !== eslint_devkit_1.AST_NODE_TYPES.CallExpression || parent.arguments[0] !== current || parent.callee.type !== eslint_devkit_1.AST_NODE_TYPES.MemberExpression || !(0, eslint_devkit_1.namesOneOf)((0, eslint_devkit_1.propertyName)(parent.callee), ["send", "write", "end"])) {
-          return void 0;
-        }
-        let receiver = parent.callee;
+        let receiver = call2.callee;
         for (; ; ) {
           if (receiver.type === eslint_devkit_1.AST_NODE_TYPES.MemberExpression) {
             receiver = receiver.object;
@@ -367558,7 +367570,63 @@ var require_no_improper_sanitization = __commonJS({
             break;
           }
         }
-        return receiver.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && soleDefinition(receiver)?.type === "Parameter" ? parent : void 0;
+        return receiver.type === eslint_devkit_1.AST_NODE_TYPES.Identifier && soleDefinition(receiver)?.type === "Parameter";
+      };
+      const responseCall = (template) => {
+        let current = template;
+        let parent = current.parent;
+        while (parent.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && parent.operator === "+" || parent.type === eslint_devkit_1.AST_NODE_TYPES.ConditionalExpression && parent.test !== current || parent.type === eslint_devkit_1.AST_NODE_TYPES.LogicalExpression || parent.type === eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral || parent.type === eslint_devkit_1.AST_NODE_TYPES.TSAsExpression || parent.type === eslint_devkit_1.AST_NODE_TYPES.TSNonNullExpression) {
+          current = parent;
+          parent = current.parent;
+        }
+        return parent.type === eslint_devkit_1.AST_NODE_TYPES.CallExpression && parent.arguments[0] === current && isResponseCall(parent) ? parent : void 0;
+      };
+      const contains = (outer, inner) => outer.range[0] <= inner.range[0] && inner.range[1] <= outer.range[1];
+      const valuesAt = (variable, use) => {
+        let values = [];
+        for (const { identifier, writeExpr } of variable.references) {
+          if (!writeExpr || identifier.range[0] >= use.range[0] || contains(writeExpr, use)) {
+            continue;
+          }
+          const write = writeExpr.parent;
+          const block = write.type === eslint_devkit_1.AST_NODE_TYPES.VariableDeclarator || write.type === eslint_devkit_1.AST_NODE_TYPES.AssignmentExpression && write.operator === "=" ? write.parent.parent : void 0;
+          if (block?.type === eslint_devkit_1.AST_NODE_TYPES.BlockStatement && contains(block, use)) {
+            values = [];
+          }
+          values.push(writeExpr);
+        }
+        return values;
+      };
+      const sendsUnescapedHtml = (call2, text) => {
+        let tag = false;
+        let unescaped = false;
+        const seen = /* @__PURE__ */ new Set();
+        const pending = [text];
+        for (let part = pending.pop(); part; part = pending.pop()) {
+          if (seen.has(part) || safetyChecker.isSafe(part, context)) continue;
+          seen.add(part);
+          if (part.type === eslint_devkit_1.AST_NODE_TYPES.Literal) {
+            tag ||= HTML_TAG.test(String(part.value));
+          } else if (part.type === eslint_devkit_1.AST_NODE_TYPES.TemplateLiteral) {
+            tag ||= part.quasis.some(({ value }) => HTML_TAG.test(value.raw));
+            pending.push(...part.expressions);
+          } else if (part.type === eslint_devkit_1.AST_NODE_TYPES.LogicalExpression || part.type === eslint_devkit_1.AST_NODE_TYPES.BinaryExpression && part.operator === "+") {
+            pending.push(part.left, part.right);
+          } else if (part.type === eslint_devkit_1.AST_NODE_TYPES.ConditionalExpression) {
+            pending.push(part.consequent, part.alternate);
+          } else if (part.type === eslint_devkit_1.AST_NODE_TYPES.TSAsExpression || part.type === eslint_devkit_1.AST_NODE_TYPES.TSNonNullExpression) {
+            pending.push(part.expression);
+          } else {
+            const variable = part.type === eslint_devkit_1.AST_NODE_TYPES.Identifier ? soleVariable(part) : void 0;
+            const definition = variable?.defs[0];
+            if (variable && definition?.type === "Variable" && variable.scope.type !== "module" && variable.scope.type !== "global") {
+              pending.push(...valuesAt(variable, part));
+            } else if (!(definition?.type === "Parameter" && contains(definition.node, call2))) {
+              unescaped ||= !isSafeText(part);
+            }
+          }
+        }
+        return tag && unescaped;
       };
       const reportedTemplates = /* @__PURE__ */ new WeakSet();
       const reportedLiterals = /* @__PURE__ */ new WeakSet();
@@ -367616,6 +367684,12 @@ var require_no_improper_sanitization = __commonJS({
             }
           }
         }
+      }, "CallExpression:exit"(node2) {
+        const [text] = node2.arguments;
+        if (text === void 0 || reportedTemplates.has(node2) || reportedLiterals.has(node2) || !isResponseCall(node2) || !sendsUnescapedHtml(node2, text)) {
+          return;
+        }
+        context.report({ node: text, messageId: "unsafeReplaceSanitization", data: { filePath: filename, line: String(text.loc.start.line) } });
       }, TemplateLiteral(node2) {
         if (!node2.quasis.some((quasi) => HTML_TAG.test(quasi.value.raw))) {
           return;
@@ -371210,7 +371284,7 @@ var require_src5 = __commonJS({
       return require_no_disabled_template_escaping().noDisabledTemplateEscaping;
     } };
     (0, eslint_devkit_1.withCanonicalDocsUrls)("plugin-secure-coding", exports.rules);
-    exports.plugin = { meta: { name: "eslint-plugin-secure-coding", version: "6.8.0" }, rules: exports.rules };
+    exports.plugin = { meta: { name: "eslint-plugin-secure-coding", version: "6.9.0" }, rules: exports.rules };
     var recommendedRules = { "secure-coding/no-graphql-injection": "warn", "secure-coding/no-xxe-injection": "error", "secure-coding/no-xpath-injection": "error", "secure-coding/no-ldap-injection": "error", "secure-coding/no-sql-injection": "error", "secure-coding/no-log-injection": "error", "secure-coding/no-fail-open-auth": "error", "secure-coding/no-homoglyph-identifiers": "error", "secure-coding/no-unsafe-deserialization": "warn", "secure-coding/no-redos-vulnerable-regex": "error", "secure-coding/no-unsafe-regex-construction": "error", "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-template-injection": "error", "secure-coding/no-improper-sanitization": "error", "secure-coding/no-privilege-escalation": "warn", "secure-coding/no-weak-password-recovery": "warn", "secure-coding/no-sensitive-data-exposure": "warn", "secure-coding/no-unlimited-resource-allocation": "warn" };
     exports.configs = { flagship: { plugins: { "secure-coding": exports.plugin }, rules: { "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-redos-vulnerable-regex": "error" } }, recommended: { plugins: { "secure-coding": exports.plugin }, rules: recommendedRules }, "recommended-strict": { plugins: { "secure-coding": exports.plugin }, rules: Object.fromEntries(Object.keys(recommendedRules).map((rule) => [rule, "error"])) }, strict: { plugins: { "secure-coding": exports.plugin }, rules: Object.fromEntries(Object.keys(exports.rules).map((ruleName) => [`secure-coding/${ruleName}`, "error"])) }, "owasp-top-10": { plugins: { "secure-coding": exports.plugin }, rules: { "secure-coding/no-privilege-escalation": "warn", "secure-coding/no-hardcoded-credentials": "error", "secure-coding/no-sensitive-data-exposure": "warn", "secure-coding/no-graphql-injection": "error", "secure-coding/no-xxe-injection": "error", "secure-coding/no-xpath-injection": "error", "secure-coding/no-ldap-injection": "error", "secure-coding/no-weak-password-recovery": "error", "secure-coding/no-unsafe-deserialization": "error" } } };
     exports.default = exports.plugin;

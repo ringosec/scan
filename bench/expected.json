@@ -55,7 +55,7 @@
   "secure-coding/no-graphql-injection": { "found": 3, "missed": [], "false": [] },
   "secure-coding/no-hardcoded-credentials": { "found": 4, "missed": [], "false": [] },
   "secure-coding/no-homoglyph-identifiers": { "found": 3, "missed": [], "false": [] },
-  "secure-coding/no-improper-sanitization": { "found": 4, "missed": [], "false": [] },
+  "secure-coding/no-improper-sanitization": { "found": 6, "missed": [], "false": [] },
   "secure-coding/no-ldap-injection": { "found": 1, "missed": ["vuln-1.js", "vuln-2.js"], "false": [] },
   "secure-coding/no-log-injection": { "found": 3, "missed": [], "false": [] },
   "secure-coding/no-privilege-escalation": { "found": 1, "missed": ["vuln-2.js", "vuln-3.js"], "false": ["safe-1.js"] },
